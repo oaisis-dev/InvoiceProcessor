@@ -87,16 +87,75 @@ def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str
     """
     prompt_template = '''
         You are a product classification assistant. Your task is to assign each product description into one of the following categories:
-        MEAT
-        POULTRY
-        SEAFOOD
-        PRODUCE
-        DAIRY
-        LIQUOR
-        BEER
-        WINE
-        BAR CONSUMABLES
-        MERCHANDISE
+        COS-SEAFOOD
+        COS-KITCHEN ALCOHOL
+        COS-N/A BEVERAGES
+        COS-LIQUOR
+        COS-BEER
+        COS-WINE
+        COS-BAR CONSUMABLES
+        CARTAGE FEES
+        COS-MEAT
+        COS-POULTRY
+        COS-PRODUCE
+        COS-DAIRY
+        COS-REBATES-FO0D
+        COS-OTHER
+        COS-MERCHANDISE
+        UNIFORMS
+        LINEN
+        RESTAURANT SUPPLIES
+        RESTAURANT SUPPLIES - PAPER PLASTIC
+        RESTAURANT SUPPLIES - SMALLWARES
+        RESTAURANT SUPPLIES - CHEMICALS
+        TO GO SUPPLIES
+        R&M <$1,000
+        RECURRING MAINTENANCE
+        REAL ESTATE & CONSTRUCTION
+        MUSIC & ENTERTAINMENT
+        BAR EXPENSES
+        MISC EXPENSES
+        WATER & SEWER
+        ELECTRIC
+        GAS
+        SECURITY SERVICES
+        WASTE/RENDERING SERVICES
+        TELEPHONE
+        PEST CONTROL
+        OFFICE SUPPLIES
+        DUES & SUBSCRIPTIONS
+        TRAVEL-TRANSPORTATION
+        TRAVEL-RENTAL CAR
+        TRAVEL-LODGING
+        TRAVEL-MEALS/EMPLOYEE
+        TRAVEL/OTHER
+        TEAM MEETINGS
+        FOOD & ENTERTAINMENT
+        POSTAGE/FREIGHT/COURIER
+        MISC G&A
+        CONSULTING SERVICES
+        LEGAL FEES
+        ACCOUNTING FEES
+        OTHER PROFESSIONAL FEES
+        LIQUOR TAXES & LICENSES
+        RESEARCH & DEVELOPMENT
+        RESEARCH AND DEVELOPMENT-FOO
+        BUILDING MAINTENANCE AND REPAI
+        EQUIPMENT RENTAL
+        BASE RENT
+        842 LEASE EXPENSE
+        R/E CONTIGENT RENT
+        R/E DEFERRED RENT
+        R/E CAM
+        R/E TAXES
+        FRANCHISE ROYALTY
+        BUILDING/PROPERTY INSURANCE
+        LIABILITY INSURANCE
+        WC INSURANCE
+        OTHER INSURANCE
+        INTEREST INCOME
+        INTEREST EXPENSE
+        LATE FEES
 
         Only respond with a JSON dictionary like:
         {{

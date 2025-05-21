@@ -3,6 +3,7 @@ import email
 import os
 from email.header import decode_header
 from email.message import EmailMessage
+import mimetypes
 import smtplib
 from typing import List, Dict
 from dotenv import load_dotenv
@@ -64,17 +65,31 @@ def extract_attachments(mail_obj, subject_filter: str = "Invoice Upload") -> Lis
         results.append(result)
     return results
 
-def send_reply(to_email: str, subject: str, body: str):
+def send_reply(to_email: str, subject: str, body: str, attachments: list[str] = None):
     msg = EmailMessage()
     msg["From"] = EMAIL_ACCOUNT
     msg["To"] = to_email
     msg["Subject"] = subject
     msg.set_content(body)
 
+    # Add attachments if provided
+    if attachments:
+        for file_path in attachments:
+            try:
+                with open(file_path, "rb") as f:
+                    file_data = f.read()
+                    file_name = os.path.basename(file_path)
+                    mime_type, _ = mimetypes.guess_type(file_path)
+                    maintype, subtype = mime_type.split("/") if mime_type else ("application", "octet-stream")
+                    msg.add_attachment(file_data, maintype=maintype, subtype=subtype, filename=file_name)
+            except Exception as e:
+                print(f"❌ Failed to attach {file_path}: {e}")
+
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
         server.starttls()
         server.login(EMAIL_ACCOUNT, EMAIL_PASSWORD)
         server.send_message(msg)
+        print(f"📤 Email sent to {to_email} with {len(attachments or [])} attachment(s)")
 
 def mark_email_as_read(email_uid):
     """
@@ -90,12 +105,18 @@ def mark_email_as_read(email_uid):
         mail = imaplib.IMAP4_SSL(IMAP_SERVER)
         mail.login(EMAIL_ACCOUNT, EMAIL_PASSWORD)
         mail.select("inbox")
-        mail.uid('STORE', email_uid, '+FLAGS', '(\\Seen)')
+        result = mail.uid('STORE', email_uid, '+FLAGS', '(\\Seen)')
         mail.logout()
-        return True
+        if result[0] == 'OK':
+            print(f"✅ Email UID {email_uid} marked as read.")
+            return True
+        else:
+            print(f"⚠️ Unable to mark UID {email_uid} as read.")
+            return False
     except Exception as e:
-        print(f"❌ Failed to mark email as read: {e}")
+        print(f"❌ Error marking email as read (UID {email_uid}): {e}")
         return False
+
 
 '''
 if __name__ == "__main__":
