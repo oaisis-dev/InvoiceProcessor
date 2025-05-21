@@ -1,0 +1,16 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+
+/.env
+/env
+/File_Handling/__pycache__
+/db/__pycache__
+/Mail_Processing/__pycache__
+/scheduler/__pycache__
+/services/__pycache__
+/Vendor_Processing/__pycache__
+/__pycache__
+/api/__pycache__
+/AI_Processing/__pycache__
+/.vs
