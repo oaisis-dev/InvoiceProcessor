@@ -16,3 +16,6 @@
 /.vs
 /.vscode
 /.DS_Store
+/invoices/tmp
+/tests/__pycache__
+/config
