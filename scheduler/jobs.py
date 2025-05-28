@@ -1,6 +1,5 @@
 ﻿# scheduler/jobs.py
 from services.processor import process_invoice_file
-from  File_Handling.autorotate import pdf_needs_rotation, auto_rotate
 import Mail_Processing.mail as mail
 import logging
 import os
@@ -46,6 +45,6 @@ def pipeline():
             mail.send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
             logging.info(f"Reply sent to {email['from_email']} for successful processing.")
         else:
-            #mail.send_reply(email["from_email"], "Invoice Failed", "We were unable to process your invoice(s). Please try again.")
+            mail.send_reply(email["from_email"], "Invoice Failed", "We were unable to process your invoice(s). Please try again.")
             logging.warning(f"Processing failed for email from {email['from_email']}. No success reply sent.")
             pass  
