@@ -15,7 +15,8 @@
 /AI_Processing/__pycache__
 /.vs
 /.vscode
-/.DS_Store
+**/.DS_Store
 /invoices/tmp
 /tests/__pycache__
 /config
+/.logs
