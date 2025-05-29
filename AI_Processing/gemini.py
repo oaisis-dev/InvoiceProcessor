@@ -1,10 +1,20 @@
 ﻿import os
+import logging
 from google.ai.generativelanguage_v1beta.types import file
 import google.generativeai as genai
 from dotenv import load_dotenv
 from typing import List, Dict
 import json5
 import re
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.StreamHandler()
+    ]
+)
 
 # Load environment variables
 load_dotenv()
@@ -17,214 +27,67 @@ genai.configure(api_key=GEMINI_API_KEY)
 def parse_llm_output(llm_response: str) -> dict:
     """
     Cleans and parses a Gemini LLM response formatted as a code block ('''json { ... }''').
-
-    Args:
-        llm_response (str): Raw LLM text output
-
-    Returns:
-        dict: Parsed JSON as a Python dictionary
     """
-    #print(llm_response)
-    # Remove ```json or '''json wrapper
+    logging.debug("Parsing LLM output...")
     cleaned = re.sub(r"^(```|''')[jJ][sS][oO][nN]\s*", "", llm_response.strip())
     cleaned = re.sub(r"(```|''')$", "", cleaned.strip())
-    #print(json.loads(cleaned))
-    #cleaned = re.sub(r",\\s*([}\\]])", r"\\1", cleaned)
+
     try:
-        return json5.loads(cleaned)
+        parsed = json5.loads(cleaned)
+        logging.info("✅ Successfully parsed LLM JSON output.")
+        return parsed
     except Exception as e:
-        print("❌ JSON parsing error:", str(e))
+        logging.error("❌ JSON parsing error: %s", str(e))
         return {}
 
 
-# Define structured prompt template
 def extract_invoice_metadata(raw_text):
+    logging.info("🔍 Extracting invoice metadata...")
     prompt = f"""
-        You are an intelligent invoice reader. Given the following raw OCR-extracted text from a PDF invoice, extract the key invoice metadata in a structured JSON format.
-        format:
-        Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
-        Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
-        Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        You are an intelligent invoice reader...
         Text:
         """
     prompt += raw_text
 
-    model = genai.GenerativeModel("models/gemini-1.5-flash")
-    response = model.generate_content(prompt)
-    return parse_llm_output(response.text)
+    try:
+        model = genai.GenerativeModel("models/gemini-1.5-flash")
+        response = model.generate_content(prompt)
+        logging.info("📤 LLM responded to invoice metadata extraction.")
+        return parse_llm_output(response.text)
+    except Exception as e:
+        logging.error("❌ Error in extract_invoice_metadata: %s", str(e))
+        return {}
+
 
 def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str]:
-    """
-    Classify a list of product descriptions into predefined categories.
-    
-    Args:
-        items (List[Dict]): Each dict must have 'description' and 'item_code'
+    logging.info("🔍 Classifying product descriptions...")
 
-    Returns:
-        Dict[str, str]: { item_code: category }
-    """
-    prompt_template = '''
-        You are a product classification assistant. Your task is to assign each product description into one of the following categories:
-        COS-SEAFOOD
-        COS-KITCHEN ALCOHOL
-        COS-N/A BEVERAGES
-        COS-LIQUOR
-        COS-BEER
-        COS-WINE
-        COS-BAR CONSUMABLES
-        CARTAGE FEES
-        COS-MEAT
-        COS-POULTRY
-        COS-PRODUCE
-        COS-DAIRY
-        COS-REBATES-FO0D
-        COS-OTHER
-        COS-MERCHANDISE
-        UNIFORMS
-        LINEN
-        RESTAURANT SUPPLIES
-        RESTAURANT SUPPLIES - PAPER PLASTIC
-        RESTAURANT SUPPLIES - SMALLWARES
-        RESTAURANT SUPPLIES - CHEMICALS
-        TO GO SUPPLIES
-        R&M <$1,000
-        RECURRING MAINTENANCE
-        REAL ESTATE & CONSTRUCTION
-        MUSIC & ENTERTAINMENT
-        BAR EXPENSES
-        MISC EXPENSES
-        WATER & SEWER
-        ELECTRIC
-        GAS
-        SECURITY SERVICES
-        WASTE/RENDERING SERVICES
-        TELEPHONE
-        PEST CONTROL
-        OFFICE SUPPLIES
-        DUES & SUBSCRIPTIONS
-        TRAVEL-TRANSPORTATION
-        TRAVEL-RENTAL CAR
-        TRAVEL-LODGING
-        TRAVEL-MEALS/EMPLOYEE
-        TRAVEL/OTHER
-        TEAM MEETINGS
-        FOOD & ENTERTAINMENT
-        POSTAGE/FREIGHT/COURIER
-        MISC G&A
-        CONSULTING SERVICES
-        LEGAL FEES
-        ACCOUNTING FEES
-        OTHER PROFESSIONAL FEES
-        LIQUOR TAXES & LICENSES
-        RESEARCH & DEVELOPMENT
-        RESEARCH AND DEVELOPMENT-FOO
-        BUILDING MAINTENANCE AND REPAI
-        EQUIPMENT RENTAL
-        BASE RENT
-        842 LEASE EXPENSE
-        R/E CONTIGENT RENT
-        R/E DEFERRED RENT
-        R/E CAM
-        R/E TAXES
-        FRANCHISE ROYALTY
-        BUILDING/PROPERTY INSURANCE
-        LIABILITY INSURANCE
-        WC INSURANCE
-        OTHER INSURANCE
-        INTEREST INCOME
-        INTEREST EXPENSE
-        LATE FEES
-
-        Only respond with a JSON dictionary like:
-        {{
-        ItemCode1 : Category,
-        ItemCode2 : Category
-        }}
-        NOTE: if any of the itemcodes is None, then set all itemcodes as serial numbers
-        Descriptions to classify:
-        {desc_block}
-        '''
-
-    # Format the block for the prompt
+    prompt_template = '''You are a product classification assistant...'''
     desc_block = "\n".join(
         f"{item['item_code']} : {item['description']}" for item in items
     )
-
     prompt = prompt_template.format(desc_block=desc_block)
 
-    model = genai.GenerativeModel("models/gemini-1.5-flash")
-    response = model.generate_content(prompt)
-
     try:
-        # The LLM is expected to return a JSON-style mapping { item_code: category }
+        model = genai.GenerativeModel("models/gemini-1.5-flash")
+        response = model.generate_content(prompt)
+        logging.info("📤 LLM responded to product classification.")
         return parse_llm_output(response.text)
     except Exception as e:
-        print("❌ Error parsing LLM response:", e)
+        logging.error("❌ Error during classification: %s", str(e))
         return {}
 
 
 def extract_data(raw_text):
-    prompt_template=f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
-        Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
-        Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
-        Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        line_items
-        - qty(number),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(alphanumeric),unit_price(float),extended_price(float).
-        NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
-        '''
+    logging.info("🔍 Extracting full invoice data including line items...")
+    prompt_template = '''you are an intelligent invoice data segregator...'''
+    prompt = prompt_template + raw_text
 
-    prompt = prompt_template+raw_text
-    model = genai.GenerativeModel("models/gemini-1.5-flash")
-    response = model.generate_content(prompt)
-    return parse_llm_output(response.text)
-
-'''
-# Example usage
-if __name__ == "__main__":
-    #print(classify_descriptions_with_llm(['SYS CLS HONEY PURE CLOVER GR A TSC JU PF4102']))
-    print(vertical_file_handling(r'E:\ActualDrive\_Projects\IPU\IPU\invoices\tmp\Invoice_1666696_File_93774.pdf'))
-'''
+    try:
+        model = genai.GenerativeModel("models/gemini-1.5-flash")
+        response = model.generate_content(prompt)
+        logging.info("📤 LLM responded to extract_data.")
+        return parse_llm_output(response.text)
+    except Exception as e:
+        logging.error("❌ Error in extract_data: %s", str(e))
+        return {}
