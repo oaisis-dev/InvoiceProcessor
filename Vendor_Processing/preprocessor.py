@@ -72,29 +72,3 @@ def validate_invoice_data(meta: dict, items: list) -> bool:
                 return False
 
     return True
-#"main.py"
-from extract import extract_text_smart
-from writer import write_invoice_files
-from parser import parse_invoice_text
-from preprocessor import validate_invoice_data
-import os
-
-def run_pipeline(pdf_path):
-    print(f"📄 Processing: {pdf_path}")
-    
-    # 1. Extract text
-    text = extract_text_smart(pdf_path)
-
-    # 2. Parse extracted text
-    meta, items = parse_invoice_text(text)
-
-    # 3. Validate parsed data
-    if not validate_invoice_data(meta, items):
-        print(f"❌ Validation failed for: {pdf_path}. Skipping save.")
-        return
-
-    # 4. Save to Excel
-    output_excel = "invoices/output.xlsx"
-    write_invoice_files(meta, items, output_excel)
-    print(f"✅ Successfully processed and saved: {pdf_path}")
-"
