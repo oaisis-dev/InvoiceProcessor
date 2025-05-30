@@ -96,8 +96,10 @@ def extract_text_smart(pdf_path):
         
     save_text_to_file(raw_text,os.path.basename(pdf_path))
 
+'''
 # Example usage
 if __name__ == "__main__":
     pdf = "invoices/tmp/Invoice_1666696_File_93774.pdf"
     final_text = extract_text_smart(pdf)
     print("\n📄 Extracted Text:\n", final_text[:1000])
+'''

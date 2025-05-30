@@ -83,6 +83,19 @@ def is_valid_field(value, expected_type):
             return False
     return True
 
+def convert_to_api_dict(data: dict):
+    # prepare for api
+    api_dict = {'invoiceNumber':data['Invoice Information']['number'],'invoiceDate':data['Invoice Information']['date']}
+    accounts=[]
+    for item in data['line_items']:
+        d={'account':{'id':item['account'],'name':item['category']},'subAccount':{'id':item['subAccount'],'name':item['category']},'amount':item['extended_price'],'comments':item['description']}
+        accounts.append(d)
+    api_dict['accountTransactions']=accounts
+    api_dict['vendor']={'id': , 'number': , 'name':data['Vendor Information']['name']}
+    api_dict['store']={'id': ,'customerStoreId':,'name':data['Customer Information']['name']}
+    api_dict['invoiceType']={'id': 2, 'name':'Regular Invoice'}
+    api_dict['invoiceStatus']={'id':1,"name":"Posted"}
+    return api_dict
 
 # -------- INVOICE SENDER --------
 def send_invoice(data: dict, attachments: list = []):
