@@ -8,6 +8,7 @@ import AI_Processing.gv as gvision
 from db.store_metadata import store_metadata
 from db.store_lineitems import store_line_items
 from  File_Handling.autorotate import pdf_needs_rotation, auto_rotate
+from api.dl_api_client import convert_to_api_dict , send_invoice
 import os
 import logging
 import uuid
@@ -36,18 +37,41 @@ def classify_items(items):
         for item in items:
             item['category'] = cl[str(item['code'])]
     logging.info("Items classified successfully")
-    return items
+    return preprocessor.account_mapping(items)
+
 
 def process_invoice_file(filename, folder="invoices/tmp"):
+    """
+    - Extract raw text from PDF
+    - Send to LLM for metadata
+    - Use vendor-specific validation if necessary
+    - categorize using LLM
+    - store in DB
+    - map accounts and id's as per api client
+    - send to api client
+    """
     logging.info(f"Processing invoice file: {filename} in folder: {folder}")
     file_path = os.path.join(folder, filename)
+
     # Check if PDF needs rotation and rotate if necessary
     if pdf_needs_rotation(filename):
         logging.info(f"Rotating PDF file: {filename}")
-        auto_rotate(filename)
-    text = gvision.extract_structured_text_with_google_vision2(file_path)
-    data = gemini.extract_data(text)
+        if auto_rotate(filename):
+            logging.info(f"Rotated of {filename} successful")
+        else:
+            logging.info(f"Rotation of {filename} unsuccessful")
+    # Send file to Google Vision
+    raw_text = gvision.extract_structured_text_with_google_vision2(file_path)
     logging.info(f"Extracted data from invoice file - {filename}")
+
+    # Send raw data to gemini
+    data = gemini.extract_data(raw_text)
+    logging.info(f"Structured data from invoice file - {filename}")
+
+    # verify output of gemini and stop processing if values are missing
+    if !validate_invoice_data(data):
+        return False
+
 
     metadata = {
         'Invoice Information': data['Invoice Information'],
@@ -56,8 +80,13 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     }
 
     line_items = data['line_items']
-    meta = {}
 
+    # Classify items according to categories and map accounts
+    items = classify_items(line_items)
+
+    
+    # Flatten the data to store on file
+    meta = {}
     for k, v in metadata['Invoice Information'].items():
         meta[k] = v
     for k, v in metadata['Vendor Information'].items():
@@ -65,11 +94,18 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     for k, v in metadata['Customer Information'].items():
         meta['customer_' + str(k)] = v
 
-    store_metadata(meta)
-    logging.info(f"Metadata stored for invoice: {filename}")
-    items = classify_items(line_items)
-    uid = str(uuid.uuid4())
-    store_line_items(uid, items)
-    logging.info(f"Line items stored for invoice: {filename}")  
     file_handling.write_invoice_files(meta, items)
-    logging.info(f"Storing raw text for invoice: {filename}")
+    
+
+    
+    # Store data in DB
+    ins_id = store_metadata(metadata,raw_text)
+    uid = str(ins_id.uuid4())
+    store_line_items(uid, items)
+    logging.info(f"Metadata stored for invoice: {filename}")
+
+    '''
+    # send to api
+    send_invoice(convert_to_api_dict(data))
+    '''
+    return True

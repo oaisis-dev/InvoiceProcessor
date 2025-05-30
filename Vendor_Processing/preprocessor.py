@@ -1,4 +1,4 @@
-from . import sysco
+﻿from . import sysco
 
 def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
     vendor = vendor_name.lower().strip()
@@ -11,6 +11,49 @@ def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
             "vendor": vendor,
             "raw_text": raw_text
         }
+
+def account_mapping(line_items, mapping_file='config/AccountsMapping.csv'):
+    """
+    Maps 'account' and 'subAccount' fields to each line item based on its 'category'.
+
+    Args:
+        line_items (list): List of dictionaries with a 'category' field.
+        mapping_file (str): Path to the account mapping CSV file.
+
+    Returns:
+        list: Updated line_items with 'account' and 'subAccount' as integers.
+    """
+    if not os.path.exists(mapping_file):
+        raise FileNotFoundError(f"Mapping file not found: {mapping_file}")
+
+    # Load mapping from CSV
+    mapping = {}
+    with open(mapping_file, 'r', newline='', encoding='utf-8') as csvfile:
+        reader = csv.DictReader(csvfile)
+        for row in reader:
+            category = row.get("category", "").strip()
+            account = row.get("account", "").strip()
+            sub = row.get("Sub", "").strip()
+            if category and account and sub:
+                try:
+                    mapping[category] = {
+                        "account": int(acc) if acc.isdigit() else acc,
+                        "subAccount": int(sub) if sub.isdigit() else sub
+                    }
+                except ValueError:
+                    print(f"⚠️ Skipped mapping row with invalid account/subAccount: {row}")
+
+    # Assign mappings to line items
+    for item in line_items:
+        category = item.get("category")
+        if category in mapping:
+            item["account"] = mapping[category]["account"]
+            item["subAccount"] = mapping[category]["subAccount"]
+        else:
+            item["account"] = None
+            item["subAccount"] = None
+
+    return line_items
 
 '''
 if __name__ == "__main__":
