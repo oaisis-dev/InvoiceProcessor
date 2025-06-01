@@ -35,63 +35,47 @@ if __name__ == "__main__":
     items = preprocess_vendor_data('sysco',raw)
     print(items)
 '''
-def validate_invoice_data(invoice_info: dict, vendor_info: dict, customer_info: dict, items: list) -> bool:
-    """
-    Validates whether all mandatory fields are present in the structured invoice data.
+def validate_invoice_data(invoice_data: dict) -> bool:
+    required_invoice_fields = ["number", "date", "subtotal", "tax", "total"]
+    required_vendor_fields = ["name", "address"]
+    required_customer_fields = ["name", "address"]
+    required_item_fields = ["qty", "size", "unit", "description", "extended_price"]
 
-    Args:
-        invoice_info (dict): Dictionary containing invoice metadata.
-        vendor_info (dict): Dictionary containing vendor metadata.
-        customer_info (dict): Dictionary containing customer metadata.
-        items (list): List of line item dictionaries.
-
-    Returns:
-        bool: True if all required fields are present and non-empty, False otherwise.
-    """
-
-    required_invoice_fields = [
-        "number", "date", "due_date", "purchase_order", "subtotal", "tax",
-        "total", "terms", "manifest_number", "delivery_type", "driver"
-    ]
-
-    required_vendor_fields = [
-        "name", "id", "address", "phone", "additional_info", "remit_to"
-    ]
-
-    required_customer_fields = [
-        "name", "id", "address", "phone", "additional_info"
-    ]
-
-    required_item_fields = [
-        "qty", "pack", "size", "unit", "description", "code", "unit_price", "extended_price"
-    ]
+    # Extract sections
+    invoice_info = invoice_data.get("Invoice Information", {})
+    vendor_info = invoice_data.get("Vendor Information", {})
+    customer_info = invoice_data.get("Customer Information", {})
+    items = invoice_data.get("line_items", [])
 
     # Validate invoice fields
     for field in required_invoice_fields:
-        if field not in invoice_info or not str(invoice_info[field]).strip():
+        if field not in invoice_info or invoice_info[field] is None or str(invoice_info[field]).strip() == "":
             print(f"❌ Missing required invoice_info field: {field}")
             return False
 
     # Validate vendor fields
     for field in required_vendor_fields:
-        if field not in vendor_info or not str(vendor_info[field]).strip():
+        if field not in vendor_info or vendor_info[field] is None or str(vendor_info[field]).strip() == "":
             print(f"❌ Missing required vendor_info field: {field}")
             return False
 
     # Validate customer fields
     for field in required_customer_fields:
-        if field not in customer_info or not str(customer_info[field]).strip():
+        if field not in customer_info or customer_info[field] is None or str(customer_info[field]).strip() == "":
             print(f"❌ Missing required customer_info field: {field}")
             return False
 
     # Validate line items
-    if not items:
-        print("❌ No line items found.")
+    if not isinstance(items, list) or not items:
+        print("❌ No line items found or items is not a list.")
         return False
 
     for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            print(f"❌ Line item #{idx + 1} is not a dictionary.")
+            return False
         for field in required_item_fields:
-            if field not in item or not str(item[field]).strip():
+            if field not in item or item[field] is None or str(item[field]).strip() == "":
                 print(f"❌ Missing line item field '{field}' in item #{idx + 1}")
                 return False
 
