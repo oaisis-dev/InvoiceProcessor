@@ -1,4 +1,5 @@
 ﻿from . import sysco
+import os,csv
 
 def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
     vendor = vendor_name.lower().strip()
@@ -37,7 +38,7 @@ def account_mapping(line_items, mapping_file='config/AccountsMapping.csv'):
             if category and account and sub:
                 try:
                     mapping[category] = {
-                        "account": int(acc) if acc.isdigit() else acc,
+                        "account": int(account) if account.isdigit() else account,
                         "subAccount": int(sub) if sub.isdigit() else sub
                     }
                 except ValueError:
@@ -78,3 +79,48 @@ if __name__ == "__main__":
     items = preprocess_vendor_data('sysco',raw)
     print(items)
 '''
+def validate_invoice_data(invoice_data: dict) -> bool:
+    required_invoice_fields = ["number", "date", "subtotal", "tax", "total"]
+    required_vendor_fields = ["name", "address"]
+    required_customer_fields = ["name", "address"]
+    required_item_fields = ["qty", "size", "unit", "description", "extended_price"]
+
+    # Extract sections
+    invoice_info = invoice_data.get("Invoice Information", {})
+    vendor_info = invoice_data.get("Vendor Information", {})
+    customer_info = invoice_data.get("Customer Information", {})
+    items = invoice_data.get("line_items", [])
+
+    # Validate invoice fields
+    for field in required_invoice_fields:
+        if field not in invoice_info or invoice_info[field] is None or str(invoice_info[field]).strip() == "":
+            print(f"❌ Missing required invoice_info field: {field}")
+            return False
+
+    # Validate vendor fields
+    for field in required_vendor_fields:
+        if field not in vendor_info or vendor_info[field] is None or str(vendor_info[field]).strip() == "":
+            print(f"❌ Missing required vendor_info field: {field}")
+            return False
+
+    # Validate customer fields
+    for field in required_customer_fields:
+        if field not in customer_info or customer_info[field] is None or str(customer_info[field]).strip() == "":
+            print(f"❌ Missing required customer_info field: {field}")
+            return False
+
+    # Validate line items
+    if not isinstance(items, list) or not items:
+        print("❌ No line items found or items is not a list.")
+        return False
+
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            print(f"❌ Line item #{idx + 1} is not a dictionary.")
+            return False
+        for field in required_item_fields:
+            if field not in item or item[field] is None or str(item[field]).strip() == "":
+                print(f"❌ Missing line item field '{field}' in item #{idx + 1}")
+                return False
+
+    return True

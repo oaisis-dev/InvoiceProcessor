@@ -5,13 +5,27 @@ from dotenv import load_dotenv
 from typing import List, Dict
 import json5
 import re
+import logging
+
+# Configure logging
+log_dir = ".logs"
+os.makedirs(log_dir, exist_ok=True)
+log_path = os.path.join(log_dir, "gemini.log")
+logging.basicConfig(
+    filename=log_path,
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 
 # Load environment variables
 load_dotenv()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+logging.info("Loaded GEMINI_API_KEY from environment variables.")
 
 # Configure Gemini
 genai.configure(api_key=GEMINI_API_KEY)
+logging.info("Gemini API configured.")
 
 
 def parse_llm_output(llm_response: str) -> dict:
@@ -24,56 +38,57 @@ def parse_llm_output(llm_response: str) -> dict:
     Returns:
         dict: Parsed JSON as a Python dictionary
     """
-    #print(llm_response)
-    # Remove ```json or '''json wrapper
+    logging.info("Parsing LLM response.")
     cleaned = re.sub(r"^(```|''')[jJ][sS][oO][nN]\s*", "", llm_response.strip())
     cleaned = re.sub(r"(```|''')$", "", cleaned.strip())
-    #print(json.loads(cleaned))
-    #cleaned = re.sub(r",\\s*([}\\]])", r"\\1", cleaned)
     try:
-        return json5.loads(cleaned)
+        parsed = json5.loads(cleaned)
+        logging.info("LLM response successfully parsed.")
+        return parsed
     except Exception as e:
-        print("❌ JSON parsing error:", str(e))
+        logging.error("❌ JSON parsing error: %s", str(e))
         return {}
 
 
-# Define structured prompt template
 def extract_invoice_metadata(raw_text):
-    prompt = f"""
+    logging.info("Generating prompt for invoice metadata extraction.")
+    prompt =  f"""
         You are an intelligent invoice reader. Given the following raw OCR-extracted text from a PDF invoice, extract the key invoice metadata in a structured JSON format.
         format:
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         Text:
         """
     prompt += raw_text
-
+    logging.info("Sending request to Gemini model.")
     model = genai.GenerativeModel("models/gemini-1.5-flash")
     response = model.generate_content(prompt)
+    logging.info("Response received from Gemini.")
     return parse_llm_output(response.text)
+
 
 def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str]:
     """
@@ -85,6 +100,7 @@ def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str
     Returns:
         Dict[str, str]: { item_code: category }
     """
+    logging.info("Classifying product descriptions with LLM.")
     prompt_template = '''
         You are a product classification assistant. Your task is to assign each product description into one of the following categories:
         COS-SEAFOOD
@@ -166,51 +182,52 @@ def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str
         Descriptions to classify:
         {desc_block}
         '''
-
-    # Format the block for the prompt
     desc_block = "\n".join(
         f"{item['item_code']} : {item['description']}" for item in items
     )
 
     prompt = prompt_template.format(desc_block=desc_block)
+    logging.info("Formatted prompt for classification.")
 
     model = genai.GenerativeModel("models/gemini-1.5-flash")
     response = model.generate_content(prompt)
+    logging.info("Response received from Gemini.")
 
     try:
-        # The LLM is expected to return a JSON-style mapping { item_code: category }
         return parse_llm_output(response.text)
     except Exception as e:
-        print("❌ Error parsing LLM response:", e)
+        logging.error("❌ Error parsing LLM response: %s", str(e))
         return {}
 
-def vertical_file_handling(pdf_file,folder='invoices/tmp'):
-    prompt_template=f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
+
+def vertical_file_handling(pdf_file, folder='invoices/tmp'):
+    logging.info("Processing vertical file: %s", pdf_file)
+    prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         line_items
         - loc(letter),qty(number),ext(letter S or blank),cont(CS or blank),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(number),unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
@@ -262,62 +279,74 @@ def vertical_file_handling(pdf_file,folder='invoices/tmp'):
         '''
     
     pdf_path = os.path.join(folder, pdf_file)
-    with open(pdf_path, "rb") as f:
-        file_data = f.read()
+    try:
+        with open(pdf_path, "rb") as f:
+            file_data = f.read()
+        logging.info("PDF file loaded successfully.")
+    except Exception as e:
+        logging.error("❌ Error reading PDF file: %s", str(e))
+        return {}
 
     model = genai.GenerativeModel("models/gemini-1.5-flash")
     response = model.generate_content([
         {"text": prompt_template},
         {"mime_type": "application/pdf", "data": file_data}
     ])
+    logging.info("Response received from Gemini for PDF.")
 
     try:
-        # The LLM is expected to return a JSON-style mapping { item_code: category }
         return parse_llm_output(response.text)
     except Exception as e:
-        print("❌ Error parsing LLM response:", e)
+        logging.error("❌ Error parsing LLM response: %s", str(e))
         return {}
 
+
 def extract_data(raw_text):
-    prompt_template=f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
+    logging.info("Extracting data from raw text.")
+    prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    misc_charges(includes all other charges visible in the invoice)
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         line_items
         - qty(number),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(alphanumeric),unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
         '''
+    prompt = prompt_template + raw_text
 
-    prompt = prompt_template+raw_text
     model = genai.GenerativeModel("models/gemini-1.5-flash")
     response = model.generate_content(prompt)
-    return parse_llm_output(response.text)
+    logging.info("Response received from Gemini.")
 
+    return parse_llm_output(response.text)
 '''
-# Example usage
 if __name__ == "__main__":
-    #print(classify_descriptions_with_llm(['SYS CLS HONEY PURE CLOVER GR A TSC JU PF4102']))
-    print(vertical_file_handling(r'E:\ActualDrive\_Projects\IPU\IPU\invoices\tmp\Invoice_1666696_File_93774.pdf'))
-'''
+    # Example usage
+    filepath = "invoices/invoice_americanwasteremoval.txt"
+    with open(filepath, 'r') as file:
+        raw_text = file.read()
+    invoice_data = extract_data(raw_text)
+    print(invoice_data)
+    '''
