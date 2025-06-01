@@ -21,7 +21,7 @@ logging.info("Gemini API configured.")
 
 
 def parse_llm_output(llm_response: str) -> dict:
-     """
+    """
     Cleans and parses a Gemini LLM response formatted as a code block ('''json { ... }''').
 
     Args:
@@ -48,30 +48,30 @@ def extract_invoice_metadata(raw_text):
         You are an intelligent invoice reader. Given the following raw OCR-extracted text from a PDF invoice, extract the key invoice metadata in a structured JSON format.
         format:
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         Text:
         """
     prompt += raw_text
@@ -196,30 +196,30 @@ def vertical_file_handling(pdf_file, folder='invoices/tmp'):
     logging.info("Processing vertical file: %s", pdf_file)
     prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         line_items
         - loc(letter),qty(number),ext(letter S or blank),cont(CS or blank),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(number),unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
@@ -297,30 +297,30 @@ def extract_data(raw_text):
     logging.info("Extracting data from raw text.")
     prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
-        -	number
-        -	date
-        -	due_date
-        -	purchase_order
-        -	subtotal
-        -	tax
-        -	total
-        -	terms
-        -	manifest_number
-        -	delivery_type
-        -	driver
+        -    number
+        -    date
+        -    due_date
+        -    purchase_order
+        -    subtotal
+        -    tax
+        -    total
+        -    terms
+        -    manifest_number
+        -    delivery_type
+        -    driver
         Vendor Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
-        -	remit_to
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
+        -    remit_to
         Customer Information
-        -	name
-        -	id
-        -	address
-        -	phone
-        -	additional_info
+        -    name
+        -    id
+        -    address
+        -    phone
+        -    additional_info
         line_items
         - qty(number),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(alphanumeric),unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
@@ -332,3 +332,11 @@ def extract_data(raw_text):
     logging.info("Response received from Gemini.")
 
     return parse_llm_output(response.text)
+
+if __name__ == "__main__":
+    # Example usage
+    filepath = "invoices/invoice_americanwasteremoval.txt"
+    with open(filepath, 'r') as file:
+        raw_text = file.read()
+    invoice_data = extract_data(raw_text)
+    print(invoice_data)
