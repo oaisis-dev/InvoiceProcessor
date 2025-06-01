@@ -8,8 +8,15 @@ from PIL import Image
 from collections import defaultdict
 import numpy as np
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+log_dir = ".logs"
+os.makedirs(log_dir, exist_ok=True)
+log_path = os.path.join(log_dir, "gv.log")
+logging.basicConfig(
+    filename=log_path,
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 
 creds_path = "config/mageproject-2d7eceb6bb7e.json"
 

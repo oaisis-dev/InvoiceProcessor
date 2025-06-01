@@ -3,8 +3,15 @@ import os
 import pandas as pd
 import logging
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+log_dir = ".logs"
+os.makedirs(log_dir, exist_ok=True)
+log_path = os.path.join(log_dir, "file_handling.log")
+logging.basicConfig(
+    filename=log_path,
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 
 def write_invoice_files(meta, items, output_excel):
     invoice_number = meta.get("number", "UNKNOWN")

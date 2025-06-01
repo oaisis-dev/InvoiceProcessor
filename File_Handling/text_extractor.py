@@ -6,8 +6,15 @@ from autorotate import auto_rotate  # External helper returns whether rotation w
 import pytesseract
 import logging
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+log_dir = ".logs"
+os.makedirs(log_dir, exist_ok=True)
+log_path = os.path.join(log_dir, "text_extractor.log")
+logging.basicConfig(
+    filename=log_path,
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 

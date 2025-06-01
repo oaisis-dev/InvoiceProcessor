@@ -2,9 +2,15 @@
 import os
 import logging
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-
+log_dir = ".logs"
+os.makedirs(log_dir, exist_ok=True)
+log_path = os.path.join(log_dir, "autorotate.log")
+logging.basicConfig(
+    filename=log_path,
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 def check_page_rotations(pdf_path):
     """
     Returns a list of page rotations in degrees.
