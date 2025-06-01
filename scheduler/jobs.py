@@ -19,32 +19,45 @@ def pipeline():
     """
     Master integration pipeline:
     - Fetch emails with valid attachments
-    - Extract raw text from PDF
-    - Send to LLM for metadata
-    - Use vendor-specific regex for item extraction
+    - parallely process for all invoice files in single email
+    - reply with processing response back to the email
     """
     logging.info("Starting pipeline to process invoices from email...")
-    mailbox = mail.connect_to_mailbox()
+    mailbox = connect_to_mailbox()
     logging.info("Connected to mailbox, extracting attachments...")
-    emails = mail.extract_attachments(mailbox)
+    emails = extract_attachments(mailbox)
     logging.info(f"Found {len(emails)} emails with attachments.")
 
     for email in emails:
-        success = True
+        failed_files = []
+
         logging.info(f"Processing email from {email['from_email']} with {len(email['filenames'])} attachments.")
-        for filename in email["filenames"]:
+
+        def safe_process(filename):
             try:
                 logging.info(f"Processing file: {filename}")
                 process_invoice_file(filename)
                 logging.info(f"File {filename} processed successfully.")
+                return (filename, True)
             except Exception as e:
                 logging.error(f"Failed to process file {filename}: {e}")
-                print(f"❌ Error: {e}")
-                success = False
-        if success:
-            mail.send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
-            logging.info(f"Reply sent to {email['from_email']} for successful processing.")
+                return (filename, False)
+
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            results = list(executor.map(safe_process, email["filenames"]))
+
+        for filename, status in results:
+            if not status:
+                failed_files.append(os.path.join("invoices/tmp", filename)) # Adjust path as needed
+
+        if not failed_files:
+            send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
+            logging.info(f"✅ Reply sent to {email['from_email']} for successful processing.")
         else:
-            mail.send_reply(email["from_email"], "Invoice Failed", "We were unable to process your invoice(s). Please try again.")
-            logging.warning(f"Processing failed for email from {email['from_email']}. No success reply sent.")
-            pass  
+            send_reply(
+                to_email=email["from_email"],
+                subject="Invoice Failed",
+                body="Some invoice(s) could not be processed. See attached files for review.",
+                attachments=failed_files
+            )
+            logging.warning(f"⚠️ Processing failed for some files. Sent failure reply to {email['from_email']}.")
