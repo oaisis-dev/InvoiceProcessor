@@ -1,4 +1,5 @@
 ﻿from . import sysco
+import os,csv
 
 def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
     vendor = vendor_name.lower().strip()
@@ -37,7 +38,7 @@ def account_mapping(line_items, mapping_file='config/AccountsMapping.csv'):
             if category and account and sub:
                 try:
                     mapping[category] = {
-                        "account": int(acc) if acc.isdigit() else acc,
+                        "account": int(account) if account.isdigit() else account,
                         "subAccount": int(sub) if sub.isdigit() else sub
                     }
                 except ValueError:
