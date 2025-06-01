@@ -302,6 +302,7 @@ def extract_data(raw_text):
         -    due_date
         -    purchase_order
         -    subtotal
+        -    misc_charges(includes all other charges visible in the invoice)
         -    tax
         -    total
         -    terms
@@ -332,7 +333,7 @@ def extract_data(raw_text):
     logging.info("Response received from Gemini.")
 
     return parse_llm_output(response.text)
-
+'''
 if __name__ == "__main__":
     # Example usage
     filepath = "invoices/invoice_americanwasteremoval.txt"
@@ -340,3 +341,4 @@ if __name__ == "__main__":
         raw_text = file.read()
     invoice_data = extract_data(raw_text)
     print(invoice_data)
+    '''
