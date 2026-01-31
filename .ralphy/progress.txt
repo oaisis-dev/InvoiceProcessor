@@ -1,2 +1,11 @@
 # Ralphy Progress Log
 
+- [✓] 2026-01-31 22:30 - US-001: Create design system and shared components
+- [✓] 2026-01-31 22:38 - US-002: Rebuild app shell — sidebar and header
+- [✓] 2026-01-31 22:43 - US-003: Build authentication sign-in page
+- [✓] 2026-01-31 22:49 - US-004: Build dashboard page
+- [✓] 2026-01-31 22:58 - US-005: Build upload page
+- [✓] 2026-01-31 23:05 - US-006: Build all invoices page
+- [✓] 2026-01-31 23:13 - US-007: Build processing history page
+- [✓] 2026-01-31 23:20 - US-008: Build settings general page
+- [✓] 2026-01-31 23:25 - US-009: Build settings vendor rules page
