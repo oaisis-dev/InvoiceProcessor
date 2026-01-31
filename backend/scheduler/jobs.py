@@ -1,6 +1,7 @@
 ﻿# scheduler/jobs.py
 from services.processor import process_invoice_file
 import Mail_Processing.mail as mail
+import concurrent.futures
 import logging
 import os
 
@@ -23,9 +24,9 @@ def pipeline():
     - reply with processing response back to the email
     """
     logging.info("Starting pipeline to process invoices from email...")
-    mailbox = connect_to_mailbox()
+    mailbox = mail.connect_to_mailbox()
     logging.info("Connected to mailbox, extracting attachments...")
-    emails = extract_attachments(mailbox)
+    emails = mail.extract_attachments(mailbox)
     logging.info(f"Found {len(emails)} emails with attachments.")
 
     for email in emails:
@@ -51,10 +52,10 @@ def pipeline():
                 failed_files.append(os.path.join("invoices/tmp", filename)) # Adjust path as needed
 
         if not failed_files:
-            send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
+            mail.send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
             logging.info(f"✅ Reply sent to {email['from_email']} for successful processing.")
         else:
-            send_reply(
+            mail.send_reply(
                 to_email=email["from_email"],
                 subject="Invoice Failed",
                 body="Some invoice(s) could not be processed. See attached files for review.",
