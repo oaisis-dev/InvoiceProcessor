@@ -1,23 +1,79 @@
-﻿################################################################################
-# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
-################################################################################
-
-/.env
-/env
-/File_Handling/__pycache__
-/db/__pycache__
-/Mail_Processing/__pycache__
-/scheduler/__pycache__
-/services/__pycache__
-/Vendor_Processing/__pycache__
-/__pycache__
-/api/__pycache__
-/AI_Processing/__pycache__
-/.vs
-/.vscode
-**/.DS_Store
-/invoices/tmp
-/tests/__pycache__
-/config
-/.logs
+# ==============================
+# Python
+# ==============================
 __pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+
+# Virtual environments
+.env
+.venv/
+env/
+venv/
+ENV/
+
+# Pytest / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+.logs/
+
+# ==============================
+# Node.js / Next.js (frontend)
+# ==============================
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+frontend/.vercel/
+frontend/.env*.local
+
+# ==============================
+# IDE / Editor
+# ==============================
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.claude/
+
+# ==============================
+# OS
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# Project-specific
+# ==============================
+# Runtime directories
+backend/invoices/tmp/
+backend/.auth/
+
+# Config with secrets (credentials files)
+backend/config/
+!backend/config/.gitkeep
+
+# Superset / Conductor
+.superset/
+.conductor/
+
+# Excel output files
+*.xlsx
+
+# Processed text files
+backend/invoices/raw_texts/
+backend/invoices/struct_texts/

@@ -1,3 +1,5 @@
+import os
+import logging
 from db.connection import db
 
 log_dir = ".logs"
@@ -10,18 +12,10 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 
-def store_metadata(metadata: dict) -> str:
-    """
-    Stores invoice metadata and returns inserted ID.
-    """
-    collection = db["invoice_metadata"]
-    result = collection.insert_one(metadata)
-    return str(result.inserted_id)
-
 def store_metadata(metadata: dict, raw_text: str) -> str:
     """
     Stores invoice metadata and raw text in the database.
-    
+
     Args:
         metadata (dict): Parsed invoice metadata.
         raw_text (str): Extracted raw text from the invoice.
