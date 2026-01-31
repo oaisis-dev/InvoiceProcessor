@@ -8,6 +8,7 @@ import AI_Processing.gv as gvision
 from db.store_metadata import store_metadata
 from db.store_lineitems import store_line_items
 from  File_Handling.autorotate import pdf_needs_rotation, auto_rotate
+from Vendor_Processing.preprocessor import validate_invoice_data
 from api.dl_api_client import convert_to_api_dict , send_invoice
 import os
 import logging
@@ -30,7 +31,7 @@ def classify_items(items):
     cl = gemini.classify_descriptions_with_llm(desc)
     print(cl)
     if None in [item['code'] for item in items]:
-        val=cl.items()
+        val=list(cl.values())
         for index,item in enumerate(items):
             item['category'] = val[index]
     else:
@@ -69,7 +70,7 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     logging.info(f"Structured data from invoice file - {filename}")
 
     # verify output of gemini and stop processing if values are missing
-    if !validate_invoice_data(data):
+    if not validate_invoice_data(data):
         return False
 
 
@@ -94,13 +95,14 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     for k, v in metadata['Customer Information'].items():
         meta['customer_' + str(k)] = v
 
-    file_handling.write_invoice_files(meta, items)
+    output_excel = os.path.join(folder, f"{os.path.splitext(filename)[0]}.xlsx")
+    file_handling.write_invoice_files(meta, items, output_excel)
     
 
     
     # Store data in DB
     ins_id = store_metadata(metadata,raw_text)
-    uid = str(ins_id.uuid4())
+    uid = str(ins_id)
     store_line_items(uid, items)
     logging.info(f"Metadata stored for invoice: {filename}")
 
