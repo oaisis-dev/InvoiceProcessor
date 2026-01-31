@@ -18,3 +18,17 @@ export interface RecentInvoice {
   confidence: "high" | "medium" | "low";
   status: "Verified" | "Needs Review" | "Exported";
 }
+
+export type ProcessingHistoryStatus = "Exported" | "Draft" | "Failed";
+
+export interface ProcessingHistoryRecord {
+  id: string;
+  invoice_id: string;
+  vendor: string;
+  invoice_date: string;
+  processed_at: string;
+  amount: number;
+  confidence: "high" | "medium" | "low";
+  status: ProcessingHistoryStatus;
+  destination: string | null;
+}
