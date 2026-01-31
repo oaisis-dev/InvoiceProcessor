@@ -1,6 +1,6 @@
 tasks:
   - title: "US-001: Create design system and shared components"
-    completed: false
+    completed: true
     parallel_group: 1
     description: >
       FIGMA NODES: 1:2, 1:2521 (extract patterns from Dashboard + Auth pages)
@@ -36,7 +36,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-002: Rebuild app shell — sidebar and header"
-    completed: false
+    completed: true
     parallel_group: 2
     description: >
       FIGMA NODE: 1:2
@@ -76,7 +76,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-003: Build authentication sign-in page"
-    completed: false
+    completed: true
     parallel_group: 3
     description: >
       FIGMA NODE: 1:2521
@@ -115,7 +115,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-004: Build dashboard page"
-    completed: false
+    completed: true
     parallel_group: 3
     description: >
       FIGMA NODE: 1:2
@@ -155,7 +155,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-005: Build upload page"
-    completed: false
+    completed: true
     parallel_group: 3
     description: >
       FIGMA NODE: 1:542
@@ -193,7 +193,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-006: Build all invoices page"
-    completed: false
+    completed: true
     parallel_group: 4
     description: >
       FIGMA NODE: 1:308
@@ -230,7 +230,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-007: Build processing history page"
-    completed: false
+    completed: true
     parallel_group: 4
     description: >
       FIGMA NODE: 1:1049
@@ -263,7 +263,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-008: Build settings general page"
-    completed: false
+    completed: true
     parallel_group: 5
     description: >
       FIGMA NODE: 1:1451
@@ -299,7 +299,7 @@ tasks:
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-009: Build settings vendor rules page"
-    completed: false
+    completed: true
     parallel_group: 6
     description: >
       FIGMA NODE: 1:1633
