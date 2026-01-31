@@ -1,0 +1,354 @@
+# Invoice Intelligence Frontend — Figma to Production
+# Ralphy YAML task file
+# Figma File Key: iPr9XWpUvUcvxc1zc7IjCB
+#
+# Execution: ralphy --yaml .ralphy/invoice-intelligence-frontend.yaml --parallel --max-parallel 2 --create-pr --base-branch main
+#
+# Each task follows this loop:
+#   1. Explore agent → pull Figma context (get_design_context + get_screenshot)
+#   2. frontend-developer agent → implement with TDD
+#   3. code-reviewer agent → verify quality
+#   4. Figma MCP screenshot → visual comparison
+
+tasks:
+  # ══════════════════════════════════════════════
+  # PHASE 1: Foundation (must run first, serial)
+  # ══════════════════════════════════════════════
+
+  - title: "US-001: Create design system and shared components"
+    completed: false
+    parallel_group: 1
+    description: |
+      FIGMA NODES: 1:2, 1:2521 (extract patterns from Dashboard + Auth pages)
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2521")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        Extract: all color values, font sizes, spacing, border-radius, shadow patterns.
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: ui-ux-pro-max — run design system generation for "restaurant SaaS invoice dashboard"
+        Skill: frontend-design — ensure components are production-grade
+
+        Create these files:
+        - frontend/src/styles/design-tokens.css — CSS custom properties:
+            --primary: #217346, --primary-10: rgba(33,115,70,0.1), --primary-05: rgba(33,115,70,0.05)
+            --bg-page: #f8faf9, --bg-card: rgba(255,255,255,0.7), --bg-card-border: rgba(255,255,255,0.2)
+            --bg-input: rgba(255,255,255,0.5), --bg-sidebar: rgba(255,255,255,0.8)
+            --text-primary: #1a1f1c, --text-secondary: #6b7c73
+            --error: #dc2626, --error-10: rgba(220,38,38,0.1)
+        - Update frontend/tailwind.config.ts — extend theme with above colors, radius (16/12/10), spacing
+        - Update frontend/src/app/layout.tsx — replace Geist with Inter (400,500,600) via next/font/google
+        - frontend/src/components/ui/glass-card.tsx — bg-white/70, border-white/20, rounded-16, shadow
+        - frontend/src/components/ui/status-badge.tsx — variants: success(green), warning(neutral), error(red)
+        - frontend/src/components/ui/confidence-badge.tsx — High/Medium/Low with colored dot + text pill
+        Each component must have a test file.
+
+      STEP 3 — REVIEW (code-reviewer sub-agent):
+        Verify TypeScript strictness, component API design, test coverage.
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  - title: "US-002: Rebuild app shell — sidebar and header"
+    completed: false
+    parallel_group: 2
+    description: |
+      FIGMA NODE: 1:2
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        Also read: frontend/src/components/app-sidebar.tsx, frontend/src/app/(dashboard)/layout.tsx
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, vercel-react-best-practices, test-driven-development
+
+        Rebuild frontend/src/components/app-sidebar.tsx:
+        - Brand icon: 32x32, bg-[#217346], rounded-12, document SVG icon (Lucide)
+        - Title: "Invoice Intelligence" in Inter SemiBold 16px
+        - Nav items with Lucide icons: Dashboard, Invoices, Upload, Email Inbox (disabled), Excel Connections (disabled), History, Settings
+        - Active state: bg-[#217346], white text, shadow-md, rounded-12
+        - Inactive state: text-[#6b7c73], no background
+        - Disabled items: opacity-50, "Coming Soon" tooltip on hover
+        - Collapse button at bottom
+
+        Create frontend/src/components/app-header.tsx:
+        - Page title (20px SemiBold) + subtitle (14px Regular #6b7c73)
+        - Glass search input: bg-white/50, border-white/30, rounded-10, search icon
+        - Notification bell icon with 8px green (#217346) dot indicator
+        - User avatar icon (right side)
+
+        Update frontend/src/app/(dashboard)/layout.tsx to compose sidebar + header.
+
+      STEP 3 — REVIEW (code-reviewer sub-agent):
+        Check: usePathname for active route, accessibility, responsive sidebar.
+
+      STEP 4 — VISUAL VERIFY:
+        Call mcp__Figma__get_screenshot(nodeId: "1:2") and compare.
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  # ══════════════════════════════════════════════
+  # PHASE 2: Auth + Dashboard + Upload (parallel)
+  # ══════════════════════════════════════════════
+
+  - title: "US-003: Build authentication sign-in page"
+    completed: false
+    parallel_group: 3
+    description: |
+      FIGMA NODE: 1:2521
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2521")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2521")
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, test-driven-development
+
+        Create frontend/src/app/(auth)/layout.tsx:
+        - bg-[#f8faf9] full page
+        - Two blurred atmosphere circles: top-left (345px, bg primary-05, blur-64, opacity-49), bottom-right (432px, blur-64, opacity-46)
+        - Centered content area
+
+        Create frontend/src/app/(auth)/sign-in/page.tsx:
+        - GlassCard 448px wide containing:
+        - Brand icon: 64x64 #217346 rounded-16 with document SVG, shadow
+        - "Invoice Intelligence" heading 24px SemiBold
+        - "Automate invoice processing. Verify with confidence." subtitle 14px #6b7c73
+        - Email input: label "Email", placeholder "you@restaurant.com", bg-white/50, border rgba(33,115,70,0.1), rounded-10
+        - Password input: label "Password", masked, same styling
+        - "Forgot password?" link text-[#217346]
+        - "Sign In" button: full-width, bg-[#217346], white text, rounded-10
+        - Divider: "OR CONTINUE WITH" uppercase 12px, line + text
+        - "Sign in with Google" button: bg-white/50, border primary-05, Google mail icon
+        - Footer: "Don't have an account?" + "Create account" link (#217346)
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:2521")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  - title: "US-004: Build dashboard page"
+    completed: false
+    parallel_group: 3
+    description: |
+      FIGMA NODE: 1:2
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:2")
+        Also read: frontend/src/lib/api.ts, frontend/src/components/ui/glass-card.tsx
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, vercel-react-best-practices, test-driven-development
+
+        Rebuild frontend/src/app/(dashboard)/page.tsx:
+
+        4-column stat card grid (gap-24):
+        1. Total Invoices: GlassCard, label 14px #6b7c73, count 30px SemiBold #1a1f1c, "+X% from last month" 12px with green trend arrow, document icon in 48x48 bg-primary-10 rounded-12
+        2. Processed Today: same pattern, "X pending review" subtitle, check-document icon
+        3. Total Amount: dollar amount, "+X% from last month", dollar-sign icon
+        4. Avg Processing Time: "X.X min", "-X% improvement", clock icon
+
+        Recent Invoices section (GlassCard):
+        - "Recent Invoices" 18px SemiBold + "Latest invoice processing activity" 14px subtitle
+        - Table: Invoice ID (Medium) | Vendor (Regular) | Date (#6b7c73) | Amount (Medium) | Confidence (badge) | Status (badge)
+        - Confidence: ConfidenceBadge — green "High", neutral "Medium", red "Low"
+        - Status: StatusBadge — green "Verified"/"Exported", neutral "Needs Review"
+        - Header border: rgba(33,115,70,0.1), row borders: rgba(33,115,70,0.05)
+
+        Fetch data from GET /api/dashboard/stats and GET /api/invoices?limit=5 via apiFetch.
+        Show Skeleton loading states while fetching.
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:2")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  - title: "US-005: Build upload page"
+    completed: false
+    parallel_group: 3
+    description: |
+      FIGMA NODE: 1:542
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:542")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:542")
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, test-driven-development
+
+        Rebuild frontend/src/app/(dashboard)/upload/page.tsx:
+
+        Upload Invoices GlassCard:
+        - Dashed border drop zone (border-dashed, border-2, border-primary-05, rounded-12)
+        - Upload arrow icon (Lucide Upload), "Drop your invoice files here" 16px, "Supports PDF and image files (PNG, JPG)" 14px #6b7c73
+        - "Browse Files" button: outlined, rounded-10
+        - Accept .pdf .png .jpg, max 50MB per file, validate client-side
+        - Post to POST /api/invoices/upload as multipart form
+        - Show per-file progress cards after drop
+
+        Email Inbox Integration GlassCard:
+        - "Email Inbox Integration" heading + "Not Connected" muted badge top-right
+        - "Automatically ingest invoices sent to your email" subtitle
+        - "Connect Gmail" + "Connect Outlook" outlined buttons with Lucide Mail icon
+        - "We'll request permission to read invoices from your inbox" disclaimer 12px
+        - Both buttons DISABLED with "Coming Soon" tooltip (v2 feature)
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:542")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  # ══════════════════════════════════════════════
+  # PHASE 3: Invoices + History (parallel)
+  # ══════════════════════════════════════════════
+
+  - title: "US-006: Build all invoices page"
+    completed: false
+    parallel_group: 4
+    description: |
+      FIGMA NODE: 1:308
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:308")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:308")
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, vercel-react-best-practices, test-driven-development
+
+        Rebuild frontend/src/app/(dashboard)/invoices/page.tsx:
+
+        Page header: "All Invoices" h2 + "View and manage all invoices" subtitle
+        Search bar: glass input (bg-white/50, rounded-10, search icon) + "Filters" button right side
+
+        3-column responsive card grid (3-col lg, 2-col md, 1-col sm, gap-24):
+        Each invoice card (GlassCard):
+        - Document icon: 48x48, bg-primary-10, rounded-12
+        - Three-dot menu button top-right (Lucide MoreVertical)
+        - Invoice ID bold, Vendor name, Date below
+        - Amount bold + StatusBadge right-aligned on same row
+        - Bottom row: "View" button (Lucide Eye icon, outlined) + "Export" button (Lucide Download, outlined)
+
+        "View" click navigates to /invoices/[id]
+        Fetch from GET /api/invoices with search and filter query params via apiFetch.
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:308")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  - title: "US-007: Build processing history page"
+    completed: false
+    parallel_group: 4
+    description: |
+      FIGMA NODE: 1:1049
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1049")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1049")
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, vercel-react-best-practices, test-driven-development
+
+        Rebuild frontend/src/app/(dashboard)/history/page.tsx:
+
+        Header row: "Processing History" h2 + "View and manage all processed invoices" subtitle + "Export Logs" button (Lucide Download icon, outlined, right-aligned)
+
+        Filter bar: search input ("Search by invoice ID or vendor...") + filter icon + tab buttons: All (active: bg-primary text-white rounded-full), Exported, Draft, Failed
+
+        Data table in GlassCard:
+        Columns: Invoice ID | Vendor | Invoice Date | Processed (timestamp) | Amount | Confidence (ConfidenceBadge) | Status (StatusBadge) | Destination (filename or "---")
+        Tab switching filters rows by status.
+
+        Fetch from GET /api/processing-history with filter params via apiFetch.
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1049")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  # ══════════════════════════════════════════════
+  # PHASE 4: Settings (serial — shared layout)
+  # ══════════════════════════════════════════════
+
+  - title: "US-008: Build settings general page"
+    completed: false
+    parallel_group: 5
+    description: |
+      FIGMA NODE: 1:1451
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1451")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1451")
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, test-driven-development
+
+        Create frontend/src/app/(dashboard)/settings/layout.tsx:
+        - Settings sub-navigation left panel (~250px):
+        - Items: General (Lucide Settings2), Vendor Rules (Lucide FileText), Notifications (Lucide Bell), Security (Lucide Shield)
+        - Active state: bg-primary text-white rounded-12. Inactive: text-secondary
+        - Right content area takes remaining width with padding-32
+
+        Rebuild frontend/src/app/(dashboard)/settings/page.tsx:
+        - "Business Information" GlassCard:
+          - "Business Name" input (default "My Restaurant Group")
+          - "Default Tax Rate (%)" + "Currency" inputs side-by-side (50/50)
+        - "Multi-Location Configuration" GlassCard:
+          - "Enable Multi-Location Support" toggle switch + "Track invoices by location" subtitle
+          - "Default Location" input (default "Main Location")
+        - "Save Changes" button: bottom-right, bg-primary, white text, Lucide Save icon, rounded-10
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1451")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
+
+  - title: "US-009: Build settings vendor rules page"
+    completed: false
+    parallel_group: 6
+    description: |
+      FIGMA NODE: 1:1633
+
+      STEP 1 — EXPLORE:
+        Use Explore sub-agent to call:
+        - mcp__Figma__get_design_context(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1633")
+        - mcp__Figma__get_screenshot(fileKey: "iPr9XWpUvUcvxc1zc7IjCB", nodeId: "1:1633")
+        Also read: frontend/src/app/(dashboard)/settings/layout.tsx (created in US-008)
+
+      STEP 2 — IMPLEMENT (frontend-developer sub-agent, TDD):
+        Skill: frontend-design, test-driven-development
+
+        Rebuild frontend/src/app/(dashboard)/settings/vendor-rules/page.tsx:
+
+        Settings sub-nav shows "Vendor Rules" as active.
+
+        "Vendor Rules & Alerts" heading + "Set price change thresholds for each vendor" subtitle
+        "+ Add Vendor" button: top-right, bg-primary, white text, Lucide Plus icon
+
+        Vendor cards (stacked GlassCards):
+        - "Vendor Name" text input + "Price Alert Threshold (%)" text input side-by-side
+        - Red Lucide Trash2 delete button (right side)
+        - Default vendors: Sysco Foods (10%), US Foods (15%), Restaurant Depot (12%)
+
+        "Line Item Categorization" GlassCard:
+        - "Define how line items should be categorized for accounting" subtitle
+        - Toggle switches: Food & Beverage (on), Paper Goods (on), Cleaning Supplies (on)
+        - Toggles use green (#217346) active color
+
+        Add/remove vendors dynamically via React state (useState array).
+
+      STEP 3 — REVIEW (code-reviewer sub-agent)
+      STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1633")
+
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
