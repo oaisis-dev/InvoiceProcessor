@@ -1,25 +1,10 @@
-# Invoice Intelligence Frontend — Figma to Production
-# Ralphy YAML task file
-# Figma File Key: iPr9XWpUvUcvxc1zc7IjCB
-#
-# Execution: ralphy --yaml .ralphy/invoice-intelligence-frontend.yaml --parallel --max-parallel 2 --create-pr --base-branch main
-#
-# Each task follows this loop:
-#   1. Explore agent → pull Figma context (get_design_context + get_screenshot)
-#   2. frontend-developer agent → implement with TDD
-#   3. code-reviewer agent → verify quality
-#   4. Figma MCP screenshot → visual comparison
-
 tasks:
-  # ══════════════════════════════════════════════
-  # PHASE 1: Foundation (must run first, serial)
-  # ══════════════════════════════════════════════
-
   - title: "US-001: Create design system and shared components"
-    completed: false
+    completed: true
     parallel_group: 1
-    description: |
+    description: >
       FIGMA NODES: 1:2, 1:2521 (extract patterns from Dashboard + Auth pages)
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -50,12 +35,12 @@ tasks:
         Verify TypeScript strictness, component API design, test coverage.
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
-
   - title: "US-002: Rebuild app shell — sidebar and header"
-    completed: false
+    completed: true
     parallel_group: 2
-    description: |
+    description: >
       FIGMA NODE: 1:2
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -90,16 +75,12 @@ tasks:
         Call mcp__Figma__get_screenshot(nodeId: "1:2") and compare.
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
-
-  # ══════════════════════════════════════════════
-  # PHASE 2: Auth + Dashboard + Upload (parallel)
-  # ══════════════════════════════════════════════
-
   - title: "US-003: Build authentication sign-in page"
-    completed: false
+    completed: true
     parallel_group: 3
-    description: |
+    description: >
       FIGMA NODE: 1:2521
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -128,15 +109,17 @@ tasks:
         - Footer: "Don't have an account?" + "Create account" link (#217346)
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:2521")
 
-      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
 
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-004: Build dashboard page"
-    completed: false
+    completed: true
     parallel_group: 3
-    description: |
+    description: >
       FIGMA NODE: 1:2
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -166,15 +149,17 @@ tasks:
         Show Skeleton loading states while fetching.
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:2")
 
-      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
 
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-005: Build upload page"
-    completed: false
+    completed: true
     parallel_group: 3
-    description: |
+    description: >
       FIGMA NODE: 1:542
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -202,19 +187,17 @@ tasks:
         - Both buttons DISABLED with "Coming Soon" tooltip (v2 feature)
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:542")
 
+
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
-
-  # ══════════════════════════════════════════════
-  # PHASE 3: Invoices + History (parallel)
-  # ══════════════════════════════════════════════
-
   - title: "US-006: Build all invoices page"
-    completed: false
+    completed: true
     parallel_group: 4
-    description: |
+    description: >
       FIGMA NODE: 1:308
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -241,15 +224,17 @@ tasks:
         Fetch from GET /api/invoices with search and filter query params via apiFetch.
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:308")
 
-      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
 
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-007: Build processing history page"
-    completed: false
+    completed: true
     parallel_group: 4
-    description: |
+    description: >
       FIGMA NODE: 1:1049
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -272,19 +257,17 @@ tasks:
         Fetch from GET /api/processing-history with filter params via apiFetch.
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1049")
 
+
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
-
-  # ══════════════════════════════════════════════
-  # PHASE 4: Settings (serial — shared layout)
-  # ══════════════════════════════════════════════
-
   - title: "US-008: Build settings general page"
-    completed: false
+    completed: true
     parallel_group: 5
-    description: |
+    description: >
       FIGMA NODE: 1:1451
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -310,15 +293,17 @@ tasks:
         - "Save Changes" button: bottom-right, bg-primary, white text, Lucide Save icon, rounded-10
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1451")
 
-      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
 
+      QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
   - title: "US-009: Build settings vendor rules page"
-    completed: false
+    completed: true
     parallel_group: 6
-    description: |
+    description: >
       FIGMA NODE: 1:1633
+
 
       STEP 1 — EXPLORE:
         Use Explore sub-agent to call:
@@ -349,6 +334,8 @@ tasks:
         Add/remove vendors dynamically via React state (useState array).
 
       STEP 3 — REVIEW (code-reviewer sub-agent)
+
       STEP 4 — VISUAL VERIFY: mcp__Figma__get_screenshot(nodeId: "1:1633")
+
 
       QUALITY GATES: npx tsc --noEmit && npm run lint && npm run build
