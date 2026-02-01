@@ -1,27 +1,25 @@
-from preprocessor import validate_invoice_data
+from Vendor_Processing.preprocessor import validate_invoice_data
+
 
 def test_validate_invoice_data_success():
-    meta = {
-        "invoice number": "12345",
-        "invoice date": "2024-01-01",
-        "total amt": "598.24",
-        "sub total": "580.00",
-        "tax": "10.00",
-        "miscillenoes charges": "8.24",
-        "vendor name": "Sysco",
-        "vendor address": "123 Vendor St",
-        "customer name": "ABC Inc",
-        "customer address": "456 Customer Ave"
+    invoice_data = {
+        "Invoice Information": {
+            "number": "12345",
+            "date": "2024-01-01",
+            "subtotal": "580.00",
+            "tax": "10.00",
+            "total": "598.24",
+        },
+        "Vendor Information": {"name": "Sysco", "address": "123 Vendor St"},
+        "Customer Information": {"name": "ABC Inc", "address": "456 Customer Ave"},
+        "line_items": [
+            {
+                "qty": "1",
+                "size": "65",
+                "unit": "CS",
+                "description": "Honey Pure Clover",
+                "extended_price": "113.73",
+            }
+        ],
     }
-
-    items = [
-        {
-            "description": "Honey Pure Clover",
-            "quantity number": "1",
-            "units": "CS",
-            "size": "65",
-            "line item total price": "113.73"
-        }
-    ]
-
-    assert validate_invoice_data(meta, items) == True
+    assert validate_invoice_data(invoice_data) is True

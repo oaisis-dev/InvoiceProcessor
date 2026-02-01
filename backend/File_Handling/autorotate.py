@@ -1,6 +1,7 @@
-﻿import fitz  # PyMuPDF
+﻿import logging
 import os
-import logging
+
+import fitz  # PyMuPDF
 
 log_dir = ".logs"
 os.makedirs(log_dir, exist_ok=True)

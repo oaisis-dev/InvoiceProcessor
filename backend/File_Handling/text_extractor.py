@@ -1,10 +1,11 @@
-﻿import fitz  # PyMuPDF
-from PIL import Image
-import io
-import os
-from autorotate import auto_rotate  # External helper returns whether rotation was done
-import pytesseract
+﻿import io
 import logging
+import os
+
+import fitz  # PyMuPDF
+import pytesseract
+from autorotate import auto_rotate  # External helper returns whether rotation was done
+from PIL import Image
 
 log_dir = ".logs"
 os.makedirs(log_dir, exist_ok=True)

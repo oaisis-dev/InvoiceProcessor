@@ -1,6 +1,8 @@
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 import Mail_Processing.mail as mail_module
+
 
 class TestMailProcessing(unittest.TestCase):
     # Test successful mailbox connection using mocks.

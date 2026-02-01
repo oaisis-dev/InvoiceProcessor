@@ -1,12 +1,9 @@
-﻿import logging
+import logging
+import os
+
+import fitz  # PyMuPDF
 from google.cloud import vision
 from google.oauth2 import service_account
-import fitz  # PyMuPDF
-import os
-import io
-from PIL import Image
-from collections import defaultdict
-import numpy as np
 
 log_dir = ".logs"
 os.makedirs(log_dir, exist_ok=True)
@@ -81,7 +78,7 @@ def extract_structured_text_with_google_vision(pdf_path, creds_path):
                         line = ' '.join([w[2] for w in line_words])
                         page_lines.append((line_words[0][0], line))
 
-        page_lines.sort(key=lambda l: l[0])
+        page_lines.sort(key=lambda line: line[0])
         structured_output.extend([line for _, line in page_lines])
 
     doc.close()

@@ -1,7 +1,8 @@
-import os
-from pymongo import MongoClient
-from dotenv import load_dotenv
 import logging
+import os
+
+from dotenv import load_dotenv
+from pymongo import MongoClient
 
 # Setup logging
 log_dir = ".logs"

@@ -1,8 +1,9 @@
-﻿import os
 import json
 import logging
-import requests
+import os
 from datetime import datetime, timedelta
+
+import requests
 
 # Setup logging
 log_dir = ".logs"
@@ -71,11 +72,11 @@ def is_valid_field(value, expected_type):
         return False
     if not isinstance(value, expected_type):
         try:
-            if expected_type == int:
+            if expected_type is int:
                 int(value)
-            elif expected_type == float:
+            elif expected_type is float:
                 float(value)
-            elif expected_type == str:
+            elif expected_type is str:
                 str(value)
             else:
                 return False

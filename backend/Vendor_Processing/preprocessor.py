@@ -1,5 +1,8 @@
-﻿from . import sysco
-import os,csv
+import csv
+import os
+
+from . import sysco
+
 
 def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
     vendor = vendor_name.lower().strip()
@@ -58,23 +61,24 @@ def account_mapping(line_items, mapping_file='config/AccountsMapping.csv'):
 
 '''
 if __name__ == "__main__":
-    raw = f"""                                                                                                                  
- D    1SCS   65 LB  SYS CLS HONEY PURE CLOVER GR A TSC JU PF4102  4361432 113.73          113.73                  
-                                                                                                                  
- F    1 CS   13 GAL BLU BNY ICE CREAM VANILLA PRE 10070640050014  1225267  27.73           27.73                  
-                                                                                                                  
- C    1 CS   652 OZ SMPLYOR JUICE ORANGE ORIG          A-0002625  7039838  31.99           31.99                  
-                                                                                                                  
- F    1 CS   62 LB  MRS FRI LOBSTER MEAT SENSATIONS       004610  4488276  92.83           92.83                  
-                                                                                                                  
- D    1 CS   619.6OZYELOWBD SAUCE HABANERO 100% NAT          261  3869124  39.29           39.29                  
-                                                                                                                  
- D    1 CS   465 OZ KOGIBBQ SAUCE SWEET GARLIC TERIYAKI KG3262HG  7047517  48.24           48.24                  
-                                                                                                                  
- C    1 CS   614 OZ INT DEL TOPPING COLD FOAM FRCH VAN    193067  7299972  25.32           25.32                  
-                                                                                                                  
- F    1 CS   110 LB CLRSPRG TROUT FILET BNLS NAT 5-7OZ USA 46407  7056595  59.25           59.25                  
-                                     GROUP TOTAL****                                     598.24             """
+    raw = """
+ D    1SCS   65 LB  SYS CLS HONEY PURE CLOVER GR A TSC JU PF4102  4361432 113.73          113.73
+
+ F    1 CS   13 GAL BLU BNY ICE CREAM VANILLA PRE 10070640050014  1225267  27.73           27.73
+
+ C    1 CS   652 OZ SMPLYOR JUICE ORANGE ORIG          A-0002625  7039838  31.99           31.99
+
+ F    1 CS   62 LB  MRS FRI LOBSTER MEAT SENSATIONS       004610  4488276  92.83           92.83
+
+ D    1 CS   619.6OZYELOWBD SAUCE HABANERO 100% NAT          261  3869124  39.29           39.29
+
+ D    1 CS   465 OZ KOGIBBQ SAUCE SWEET GARLIC TERIYAKI KG3262HG  7047517  48.24           48.24
+
+ C    1 CS   614 OZ INT DEL TOPPING COLD FOAM FRCH VAN    193067  7299972  25.32           25.32
+
+ F    1 CS   110 LB CLRSPRG TROUT FILET BNLS NAT 5-7OZ USA 46407  7056595  59.25           59.25
+                                     GROUP TOTAL****                                     598.24
+"""
     print(raw)
     items = preprocess_vendor_data('sysco',raw)
     print(items)

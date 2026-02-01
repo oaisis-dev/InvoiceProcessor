@@ -1,5 +1,6 @@
 ﻿import re
 
+
 def validate_quantity(qty):
     match = re.match(r"(\d+)", qty.strip())
     if match:
@@ -76,7 +77,7 @@ def preprocess(text):
 
             quantity = validate_quantity(quantity)
             pack,size = validate_pack_size(pack_size)
-            
+
             item = {
                 'loc':loc,
                 'qty':quantity,

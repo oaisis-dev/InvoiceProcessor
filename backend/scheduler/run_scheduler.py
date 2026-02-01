@@ -1,5 +1,5 @@
-from os import pipe
 from apscheduler.schedulers.background import BackgroundScheduler
+
 from scheduler.jobs import pipeline
 
 scheduler = BackgroundScheduler()
