@@ -1,7 +1,8 @@
+import importlib
 import os
 import sys
-from unittest import mock, TestCase
-import importlib
+from unittest import TestCase, mock
+
 
 class TestConnection(TestCase):
 

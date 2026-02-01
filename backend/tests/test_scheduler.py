@@ -1,7 +1,8 @@
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 import scheduler.jobs as jobs
+
 
 class TestScheduler(unittest.TestCase):
     # Test pipeline success scenario with multiple attachments

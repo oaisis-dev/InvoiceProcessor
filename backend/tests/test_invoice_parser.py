@@ -1,6 +1,5 @@
-import os
-import pytest
 from AI_Processing import gemini
+
 
 def test_extract_invoice_metadata():
     raw_text = """

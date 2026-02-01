@@ -1,9 +1,10 @@
 ﻿# scheduler/jobs.py
-from services.processor import process_invoice_file
-import Mail_Processing.mail as mail
 import concurrent.futures
 import logging
 import os
+
+import Mail_Processing.mail as mail
+from services.processor import process_invoice_file
 
 # Setup logging
 log_dir = ".logs"

@@ -1,18 +1,15 @@
 # services/processor.py
-import pandas as pd
-import AI_Processing.gemini as gemini
-import Vendor_Processing.preprocessor as preprocessor
-import File_Handling.autorotate as autorotate
-import File_Handling.file_handling as file_handling
-import AI_Processing.gv as gvision
-from db.store_metadata import store_metadata
-from db.store_lineitems import store_line_items
-from  File_Handling.autorotate import pdf_needs_rotation, auto_rotate
-from Vendor_Processing.preprocessor import validate_invoice_data
-from api.dl_api_client import convert_to_api_dict , send_invoice
-import os
 import logging
-import uuid
+import os
+
+import AI_Processing.gemini as gemini
+import AI_Processing.gv as gvision
+import File_Handling.file_handling as file_handling
+import Vendor_Processing.preprocessor as preprocessor
+from db.store_lineitems import store_line_items
+from db.store_metadata import store_metadata
+from File_Handling.autorotate import auto_rotate, pdf_needs_rotation
+from Vendor_Processing.preprocessor import validate_invoice_data
 
 # Setup logging
 log_dir = ".logs"
@@ -85,7 +82,7 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     # Classify items according to categories and map accounts
     items = classify_items(line_items)
 
-    
+
     # Flatten the data to store on file
     meta = {}
     for k, v in metadata['Invoice Information'].items():
@@ -97,9 +94,9 @@ def process_invoice_file(filename, folder="invoices/tmp"):
 
     output_excel = os.path.join(folder, f"{os.path.splitext(filename)[0]}.xlsx")
     file_handling.write_invoice_files(meta, items, output_excel)
-    
 
-    
+
+
     # Store data in DB
     ins_id = store_metadata(metadata,raw_text)
     uid = str(ins_id)

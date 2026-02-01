@@ -1,6 +1,8 @@
-from fastapi import APIRouter
-from db.connection import db
 from datetime import datetime, timezone
+
+from fastapi import APIRouter
+
+from db.connection import db
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 

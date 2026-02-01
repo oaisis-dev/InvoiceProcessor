@@ -1,11 +1,11 @@
-﻿import os
-from google.ai.generativelanguage_v1beta.types import file
-import google.generativeai as genai
-from dotenv import load_dotenv
-from typing import List, Dict
-import json5
-import re
 import logging
+import os
+import re
+from typing import Dict, List
+
+import google.generativeai as genai
+import json5
+from dotenv import load_dotenv
 
 # Configure logging
 log_dir = ".logs"
@@ -52,7 +52,7 @@ def parse_llm_output(llm_response: str) -> dict:
 
 def extract_invoice_metadata(raw_text):
     logging.info("Generating prompt for invoice metadata extraction.")
-    prompt =  f"""
+    prompt =  """
         You are an intelligent invoice reader. Given the following raw OCR-extracted text from a PDF invoice, extract the key invoice metadata in a structured JSON format.
         format:
         Invoice Information
@@ -93,7 +93,7 @@ def extract_invoice_metadata(raw_text):
 def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str]:
     """
     Classify a list of product descriptions into predefined categories.
-    
+
     Args:
         items (List[Dict]): Each dict must have 'description' and 'item_code'
 
@@ -202,7 +202,7 @@ def classify_descriptions_with_llm(items: List[Dict[str, str]]) -> Dict[str, str
 
 def vertical_file_handling(pdf_file, folder='invoices/tmp'):
     logging.info("Processing vertical file: %s", pdf_file)
-    prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
+    prompt_template = '''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
         -    number
         -    date
@@ -277,7 +277,7 @@ def vertical_file_handling(pdf_file, folder='invoices/tmp'):
         ]
         ]
         '''
-    
+
     pdf_path = os.path.join(folder, pdf_file)
     try:
         with open(pdf_path, "rb") as f:
@@ -303,7 +303,7 @@ def vertical_file_handling(pdf_file, folder='invoices/tmp'):
 
 def extract_data(raw_text):
     logging.info("Extracting data from raw text.")
-    prompt_template = f'''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
+    prompt_template = '''you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
         -    number
         -    date
