@@ -1,11 +1,13 @@
 import os
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
-from scheduler.run_scheduler import start_scheduler
-from api.routes.invoices import router as invoices_router
+
 from api.routes.dashboard import router as dashboard_router
+from api.routes.invoices import router as invoices_router
 from api.routes.processing_history import router as history_router
+from scheduler.run_scheduler import start_scheduler
 
 load_dotenv()
 

@@ -1,13 +1,14 @@
-﻿import imaplib
-import email
+﻿import email
+import imaplib
+import logging
+import mimetypes
 import os
+import smtplib
 from email.header import decode_header
 from email.message import EmailMessage
-import mimetypes
-import smtplib
-from typing import List, Dict
+from typing import Dict, List
+
 from dotenv import load_dotenv
-import logging
 
 # Setup logging
 log_dir = ".logs"

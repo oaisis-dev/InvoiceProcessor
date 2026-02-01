@@ -1,5 +1,3 @@
-import pytest
-import os
 from api.dl_api_client import get_token, is_valid_field, send_invoice
 
 

@@ -2,15 +2,10 @@ import os
 import shutil
 import tempfile
 import unittest
+
 import pandas as pd
-import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-
-
-# Import your functions from the handling subfolder
-from handling.invoice_io import write_invoice_files, save_text_to_file
-
+from File_Handling.file_handling import save_text_to_file, write_invoice_files
 
 
 class TestInvoiceIO(unittest.TestCase):

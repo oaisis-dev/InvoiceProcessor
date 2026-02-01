@@ -1,7 +1,8 @@
-﻿from collections import defaultdict
+﻿import logging
 import os
+from collections import defaultdict
+
 import pandas as pd
-import logging
 
 log_dir = ".logs"
 os.makedirs(log_dir, exist_ok=True)

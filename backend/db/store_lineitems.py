@@ -1,6 +1,7 @@
-from db.connection import db
 import logging
 import os
+
+from db.connection import db
 
 # Setup logging
 log_dir = ".logs"

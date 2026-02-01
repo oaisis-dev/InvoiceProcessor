@@ -1,0 +1,56 @@
+# Ralphy Configuration — Invoice Intelligence Frontend
+# https://github.com/michaelshimeles/ralphy
+
+project:
+  name: "InvoiceProcessor"
+  language: "TypeScript"
+  framework: "Next.js"
+  description: "AI-powered invoice processing platform for restaurant operators — implementing frontend from Figma designs"
+
+commands:
+  test: "cd frontend && npx tsc --noEmit"
+  lint: "cd frontend && npm run lint"
+  build: "cd frontend && npm run build"
+
+rules:
+  # Design System
+  - "Use design tokens from frontend/src/styles/design-tokens.css — never hardcode colors"
+  - "Use the GlassCard component for all card containers (bg-white/70, border-white/20, shadow, rounded-16)"
+  - "Use StatusBadge and ConfidenceBadge components for all status indicators"
+  - "Font is Inter (400, 500, 600) loaded via next/font/google — not Geist, not system fonts"
+  - "Primary color is #217346, text primary is #1a1f1c, text secondary is #6b7c73, page bg is #f8faf9"
+
+  # Figma MCP — CRITICAL
+  - "Before implementing any page, FIRST call mcp__Figma__get_design_context(fileKey: 'iPr9XWpUvUcvxc1zc7IjCB', nodeId: '<NODE>') to get the component structure"
+  - "Before implementing any page, ALSO call mcp__Figma__get_screenshot(fileKey: 'iPr9XWpUvUcvxc1zc7IjCB', nodeId: '<NODE>') for visual reference"
+  - "After implementing, call mcp__Figma__get_screenshot again and compare against your implementation"
+
+  # Sub-agents
+  - "Use Explore sub-agent to pull Figma context and understand existing code before writing"
+  - "Use frontend-developer sub-agent for implementation — it must follow TDD (test first)"
+  - "Use code-reviewer sub-agent after implementation to verify React best practices and accessibility"
+
+  # Skills to follow
+  - "Follow the test-driven-development skill: write failing test FIRST, then minimal code to pass, then refactor"
+  - "Follow the frontend-design skill: distinctive production-grade aesthetics, no generic AI slop"
+  - "Follow vercel-react-best-practices skill: no barrel imports, use Suspense, parallel data fetching"
+  - "Follow ui-ux-pro-max skill: WCAG AA contrast, 44px touch targets, cursor-pointer on clickables"
+
+  # Code conventions (from CLAUDE.md)
+  - "TypeScript strict mode is enabled — no any types"
+  - "Path alias @/* maps to src/*"
+  - "Use shadcn/ui components (new-york style, neutral base) — already installed"
+  - "Replace all emoji icons with Lucide React SVG icons"
+  - "Use apiFetch from frontend/src/lib/api.ts for all API calls"
+  - "ESLint uses eslint-config-next (core-web-vitals + typescript)"
+
+boundaries:
+  never_touch:
+    - "backend/**"
+    - "*.lock"
+    - ".env*"
+    - "docs/**"
+    - "node_modules/**"
+
+capabilities:
+  browser: "auto"
