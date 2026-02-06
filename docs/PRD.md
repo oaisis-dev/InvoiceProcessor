@@ -3,7 +3,7 @@
 **Product**: Invoice Intelligence (I.I.)
 **Company**: OAISIS (openoaisis.com)
 **Version**: 1.0 (MVP)
-**Last Updated**: 2026-01-31
+**Last Updated**: 2026-02-06
 **Authors**: Yaw Boateng, with input from Brent Reader, Christopher Cahill, Subbu Reddy
 
 ---
@@ -57,9 +57,9 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 
 | Role | Description |
 |------|-------------|
-| **Restaurant Operator** | Manages 1+ locations. Uploads invoices, reviews processed results, pushes to accounting system |
-| **Back-Office Staff** | Day-to-day invoice handling. Drag-and-drop upload, inline corrections, verification |
-| **Admin / Multi-Location Manager** | Manages multiple locations. Views stats, manages locations, configures vendor rules |
+| **Restaurant Operator (Location Admin)** | Runs one location. Uploads/deletes invoices for their own location, reviews results, and exports to assigned sheet destinations |
+| **Back-Office Staff** | Day-to-day invoice handling for one location. Drag-and-drop upload, inline corrections, verification. No cross-location visibility |
+| **Admin / Multi-Location Manager** | Corporate-level visibility across locations. Configures vendor rules, export routing, and oversight/audit workflows |
 
 ### 1.5 Team
 
@@ -73,6 +73,12 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 | Abhishek | Backend Dev (InvoiceProcessor) | GitHub: CGA21 |
 | Sai Sruthi | Backend Dev (InvoiceProcessor) | esaisruthi5@gmail.com |
 | Nathnael | Backend Dev / Testing | GitHub: Nathnael7 |
+
+### 1.6 Commercial Assumptions (From MVP Scope Responses)
+
+- **MVP pricing model**: flat monthly fee of **$100 per location**. Usage tiers above a threshold are a future pricing evolution.
+- **Early target groups**: Fox Restaurant Group (~100 locations) and Twin Peaks (~120 locations).
+- **Known unknowns**: exact invoice volume and vendor-format concentration are still TBD with customers.
 
 ---
 
@@ -739,12 +745,13 @@ const { data: stats } = useQuery({
 
 **When to unsubscribe:**
 - Component unmount (React useEffect cleanup)
-- All tracked invoices reach terminal state (`ready_for_review`, `failed`, `approved`, `exported`)
+- All tracked invoices reach terminal state (`ready_for_review`, `failed`, `cancelled`, `approved`, `exported`)
 - User navigates away
 
 **Terminal states** (stop watching these invoices):
 - `ready_for_review` — processing complete, waiting for human
 - `failed` — processing failed, needs intervention
+- `cancelled` — user deleted/cancelled while processing
 - `approved` — human approved
 - `exported` — pushed to spreadsheet
 
@@ -817,12 +824,14 @@ function UploadProgress({ invoiceIds }: { invoiceIds: string[] }) {
 }
 ```
 
-### 3.8 Invoice Status Flow (7 States)
+### 3.8 Invoice Status Flow (8 States)
 
 ```
 [Uploaded] --> [Queued] --> [Processing] --> [Ready for Review] --> [Approved] --> [Pushed to Excel]
                                 |
                                 +--> [Failed / Needs Manual Review]
+                                |
+                                +--> [Cancelled]
 ```
 
 | Status | Description |
@@ -830,8 +839,9 @@ function UploadProgress({ invoiceIds }: { invoiceIds: string[] }) {
 | **Uploaded** | File received (via web upload or email) |
 | **Queued** | In processing queue, waiting for pipeline slot |
 | **Processing** | OCR + AI extraction + classification in progress |
-| **Ready for Review** | Processing complete; awaiting user review/approval |
+| **Ready for Review** | Processing complete; awaiting user review/approval. Can include a "review recommended" warning if extracted totals mismatch invoice totals |
 | **Failed / Needs Manual Review** | AI extraction failed or confidence too low; requires manual intervention |
+| **Cancelled** | User removed the invoice during processing; no downstream export action |
 | **Approved** | User has reviewed and confirmed the extracted data |
 | **Pushed to Excel** | Data has been exported to the client's cloud spreadsheet |
 
@@ -1169,7 +1179,7 @@ Two ways invoices enter the system:
 Two export options:
 
 1. **Downloadable Excel file**: Generated .xlsx with standardized columns (vendor name, invoice ID, qty, item name, category, subcategory, price). User downloads from the dashboard
-2. **Cloud Excel (OneDrive/Google Sheets)**: Push to the client's existing shared workbook. Appends rows to their established sheet structure
+2. **Cloud Excel (OneDrive/Google Sheets)**: Push to admin-configured destination(s). First export writes invoice rows; correction re-exports should overwrite the existing row for that invoice (idempotent sync), not append duplicates
 
 ---
 
@@ -1226,7 +1236,7 @@ Two export options:
   - [ ] File size validation and error messages
 - [ ] Build All Invoices page (Figma page 2)
   - [ ] Searchable table (vendor name, invoice #, date, amount, status)
-  - [ ] Filter by status (all 7 states), date range, vendor
+  - [ ] Filter by status (all 8 states), date range, vendor
   - [ ] Sort by any column
   - [ ] Click row to open invoice detail/review view
 - [ ] Build Invoice Review View
@@ -1237,7 +1247,7 @@ Two export options:
   - [ ] "Export to Excel" button (download) and "Push to Sheet" button (cloud)
 - [ ] Build processing status system
   - [ ] Real-time status updates (polling or WebSocket)
-  - [ ] Status progression through 7 states
+  - [ ] Status progression through 8 states
   - [ ] Success/failure toast notifications
   - [ ] Batch progress view
 - [ ] Build REST API endpoints in FastAPI
@@ -1656,19 +1666,19 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 #### Business & Operations
 4. **"Time saved" metric** — How is this calculated for the admin dashboard? (e.g., invoices processed × avg manual time per invoice?)
 5. **Data retention policy** — How long do we keep invoice data? Are there compliance requirements from restaurant customers? Should invoices auto-delete after a period, or retain indefinitely? Need to understand customer expectations.
-6. **Cloud sheet priority** — Does the typical customer use OneDrive or Google Sheets primarily? Which API integration to prioritize? (OAuth architecture defined in §3.5)
+6. **Design-partner intake data** — Need concrete invoice volumes and dominant vendor formats for Fox Restaurant Group and Twin Peaks to size throughput and tuning work.
 
 #### User Experience & Permissions
-7. **Export destination scope** — When a restaurant connects their Google Sheet for export, is that connection org-wide (all locations export to the same sheet), per-location (each location has its own sheet), or configurable at export time? Need to understand typical accountant workflows.
-8. **Role permission matrix** — Confirmed: Back-Office Staff scoped to their location, Admins see all locations, vendor rules are admin-only. But open: Can staff approve invoices or only review? Can staff delete invoices? Need full permission matrix.
+7. **Role permission matrix (final detail)** — Confirmed: location users are location-scoped, no cross-location visibility, vendor rules are admin-managed. Still open: explicit approve/delete rights split between Location Admin vs Back-Office Staff.
+8. **Export configuration UX** — Decision is admin-managed and flexible (org-wide vs per-location). Open: exact settings UX and fallback behavior when a location has no assigned destination.
 
 #### Edge Cases
-9. **Invoice correction after export** — Decided: editing after export updates local record only, user must manually fix the sheet. But open: Should the UI warn them "this invoice was already exported, changes won't sync to your sheet"? Should re-export be an option (append corrected row)?
+9. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
 10. **Vendor onboarding** — When a new vendor starts sending invoices, how is the system configured? Just "it works" via AI, or admin adds vendor rules first? What's the expected accuracy without vendor-specific rules?
 
 #### Schema Implications (from interview)
 11. **Custom category taxonomy** — Orgs can customize their category list. Need to design: `org_categories` table? How does default OAISIS taxonomy seed new orgs? How does Gemini classification map to org-specific categories?
-12. **Vendor normalization model** — Confirmed: canonical vendor name (e.g., "Sysco") + exact extracted name (e.g., "SYSCO ATLANTA"). Need to design: separate `vendors` table? How does vendor matching work — fuzzy match on extracted name to find canonical vendor?
+12. **Future vendor roll-up analytics** — MVP stores exact extracted vendor names + human corrections. Open for v2: whether to add canonical vendor entities for cross-variant spend rollups.
 
 ### Resolved Decisions
 
@@ -1680,13 +1690,17 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Processing architecture | Two-phase: BackgroundTasks for MVP (simple, no dependencies), Cloud Tasks for production (independent requests, built-in retry, auto-scaling). Processing function is identical in both; only trigger changes. APScheduler replaced by Cloud Scheduler for email polling. | 2026-02-03 |
 | Real-time status updates | Supabase Real-time for processing progress, new invoice notifications, and invoice detail updates. Dashboard stats use 30-second polling (aggregates don't need sub-second updates). Added `processing_stage` column for granular progress within `processing` status. | 2026-02-03 |
 | Deployment topology | Vercel (frontend) + GCP Cloud Run (backend) + Supabase (DB/Auth/Storage/Real-time) + Cloud Scheduler (email polling) + Cloud Tasks (production job queue). Internal endpoints secured via IAM-based OIDC token verification (not shared secrets). Serverless throughout — costs scale with usage. | 2026-02-03 |
-| Failure accountability | Human-in-the-loop is the safety net. System assists, humans confirm. Over time, as confidence grows, human review may become optional for high-confidence extractions. | 2026-02-03 |
+| MVP pricing model | Flat monthly pricing at **$100 per location**. Usage-based tiers above a threshold are a future pricing model decision informed by production analytics. | 2026-02-05 |
+| First design partners | Initial target groups are Fox Restaurant Group (~100 locations) and Twin Peaks (~120 locations). Exact volume and vendor mix are pending discovery. | 2026-02-05 |
+| Failure accountability | Human-in-the-loop is the safety net. System assists, humans confirm, and contractual confidence-threshold constraints are out of scope for MVP. | 2026-02-05 |
 | Duplicate invoice handling | System should detect duplicates (by invoice number + vendor + date, or email message ID) and flag with a warning. Not a hard block — user can proceed if they confirm it's intentional. | 2026-02-03 |
-| Partial extraction validation | If extracted line item totals don't match invoice total, mark as "needs manual review" with specific warning (e.g., "extracted total ($4,200) doesn't match invoice total ($4,800)"). | 2026-02-03 |
-| Mid-processing cancellation | Users can cancel/delete invoices during processing. Processing function checks for `status == 'cancelled'` at each stage and aborts if true. | 2026-02-03 |
+| Partial extraction validation | MVP behavior: mark as review recommended when extracted line-item totals do not match invoice totals. Future enhancement: explicit mismatch warning with both values shown. | 2026-02-05 |
+| Mid-processing cancellation | Users can cancel/delete invoices during processing. MVP should implement the lowest-cost safe pattern (hard cancel if feasible; otherwise soft-cancel with terminal `cancelled` status). | 2026-02-05 |
+| Role boundaries | Location users can only work within their location. Admin controls vendor rules and export destination configuration, with corporate oversight across locations. | 2026-02-05 |
 | Audit trail visibility | Correction history visible to admins and anyone viewing the invoice. Invoice detail page should show a "History" section with changes. | 2026-02-03 |
-| Invoice correction after export | Editing after export updates local record only. User must manually correct the exported sheet. No auto-sync of corrections. | 2026-02-03 |
-| Vendor name normalization | Two-level model: canonical vendor (e.g., "Sysco") and exact extracted name (e.g., "SYSCO ATLANTA"). Enables consistent reporting while preserving original data. | 2026-02-03 |
+| Export destination ownership | Export routing is admin-configured and should support both per-location sheets and corporate rollups, based on customer workflow. | 2026-02-05 |
+| Invoice correction after export | Editing is allowed after export. Re-export should overwrite/update the previously exported invoice row (no duplicate append). | 2026-02-05 |
+| Vendor name normalization | MVP stores the exact extracted vendor name and allows human correction. Canonical vendor normalization is deferred. | 2026-02-05 |
 | Item-level normalization | Not needed for MVP. Category-level aggregation is sufficient. Item matching across invoices deferred to v2+. | 2026-02-03 |
 | PDF access | Only the org that uploaded it can access PDFs. OAISIS staff can access for debugging/support purposes. | 2026-02-03 |
 | Session revocation | Disabling user account is sufficient. No need for immediate session invalidation — short-lived JWTs will expire naturally. | 2026-02-03 |
