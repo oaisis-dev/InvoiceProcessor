@@ -425,6 +425,15 @@ organizations ─┬── locations
                              └── audit_logs (via resource_id)
 ```
 
+#### Finalized schema adjustments (implemented in baseline migration)
+
+Migration: `backend/db/migrations/0001_mvp_baseline.up.sql`
+
+- Added explicit `CHECK` constraints for `users.role`, `invoices.status`, `invoices.processing_stage`, `invoices.source`, and `processing_jobs.status/stage`.
+- Added canonical index set for the core query paths (`org_id + status/vendor/date/number`, invoice line item lookup, vendor-rule uniqueness, and audit timelines).
+- Added `updated_at` trigger automation on mutable tables (`organizations`, `locations`, `users`, `invoices`, `invoice_line_items`, `vendor_rules`).
+- Added RLS-ready policy function `current_user_org_id()` to support either `users.id = auth.uid()` or `users.external_id = auth.jwt()->>'sub'`.
+
 ### 3.3 Row Level Security (Multi-Tenancy)
 
 All tenant-scoped tables have RLS policies enforcing `org_id` isolation at the database level. Even if application code has a bug (missing WHERE clause), the database refuses to return data from the wrong org.
