@@ -1,0 +1,117 @@
+# Agent Workflow Runbook (Invoice Intelligence)
+
+## Goal
+Enable autonomous agents to pull backlog issues and deliver production-ready work safely while humans are offline.
+
+## Core Rules
+1. Agents may only pull issues labeled `agent:ready`.
+2. One agent may work on one issue at a time.
+3. No implementation starts without tests defined first (TDD).
+4. Every issue must include required docs updates.
+5. No merge if required quality gates fail.
+
+## Board Model
+- `Backlog`: Not ready; missing context or blocked.
+- `Todo`: Ready to be claimed.
+- `In Progress`: Claimed by one agent.
+- `In Review`: Awaiting verifier agent/human.
+- `Done`: Accepted and merged.
+
+## Labels
+- Workflow: `agent:ready`, `agent:verify`, `docs-required`, `tdd`
+- Track: `track:backend`, `track:frontend`, `track:platform`
+- Phase: `phase:foundation`, `phase:backend`, `phase:frontend`, `phase:edge`, `phase:release`
+
+## Definition of Ready (DoR)
+Issue must include:
+1. Problem/context statement.
+2. Scope boundaries and non-goals.
+3. Concrete implementation steps.
+4. Explicit success criteria.
+5. Exact required test commands.
+6. Exact docs/files to update.
+7. No unresolved blockers.
+
+## Definition of Done (DoD)
+Issue is done only when:
+1. Code implemented and linked to issue.
+2. Required tests passed and evidence posted in issue comment.
+3. Required docs updated.
+4. PR created and reviewed.
+5. Verifier confirms acceptance criteria and regression risk.
+6. Issue moved to `Done`.
+
+## Agent Pull Protocol
+1. Filter Linear by:
+   - Project: `Invoice Intelligence`
+   - State: `Todo`
+   - Label: `agent:ready`
+   - No blockers
+2. Claim issue:
+   - Move to `In Progress`
+   - Assign self
+   - Post claim comment with:
+     - approach summary
+     - test plan
+     - expected docs updates
+3. Create branch: `codex/oai-<id>-<slug>`
+4. Execute TDD loop:
+   - write/adjust failing tests
+   - implement minimal fix/feature
+   - run required tests
+   - refactor
+5. Open PR and move issue to `In Review`
+6. Post evidence comment:
+   - tests run + outputs
+   - files/docs updated
+   - known risks/follow-ups
+
+## Verifier Protocol
+1. Pull issues labeled `agent:verify` in `In Review`.
+2. Re-run required commands.
+3. Verify acceptance criteria and docs updates.
+4. If pass:
+   - approve PR
+   - remove `agent:verify`
+   - move issue to `Done`
+5. If fail:
+   - move issue back to `In Progress`
+   - add exact remediation checklist
+
+## Required Quality Gates
+
+### Backend
+- `ruff check .`
+- `mypy --ignore-missing-imports services/ api/ db/`
+- `python -m pytest tests/ -v --tb=short`
+
+### Frontend
+- `npm test`
+- `npm run lint`
+- `npx tsc --noEmit`
+- `npm run build` (CI/networked environment)
+
+## Daily Async Cadence
+1. Start of day:
+   - verify blocked issues
+   - refresh `agent:ready` set
+2. Midday:
+   - verifier sweep of `In Review`
+3. End of day:
+   - epic summary comment:
+     - completed
+     - in review
+     - blocked
+     - next pull candidates
+
+## Blocking Policy
+Move issue to `Backlog` and remove `agent:ready` if:
+1. Contract/spec ambiguity blocks implementation.
+2. External dependency/credential unavailable.
+3. Required schema/API decision unresolved.
+
+When blocked, comment with:
+1. exact blocker
+2. attempted mitigation
+3. smallest decision needed to unblock
+

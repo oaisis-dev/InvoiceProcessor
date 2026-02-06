@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "nia": {
+      "type": "http",
+      "url": "https://apigcp.trynia.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer nk_P5nOgMjhdVlhjfTTPe7BAbG5JRr50eJz"
+      },
+      "tools": [
+        "index",
+        "search",
+        "manage_resource",
+        "nia_web_search",
+        "nia_deep_research_agent"
+      ]
+    }
+  }
+}

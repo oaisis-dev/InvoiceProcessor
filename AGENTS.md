@@ -95,6 +95,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Keep functions single-purpose; avoid cross-module coupling.
 - Do not introduce new linters/formatters without updating CI and configs.
 - Prefer small, reversible changes; keep API surface stable when possible.
+- If asked to “fix” MCP configs, prefer in-place edits to `~/.codex/config.toml` over remove/re-add, and confirm sandbox/escalation needs first.
 
 ## Secrets & Config
 
