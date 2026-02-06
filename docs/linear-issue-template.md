@@ -29,6 +29,8 @@ Example: `Implement upload pipeline entrypoint with queued status transitions`
 - [ ] Criterion 2 (observable behavior)
 - [ ] Criterion 3 (observable behavior)
 
+Hard rule: if criteria are not measurable/observable, issue is not `agent:ready`.
+
 ## 5) TDD Plan
 1. Add/adjust failing tests for expected behavior.
 2. Implement minimal changes to pass tests.
@@ -73,3 +75,30 @@ Example: `Implement upload pipeline entrypoint with queued status transitions`
 - Target state flow: `Todo -> In Progress -> In Review -> Done`
 - On PR open, add `agent:verify` label and post test evidence comment.
 
+## 11) Required DoD Evidence Comment (paste into Linear)
+```md
+## Execution Evidence
+### What Changed
+- ...
+
+### Tests Run
+- `<command>` -> PASS/FAIL
+- `<command>` -> PASS/FAIL
+
+### Docs Updated
+- `<path>`
+- `<path>`
+
+### Acceptance Criteria Check
+- [x] Criterion 1
+- [x] Criterion 2
+- [x] Criterion 3
+
+### Risks / Follow-ups
+- ...
+```
+
+## 12) Quality Guardrails
+- Different actor must verify before human review/merge.
+- Agent scope is limited to this issue's acceptance criteria.
+- If required fields are missing, remove `agent:ready` and move back to backlog.

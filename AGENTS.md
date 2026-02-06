@@ -97,6 +97,15 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Prefer small, reversible changes; keep API surface stable when possible.
 - If asked to “fix” MCP configs, prefer in-place edits to `~/.codex/config.toml` over remove/re-add, and confirm sandbox/escalation needs first.
 
+## Agent Delivery Rules (Invoice Intelligence)
+
+- Linear execution assignments must only use `yaw` and `Sachin` unless explicitly changed by user.
+- Treat `agent:ready` as a hard gate: do not start implementation if acceptance criteria, required test commands, or required docs updates are missing.
+- Require a separate verifier pass (`agent:verify`) before human review.
+- Do not mark issues `Done` from agent execution; reserve final state for human-reviewed completion.
+- Every completed issue must include an evidence comment with: what changed, exact tests run, docs updated, and residual risks.
+- Keep issue scope tight: one issue, one bounded deliverable; avoid opportunistic refactors.
+
 ## Secrets & Config
 
 - Do not commit `.env` or credentials.

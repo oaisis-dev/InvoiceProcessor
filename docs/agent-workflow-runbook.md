@@ -9,6 +9,8 @@ Enable autonomous agents to pull backlog issues and deliver production-ready wor
 3. No implementation starts without tests defined first (TDD).
 4. Every issue must include required docs updates.
 5. No merge if required quality gates fail.
+6. Agents may not move issues to `Done`; only human reviewers may do that.
+7. Agent scope is limited to one issue's stated acceptance criteria (no opportunistic refactors).
 
 ## Board Model
 - `Backlog`: Not ready; missing context or blocked.
@@ -35,11 +37,12 @@ Issue must include:
 ## Definition of Done (DoD)
 Issue is done only when:
 1. Code implemented and linked to issue.
-2. Required tests passed and evidence posted in issue comment.
+2. Required tests passed and exact command outputs posted in issue comment.
 3. Required docs updated.
 4. PR created and reviewed.
-5. Verifier confirms acceptance criteria and regression risk.
-6. Issue moved to `Done`.
+5. Verifier (different actor than implementer) confirms acceptance criteria and regression risk.
+6. Evidence comment includes: what changed, tests run, docs updated, risks/follow-ups.
+7. Human reviewer moves issue to `Done`.
 
 ## Agent Pull Protocol
 1. Filter Linear by:
@@ -54,17 +57,45 @@ Issue is done only when:
      - approach summary
      - test plan
      - expected docs updates
-3. Create branch: `codex/oai-<id>-<slug>`
-4. Execute TDD loop:
+3. If issue is missing acceptance criteria, explicit test commands, or required docs updates:
+   - remove `agent:ready`
+   - move to `Backlog`
+   - add blocker comment with exact missing fields
+4. Create branch: `codex/oai-<id>-<slug>`
+5. Execute TDD loop:
    - write/adjust failing tests
    - implement minimal fix/feature
    - run required tests
    - refactor
-5. Open PR and move issue to `In Review`
-6. Post evidence comment:
+6. Open PR and move issue to `In Review`
+7. Add `agent:verify` label
+8. Post evidence comment (template below):
    - tests run + outputs
    - files/docs updated
    - known risks/follow-ups
+
+### Evidence Comment Template (Required)
+```
+## Execution Evidence
+### What Changed
+- ...
+
+### Tests Run
+- `<command>` -> PASS/FAIL
+- `<command>` -> PASS/FAIL
+
+### Docs Updated
+- `<path>`
+- `<path>`
+
+### Acceptance Criteria Check
+- [x] Criterion 1
+- [x] Criterion 2
+- [x] Criterion 3
+
+### Risks / Follow-ups
+- ...
+```
 
 ## Verifier Protocol
 1. Pull issues labeled `agent:verify` in `In Review`.
@@ -73,7 +104,7 @@ Issue is done only when:
 4. If pass:
    - approve PR
    - remove `agent:verify`
-   - move issue to `Done`
+   - move issue to `Ready for Human Review` (or equivalent human-review state)
 5. If fail:
    - move issue back to `In Progress`
    - add exact remediation checklist
@@ -114,4 +145,3 @@ When blocked, comment with:
 1. exact blocker
 2. attempted mitigation
 3. smallest decision needed to unblock
-

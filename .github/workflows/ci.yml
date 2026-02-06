@@ -34,11 +34,9 @@ jobs:
 
       - name: Type check with mypy
         run: mypy --ignore-missing-imports services/ api/ db/
-        continue-on-error: true
 
       - name: Run tests
         run: python -m pytest tests/ -v --tb=short
-        continue-on-error: true
 
   frontend:
     name: Frontend (Next.js)
