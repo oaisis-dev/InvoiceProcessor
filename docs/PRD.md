@@ -120,7 +120,7 @@ The `InvoiceProcessor` codebase implements ~80% of the **backend processing pipe
 - **Frontend**: Next.js (App Router) + TypeScript on Vercel
 - **Database**: PostgreSQL via Supabase (single database, no MongoDB)
 - **AI/OCR**: Google Cloud Vision API + Google Gemini 1.5 Flash
-- **Auth**: TBD — Supabase Auth baseline, evaluating alternatives (see §3.4)
+- **Auth**: Supabase Auth (MVP); see §3.4 for alternatives and upgrade path
 
 **Key Files**:
 
@@ -153,7 +153,7 @@ The `InvoiceProcessor` codebase implements ~80% of the **backend processing pipe
 - No audit trail
 - No multi-tenant architecture (no concept of "organizations" or "locations")
 
-### 2.3 Known Bugs (10 Critical)
+### 2.3 Known Bugs (10 Critical - RESOLVED)
 
 All documented in `FOR_YAW.md`. These must be fixed before the pipeline runs:
 
@@ -435,15 +435,21 @@ CREATE POLICY org_isolation ON invoices
   USING (org_id = (SELECT org_id FROM users WHERE id = auth.uid()));
 ```
 
-### 3.4 Authentication (TENTATIVE)
+### 3.4 Authentication
 
-**Status**: Under evaluation. The auth provider has not been finalized.
+**Decision (MVP)**: **Supabase Auth**. Native RLS integration (`auth.uid()` works out of the box), no extra vendor, supports Google + Microsoft OAuth and email/password. Org membership and roles are managed in the application `users` table, synced from or keyed to Supabase Auth users.
 
-**Baseline option**: Supabase Auth — native RLS integration, no extra vendor, supports Google + Microsoft OAuth and email/password. Org membership and roles managed in the `users` table.
+**Implementation**: Sign-in/sign-out via Supabase Auth in the Next.js frontend; protected routes with middleware; FastAPI verifies Supabase JWTs for upload, approve, and export endpoints. Sync `auth.users` to the application `users` table (or align primary key) so RLS policies resolve `org_id` correctly.
 
-**Under consideration**: Alternative auth platforms (Clerk, WorkOS, or others) for potentially richer pre-built UI components or enterprise SSO features.
+**When to consider alternatives** (post-MVP):
 
-**Key architectural constraint**: Whatever auth provider is chosen, it must issue JWTs that Supabase RLS policies can consume (via `auth.uid()`). External providers require custom JWT configuration to work with RLS.
+| Need | Alternative | Notes |
+|------|-------------|--------|
+| Richer sign-in UX, pre-built components | **Clerk** | Sync users to Postgres; put app `users.id` in custom JWT claim; configure Supabase custom JWT so `auth.uid()` reads it. Same RLS policies. |
+| Enterprise SSO (SAML, Okta, Azure AD), Directory Sync | **WorkOS** | Same JWT→RLS integration pattern as Clerk; use when a design partner requires IdP SSO. |
+| Own the auth stack, minimize SaaS | **Better Auth** | Open-source; control JWT shape and DB; configure Supabase to accept custom JWT for RLS. |
+
+**Key architectural constraint**: Any future auth provider must issue JWTs that Supabase RLS can consume (via `auth.uid()`). External providers require Supabase custom JWT configuration so the token’s subject or a custom claim maps to the application `users.id`.
 
 **Not affected by auth choice**: The Google Sheets / OneDrive integration uses separate OAuth flows with data-access scopes (e.g. `spreadsheets`, `Files.ReadWrite`). These are independent of the sign-in provider and are handled by FastAPI as distinct "Connect your spreadsheet" flows. Sign-in OAuth (identity) and API-access OAuth (data permissions) are separate token lifecycles stored in different places.
 
@@ -1145,7 +1151,7 @@ jobs:
 | 6 | **Processing History** | Timeline/log of all processing runs with success/failure |
 | 8 | **General Settings** | Organization info, branding, preferences |
 | 9 | **Vendor Rules** | Vendor field mappings + category overrides |
-| 10 | **Notifications and Security** | Auth flows (login/logout via Clerk/WorkOS) |
+| 10 | **Notifications and Security** | Auth flows (login/logout via Supabase Auth) |
 
 ### 4.2 Deferred to v2+
 
@@ -1157,7 +1163,7 @@ jobs:
 
 ### 4.3 MVP User Journey
 
-1. **Sign in** via Clerk/WorkOS (Google or Microsoft SSO)
+1. **Sign in** via Supabase Auth (Google or Microsoft SSO)
 2. **Land on Dashboard** — see stats (invoices processed today, pending review, total time saved)
 3. **Upload invoices** — drag-and-drop PDFs into the upload modal (1 or batch of 20+)
 4. **Watch progress** — batch progress bar per file (Uploaded -> Queued -> Processing)
@@ -1195,17 +1201,17 @@ Two export options:
 | AUTH-2 | Epic | SSO login for secure, easy access and auditing | High |
 | AUTH-3 | Story | As a user, I want to easily sign in and out of the I.I. app | High |
 
-**Implementation approach**: Clerk or WorkOS for authentication. Supports Google OAuth + Microsoft OAuth out of the box. Handles SSO, user management, and session handling.
+**Implementation approach**: Supabase Auth for MVP. Google OAuth + Microsoft OAuth (and optional email/password) via Supabase; user management and session handling via Supabase client. Sync auth users to application `users` table for org/location/role. Revisit Clerk or WorkOS post-MVP if richer UI or enterprise SSO is required (see §3.4).
 
 **Tasks**:
-- [ ] Integrate Clerk/WorkOS SDK with Next.js frontend
-- [ ] Set up Clerk/WorkOS project with Google + Microsoft OAuth providers
+- [ ] Integrate Supabase Auth with Next.js frontend (@supabase/ssr or @supabase/auth-helpers-nextjs)
+- [ ] Configure Supabase project: Google + Microsoft OAuth providers (and optional email/password)
 - [ ] Build sign-in page (Figma page 10 reference)
 - [ ] Build sign-out flow
-- [ ] Sync Clerk/WorkOS user data to PostgreSQL (webhook or middleware)
+- [ ] Sync Supabase auth users to PostgreSQL `users` table (trigger, edge function, or middleware)
 - [ ] Implement protected routes (middleware) in Next.js
-- [ ] Set up role-based access (User vs Admin)
-- [ ] Build FastAPI auth middleware (verify Clerk/WorkOS JWT tokens)
+- [ ] Set up role-based access (User vs Admin) via `users.role` and RLS
+- [ ] Build FastAPI auth middleware (verify Supabase JWT tokens)
 
 ### EPIC 2: Dashboard & Core UI [HIGH PRIORITY]
 
@@ -1634,7 +1640,7 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | **Database** | PostgreSQL via Supabase | **Finalized** | Single database for all data. JSONB columns for schema-flexible invoice data. Relational tables with foreign keys for multi-tenant hierarchy. MongoDB dropped — no second database needed. PostgreSQL JSONB provides equivalent document flexibility with relational integrity. See §3.2.1 for full schema. |
 | **Frontend framework** | Next.js (App Router) + TypeScript | **Finalized** | Industry standard, SSR, file-based routing, native Vercel deployment |
 | **CSS/Components** | Tailwind CSS + shadcn/ui | **Finalized** | Consistent design system, accessible components, fast iteration |
-| **Authentication** | TBD (Supabase Auth is baseline) | **TENTATIVE** | Supabase Auth is the simplest option (native RLS integration, no extra vendor). Evaluating alternatives for potentially richer pre-built components or enterprise SSO. Auth provider must issue JWTs compatible with Supabase RLS. See §3.4. |
+| **Authentication** | Supabase Auth | **Finalized** | Native RLS integration, no extra vendor, Google + Microsoft OAuth. Clerk/WorkOS/Better Auth documented as post-MVP alternatives when richer UI or enterprise SSO is needed; any alternative must issue JWTs compatible with Supabase RLS (custom JWT config). See §3.4. |
 | **Frontend hosting** | Vercel | **Finalized** | Optimal for Next.js. Preview deploys, global CDN, zero config |
 | **Backend framework** | FastAPI (Python) | **Finalized** | AI pipeline (OCR, Gemini, PyMuPDF, Pandas) is Python. FastAPI handles processing pipeline + complex business logic. Simple CRUD goes through Supabase PostgREST directly. |
 | **Backend hosting** | GCP Cloud Run | **Finalized** | Uses existing GCP credits. Auto-scales 0→N. Request timeout up to 60 min. IAM-based security for internal endpoints. See §3.9. |
@@ -1659,26 +1665,25 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 ### Open Questions
 
 #### Technical & Architecture
-1. **Authentication provider** — Supabase Auth is the baseline. Evaluating whether Clerk, WorkOS, or another provider offers enough benefit (pre-built UI, enterprise SSO) to justify the integration complexity with Supabase RLS. Decision needed before Sprint 1 auth work begins.
-2. **Figma file URL** — needed to pull exact design specs, colors, spacing, component structure.
-3. **Confidence score calculation** — How does Gemini report confidence? Custom scoring based on field completeness? Threshold for yellow vs red highlighting?
+1. **Figma file URL** — needed to pull exact design specs, colors, spacing, component structure.
+2. **Confidence score calculation** — How does Gemini report confidence? Custom scoring based on field completeness? Threshold for yellow vs red highlighting?
 
 #### Business & Operations
-4. **"Time saved" metric** — How is this calculated for the admin dashboard? (e.g., invoices processed × avg manual time per invoice?)
-5. **Data retention policy** — How long do we keep invoice data? Are there compliance requirements from restaurant customers? Should invoices auto-delete after a period, or retain indefinitely? Need to understand customer expectations.
-6. **Design-partner intake data** — Need concrete invoice volumes and dominant vendor formats for Fox Restaurant Group and Twin Peaks to size throughput and tuning work.
+3. **"Time saved" metric** — How is this calculated for the admin dashboard? (e.g., invoices processed × avg manual time per invoice?)
+4. **Data retention policy** — How long do we keep invoice data? Are there compliance requirements from restaurant customers? Should invoices auto-delete after a period, or retain indefinitely? Need to understand customer expectations.
+5. **Design-partner intake data** — Need concrete invoice volumes and dominant vendor formats for Fox Restaurant Group and Twin Peaks to size throughput and tuning work.
 
 #### User Experience & Permissions
-7. **Role permission matrix (final detail)** — Confirmed: location users are location-scoped, no cross-location visibility, vendor rules are admin-managed. Still open: explicit approve/delete rights split between Location Admin vs Back-Office Staff.
-8. **Export configuration UX** — Decision is admin-managed and flexible (org-wide vs per-location). Open: exact settings UX and fallback behavior when a location has no assigned destination.
+6. **Role permission matrix (final detail)** — Confirmed: location users are location-scoped, no cross-location visibility, vendor rules are admin-managed. Still open: explicit approve/delete rights split between Location Admin vs Back-Office Staff.
+7. **Export configuration UX** — Decision is admin-managed and flexible (org-wide vs per-location). Open: exact settings UX and fallback behavior when a location has no assigned destination.
 
 #### Edge Cases
-9. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
-10. **Vendor onboarding** — When a new vendor starts sending invoices, how is the system configured? Just "it works" via AI, or admin adds vendor rules first? What's the expected accuracy without vendor-specific rules?
+8. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
+9. **Vendor onboarding** — When a new vendor starts sending invoices, how is the system configured? Just "it works" via AI, or admin adds vendor rules first? What's the expected accuracy without vendor-specific rules?
 
 #### Schema Implications (from interview)
-11. **Custom category taxonomy** — Orgs can customize their category list. Need to design: `org_categories` table? How does default OAISIS taxonomy seed new orgs? How does Gemini classification map to org-specific categories?
-12. **Future vendor roll-up analytics** — MVP stores exact extracted vendor names + human corrections. Open for v2: whether to add canonical vendor entities for cross-variant spend rollups.
+10. **Custom category taxonomy** — Orgs can customize their category list. Need to design: `org_categories` table? How does default OAISIS taxonomy seed new orgs? How does Gemini classification map to org-specific categories?
+11. **Future vendor roll-up analytics** — MVP stores exact extracted vendor names + human corrections. Open for v2: whether to add canonical vendor entities for cross-variant spend rollups.
 
 ### Resolved Decisions
 
@@ -1712,6 +1717,7 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Geographic scope | US-only, USD, standard sales tax for MVP. No multi-currency complexity. | 2026-02-03 |
 | Rate limits | Max 20 invoices per upload batch. ~100-500 pages per org per day. Rate limiting enforced per org. | 2026-02-03 |
 | Service outage handling | If Vision/Gemini is unavailable, queue invoices with "pending - service unavailable" status and auto-retry when service recovers. | 2026-02-03 |
+| Authentication provider (MVP) | Supabase Auth. Native RLS, Google + Microsoft OAuth, no extra vendor. Clerk, WorkOS, and Better Auth documented in §3.4 as post-MVP alternatives for richer UI or enterprise SSO. | 2026-02-06 |
 
 ### Future Scope (v2+)
 
