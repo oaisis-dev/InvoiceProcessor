@@ -429,11 +429,26 @@ organizations ─┬── locations
 
 All tenant-scoped tables have RLS policies enforcing `org_id` isolation at the database level. Even if application code has a bug (missing WHERE clause), the database refuses to return data from the wrong org.
 
-Example policy:
+**Auth-provider-agnostic design**: RLS is written so it works with either Supabase Auth or a third-party provider (e.g. Clerk). The policy resolves the current user’s identity and looks up `org_id` from the application `users` table.
+
+- **Supabase Auth**: use `auth.uid()`; ensure application `users.id` aligns with Supabase auth user id (or sync from `auth.users`).
+- **Third-party (Clerk, WorkOS, etc.)**: use `auth.jwt()->>'sub'` (provider’s user id) and match on `users.external_id`. Configure the provider as a Supabase third-party auth provider so Supabase accepts its JWT.
+
+Example policies:
+
+**With Supabase Auth** (`users.id` = Supabase auth user id):
 ```sql
 CREATE POLICY org_isolation ON invoices
   USING (org_id = (SELECT org_id FROM users WHERE id = auth.uid()));
 ```
+
+**With third-party auth** (e.g. Clerk; `users.external_id` = provider user id, e.g. `auth.jwt()->>'sub'`):
+```sql
+CREATE POLICY org_isolation ON invoices
+  USING (org_id = (SELECT org_id FROM users WHERE external_id = (auth.jwt()->>'sub')));
+```
+
+Use one pattern consistently for all tenant-scoped tables; the choice is determined by the chosen auth provider (see §3.4).
 
 ### 3.4 Authentication
 
@@ -445,11 +460,11 @@ CREATE POLICY org_isolation ON invoices
 
 | Need | Alternative | Notes |
 |------|-------------|--------|
-| Richer sign-in UX, pre-built components | **Clerk** | Sync users to Postgres; put app `users.id` in custom JWT claim; configure Supabase custom JWT so `auth.uid()` reads it. Same RLS policies. |
-| Enterprise SSO (SAML, Okta, Azure AD), Directory Sync | **WorkOS** | Same JWT→RLS integration pattern as Clerk; use when a design partner requires IdP SSO. |
-| Own the auth stack, minimize SaaS | **Better Auth** | Open-source; control JWT shape and DB; configure Supabase to accept custom JWT for RLS. |
+| Richer sign-in UX, pre-built components | **Clerk** | Set up Clerk as Supabase third-party auth provider. Sync users to Postgres (`users.external_id` = Clerk user id). Use RLS with `auth.jwt()->>'sub'` and `users.external_id` (see §3.3). No custom JWT claim mapping needed. |
+| Enterprise SSO (SAML, Okta, Azure AD), Directory Sync | **WorkOS** | Same pattern as Clerk: third-party auth in Supabase, RLS on `auth.jwt()->>'sub'` and `users.external_id`. Use when a design partner requires IdP SSO. |
+| Own the auth stack, minimize SaaS | **Better Auth** | Configure Supabase to accept custom JWT; use RLS with `auth.jwt()->>'sub'` and `users.external_id`, or custom claim mapping. |
 
-**Key architectural constraint**: Any future auth provider must issue JWTs that Supabase RLS can consume (via `auth.uid()`). External providers require Supabase custom JWT configuration so the token’s subject or a custom claim maps to the application `users.id`.
+**Key architectural constraint**: The chosen auth provider must work with Supabase RLS. With **Supabase Auth**, policies use `auth.uid()` and `users.id`. With **third-party providers** (Clerk, WorkOS, Better Auth), configure the provider in Supabase and write policies using `auth.jwt()->>'sub'` and `users.external_id`. RLS is not tied to a single auth implementation (see §3.3).
 
 **Not affected by auth choice**: The Google Sheets / OneDrive integration uses separate OAuth flows with data-access scopes (e.g. `spreadsheets`, `Files.ReadWrite`). These are independent of the sign-in provider and are handled by FastAPI as distinct "Connect your spreadsheet" flows. Sign-in OAuth (identity) and API-access OAuth (data permissions) are separate token lifecycles stored in different places.
 
