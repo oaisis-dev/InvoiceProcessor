@@ -1491,6 +1491,7 @@ All bugs documented in `FOR_YAW.md` have been fixed. The pipeline is now runnabl
 
 - [ ] Fix test import paths to match actual package layout
 - [x] Add `pytest.ini` or `setup.cfg` for test configuration — `pyproject.toml [tool.pytest]` added
+- [x] Remove live external API calls from tests (Gemini stubbed; OCR mocked in unit tests)
 - [ ] Verify all 10 test files in `tests/` pass
 - [ ] Run end-to-end pipeline test with a sample invoice PDF
 
@@ -1499,17 +1500,19 @@ All bugs documented in `FOR_YAW.md` have been fixed. The pipeline is now runnabl
 REST endpoints created in `api/routes/` with FastAPI routers, wired into `app.py` with CORS middleware:
 
 - [x] Create `api/routes/` directory with FastAPI routers
-- [x] `POST /api/invoices/upload` — accept multipart file upload
-- [x] `GET /api/invoices` — list invoices (paginated, filterable)
-- [x] `GET /api/invoices/{id}` — get invoice detail
-- [x] `PUT /api/invoices/{id}` — update extracted data
-- [x] `POST /api/invoices/{id}/approve` — approve invoice
-- [x] `POST /api/invoices/{id}/export` — export to Excel
-- [x] `GET /api/invoices/{id}/status` — get processing status
-- [x] `GET /api/dashboard/stats` — dashboard metrics
-- [x] `GET /api/processing-history` — processing run history
-- [x] `GET /api/health` — health check endpoint
+- [x] `POST /api/v1/invoices/upload` — accept multipart file upload
+- [x] `GET /api/v1/invoices` — list invoices (paginated, filterable)
+- [x] `GET /api/v1/invoices/{id}` — get invoice detail
+- [x] `PUT /api/v1/invoices/{id}` — update extracted data
+- [x] `POST /api/v1/invoices/{id}/approve` — approve invoice
+- [x] `POST /api/v1/invoices/{id}/export` — export to Excel
+- [x] `GET /api/v1/invoices/{id}/status` — get processing status
+- [x] `GET /api/v1/dashboard/stats` — dashboard metrics
+- [x] `GET /api/v1/processing-history` — processing run history
+- [x] `GET /api/v1/health` — health check endpoint
 - [ ] CRUD endpoints for vendor rules and settings
+
+**Legacy alias:** `/api/...` remains temporarily available for one release and is marked deprecated.
 
 ### 7.4 Project Infrastructure — COMPLETED 2026-01-31
 
@@ -1667,6 +1670,9 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | **Authentication** | Supabase Auth | **Finalized** | Native RLS integration, no extra vendor, Google + Microsoft OAuth. Clerk/WorkOS/Better Auth documented as post-MVP alternatives when richer UI or enterprise SSO is needed; any alternative must issue JWTs compatible with Supabase RLS (custom JWT config). See §3.4. |
 | **Frontend hosting** | Vercel | **Finalized** | Optimal for Next.js. Preview deploys, global CDN, zero config |
 | **Backend framework** | FastAPI (Python) | **Finalized** | AI pipeline (OCR, Gemini, PyMuPDF, Pandas) is Python. FastAPI handles processing pipeline + complex business logic. Simple CRUD goes through Supabase PostgREST directly. |
+| **API versioning** | `/api/v1` canonical + `/api` legacy alias (one release) | **Finalized** | Versioned contracts for stability, with low-risk migration window. |
+| **Test determinism** | LLM/OCR mocked in tests | **Finalized** | No live external API dependency; stable CI runs. |
+| **Schema baseline** | Full-fidelity SQL baseline committed under `backend/db/migrations/0001_mvp_baseline.up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
 | **Backend hosting** | GCP Cloud Run | **Finalized** | Uses existing GCP credits. Auto-scales 0→N. Request timeout up to 60 min. IAM-based security for internal endpoints. See §3.9. |
 | **File storage** | Supabase Storage | **Finalized** | S3-compatible, signed URLs, integrated with Supabase Auth. PDFs uploaded from frontend → Storage, pulled by FastAPI for processing. |
 | **Real-time updates** | Supabase Real-time (Postgres WAL) | **Finalized** | Processing progress, new invoices, and invoice detail changes use real-time subscriptions. Dashboard stats use 30s polling (aggregates don't need real-time). Added `processing_stage` column for granular progress. See §3.7. |
@@ -1742,6 +1748,9 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Rate limits | Max 20 invoices per upload batch. ~100-500 pages per org per day. Rate limiting enforced per org. | 2026-02-03 |
 | Service outage handling | If Vision/Gemini is unavailable, queue invoices with "pending - service unavailable" status and auto-retry when service recovers. | 2026-02-03 |
 | Authentication provider (MVP) | Supabase Auth. Native RLS, Google + Microsoft OAuth, no extra vendor. Clerk, WorkOS, and Better Auth documented in §3.4 as post-MVP alternatives for richer UI or enterprise SSO. | 2026-02-06 |
+| API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
+| Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
+| Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
 
 ### Future Scope (v2+)
 
