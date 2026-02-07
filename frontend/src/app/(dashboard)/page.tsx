@@ -33,8 +33,8 @@ function useDashboardData() {
     async function fetchData() {
       try {
         const [statsData, invoicesData] = await Promise.all([
-          apiFetch<DashboardStats>("/api/dashboard/stats"),
-          apiFetch<RecentInvoice[]>("/api/invoices?limit=5"),
+          apiFetch<DashboardStats>("/api/v1/dashboard/stats"),
+          apiFetch<RecentInvoice[]>("/api/v1/invoices?limit=5"),
         ]);
         setStats(statsData);
         setInvoices(invoicesData);

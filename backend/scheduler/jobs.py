@@ -56,10 +56,15 @@ def pipeline():
             mail.send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
             logging.info(f"✅ Reply sent to {email['from_email']} for successful processing.")
         else:
-            mail.send_reply(
-                to_email=email["from_email"],
-                subject="Invoice Failed",
-                body="Some invoice(s) could not be processed. See attached files for review.",
-                attachments=failed_files
-            )
-            logging.warning(f"⚠️ Processing failed for some files. Sent failure reply to {email['from_email']}.")
+            send_failures = os.getenv("SEND_FAILURE_EMAILS", "").lower() in {"1", "true", "yes"}
+            if send_failures:
+                mail.send_reply(
+                    to_email=email["from_email"],
+                    subject="Invoice Failed",
+                    body="Some invoice(s) could not be processed. See attached files for review.",
+                    attachments=failed_files
+                )
+                logging.warning(
+                    "⚠️ Processing failed for some files. Sent failure reply to %s.",
+                    email["from_email"],
+                )
