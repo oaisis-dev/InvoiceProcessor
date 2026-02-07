@@ -2,8 +2,9 @@ import json
 import logging
 import os
 from datetime import datetime, timedelta
+from typing import Any
 
-import requests
+import requests  # type: ignore[import-untyped]
 
 # Setup logging
 log_dir = ".logs"
@@ -84,7 +85,7 @@ def is_valid_field(value, expected_type):
             return False
     return True
 
-def convert_to_api_dict(data: dict):
+def convert_to_api_dict(data: dict) -> dict[str, Any]:
     # prepare for api
     api_dict = {'invoiceNumber':data['Invoice Information']['number'],'invoiceDate':data['Invoice Information']['date']}
     accounts=[]
@@ -129,14 +130,18 @@ def send_invoice(data: dict, attachments: list = []):
 
     try:
         if attachments:
-            multipart_data = {
-                '': (None, json.dumps(data), 'application/json')
+            multipart_data: dict[str, tuple[object, ...]] = {
+                "": (None, json.dumps(data), "application/json")
             }
             for i, file_path in enumerate(attachments):
                 if not os.path.exists(file_path):
                     logging.warning("Attachment not found: %s", file_path)
                     continue
-                multipart_data[f"file{i}"] = open(file_path, 'rb')
+                multipart_data[f"file{i}"] = (
+                    os.path.basename(file_path),
+                    open(file_path, "rb"),
+                    "application/pdf",
+                )
 
             res = requests.post(INVOICE_URL, headers=headers, files=multipart_data)
         else:

@@ -11,22 +11,22 @@ This file guides coding agents working in this repository. Keep changes small an
 
 ## Build, Lint, Test Commands
 
-### Backend (Python) — working directory: `backend/`
+### Backend (Python 3) — working directory: `backend/`
 
 - Install deps:
-  - `python -m pip install --upgrade pip`
-  - `pip install -r requirements.txt`
-  - `pip install ruff mypy`
+  - `python3 -m pip install --upgrade pip`
+  - `python3 -m pip install -r requirements.txt`
+  - `python3 -m pip install ruff mypy`
 - Lint:
   - `ruff check .`
 - Type check:
   - `mypy --ignore-missing-imports services/ api/ db/`
 - Tests (all):
-  - `python -m pytest tests/ -v --tb=short`
+  - `python3 -m pytest tests/ -v --tb=short`
 - Single test file:
-  - `python -m pytest tests/test_processor.py -v --tb=short`
+  - `python3 -m pytest tests/test_processor.py -v --tb=short`
 - Single test by name:
-  - `python -m pytest tests/test_processor.py -k "test_process_invoice_file" -v --tb=short`
+  - `python3 -m pytest tests/test_processor.py -k "test_process_invoice_file" -v --tb=short`
 
 ### Frontend (Next.js) — working directory: `frontend/`
 

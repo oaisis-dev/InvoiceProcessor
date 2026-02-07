@@ -73,8 +73,8 @@ export default function InvoicesPage() {
     setLoading(true);
     try {
       const path = query
-        ? `/api/invoices?search=${encodeURIComponent(query)}`
-        : "/api/invoices";
+        ? `/api/v1/invoices?search=${encodeURIComponent(query)}`
+        : "/api/v1/invoices";
       const response = await apiFetch<InvoiceSummary[]>(path);
       setInvoices(response.data);
     } catch {

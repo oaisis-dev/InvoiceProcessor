@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routes.dashboard import router as dashboard_router
@@ -27,10 +27,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register API routers
-app.include_router(invoices_router)
-app.include_router(dashboard_router)
-app.include_router(history_router)
+@app.middleware("http")
+async def add_legacy_deprecation_header(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/v1"):
+        response.headers["X-API-Deprecated"] = "true"
+        response.headers["X-API-Deprecated-By"] = "use /api/v1"
+    return response
+
+# Register API routers (v1 + legacy aliases)
+app.include_router(invoices_router, prefix="/api/v1")
+app.include_router(dashboard_router, prefix="/api/v1")
+app.include_router(history_router, prefix="/api/v1")
+
+# Legacy paths (hidden from OpenAPI)
+app.include_router(invoices_router, prefix="/api", include_in_schema=False)
+app.include_router(dashboard_router, prefix="/api", include_in_schema=False)
+app.include_router(history_router, prefix="/api", include_in_schema=False)
 
 
 @app.on_event("startup")
@@ -39,6 +53,7 @@ def on_startup():
     start_scheduler()
 
 
-@app.get("/api/health")
+@app.get("/api/health", include_in_schema=False)
+@app.get("/api/v1/health")
 async def health_check():
     return {"status": "ok", "service": "invoice-intelligence"}

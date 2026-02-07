@@ -183,6 +183,8 @@ These are real issues in the repo right now. None of them are “bad engineer”
 - **Return types and types in general.** `store_metadata` returns a string; the code assumed it was something with `.uuid4()`. A one-line docstring (“Returns: str — the inserted document id”) or a type hint would have made that obvious. Same for “this dict has these keys.” Good engineers document the contract so the next person (or the same person in six months) doesn’t guess wrong.
 - **Don’t leave dead code that looks like the real API.** Two `store_metadata` definitions is confusing. One function per “job,” or clearly mark legacy/alternate versions. Dead code that looks like the real API is a trap.
 - **Placeholders in production paths.** Empty `'id': ,` in the API dict would blow up as soon as you uncomment `send_invoice`. Use `None` or a clear `TODO` and a runtime check so it fails fast with a clear message if you ever turn that path on without filling them in. “We’re not using it yet” is not a reason to leave invalid code—someone will turn it on and then debug for an hour.
+- **Tests must not depend on live APIs.** Gemini and OCR calls should be stubbed in unit tests so CI is deterministic and doesn’t require external credentials or network access. If a test touches an external dependency, mock at the module boundary.
+- **Keep a DB schema baseline in-repo.** Without a committed baseline SQL, it’s easy for the Supabase schema to drift away from the codebase. Commit a full-fidelity snapshot and document its source so future migrations have a stable anchor.
 
 ---
 
@@ -229,3 +231,13 @@ After that, run the pipeline once end-to-end and fix any remaining issues (e.g. 
 You’ve got a clear separation of concerns and a pipeline that’s easy to reason about. Once the small bugs and env/signature mismatches are fixed, it’s in good shape to extend—more vendors, more outputs, or a small API to trigger or query jobs. The architecture doesn’t need a rewrite; it needs a few targeted fixes and consistent naming. If you want, we can turn the “Quick reference” list into a concrete patch or a checklist you can tick off next time you sit down to fix these.
 
 *One last thing: the best way to “learn” this project is to run it once end-to-end (even with mocks or a test inbox), fix one bug, run again, repeat. Reading the doc gets you the map; running and fixing gets you the territory.*
+
+---
+
+## Testing Harness Stabilization (2026-02-07)
+
+- Unit tests now avoid live Gemini, Vision, and DL API calls by patching boundary methods.
+- Deterministic fixtures are centralized in `/Users/yawbt/.codex/worktrees/d1bf/InvoiceProcessor/backend/tests/conftest.py` for raw invoice text and API payloads.
+- Processor tests mock account mapping/file/DB dependencies so they validate orchestration behavior only.
+- Scheduler failure-path tests assert current behavior (failure reply with failed attachments), removing stale expectations.
+- Test harness usage and mocking conventions are documented in `/Users/yawbt/.codex/worktrees/d1bf/InvoiceProcessor/backend/tests/README.md`.
