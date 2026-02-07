@@ -294,7 +294,7 @@ describe("InvoicesPage", () => {
       render(<InvoicesPage />);
 
       await waitFor(() => {
-        expect(mockedApiFetch).toHaveBeenCalledWith("/api/invoices");
+        expect(mockedApiFetch).toHaveBeenCalledWith("/api/v1/invoices");
       });
     });
   });

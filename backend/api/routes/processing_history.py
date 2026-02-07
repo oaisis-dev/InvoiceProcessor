@@ -2,7 +2,7 @@ from fastapi import APIRouter, Query
 
 from db.connection import db
 
-router = APIRouter(prefix="/api/processing-history", tags=["processing-history"])
+router = APIRouter(prefix="/processing-history", tags=["processing-history"])
 
 
 @router.get("")

@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from db.connection import db
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 @router.get("/stats")

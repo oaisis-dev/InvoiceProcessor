@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 
 from db.connection import db
 
-router = APIRouter(prefix="/api/invoices", tags=["invoices"])
+router = APIRouter(prefix="/invoices", tags=["invoices"])
 
 UPLOAD_DIR = "invoices/tmp"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -21,24 +21,25 @@ logger = logging.getLogger(__name__)
 @router.post("/upload")
 async def upload_invoices(files: list[UploadFile] = File(...)):
     """Accept one or more PDF files and enqueue them for processing."""
-    results = []
+    results: list[dict[str, object]] = []
 
     for file in files:
-        if not file.filename.lower().endswith(".pdf"):
-            results.append({"filename": file.filename, "status": "rejected", "reason": "Only PDF files are accepted"})
+        filename = file.filename or ""
+        if not filename.lower().endswith(".pdf"):
+            results.append({"filename": filename, "status": "rejected", "reason": "Only PDF files are accepted"})
             continue
 
         file_id = str(uuid.uuid4())
-        safe_filename = f"{file_id}_{file.filename}"
+        safe_filename = f"{file_id}_{filename}"
         file_path = os.path.join(UPLOAD_DIR, safe_filename)
 
         with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
 
         # Create initial record in MongoDB with status "uploaded"
-        doc = {
+        doc: dict[str, object] = {
             "file_id": file_id,
-            "original_filename": file.filename,
+            "original_filename": filename,
             "stored_filename": safe_filename,
             "status": "uploaded",
             "metadata": None,
@@ -49,7 +50,7 @@ async def upload_invoices(files: list[UploadFile] = File(...)):
         results.append({
             "id": str(insert_result.inserted_id),
             "file_id": file_id,
-            "filename": file.filename,
+            "filename": filename,
             "status": "uploaded",
         })
 
@@ -64,7 +65,7 @@ async def list_invoices(
     limit: int = Query(20, ge=1, le=100),
 ):
     """List all invoices with optional filters and pagination."""
-    query = {}
+    query: dict[str, object] = {}
     if status:
         query["status"] = status
     if vendor:

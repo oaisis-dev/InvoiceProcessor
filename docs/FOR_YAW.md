@@ -183,6 +183,8 @@ These are real issues in the repo right now. None of them are “bad engineer”
 - **Return types and types in general.** `store_metadata` returns a string; the code assumed it was something with `.uuid4()`. A one-line docstring (“Returns: str — the inserted document id”) or a type hint would have made that obvious. Same for “this dict has these keys.” Good engineers document the contract so the next person (or the same person in six months) doesn’t guess wrong.
 - **Don’t leave dead code that looks like the real API.** Two `store_metadata` definitions is confusing. One function per “job,” or clearly mark legacy/alternate versions. Dead code that looks like the real API is a trap.
 - **Placeholders in production paths.** Empty `'id': ,` in the API dict would blow up as soon as you uncomment `send_invoice`. Use `None` or a clear `TODO` and a runtime check so it fails fast with a clear message if you ever turn that path on without filling them in. “We’re not using it yet” is not a reason to leave invalid code—someone will turn it on and then debug for an hour.
+- **Tests must not depend on live APIs.** Gemini and OCR calls should be stubbed in unit tests so CI is deterministic and doesn’t require external credentials or network access. If a test touches an external dependency, mock at the module boundary.
+- **Keep a DB schema baseline in-repo.** Without a committed baseline SQL, it’s easy for the Supabase schema to drift away from the codebase. Commit a full-fidelity snapshot and document its source so future migrations have a stable anchor.
 
 ---
 

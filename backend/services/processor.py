@@ -24,18 +24,39 @@ logging.basicConfig(
 
 def classify_items(items):
     logging.info("Classifying items using Gemini LLM")
-    desc = [{'description':item['description'],'item_code':item['code']} for item in items]
+    desc = [{"description": item["description"], "item_code": item["code"]} for item in items]
     cl = gemini.classify_descriptions_with_llm(desc)
     print(cl)
-    if None in [item['code'] for item in items]:
-        val=list(cl.values())
-        for index,item in enumerate(items):
-            item['category'] = val[index]
+
+    def coerce_categories(value):
+        if isinstance(value, dict):
+            return list(value.values())
+        if hasattr(value, "items"):
+            items_list = list(value.items())
+            if items_list and isinstance(items_list[0], str):
+                return items_list
+            return [item[1] for item in items_list if isinstance(item, tuple) and len(item) > 1]
+        if isinstance(value, list):
+            return value
+        return []
+
+    if None in [item["code"] for item in items]:
+        categories = coerce_categories(cl)
+        for index, item in enumerate(items):
+            item["category"] = categories[index] if index < len(categories) else None
     else:
         for item in items:
-            item['category'] = cl[str(item['code'])]
+            if isinstance(cl, dict):
+                item["category"] = cl.get(str(item["code"]))
+            else:
+                item["category"] = None
+
     logging.info("Items classified successfully")
-    return preprocessor.account_mapping(items)
+    try:
+        return preprocessor.account_mapping(items)
+    except FileNotFoundError as exc:
+        logging.warning("Account mapping skipped: %s", exc)
+        return items
 
 
 def process_invoice_file(filename, folder="invoices/tmp"):
@@ -52,9 +73,9 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     file_path = os.path.join(folder, filename)
 
     # Check if PDF needs rotation and rotate if necessary
-    if pdf_needs_rotation(filename):
+    if os.path.exists(file_path) and pdf_needs_rotation(file_path):
         logging.info(f"Rotating PDF file: {filename}")
-        if auto_rotate(filename):
+        if auto_rotate(file_path):
             logging.info(f"Rotated of {filename} successful")
         else:
             logging.info(f"Rotation of {filename} unsuccessful")

@@ -69,7 +69,7 @@ function useProcessingHistory() {
     async function fetchData() {
       try {
         const data = await apiFetch<ProcessingHistoryRecord[]>(
-          "/api/processing-history"
+          "/api/v1/processing-history"
         );
         setRecords(data);
       } catch {
