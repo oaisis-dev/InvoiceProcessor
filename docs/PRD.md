@@ -425,6 +425,15 @@ organizations ─┬── locations
                              └── audit_logs (via resource_id)
 ```
 
+#### Finalized schema adjustments (implemented in baseline migration)
+
+Migration: `backend/db/migrations/0001_mvp_baseline.up.sql`
+
+- Added explicit `CHECK` constraints for `users.role`, `invoices.status`, `invoices.processing_stage`, `invoices.source`, and `processing_jobs.status/stage`.
+- Added canonical index set for the core query paths (`org_id + status/vendor/date/number`, invoice line item lookup, vendor-rule uniqueness, and audit timelines).
+- Added `updated_at` trigger automation on mutable tables (`organizations`, `locations`, `users`, `invoices`, `invoice_line_items`, `vendor_rules`).
+- Added RLS-ready policy function `current_user_org_id()` to support either `users.id = auth.uid()` or `users.external_id = auth.jwt()->>'sub'`.
+
 ### 3.3 Row Level Security (Multi-Tenancy)
 
 All tenant-scoped tables have RLS policies enforcing `org_id` isolation at the database level. Even if application code has a bug (missing WHERE clause), the database refuses to return data from the wrong org.
@@ -1663,7 +1672,7 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | **Backend framework** | FastAPI (Python) | **Finalized** | AI pipeline (OCR, Gemini, PyMuPDF, Pandas) is Python. FastAPI handles processing pipeline + complex business logic. Simple CRUD goes through Supabase PostgREST directly. |
 | **API versioning** | `/api/v1` canonical + `/api` legacy alias (one release) | **Finalized** | Versioned contracts for stability, with low-risk migration window. |
 | **Test determinism** | LLM/OCR mocked in tests | **Finalized** | No live external API dependency; stable CI runs. |
-| **Schema baseline** | Full-fidelity SQL baseline committed under `backend/db/migrations/20260206142039_mvp_schema_baseline.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
+| **Schema baseline** | Full-fidelity SQL baseline committed under `backend/db/migrations/0001_mvp_baseline.up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
 | **Backend hosting** | GCP Cloud Run | **Finalized** | Uses existing GCP credits. Auto-scales 0→N. Request timeout up to 60 min. IAM-based security for internal endpoints. See §3.9. |
 | **File storage** | Supabase Storage | **Finalized** | S3-compatible, signed URLs, integrated with Supabase Auth. PDFs uploaded from frontend → Storage, pulled by FastAPI for processing. |
 | **Real-time updates** | Supabase Real-time (Postgres WAL) | **Finalized** | Processing progress, new invoices, and invoice detail changes use real-time subscriptions. Dashboard stats use 30s polling (aggregates don't need real-time). Added `processing_stage` column for granular progress. See §3.7. |
@@ -1741,7 +1750,7 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Authentication provider (MVP) | Supabase Auth. Native RLS, Google + Microsoft OAuth, no extra vendor. Clerk, WorkOS, and Better Auth documented in §3.4 as post-MVP alternatives for richer UI or enterprise SSO. | 2026-02-06 |
 | API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
 | Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
-| Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/20260206142039_mvp_schema_baseline.sql` sourced from Supabase MCP. | 2026-02-07 |
+| Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
 
 ### Future Scope (v2+)
 

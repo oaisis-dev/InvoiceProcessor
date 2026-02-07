@@ -231,3 +231,13 @@ After that, run the pipeline once end-to-end and fix any remaining issues (e.g. 
 You’ve got a clear separation of concerns and a pipeline that’s easy to reason about. Once the small bugs and env/signature mismatches are fixed, it’s in good shape to extend—more vendors, more outputs, or a small API to trigger or query jobs. The architecture doesn’t need a rewrite; it needs a few targeted fixes and consistent naming. If you want, we can turn the “Quick reference” list into a concrete patch or a checklist you can tick off next time you sit down to fix these.
 
 *One last thing: the best way to “learn” this project is to run it once end-to-end (even with mocks or a test inbox), fix one bug, run again, repeat. Reading the doc gets you the map; running and fixing gets you the territory.*
+
+---
+
+## Testing Harness Stabilization (2026-02-07)
+
+- Unit tests now avoid live Gemini, Vision, and DL API calls by patching boundary methods.
+- Deterministic fixtures are centralized in `/Users/yawbt/.codex/worktrees/d1bf/InvoiceProcessor/backend/tests/conftest.py` for raw invoice text and API payloads.
+- Processor tests mock account mapping/file/DB dependencies so they validate orchestration behavior only.
+- Scheduler failure-path tests assert current behavior (failure reply with failed attachments), removing stale expectations.
+- Test harness usage and mocking conventions are documented in `/Users/yawbt/.codex/worktrees/d1bf/InvoiceProcessor/backend/tests/README.md`.
