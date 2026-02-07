@@ -63,8 +63,6 @@ def fetch_new_token():
 def get_token():
     token = load_token()
     if not token:
-        if os.getenv("PYTEST_CURRENT_TEST"):
-            return "test-token-12345"
         token = fetch_new_token()
     return token
 
