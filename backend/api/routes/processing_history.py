@@ -5,7 +5,7 @@ from api.contracts.invoice_mappers import to_processing_history_record
 from api.contracts.invoice_models import ProcessingHistoryRecord
 from db.connection import db
 
-router = APIRouter(prefix="/api/processing-history", tags=["processing-history"])
+router = APIRouter(prefix="/processing-history", tags=["processing-history"])
 
 
 @router.get("", response_model=ApiResponse[list[ProcessingHistoryRecord]])

@@ -27,7 +27,7 @@ from api.contracts.invoice_models import (
 )
 from db.connection import db
 
-router = APIRouter(prefix="/api/invoices", tags=["invoices"])
+router = APIRouter(prefix="/invoices", tags=["invoices"])
 
 UPLOAD_DIR = "invoices/tmp"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -43,11 +43,12 @@ async def upload_invoices(files: list[UploadFile] = File(...)):
     rejected = 0
 
     for file in files:
-        if not file.filename.lower().endswith(".pdf"):
+        filename = file.filename or ""
+        if not filename.lower().endswith(".pdf"):
             rejected += 1
             results.append(
                 UploadResultItem(
-                    filename=file.filename,
+                    filename=filename,
                     status=InvoiceStatus.failed,
                     reason="Only PDF files are accepted",
                 )
@@ -55,16 +56,16 @@ async def upload_invoices(files: list[UploadFile] = File(...)):
             continue
 
         file_id = str(uuid.uuid4())
-        safe_filename = f"{file_id}_{file.filename}"
+        safe_filename = f"{file_id}_{filename}"
         file_path = os.path.join(UPLOAD_DIR, safe_filename)
 
         with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
 
         # Create initial record in MongoDB with status "uploaded"
-        doc = {
+        doc: dict[str, object] = {
             "file_id": file_id,
-            "original_filename": file.filename,
+            "original_filename": filename,
             "stored_filename": safe_filename,
             "status": "uploaded",
             "metadata": None,
@@ -77,7 +78,7 @@ async def upload_invoices(files: list[UploadFile] = File(...)):
             UploadResultItem(
                 id=str(insert_result.inserted_id),
                 file_id=file_id,
-                filename=file.filename,
+                filename=filename,
                 status=InvoiceStatus.uploaded,
             )
         )

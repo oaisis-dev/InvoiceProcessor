@@ -80,7 +80,7 @@ function useProcessingHistory() {
     async function fetchData() {
       try {
         const response = await apiFetch<ProcessingHistoryRecord[]>(
-          "/api/processing-history"
+          "/api/v1/processing-history"
         );
         setRecords(response.data);
       } catch {
@@ -137,11 +137,11 @@ export default function ProcessingHistoryPage() {
 
     if (search.trim()) {
       const query = search.toLowerCase();
-          result = result.filter(
-            (r) =>
-              r.invoice_id.toLowerCase().includes(query) ||
-              (r.vendor_name ?? "").toLowerCase().includes(query)
-          );
+      result = result.filter(
+        (r) =>
+          r.invoice_id.toLowerCase().includes(query) ||
+          (r.vendor_name ?? "").toLowerCase().includes(query)
+      );
     }
 
     return result;

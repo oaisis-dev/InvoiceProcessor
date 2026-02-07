@@ -24,10 +24,10 @@ logging.basicConfig(
 
 def classify_items(items):
     logging.info("Classifying items using Gemini LLM")
-    desc = [{'description':item['description'],'item_code':item['code']} for item in items]
+    desc = [{"description": item["description"], "item_code": item["code"]} for item in items]
     cl = gemini.classify_descriptions_with_llm(desc)
     print(cl)
-    has_none_code = any(item.get('code') is None for item in items)
+    has_none_code = any(item.get("code") is None for item in items)
 
     def _extract_categories(classification, count):
         if isinstance(classification, dict):
@@ -48,15 +48,19 @@ def classify_items(items):
     if has_none_code:
         values = _extract_categories(cl, len(items))
         for index, item in enumerate(items):
-            item['category'] = values[index]
+            item["category"] = values[index]
     else:
         for item in items:
             if isinstance(cl, dict):
-                item['category'] = cl.get(str(item.get('code')), "uncategorized")
+                item["category"] = cl.get(str(item.get("code")), "uncategorized")
             else:
-                item['category'] = "uncategorized"
+                item["category"] = "uncategorized"
     logging.info("Items classified successfully")
-    return preprocessor.account_mapping(items)
+    try:
+        return preprocessor.account_mapping(items)
+    except FileNotFoundError as exc:
+        logging.warning("Account mapping skipped: %s", exc)
+        return items
 
 
 def process_invoice_file(filename, folder="invoices/tmp"):

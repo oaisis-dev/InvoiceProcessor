@@ -1,7 +1,7 @@
 import logging
 import os
 import re
-from typing import Dict, List
+from typing import Any, Dict, List, cast
 
 import google.generativeai as genai
 import json5
@@ -26,7 +26,7 @@ _CONFIGURED = False
 
 
 def _is_test_mode() -> bool:
-    return bool(os.getenv("PYTEST_CURRENT_TEST")) or os.getenv("INVOICE_TEST_MODE") == "1"
+    return os.getenv("INVOICE_TEST_MODE") == "1"
 
 
 def _ensure_configured() -> None:
@@ -94,7 +94,7 @@ def parse_llm_output(llm_response: str) -> dict:
     cleaned = re.sub(r"^(```|''')[jJ][sS][oO][nN]\s*", "", llm_response.strip())
     cleaned = re.sub(r"(```|''')$", "", cleaned.strip())
     try:
-        parsed = json5.loads(cleaned)
+        parsed = cast(dict[str, Any], json5.loads(cleaned))
         logging.info("LLM response successfully parsed.")
         return parsed
     except Exception as e:

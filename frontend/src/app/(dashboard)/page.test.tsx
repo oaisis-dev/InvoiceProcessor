@@ -76,10 +76,10 @@ const mockedApiFetch = vi.mocked(apiFetch);
 
 function setupApiMocks() {
   mockedApiFetch.mockImplementation((path: string) => {
-    if (path === "/api/dashboard/stats") {
+    if (path === "/api/v1/dashboard/stats") {
       return Promise.resolve({ data: mockStats });
     }
-    if (path.startsWith("/api/invoices")) {
+    if (path.startsWith("/api/v1/invoices")) {
       return Promise.resolve({ data: mockInvoices });
     }
     return Promise.reject(new Error(`Unexpected path: ${path}`));
@@ -232,7 +232,7 @@ describe("DashboardPage", () => {
       render(<DashboardPage />);
 
       await waitFor(() => {
-        expect(mockedApiFetch).toHaveBeenCalledWith("/api/dashboard/stats");
+        expect(mockedApiFetch).toHaveBeenCalledWith("/api/v1/dashboard/stats");
       });
     });
 
@@ -242,7 +242,7 @@ describe("DashboardPage", () => {
 
       await waitFor(() => {
         expect(mockedApiFetch).toHaveBeenCalledWith(
-          "/api/invoices?limit=5"
+          "/api/v1/invoices?limit=5"
         );
       });
     });

@@ -43,7 +43,6 @@ class TestScheduler(unittest.TestCase):
         # Run pipeline
         jobs.pipeline()
 
-        # Failure path sends a reply with failed attachments
         mock_mail.send_reply.assert_called_once_with(
             to_email="test@example.com",
             subject="Invoice Failed",
