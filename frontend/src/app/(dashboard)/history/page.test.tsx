@@ -394,7 +394,7 @@ describe("ProcessingHistoryPage", () => {
       render(<ProcessingHistoryPage />);
 
       await waitFor(() => {
-        expect(mockedApiFetch).toHaveBeenCalledWith("/api/processing-history");
+        expect(mockedApiFetch).toHaveBeenCalledWith("/api/v1/processing-history");
       });
     });
   });

@@ -1,20 +1,21 @@
 import csv
 import os
+from typing import Any, cast
 
 from . import sysco
 
 
-def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict:
+def preprocess_vendor_data(vendor_name: str, raw_text: str) -> dict[str, Any]:
     vendor = vendor_name.lower().strip()
 
     if "sysco" in vendor:
-        return sysco.preprocess(raw_text)
-    else:
-        return {
-            "status": "unmatched_vendor",
-            "vendor": vendor,
-            "raw_text": raw_text
-        }
+        return cast(dict[str, Any], sysco.preprocess(raw_text))
+
+    return {
+        "status": "unmatched_vendor",
+        "vendor": vendor,
+        "raw_text": raw_text,
+    }
 
 def account_mapping(line_items, mapping_file='config/AccountsMapping.csv'):
     """

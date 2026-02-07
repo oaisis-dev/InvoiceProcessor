@@ -85,6 +85,5 @@ class TestProcessor(unittest.TestCase):
         mock_store_metadata.assert_called_once()
         mock_store_line_items.assert_called_once_with("mock-invoice-id", items_arg)
 
-
 if __name__ == "__main__":
     unittest.main()
