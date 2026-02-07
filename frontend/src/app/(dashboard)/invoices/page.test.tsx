@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import InvoicesPage from "./page";
-import type { RecentInvoice } from "../types";
+import type { InvoiceSummary } from "@/types/contracts";
 
 // Mock next/navigation
 const mockPush = vi.fn();
@@ -18,38 +18,38 @@ import { apiFetch } from "@/lib/api";
 
 const mockedApiFetch = vi.mocked(apiFetch);
 
-const mockInvoices: RecentInvoice[] = [
+const mockInvoices: InvoiceSummary[] = [
   {
     id: "1",
     invoice_id: "INV-2024-001",
-    vendor: "Sysco Foods",
-    date: "2024-01-21",
-    amount: 2847.5,
+    vendor_name: "Sysco Foods",
+    invoice_date: "2024-01-21",
+    total_amount: 2847.5,
     confidence: "high",
-    status: "Verified",
+    status: "approved",
   },
   {
     id: "2",
     invoice_id: "INV-2024-002",
-    vendor: "US Foods",
-    date: "2024-01-21",
-    amount: 1923.0,
+    vendor_name: "US Foods",
+    invoice_date: "2024-01-21",
+    total_amount: 1923.0,
     confidence: "medium",
-    status: "Needs Review",
+    status: "ready_for_review",
   },
   {
     id: "3",
     invoice_id: "INV-2024-003",
-    vendor: "Restaurant Depot",
-    date: "2024-01-20",
-    amount: 3456.75,
+    vendor_name: "Restaurant Depot",
+    invoice_date: "2024-01-20",
+    total_amount: 3456.75,
     confidence: "high",
-    status: "Verified",
+    status: "approved",
   },
 ];
 
-function setupApiMock(invoices: RecentInvoice[] = mockInvoices) {
-  mockedApiFetch.mockResolvedValue(invoices);
+function setupApiMock(invoices: InvoiceSummary[] = mockInvoices) {
+  mockedApiFetch.mockResolvedValue({ data: invoices });
 }
 
 beforeEach(() => {
@@ -174,10 +174,18 @@ describe("InvoicesPage", () => {
       render(<InvoicesPage />);
 
       await waitFor(() => {
-        // Two invoices share 2024-01-21
-        const jan21Elements = screen.getAllByText("2024-01-21");
+        const formatDate = (value: string) =>
+          new Date(value).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          });
+        const jan21 = formatDate("2024-01-21");
+        const jan20 = formatDate("2024-01-20");
+        // Two invoices share Jan 21, 2024
+        const jan21Elements = screen.getAllByText(jan21);
         expect(jan21Elements.length).toBe(2);
-        expect(screen.getByText("2024-01-20")).toBeInTheDocument();
+        expect(screen.getByText(jan20)).toBeInTheDocument();
       });
     });
 

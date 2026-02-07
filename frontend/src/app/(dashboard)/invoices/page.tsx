@@ -14,9 +14,13 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
-import type { RecentInvoice } from "../types";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import type { InvoiceSummary } from "@/types/contracts";
 
-function formatCurrency(amount: number): string {
+function formatCurrency(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined) {
+    return "--";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -24,19 +28,15 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-function statusToVariant(
-  status: RecentInvoice["status"]
-): "success" | "warning" | "error" {
-  switch (status) {
-    case "Verified":
-      return "success";
-    case "Exported":
-      return "success";
-    case "Needs Review":
-      return "warning";
-    default:
-      return "warning";
+function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) {
+    return "--";
   }
+  return new Date(dateStr).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 function InvoiceCardSkeleton() {
@@ -65,7 +65,7 @@ function InvoiceCardSkeleton() {
 
 export default function InvoicesPage() {
   const router = useRouter();
-  const [invoices, setInvoices] = useState<RecentInvoice[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
@@ -75,8 +75,8 @@ export default function InvoicesPage() {
       const path = query
         ? `/api/invoices?search=${encodeURIComponent(query)}`
         : "/api/invoices";
-      const data = await apiFetch<RecentInvoice[]>(path);
-      setInvoices(data);
+      const response = await apiFetch<InvoiceSummary[]>(path);
+      setInvoices(response.data);
     } catch {
       setInvoices([]);
     } finally {
@@ -188,20 +188,20 @@ export default function InvoicesPage() {
                   {invoice.invoice_id}
                 </h3>
                 <p className="text-[var(--text-sm)] leading-5 tracking-normal text-[var(--text-secondary)]">
-                  {invoice.vendor}
+                  {invoice.vendor_name ?? "--"}
                 </p>
                 <p className="text-[var(--text-sm)] leading-5 tracking-normal text-[var(--text-secondary)]">
-                  {invoice.date}
+                  {formatDate(invoice.invoice_date)}
                 </p>
               </div>
 
               {/* Amount + Status */}
               <div className="flex items-center justify-between border-t border-[var(--border-input)] pt-3">
                 <span className="text-[var(--text-lg)] font-semibold leading-7 tracking-tight text-[var(--text-primary)]">
-                  {formatCurrency(invoice.amount)}
+                  {formatCurrency(invoice.total_amount)}
                 </span>
                 <StatusBadge variant={statusToVariant(invoice.status)}>
-                  {invoice.status}
+                  {formatStatusLabel(invoice.status)}
                 </StatusBadge>
               </div>
 

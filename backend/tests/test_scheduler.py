@@ -43,8 +43,13 @@ class TestScheduler(unittest.TestCase):
         # Run pipeline
         jobs.pipeline()
 
-        # send_reply should not be called for failure (commented out in code)
-        mock_mail.send_reply.assert_not_called()
+        # Failure path sends a reply with failed attachments
+        mock_mail.send_reply.assert_called_once_with(
+            to_email="test@example.com",
+            subject="Invoice Failed",
+            body="Some invoice(s) could not be processed. See attached files for review.",
+            attachments=["invoices/tmp/file1.pdf"],
+        )
 
     # Test pipeline with multiple emails, each with their own attachments
     @patch("scheduler.jobs.mail")
