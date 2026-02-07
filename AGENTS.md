@@ -129,3 +129,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 ## Notes on Missing Rules
 
 - No `.cursor` rules or `.github/copilot-instructions.md` were found at repo root.
+
+## Agent Lessons
+
+- When asked for a more comprehensive approach, explicitly review relevant skills and call out which ones are being applied before proceeding.
