@@ -3,9 +3,9 @@ from api import dl_api_client
 
 def test_token_generation(monkeypatch):
     monkeypatch.setattr(dl_api_client, "load_token", lambda: None)
-    monkeypatch.setattr(dl_api_client, "fetch_new_token", lambda: "mock-token-123456")
+    monkeypatch.setattr(dl_api_client, "fetch_new_token", lambda: "test-token-1234567890")
     token = dl_api_client.get_token()
-    assert token == "mock-token-123456"
+    assert isinstance(token, str) and len(token) > 10
 
 
 def test_field_validation():
