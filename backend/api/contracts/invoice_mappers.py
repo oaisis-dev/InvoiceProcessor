@@ -37,7 +37,7 @@ def normalize_status(raw_status: str | None) -> InvoiceStatus:
 
 
 def _get_nested(metadata: dict[str, Any] | None, path: list[str]) -> Any:
-    current = metadata or {}
+    current: Any = metadata or {}
     for part in path:
         if not isinstance(current, dict):
             return None
