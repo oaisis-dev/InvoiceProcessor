@@ -15,25 +15,30 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiFetch } from "@/lib/api";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type {
   ProcessingHistoryRecord,
-  ProcessingHistoryStatus,
-} from "../types";
+  InvoiceStatus,
+} from "@/types/contracts";
 
-type TabFilter = "All" | ProcessingHistoryStatus;
+type TabFilter = "All" | InvoiceStatus;
 
-const TABS: TabFilter[] = ["All", "Exported", "Draft", "Failed"];
+const TABS: TabFilter[] = [
+  "All",
+  "uploaded",
+  "queued",
+  "processing",
+  "ready_for_review",
+  "failed",
+  "cancelled",
+  "approved",
+  "exported",
+];
 
-const statusVariantMap: Record<
-  ProcessingHistoryStatus,
-  "success" | "warning" | "error"
-> = {
-  Exported: "success",
-  Draft: "warning",
-  Failed: "error",
-};
-
-function formatAmount(value: number): string {
+function formatAmount(value: number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "--";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -42,7 +47,10 @@ function formatAmount(value: number): string {
   }).format(value);
 }
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) {
+    return "--";
+  }
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -50,7 +58,10 @@ function formatDate(dateStr: string): string {
   });
 }
 
-function formatTimestamp(dateStr: string): string {
+function formatTimestamp(dateStr: string | null | undefined): string {
+  if (!dateStr) {
+    return "--";
+  }
   const date = new Date(dateStr);
   return `${date.toLocaleDateString("en-US", {
     month: "short",
@@ -68,10 +79,10 @@ function useProcessingHistory() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const data = await apiFetch<ProcessingHistoryRecord[]>(
+        const response = await apiFetch<ProcessingHistoryRecord[]>(
           "/api/v1/processing-history"
         );
-        setRecords(data);
+        setRecords(response.data);
       } catch {
         // API errors are already handled by apiFetch
       } finally {
@@ -129,7 +140,7 @@ export default function ProcessingHistoryPage() {
       result = result.filter(
         (r) =>
           r.invoice_id.toLowerCase().includes(query) ||
-          r.vendor.toLowerCase().includes(query)
+          (r.vendor_name ?? "").toLowerCase().includes(query)
       );
     }
 
@@ -195,7 +206,7 @@ export default function ProcessingHistoryPage() {
                       : "border border-border-input bg-bg-page text-text-primary hover:bg-primary-05"
                   }`}
                 >
-                  {tab}
+                  {tab === "All" ? "All" : formatStatusLabel(tab)}
                 </button>
               ))}
             </div>
@@ -254,7 +265,7 @@ export default function ProcessingHistoryPage() {
                       {record.invoice_id}
                     </TableCell>
                     <TableCell className="text-[14px] text-text-primary">
-                      {record.vendor}
+                      {record.vendor_name ?? "--"}
                     </TableCell>
                     <TableCell className="text-[14px] text-text-secondary">
                       {formatDate(record.invoice_date)}
@@ -263,14 +274,18 @@ export default function ProcessingHistoryPage() {
                       {formatTimestamp(record.processed_at)}
                     </TableCell>
                     <TableCell className="text-[14px] font-medium text-text-primary">
-                      {formatAmount(record.amount)}
+                      {formatAmount(record.total_amount)}
                     </TableCell>
                     <TableCell>
-                      <ConfidenceBadge level={record.confidence} />
+                      {record.confidence ? (
+                        <ConfidenceBadge level={record.confidence} />
+                      ) : (
+                        <span className="text-[12px] text-text-secondary">--</span>
+                      )}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge variant={statusVariantMap[record.status]}>
-                        {record.status}
+                      <StatusBadge variant={statusToVariant(record.status)}>
+                        {formatStatusLabel(record.status)}
                       </StatusBadge>
                     </TableCell>
                     <TableCell className="text-[14px] text-text-secondary">

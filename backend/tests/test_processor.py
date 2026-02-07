@@ -59,10 +59,25 @@ class TestProcessor(unittest.TestCase):
         mock_extract_text.return_value = "some text"
         mock_validate_invoice_data.return_value = True
         mock_extract_data.return_value = {
-            "Invoice Information": {"number": "001"},
-            "Vendor Information": {"name": "VendorX"},
-            "Customer Information": {"name": "CustomerY"},
-            "line_items": [{"description": "item", "code": "789"}],
+            "Invoice Information": {
+                "number": "001",
+                "date": "2024-01-01",
+                "subtotal": "10.00",
+                "tax": "1.00",
+                "total": "11.00",
+            },
+            "Vendor Information": {"name": "VendorX", "address": "123 Vendor St"},
+            "Customer Information": {"name": "CustomerY", "address": "456 Customer Ave"},
+            "line_items": [
+                {
+                    "qty": "1",
+                    "size": "1",
+                    "unit": "EA",
+                    "description": "item",
+                    "extended_price": "11.00",
+                    "code": "789",
+                }
+            ],
         }
         mock_classify_items.return_value = [{"description": "item", "code": "789", "category": "catC"}]
         mock_store_metadata.return_value = "mock-invoice-id"

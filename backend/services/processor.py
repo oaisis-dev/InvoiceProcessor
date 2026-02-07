@@ -27,30 +27,34 @@ def classify_items(items):
     desc = [{"description": item["description"], "item_code": item["code"]} for item in items]
     cl = gemini.classify_descriptions_with_llm(desc)
     print(cl)
+    has_none_code = any(item.get("code") is None for item in items)
 
-    def coerce_categories(value):
-        if isinstance(value, dict):
-            return list(value.values())
-        if hasattr(value, "items"):
-            items_list = list(value.items())
-            if items_list and isinstance(items_list[0], str):
-                return items_list
-            return [item[1] for item in items_list if isinstance(item, tuple) and len(item) > 1]
-        if isinstance(value, list):
-            return value
-        return []
+    def _extract_categories(classification, count):
+        if isinstance(classification, dict):
+            values = list(classification.values())
+        elif hasattr(classification, "items"):
+            raw_items = list(classification.items())
+            if raw_items and isinstance(raw_items[0], tuple) and len(raw_items[0]) == 2:
+                values = [value for _, value in raw_items]
+            else:
+                values = list(raw_items)
+        else:
+            values = []
 
-    if None in [item["code"] for item in items]:
-        categories = coerce_categories(cl)
+        if len(values) < count:
+            values.extend(["uncategorized"] * (count - len(values)))
+        return values
+
+    if has_none_code:
+        values = _extract_categories(cl, len(items))
         for index, item in enumerate(items):
-            item["category"] = categories[index] if index < len(categories) else None
+            item["category"] = values[index]
     else:
         for item in items:
             if isinstance(cl, dict):
-                item["category"] = cl.get(str(item["code"]))
+                item["category"] = cl.get(str(item.get("code")), "uncategorized")
             else:
-                item["category"] = None
-
+                item["category"] = "uncategorized"
     logging.info("Items classified successfully")
     try:
         return preprocessor.account_mapping(items)
@@ -73,9 +77,9 @@ def process_invoice_file(filename, folder="invoices/tmp"):
     file_path = os.path.join(folder, filename)
 
     # Check if PDF needs rotation and rotate if necessary
-    if os.path.exists(file_path) and pdf_needs_rotation(file_path):
+    if os.path.exists(file_path) and pdf_needs_rotation(filename, folder=folder):
         logging.info(f"Rotating PDF file: {filename}")
-        if auto_rotate(file_path):
+        if auto_rotate(filename, folder=folder):
             logging.info(f"Rotated of {filename} successful")
         else:
             logging.info(f"Rotation of {filename} unsuccessful")

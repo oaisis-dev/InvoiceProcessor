@@ -857,23 +857,23 @@ function UploadProgress({ invoiceIds }: { invoiceIds: string[] }) {
 ### 3.8 Invoice Status Flow (8 States)
 
 ```
-[Uploaded] --> [Queued] --> [Processing] --> [Ready for Review] --> [Approved] --> [Pushed to Excel]
-                                |
-                                +--> [Failed / Needs Manual Review]
-                                |
-                                +--> [Cancelled]
+[uploaded] --> [queued] --> [processing] --> [ready_for_review] --> [approved] --> [exported]
+                                  |
+                                  +--> [failed]
+                                  |
+                                  +--> [cancelled]
 ```
 
-| Status | Description |
-|--------|-------------|
-| **Uploaded** | File received (via web upload or email) |
-| **Queued** | In processing queue, waiting for pipeline slot |
-| **Processing** | OCR + AI extraction + classification in progress |
-| **Ready for Review** | Processing complete; awaiting user review/approval. Can include a "review recommended" warning if extracted totals mismatch invoice totals |
-| **Failed / Needs Manual Review** | AI extraction failed or confidence too low; requires manual intervention |
-| **Cancelled** | User removed the invoice during processing; no downstream export action |
-| **Approved** | User has reviewed and confirmed the extracted data |
-| **Pushed to Excel** | Data has been exported to the client's cloud spreadsheet |
+| Status (API) | Description |
+|-------------|-------------|
+| **uploaded** | File received (via web upload or email) |
+| **queued** | In processing queue, waiting for pipeline slot |
+| **processing** | OCR + AI extraction + classification in progress |
+| **ready_for_review** | Processing complete; awaiting user review/approval. Can include a "review recommended" warning if extracted totals mismatch invoice totals |
+| **failed** | AI extraction failed or confidence too low; requires manual intervention |
+| **cancelled** | User removed the invoice during processing; no downstream export action |
+| **approved** | User has reviewed and confirmed the extracted data |
+| **exported** | Data has been exported to the client's cloud spreadsheet |
 
 ### 3.9 Deployment Topology
 
@@ -1386,18 +1386,37 @@ Two export options:
 2. User drops 1-N PDF files (or clicks to browse)
 3. Files are validated client-side (type: .pdf, size: < 50MB each)
 4. Files uploaded to FastAPI backend via multipart form
-5. Backend saves files, creates invoice records with status "Uploaded"
-6. Backend enqueues each file for processing (status -> "Queued")
+5. Backend saves files, creates invoice records with status `uploaded`
+6. Backend enqueues each file for processing (status -> `queued`)
 7. Frontend shows per-file progress cards:
    - File name, upload timestamp
    - Status badge (progresses through states)
-   - Progress bar during "Processing" state
-8. As each file completes, status updates to "Ready for Review" or "Failed"
+   - Progress bar during `processing`
+8. As each file completes, status updates to `ready_for_review` or `failed`
 9. User clicks any completed file to open the Review view
 
-### 6.2 Invoice Review & Approval Flow
+### 6.2 API Contracts (Frontend ↔ Backend)
 
-**Trigger**: User clicks an invoice in "Ready for Review" status
+**Response Envelope**:
+All JSON endpoints return `ApiResponse<T>` with optional pagination metadata.
+
+```
+{
+  "data": { ... },
+  "meta": {
+    "pagination": { "total": 0, "skip": 0, "limit": 20, "has_more": false }
+  }
+}
+```
+
+**Canonical Statuses** (used across UI + API):
+`uploaded`, `queued`, `processing`, `ready_for_review`, `failed`, `cancelled`, `approved`, `exported`.
+
+See `docs/api-contracts.md` for full endpoint payloads.
+
+### 6.3 Invoice Review & Approval Flow
+
+**Trigger**: User clicks an invoice in `ready_for_review` status
 
 **Layout**: Side-by-side view
 - **Left panel**: PDF viewer (embedded PDF renderer, paginated)
@@ -1410,34 +1429,34 @@ Two export options:
 - All fields are editable inline (click to edit)
 
 **Actions**:
-- "Approve" — sets status to "Approved", records audit event
+- "Approve" — sets status to `approved`, records audit event
 - "Download Excel" — generates .xlsx and triggers browser download
-- "Push to Sheet" — sends data to connected cloud spreadsheet, sets status to "Pushed"
-- "Reject" — sends back to "Failed/Needs Manual Review" with optional note
+- "Push to Sheet" — sends data to connected cloud spreadsheet, sets status to `exported`
+- "Reject" — sends back to `failed` with optional note
 
-### 6.3 Error Handling & Retry Flow
+### 6.4 Error Handling & Retry Flow
 
 **When AI extraction fails**:
 1. First attempt: Standard Gemini extraction with current prompts
 2. Retry: Enhanced prompts (more context, different temperature settings)
-3. If retry fails: Mark invoice as "Failed / Needs Manual Review"
+3. If retry fails: Mark invoice as `failed`
 4. User sees the original PDF and an empty/partially-filled form
 5. User can manually enter data or re-upload a cleaner scan
 6. System notifies user of failure (in-app notification + optional email)
 
-### 6.4 Batch Processing
+### 6.5 Batch Processing
 
 **When user uploads 20 files at once**:
-1. All files enter "Uploaded" state simultaneously
+1. All files enter `uploaded` state simultaneously
 2. Backend processes files in parallel (ThreadPoolExecutor, configurable concurrency)
 3. Frontend shows a batch progress view:
    - Total files: 20
    - Completed: X / 20
    - Per-file status cards with individual progress
-4. As each file completes, its status updates independently
+4. As each file completes, its status updates independently (to `ready_for_review` or `failed`)
 5. User can review completed invoices while others are still processing
 
-### 6.5 Cloud Excel Export
+### 6.6 Cloud Excel Export
 
 **Target**: Client's existing shared OneDrive workbook or Google Sheet
 
@@ -1450,7 +1469,7 @@ Two export options:
 3. System detects existing columns and maps them
 4. On "Push to Sheet", data is appended as new rows
 
-### 6.6 Vendor Rules Engine
+### 6.7 Vendor Rules Engine
 
 **Purpose**: Override AI behavior for known vendors
 

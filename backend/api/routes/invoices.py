@@ -8,6 +8,23 @@ from bson import ObjectId
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
+from api.contracts.envelope import ApiMeta, ApiResponse, PaginationMeta
+from api.contracts.invoice_mappers import (
+    normalize_status,
+    to_invoice_detail,
+    to_invoice_status_payload,
+    to_invoice_summary,
+)
+from api.contracts.invoice_models import (
+    ApproveResult,
+    InvoiceDetail,
+    InvoiceStatus,
+    InvoiceStatusPayload,
+    InvoiceSummary,
+    UpdateResult,
+    UploadResult,
+    UploadResultItem,
+)
 from db.connection import db
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
@@ -18,15 +35,24 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 logger = logging.getLogger(__name__)
 
 
-@router.post("/upload")
+@router.post("/upload", response_model=ApiResponse[UploadResult])
 async def upload_invoices(files: list[UploadFile] = File(...)):
     """Accept one or more PDF files and enqueue them for processing."""
-    results: list[dict[str, object]] = []
+    results: list[UploadResultItem] = []
+    accepted = 0
+    rejected = 0
 
     for file in files:
         filename = file.filename or ""
         if not filename.lower().endswith(".pdf"):
-            results.append({"filename": filename, "status": "rejected", "reason": "Only PDF files are accepted"})
+            rejected += 1
+            results.append(
+                UploadResultItem(
+                    filename=filename,
+                    status=InvoiceStatus.failed,
+                    reason="Only PDF files are accepted",
+                )
+            )
             continue
 
         file_id = str(uuid.uuid4())
@@ -47,43 +73,78 @@ async def upload_invoices(files: list[UploadFile] = File(...)):
         }
         insert_result = db["invoice_metadata"].insert_one(doc)
 
-        results.append({
-            "id": str(insert_result.inserted_id),
-            "file_id": file_id,
-            "filename": filename,
-            "status": "uploaded",
-        })
+        accepted += 1
+        results.append(
+            UploadResultItem(
+                id=str(insert_result.inserted_id),
+                file_id=file_id,
+                filename=filename,
+                status=InvoiceStatus.uploaded,
+            )
+        )
 
-    return {"uploaded": len(results), "results": results}
+    payload = UploadResult(accepted=accepted, rejected=rejected, results=results)
+    return ApiResponse(data=payload)
 
 
-@router.get("")
+@router.get("", response_model=ApiResponse[list[InvoiceSummary]])
 async def list_invoices(
     status: Optional[str] = Query(None, description="Filter by status"),
     vendor: Optional[str] = Query(None, description="Filter by vendor name"),
+    search: Optional[str] = Query(None, description="Search invoice number or vendor"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ):
     """List all invoices with optional filters and pagination."""
-    query: dict[str, object] = {}
-    if status:
-        query["status"] = status
-    if vendor:
-        query["metadata.Vendor Information.name"] = {"$regex": vendor, "$options": "i"}
-
     collection = db["invoice_metadata"]
-    total = collection.count_documents(query)
-    cursor = collection.find(query).skip(skip).limit(limit).sort("_id", -1)
+    cursor = collection.find({}).sort("_id", -1)
+    docs = list(cursor)
 
-    invoices = []
-    for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        invoices.append(doc)
+    status_filter: InvoiceStatus | None = None
+    if status:
+        try:
+            status_filter = InvoiceStatus(status)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid status filter")
 
-    return {"total": total, "skip": skip, "limit": limit, "invoices": invoices}
+    if status_filter:
+        docs = [doc for doc in docs if normalize_status(doc.get("status")) == status_filter]
+
+    if vendor:
+        vendor_lower = vendor.lower()
+        docs = [
+            doc
+            for doc in docs
+            if vendor_lower in str(doc.get("metadata", {}).get("Vendor Information", {}).get("name", "")).lower()
+        ]
+
+    if search:
+        query = search.lower()
+        filtered = []
+        for doc in docs:
+            vendor_name = str(doc.get("metadata", {}).get("Vendor Information", {}).get("name", "")).lower()
+            invoice_number = str(doc.get("metadata", {}).get("Invoice Information", {}).get("number", "")).lower()
+            if query in vendor_name or query in invoice_number:
+                filtered.append(doc)
+        docs = filtered
+
+    total = len(docs)
+    page_docs = docs[skip : skip + limit]
+    invoices = [to_invoice_summary(doc) for doc in page_docs]
+
+    meta = ApiMeta(
+        pagination=PaginationMeta(
+            total=total,
+            skip=skip,
+            limit=limit,
+            has_more=skip + limit < total,
+        )
+    )
+
+    return ApiResponse(data=invoices, meta=meta)
 
 
-@router.get("/{invoice_id}")
+@router.get("/{invoice_id}", response_model=ApiResponse[InvoiceDetail])
 async def get_invoice(invoice_id: str):
     """Get a single invoice with its metadata and line items."""
     try:
@@ -95,18 +156,16 @@ async def get_invoice(invoice_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    doc["_id"] = str(doc["_id"])
-
     # Fetch associated line items
     line_items = list(db["invoice_lineitems"].find({"invoice_id": invoice_id}))
     for item in line_items:
         item["_id"] = str(item["_id"])
 
-    doc["line_items"] = line_items
-    return doc
+    detail = to_invoice_detail(doc, line_items)
+    return ApiResponse(data=detail)
 
 
-@router.put("/{invoice_id}")
+@router.put("/{invoice_id}", response_model=ApiResponse[UpdateResult])
 async def update_invoice(invoice_id: str, updates: dict):
     """Update extracted invoice data (for user corrections)."""
     try:
@@ -118,10 +177,11 @@ async def update_invoice(invoice_id: str, updates: dict):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    return {"updated": True, "modified_count": result.modified_count}
+    payload = UpdateResult(updated=True, modified_count=result.modified_count)
+    return ApiResponse(data=payload)
 
 
-@router.post("/{invoice_id}/approve")
+@router.post("/{invoice_id}/approve", response_model=ApiResponse[ApproveResult])
 async def approve_invoice(invoice_id: str):
     """Mark an invoice as approved after user review."""
     try:
@@ -136,7 +196,8 @@ async def approve_invoice(invoice_id: str):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    return {"approved": True, "invoice_id": invoice_id}
+    payload = ApproveResult(id=invoice_id, status=InvoiceStatus.approved)
+    return ApiResponse(data=payload)
 
 
 @router.post("/{invoice_id}/export")
@@ -158,7 +219,7 @@ async def export_invoice(invoice_id: str):
     if not os.path.exists(excel_path):
         raise HTTPException(status_code=404, detail="Excel file not yet generated. Process the invoice first.")
 
-    db["invoice_metadata"].update_one({"_id": oid}, {"$set": {"status": "pushed_to_excel"}})
+    db["invoice_metadata"].update_one({"_id": oid}, {"$set": {"status": "exported"}})
 
     return FileResponse(
         path=excel_path,
@@ -167,7 +228,7 @@ async def export_invoice(invoice_id: str):
     )
 
 
-@router.get("/{invoice_id}/status")
+@router.get("/{invoice_id}/status", response_model=ApiResponse[InvoiceStatusPayload])
 async def get_invoice_status(invoice_id: str):
     """Get current processing status of an invoice."""
     try:
@@ -179,4 +240,5 @@ async def get_invoice_status(invoice_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
-    return {"invoice_id": invoice_id, "status": doc.get("status", "unknown")}
+    payload = to_invoice_status_payload(doc, invoice_id)
+    return ApiResponse(data=payload)
