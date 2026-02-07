@@ -56,7 +56,7 @@ def pipeline():
             mail.send_reply(email["from_email"], "Invoice Received", "Your invoice(s) has been sent for processing.")
             logging.info(f"✅ Reply sent to {email['from_email']} for successful processing.")
         else:
-            send_failures = os.getenv("SEND_FAILURE_EMAILS", "").lower() in {"1", "true", "yes"}
+            send_failures = os.getenv("SEND_FAILURE_EMAILS", "true").lower() in {"1", "true", "yes"}
             if send_failures:
                 mail.send_reply(
                     to_email=email["from_email"],
