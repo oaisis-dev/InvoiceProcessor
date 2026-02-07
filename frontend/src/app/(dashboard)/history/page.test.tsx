@@ -1,51 +1,51 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import ProcessingHistoryPage from "./page";
-import type { ProcessingHistoryRecord } from "../types";
+import type { ProcessingHistoryRecord } from "@/types/contracts";
 
 const mockRecords: ProcessingHistoryRecord[] = [
   {
     id: "1",
     invoice_id: "INV-001",
-    vendor: "US Foods",
+    vendor_name: "US Foods",
     invoice_date: "2024-12-15",
     processed_at: "2024-12-15T14:30:00Z",
-    amount: 2847.5,
+    total_amount: 2847.5,
     confidence: "high",
-    status: "Exported",
+    status: "exported",
     destination: "Restaurant_Invoices.xlsx",
   },
   {
     id: "2",
     invoice_id: "INV-002",
-    vendor: "Sysco Corp",
+    vendor_name: "Sysco Corp",
     invoice_date: "2024-12-14",
     processed_at: "2024-12-14T10:15:00Z",
-    amount: 1890.5,
+    total_amount: 1890.5,
     confidence: "medium",
-    status: "Draft",
+    status: "ready_for_review",
     destination: null,
   },
   {
     id: "3",
     invoice_id: "INV-003",
-    vendor: "Performance Food",
+    vendor_name: "Performance Food",
     invoice_date: "2024-12-13",
     processed_at: "2024-12-13T09:00:00Z",
-    amount: 3200.0,
+    total_amount: 3200.0,
     confidence: "low",
-    status: "Failed",
+    status: "failed",
     destination: null,
   },
   {
     id: "4",
     invoice_id: "INV-004",
-    vendor: "Gordon Food Svc",
+    vendor_name: "Gordon Food Svc",
     invoice_date: "2024-12-12",
     processed_at: "2024-12-12T16:45:00Z",
-    amount: 1560.75,
+    total_amount: 1560.75,
     confidence: "high",
-    status: "Exported",
+    status: "exported",
     destination: "December_Exports.xlsx",
   },
 ];
@@ -59,7 +59,7 @@ import { apiFetch } from "@/lib/api";
 const mockedApiFetch = vi.mocked(apiFetch);
 
 function setupApiMocks(records: ProcessingHistoryRecord[] = mockRecords) {
-  mockedApiFetch.mockImplementation(() => Promise.resolve(records));
+  mockedApiFetch.mockImplementation(() => Promise.resolve({ data: records }));
 }
 
 beforeEach(() => {
@@ -115,7 +115,7 @@ describe("ProcessingHistoryPage", () => {
           screen.getByRole("button", { name: "Exported" })
         ).toBeInTheDocument();
         expect(
-          screen.getByRole("button", { name: "Draft" })
+          screen.getByRole("button", { name: "Ready for Review" })
         ).toBeInTheDocument();
         expect(
           screen.getByRole("button", { name: "Failed" })
@@ -248,7 +248,7 @@ describe("ProcessingHistoryPage", () => {
       });
     });
 
-    it("filters rows when Draft tab is clicked", async () => {
+    it("filters rows when Ready for Review tab is clicked", async () => {
       setupApiMocks();
       render(<ProcessingHistoryPage />);
 
@@ -256,7 +256,7 @@ describe("ProcessingHistoryPage", () => {
         expect(screen.getByText("INV-002")).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "Draft" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ready for Review" }));
 
       await waitFor(() => {
         expect(screen.getByText("INV-002")).toBeInTheDocument();

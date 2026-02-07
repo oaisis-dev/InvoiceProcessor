@@ -22,22 +22,23 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiFetch } from "@/lib/api";
-import type { DashboardStats, RecentInvoice } from "./types";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import type { DashboardStats, InvoiceSummary } from "@/types/contracts";
 
 function useDashboardData() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [invoices, setInvoices] = useState<RecentInvoice[] | null>(null);
+  const [invoices, setInvoices] = useState<InvoiceSummary[] | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchData() {
       try {
-        const [statsData, invoicesData] = await Promise.all([
+        const [statsResponse, invoicesResponse] = await Promise.all([
           apiFetch<DashboardStats>("/api/dashboard/stats"),
-          apiFetch<RecentInvoice[]>("/api/invoices?limit=5"),
+          apiFetch<InvoiceSummary[]>("/api/invoices?limit=5"),
         ]);
-        setStats(statsData);
-        setInvoices(invoicesData);
+        setStats(statsResponse.data);
+        setInvoices(invoicesResponse.data);
       } catch {
         // API errors are already handled by apiFetch
       } finally {
@@ -50,7 +51,10 @@ function useDashboardData() {
   return { stats, invoices, loading };
 }
 
-function formatCurrency(value: number): string {
+function formatCurrency(value: number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "--";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -59,7 +63,10 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
-function formatAmount(value: number): string {
+function formatAmount(value: number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "--";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -68,22 +75,16 @@ function formatAmount(value: number): string {
   }).format(value);
 }
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) {
+    return "--";
+  }
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
-
-const statusVariantMap: Record<
-  RecentInvoice["status"],
-  "success" | "warning"
-> = {
-  Verified: "success",
-  Exported: "success",
-  "Needs Review": "warning",
-};
 
 interface StatCardProps {
   label: string;
@@ -180,14 +181,14 @@ export default function DashboardPage() {
             <StatCard
               label="Total Invoices"
               value={stats.total_invoices.toLocaleString()}
-              subtitle={`+${stats.total_invoices_change}% from last month`}
+              subtitle="All time"
               icon={
                 <FileText
                   className="size-6 text-primary"
                   aria-hidden="true"
                 />
               }
-              trend="up"
+              trend="neutral"
             />
             <StatCard
               label="Processed Today"
@@ -204,23 +205,28 @@ export default function DashboardPage() {
             <StatCard
               label="Total Amount"
               value={formatCurrency(stats.total_amount)}
-              subtitle={`+${stats.total_amount_change}% from last month`}
+              subtitle="Sum of invoice totals"
               icon={
                 <DollarSign
                   className="size-6 text-primary"
                   aria-hidden="true"
                 />
               }
-              trend="up"
+              trend="neutral"
             />
             <StatCard
               label="Avg. Processing Time"
-              value={`${stats.avg_processing_time} min`}
-              subtitle={`${stats.avg_processing_time_change}% improvement`}
+              value={
+                stats.avg_processing_time_minutes === null ||
+                stats.avg_processing_time_minutes === undefined
+                  ? "--"
+                  : `${stats.avg_processing_time_minutes} min`
+              }
+              subtitle="Estimated average"
               icon={
                 <Clock className="size-6 text-primary" aria-hidden="true" />
               }
-              trend="down"
+              trend="neutral"
             />
           </>
         )}
@@ -273,20 +279,24 @@ export default function DashboardPage() {
                       {invoice.invoice_id}
                     </TableCell>
                     <TableCell className="text-[14px] text-text-primary">
-                      {invoice.vendor}
+                      {invoice.vendor_name ?? "--"}
                     </TableCell>
                     <TableCell className="text-[14px] text-text-secondary">
-                      {formatDate(invoice.date)}
+                      {formatDate(invoice.invoice_date)}
                     </TableCell>
                     <TableCell className="text-[14px] font-medium text-text-primary">
-                      {formatAmount(invoice.amount)}
+                      {formatAmount(invoice.total_amount)}
                     </TableCell>
                     <TableCell>
-                      <ConfidenceBadge level={invoice.confidence} />
+                      {invoice.confidence ? (
+                        <ConfidenceBadge level={invoice.confidence} />
+                      ) : (
+                        <span className="text-[12px] text-text-secondary">--</span>
+                      )}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge variant={statusVariantMap[invoice.status]}>
-                        {invoice.status}
+                      <StatusBadge variant={statusToVariant(invoice.status)}>
+                        {formatStatusLabel(invoice.status)}
                       </StatusBadge>
                     </TableCell>
                   </TableRow>

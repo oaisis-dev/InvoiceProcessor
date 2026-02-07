@@ -4,14 +4,14 @@ import { StatusBadge } from "./status-badge";
 
 describe("StatusBadge", () => {
   it("renders the status text", () => {
-    render(<StatusBadge variant="success">Verified</StatusBadge>);
-    expect(screen.getByText("Verified")).toBeInTheDocument();
+    render(<StatusBadge variant="success">Approved</StatusBadge>);
+    expect(screen.getByText("Approved")).toBeInTheDocument();
   });
 
   it("applies success variant styles", () => {
     render(
       <StatusBadge variant="success" data-testid="badge">
-        Verified
+        Approved
       </StatusBadge>
     );
     const badge = screen.getByTestId("badge");
@@ -21,7 +21,7 @@ describe("StatusBadge", () => {
   it("applies warning variant styles", () => {
     render(
       <StatusBadge variant="warning" data-testid="badge">
-        Needs Review
+        Ready for Review
       </StatusBadge>
     );
     const badge = screen.getByTestId("badge");

@@ -37,28 +37,52 @@ class TestProcessor(unittest.TestCase):
 
 
     # Test the process_invoice_file function to ensure correct data extraction, classification, and file writing.
+    @patch("services.processor.store_line_items")
+    @patch("services.processor.store_metadata")
     @patch("services.processor.file_handling.write_invoice_files")
     @patch("services.processor.classify_items")
     @patch("services.processor.gemini.extract_data")
     @patch("services.processor.gvision.extract_structured_text_with_google_vision2")
     def test_process_invoice_file(
-        self, mock_extract_text, mock_extract_data, mock_classify_items, mock_write_files
+        self,
+        mock_extract_text,
+        mock_extract_data,
+        mock_classify_items,
+        mock_write_files,
+        mock_store_metadata,
+        mock_store_line_items,
     ):
         mock_extract_text.return_value = "some text"
         mock_extract_data.return_value = {
-            'Invoice Information': {'inv_num': '001'},
-            'Vendor Information': {'name': 'VendorX'},
-            'Customer Information': {'name': 'CustomerY'},
-            'line_items': [{'description': 'item', 'code': '789'}]
+            'Invoice Information': {
+                'number': '001',
+                'date': '2024-01-01',
+                'subtotal': '10.00',
+                'tax': '1.00',
+                'total': '11.00',
+            },
+            'Vendor Information': {'name': 'VendorX', 'address': '123 Vendor St'},
+            'Customer Information': {'name': 'CustomerY', 'address': '456 Customer Ave'},
+            'line_items': [
+                {
+                    'qty': '1',
+                    'size': '1',
+                    'unit': 'EA',
+                    'description': 'item',
+                    'extended_price': '11.00',
+                    'code': '789',
+                }
+            ]
         }
         mock_classify_items.return_value = [{'description': 'item', 'code': '789', 'category': 'catC'}]
+        mock_store_metadata.return_value = "test-id"
 
         processor.process_invoice_file("test.pdf", folder="invoices/tmp")
         mock_write_files.assert_called_once()
         args, kwargs = mock_write_files.call_args
         meta_arg = args[0]
         items_arg = args[1]
-        self.assertIn('inv_num', meta_arg)
+        self.assertIn('number', meta_arg)
         self.assertIn('vendor_name', meta_arg)
         self.assertIn('customer_name', meta_arg)
         self.assertEqual(items_arg[0]['category'], 'catC')

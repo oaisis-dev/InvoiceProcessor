@@ -1,64 +1,68 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import DashboardPage from "./page";
-import type { DashboardStats, RecentInvoice } from "./types";
+import type { DashboardStats, InvoiceSummary } from "@/types/contracts";
 
 const mockStats: DashboardStats = {
   total_invoices: 127,
-  total_invoices_change: 12,
   processed_today: 23,
   pending_review: 8,
+  approved: 12,
+  failed: 3,
+  processing: 5,
+  queued: 7,
+  uploaded: 2,
+  cancelled: 1,
+  exported: 9,
   total_amount: 47329,
-  total_amount_change: 18,
-  avg_processing_time: 2.3,
-  avg_processing_time_change: -15,
+  avg_processing_time_minutes: 2.3,
 };
 
-const mockInvoices: RecentInvoice[] = [
+const mockInvoices: InvoiceSummary[] = [
   {
     id: "1",
     invoice_id: "INV-001",
-    vendor: "US Foods",
-    date: "2024-12-15",
-    amount: 2450.0,
+    vendor_name: "US Foods",
+    invoice_date: "2024-12-15",
+    total_amount: 2450.0,
     confidence: "high",
-    status: "Verified",
+    status: "approved",
   },
   {
     id: "2",
     invoice_id: "INV-002",
-    vendor: "Sysco Corp",
-    date: "2024-12-14",
-    amount: 1890.5,
+    vendor_name: "Sysco Corp",
+    invoice_date: "2024-12-14",
+    total_amount: 1890.5,
     confidence: "medium",
-    status: "Needs Review",
+    status: "ready_for_review",
   },
   {
     id: "3",
     invoice_id: "INV-003",
-    vendor: "Performance Food",
-    date: "2024-12-13",
-    amount: 3200.0,
+    vendor_name: "Performance Food",
+    invoice_date: "2024-12-13",
+    total_amount: 3200.0,
     confidence: "low",
-    status: "Needs Review",
+    status: "ready_for_review",
   },
   {
     id: "4",
     invoice_id: "INV-004",
-    vendor: "Gordon Food Svc",
-    date: "2024-12-12",
-    amount: 1560.75,
+    vendor_name: "Gordon Food Svc",
+    invoice_date: "2024-12-12",
+    total_amount: 1560.75,
     confidence: "high",
-    status: "Exported",
+    status: "exported",
   },
   {
     id: "5",
     invoice_id: "INV-005",
-    vendor: "Ben E. Keith",
-    date: "2024-12-11",
-    amount: 980.25,
+    vendor_name: "Ben E. Keith",
+    invoice_date: "2024-12-11",
+    total_amount: 980.25,
     confidence: "high",
-    status: "Verified",
+    status: "approved",
   },
 ];
 
@@ -73,10 +77,10 @@ const mockedApiFetch = vi.mocked(apiFetch);
 function setupApiMocks() {
   mockedApiFetch.mockImplementation((path: string) => {
     if (path === "/api/dashboard/stats") {
-      return Promise.resolve(mockStats);
+      return Promise.resolve({ data: mockStats });
     }
     if (path.startsWith("/api/invoices")) {
-      return Promise.resolve(mockInvoices);
+      return Promise.resolve({ data: mockInvoices });
     }
     return Promise.reject(new Error(`Unexpected path: ${path}`));
   });
@@ -117,10 +121,10 @@ describe("DashboardPage", () => {
       render(<DashboardPage />);
 
       await waitFor(() => {
-        expect(screen.getByText("+12% from last month")).toBeInTheDocument();
+        expect(screen.getByText("All time")).toBeInTheDocument();
         expect(screen.getByText("8 pending review")).toBeInTheDocument();
-        expect(screen.getByText("+18% from last month")).toBeInTheDocument();
-        expect(screen.getByText("-15% improvement")).toBeInTheDocument();
+        expect(screen.getByText("Sum of invoice totals")).toBeInTheDocument();
+        expect(screen.getByText("Estimated average")).toBeInTheDocument();
       });
     });
 
