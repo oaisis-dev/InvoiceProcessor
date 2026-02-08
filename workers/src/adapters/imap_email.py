@@ -17,7 +17,7 @@ import email as email_lib
 import email.utils
 import imaplib
 import smtplib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.header import decode_header
 from email.message import EmailMessage
 
@@ -65,7 +65,7 @@ class ImapEmailClient:
         if self._mail is None:
             raise RuntimeError("Not connected — call connect() first")
 
-        since_date = datetime.now(timezone.utc) - timedelta(days=since_days)
+        since_date = datetime.now(UTC) - timedelta(days=since_days)
         date_str = since_date.strftime("%d-%b-%Y")
 
         search_criteria = f'(SUBJECT "{subject_filter}" SINCE {date_str})'

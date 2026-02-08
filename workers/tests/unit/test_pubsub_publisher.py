@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-
 from src.adapters.pubsub_publisher import PubSubPublisher
 from src.domain.events import PubSubMessage
 

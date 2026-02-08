@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
+from src.utils.logging import get_logger
 from src.vendors.base import VendorParser
 from src.vendors.sysco import SyscoParser
-from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

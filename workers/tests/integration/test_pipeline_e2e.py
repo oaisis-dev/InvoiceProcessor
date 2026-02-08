@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-
 from src.domain.enums import InvoiceStatus
 from src.domain.models import InvoiceRecord, LineItem
 from src.pipeline.orchestrator import InvoicePipeline
@@ -126,7 +125,11 @@ def mock_ocr_provider():
     """Mock OCR provider that returns sample text."""
     ocr = AsyncMock()
     ocr.extract_text.return_value = OcrResult(
-        raw_text="INVOICE #TEST-001\nDate: 2025-01-01\nVendor: Test Vendor\nTotal: $100.00\nItem: Test Item  $100.00",
+        raw_text=(
+            "INVOICE #TEST-001\nDate: 2025-01-01\n"
+            "Vendor: Test Vendor\nTotal: $100.00\n"
+            "Item: Test Item  $100.00"
+        ),
         page_count=1,
         confidence=0.95,
     )

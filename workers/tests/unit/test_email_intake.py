@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
 from src.email_intake import EmailIntakeWorker
 from src.ports.email_client import EmailAttachment, InvoiceEmail

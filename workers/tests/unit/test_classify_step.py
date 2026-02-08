@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.models import InvoiceRecord, LineItem
 from src.pipeline.steps.classify import ClassifyStep
@@ -45,7 +44,10 @@ def _make_deps(
     classifier.classify_items.return_value = classification or {"SKU-100": "COS-SEAFOOD"}
 
     line_item_repo = MagicMock()
-    line_item_repo.get_by_invoice_id.return_value = line_items if line_items is not None else [_make_line_item()]
+    default_items = [_make_line_item()]
+    line_item_repo.get_by_invoice_id.return_value = (
+        line_items if line_items is not None else default_items
+    )
     line_item_repo.has_classified_items.return_value = has_classified
 
     account_mapper = MagicMock()
