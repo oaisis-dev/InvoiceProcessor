@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
@@ -34,7 +36,16 @@ from src.vendors.account_mapping import AccountMapper
 
 logger = get_logger(__name__)
 
-app = FastAPI(title="Invoice Processing Worker", version="0.1.0")
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    application.state.pipeline = _build_pipeline(settings)
+    logger.info("Processing worker started")
+    yield
+
+
+app = FastAPI(title="Invoice Processing Worker", version="0.1.0", lifespan=lifespan)
 
 
 def _build_pipeline(settings: Any) -> InvoicePipeline:
@@ -68,14 +79,6 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     ]
 
     return InvoicePipeline(steps, invoice_repo, job_repo)
-
-
-@app.on_event("startup")
-async def startup() -> None:
-    settings = get_settings()
-    setup_logging(settings.log_level)
-    app.state.pipeline = _build_pipeline(settings)
-    logger.info("Processing worker started")
 
 
 @app.get("/health")
