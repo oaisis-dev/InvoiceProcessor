@@ -56,3 +56,28 @@ class ProcessingJob:
     started_at: datetime | None = None
     completed_at: datetime | None = None
     error_message: str | None = None
+
+
+@dataclass
+class EmailIngestion:
+    id: str
+    org_id: str
+    message_id: str
+    from_email: str
+    subject: str
+    status: str
+    attachment_count: int = 0
+    error_message: str | None = None
+    received_at: datetime | None = None
+    processed_at: datetime | None = None
+
+
+@dataclass
+class EmailAttachmentRecord:
+    id: str
+    email_ingestion_id: str
+    invoice_id: str | None
+    filename: str
+    status: str
+    stored_path: str | None = None
+    error_message: str | None = None
