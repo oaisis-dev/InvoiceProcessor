@@ -21,7 +21,7 @@ from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.imap_email import ImapEmailClient
 from src.adapters.pubsub_publisher import PubSubPublisher
 from src.config import get_settings
-from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
+from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
 from src.domain.events import PubSubMessage
 from src.ports.email_client import InvoiceEmail
 from src.repositories.base import SupabaseClientManager
@@ -123,7 +123,7 @@ class EmailIntakeWorker:
                         original_filename=attachment.filename,
                         stored_path=stored_path,
                         source=Source.email.value,
-                        status="queued",
+                        status=InvoiceStatus.queued.value,
                     )
 
                     # Publish processing message
@@ -208,7 +208,7 @@ def _build_worker(settings: object) -> EmailIntakeWorker:
         publisher=publisher,
         invoice_repo=invoice_repo,
         email_repo=email_repo,
-        org_id=s.gcp_project_id,  # default org — override via env var if needed
+        org_id=s.email_intake_org_id,
     )
 
 

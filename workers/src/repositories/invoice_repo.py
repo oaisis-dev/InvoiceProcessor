@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from src.domain.enums import InvoiceStatus
 from src.domain.models import InvoiceRecord
 from src.repositories.base import SupabaseClientManager
 from src.utils.logging import get_logger
@@ -96,7 +97,7 @@ class InvoiceRepository:
         original_filename: str,
         stored_path: str,
         source: str,
-        status: str = "queued",
+        status: str = InvoiceStatus.queued.value,
     ) -> None:
         """Insert a new invoice row (used by email intake)."""
         now = datetime.now(timezone.utc).isoformat()
