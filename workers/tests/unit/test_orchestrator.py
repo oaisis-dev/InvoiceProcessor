@@ -159,3 +159,27 @@ class TestInvoicePipeline:
             "inv-001", InvoiceStatus.failed, error_message="Unexpected crash"
         )
         job_repo.fail.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_with_db_failure_raises_retryable(self) -> None:
+        """When DB also fails during error recording, re-raise as RetryableError."""
+        invoice = _make_invoice()
+        invoice_repo, job_repo = _make_repos(invoice)
+        step = _make_step(side_effect=RuntimeError("Unexpected crash"))
+
+        # Make DB update_status fail on the second call (first call sets processing)
+        call_count = 0
+        original_update = invoice_repo.update_status
+
+        def update_side_effect(*args: object, **kwargs: object) -> None:
+            nonlocal call_count
+            call_count += 1
+            if call_count > 1:
+                raise ConnectionError("DB is down")
+
+        invoice_repo.update_status.side_effect = update_side_effect
+
+        pipeline = InvoicePipeline([step], invoice_repo, job_repo)
+
+        with pytest.raises(RetryableError, match="DB also failed"):
+            await pipeline.process("inv-001", "org-001")

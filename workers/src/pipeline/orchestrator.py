@@ -121,9 +121,20 @@ class InvoicePipeline:
             raise
 
         except Exception as exc:
-            # 9. Unexpected error — set failed, ack message (return 200)
+            # 9. Unexpected error — try to record failure, but if DB is also
+            # down, re-raise as RetryableError so Pub/Sub retries.
             logger.error("Unexpected error for invoice %s: %s", invoice_id, exc)
-            self._invoice_repo.update_status(
-                invoice_id, InvoiceStatus.failed, error_message=str(exc)
-            )
-            self._job_repo.fail(job_id, str(exc))
+            try:
+                self._invoice_repo.update_status(
+                    invoice_id, InvoiceStatus.failed, error_message=str(exc)
+                )
+                self._job_repo.fail(job_id, str(exc))
+            except Exception as db_exc:
+                logger.error(
+                    "Failed to record error for invoice %s: %s",
+                    invoice_id,
+                    db_exc,
+                )
+                raise RetryableError(
+                    f"Original: {exc}; DB also failed: {db_exc}"
+                ) from exc

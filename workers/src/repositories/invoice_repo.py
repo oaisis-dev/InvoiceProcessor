@@ -79,6 +79,24 @@ class InvoiceRepository:
         self._db.client.table(TABLE).update(data).eq("id", invoice_id).execute()
         logger.info("Stored extraction results for invoice %s", invoice_id)
 
+    def update_metadata(self, invoice_id: str, updates: dict[str, Any]) -> None:
+        """Merge updates into existing metadata JSONB column."""
+        response = (
+            self._db.client.table(TABLE)
+            .select("metadata")
+            .eq("id", invoice_id)
+            .maybe_single()
+            .execute()
+        )
+        current: dict[str, Any] = {}
+        if response and response.data:
+            current = response.data.get("metadata") or {}  # type: ignore[union-attr]
+        current.update(updates)
+        self._db.client.table(TABLE).update(
+            {"metadata": current}
+        ).eq("id", invoice_id).execute()
+        logger.info("Updated metadata for invoice %s: keys=%s", invoice_id, list(updates.keys()))
+
     def update_progress(self, invoice_id: str, progress: int) -> None:
         self._db.client.table(TABLE).update(
             {"progress": progress}

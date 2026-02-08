@@ -27,6 +27,15 @@ logger = get_logger(__name__)
 
 MODEL_NAME = "models/gemini-2.0-flash"
 
+_genai_configured = False
+
+
+def _ensure_genai_configured(api_key: str) -> None:
+    global _genai_configured  # noqa: PLW0603
+    if not _genai_configured:
+        genai.configure(api_key=api_key)
+        _genai_configured = True
+
 EXTRACTION_PROMPT = """you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
         Invoice Information
         -    number
@@ -173,7 +182,7 @@ class GeminiLlmExtractor:
     def __init__(self, api_key: str, test_mode: bool = False) -> None:
         self._test_mode = test_mode
         if not test_mode:
-            genai.configure(api_key=api_key)
+            _ensure_genai_configured(api_key)
         self._model_name = MODEL_NAME
 
     async def extract_invoice_data(self, raw_text: str) -> ExtractionResult:
@@ -214,7 +223,7 @@ class GeminiLlmClassifier:
     def __init__(self, api_key: str, test_mode: bool = False) -> None:
         self._test_mode = test_mode
         if not test_mode:
-            genai.configure(api_key=api_key)
+            _ensure_genai_configured(api_key)
         self._model_name = MODEL_NAME
 
     async def classify_items(
