@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     email_subject_filter: str = "Invoice Upload"
     email_lookback_days: int = 3
+    email_intake_org_id: str = ""
 
     # Worker config
     invoice_test_mode: bool = False
