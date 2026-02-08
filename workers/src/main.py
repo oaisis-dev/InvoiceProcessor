@@ -1,0 +1,150 @@
+"""FastAPI application — processing worker entry point.
+
+Exposes:
+- POST /process — Pub/Sub push endpoint (one invoice per request)
+- GET /health — health check for Cloud Run
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, Request, Response
+
+from src.adapters.gcs_storage import GcsFileStorage
+from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
+from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
+from src.config import get_settings
+from src.domain.exceptions import PermanentError, RetryableError
+from src.pipeline.orchestrator import InvoicePipeline
+from src.pipeline.steps.classify import ClassifyStep
+from src.pipeline.steps.extract import ExtractStep
+from src.pipeline.steps.ocr import OcrStep
+from src.pipeline.steps.rotate_pdf import RotatePdfStep
+from src.pipeline.steps.validate import ValidateStep
+from src.repositories.base import SupabaseClientManager
+from src.repositories.invoice_repo import InvoiceRepository
+from src.repositories.line_item_repo import LineItemRepository
+from src.repositories.processing_job_repo import ProcessingJobRepository
+from src.repositories.vendor_rule_repo import VendorRuleRepository
+from src.utils.logging import get_logger, setup_logging
+from src.vendors.account_mapping import AccountMapper
+
+logger = get_logger(__name__)
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    application.state.pipeline = _build_pipeline(settings)
+    logger.info("Processing worker started")
+    yield
+
+
+app = FastAPI(title="Invoice Processing Worker", version="0.1.0", lifespan=lifespan)
+
+
+def _build_pipeline(settings: Any) -> InvoicePipeline:
+    """Wire up all dependencies and return the configured pipeline."""
+    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+
+    # Repositories
+    invoice_repo = InvoiceRepository(db)
+    line_item_repo = LineItemRepository(db)
+    job_repo = ProcessingJobRepository(db)
+    vendor_rule_repo = VendorRuleRepository(db)
+
+    # Adapters
+    storage = GcsFileStorage(settings.gcs_bucket_name, settings.gcp_project_id)
+    ocr_provider = GoogleVisionOcrProvider()
+    extractor = GeminiLlmExtractor(
+        api_key=settings.gemini_api_key, test_mode=settings.invoice_test_mode
+    )
+    classifier = GeminiLlmClassifier(
+        api_key=settings.gemini_api_key, test_mode=settings.invoice_test_mode
+    )
+    account_mapper = AccountMapper(vendor_rule_repo)
+
+    # Pipeline steps
+    steps = [
+        RotatePdfStep(storage, invoice_repo),
+        OcrStep(storage, ocr_provider, invoice_repo),
+        ExtractStep(extractor, invoice_repo, line_item_repo),
+        ValidateStep(invoice_repo, line_item_repo),
+        ClassifyStep(classifier, line_item_repo, account_mapper),
+    ]
+
+    return InvoicePipeline(steps, invoice_repo, job_repo)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/process")
+async def process(request: Request) -> Response:
+    """Handle Pub/Sub push messages.
+
+    Pub/Sub delivers messages as HTTP POST with a JSON envelope:
+    {
+      "message": {
+        "data": "<base64-encoded JSON>",
+        "messageId": "...",
+        "publishTime": "..."
+      },
+      "subscription": "..."
+    }
+
+    Returns 200 for permanent failures (acks the message).
+    Returns 500 for transient failures (Pub/Sub retries).
+    """
+    try:
+        envelope = await request.json()
+        message_data = envelope.get("message", {}).get("data", "")
+
+        if not message_data:
+            logger.error("No message data in Pub/Sub envelope")
+            return Response(status_code=200, content="No message data")
+
+        decoded = base64.b64decode(message_data).decode("utf-8")
+        payload = json.loads(decoded)
+
+        invoice_id = payload.get("invoice_id")
+        org_id = payload.get("org_id")
+        attempt = payload.get("attempt", 1)
+
+        if not invoice_id or not org_id:
+            logger.error("Missing invoice_id or org_id in message: %s", payload)
+            return Response(status_code=200, content="Invalid message")
+
+        logger.info(
+            "Processing invoice %s (org=%s, attempt=%d)",
+            invoice_id,
+            org_id,
+            attempt,
+        )
+
+        pipeline: InvoicePipeline = request.app.state.pipeline
+        await pipeline.process(invoice_id, org_id, attempt)
+
+        return Response(status_code=200, content="OK")
+
+    except RetryableError as exc:
+        # Return 500 so Pub/Sub retries
+        logger.error("Retryable error: %s", exc)
+        return Response(status_code=500, content=str(exc))
+
+    except PermanentError as exc:
+        # Return 200 to ack and prevent infinite retry
+        logger.error("Permanent error: %s", exc)
+        return Response(status_code=200, content=str(exc))
+
+    except Exception as exc:
+        # Unexpected error — ack to prevent infinite retry
+        logger.error("Unexpected error in /process: %s", exc, exc_info=True)
+        return Response(status_code=200, content="Internal error")

@@ -1,0 +1,89 @@
+"""Step 3: LLM extraction of structured invoice data."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from src.domain.exceptions import ExtractionError
+from src.domain.models import InvoiceRecord
+from src.ports.llm import LlmExtractor
+from src.repositories.invoice_repo import InvoiceRepository
+from src.repositories.line_item_repo import LineItemRepository
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class ExtractStep:
+    stage_name = "extraction"
+    progress_weight = 30
+
+    def __init__(
+        self,
+        extractor: LlmExtractor,
+        invoice_repo: InvoiceRepository,
+        line_item_repo: LineItemRepository,
+    ) -> None:
+        self._extractor = extractor
+        self._invoice_repo = invoice_repo
+        self._line_item_repo = line_item_repo
+
+    async def should_run(self, invoice: InvoiceRecord) -> bool:
+        return "Invoice Information" not in invoice.metadata
+
+    async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
+        if not invoice.raw_text:
+            raise ExtractionError("No raw text available for extraction")
+
+        result = await self._extractor.extract_invoice_data(invoice.raw_text)
+
+        # Build metadata
+        metadata: dict[str, Any] = {
+            "Invoice Information": result.invoice_info,
+            "Vendor Information": result.vendor_info,
+            "Customer Information": result.customer_info,
+        }
+
+        # Extract header fields
+        vendor_name = result.vendor_info.get("name")
+        invoice_number = result.invoice_info.get("number")
+        invoice_date = result.invoice_info.get("date")
+        total_str = result.invoice_info.get("total")
+        total_amount: float | None = None
+        if total_str:
+            try:
+                total_amount = float(str(total_str).replace(",", ""))
+            except ValueError:
+                logger.warning("Could not parse total amount: %s", total_str)
+
+        # Persist extraction results
+        self._invoice_repo.store_extraction_results(
+            invoice_id=invoice.id,
+            metadata=metadata,
+            vendor_name=vendor_name,
+            invoice_number=invoice_number,
+            invoice_date=invoice_date,
+            total_amount=total_amount,
+        )
+
+        # Persist line items
+        if result.line_items:
+            items_with_order = []
+            for i, item in enumerate(result.line_items):
+                item["sort_order"] = i + 1
+                items_with_order.append(item)
+            self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
+
+        # Update in-memory record
+        invoice.metadata = metadata
+        invoice.vendor_name = vendor_name
+        invoice.invoice_number = invoice_number
+        invoice.total_amount = total_amount
+
+        logger.info(
+            "Extraction complete for invoice %s: vendor=%s, %d line items",
+            invoice.id,
+            vendor_name,
+            len(result.line_items),
+        )
+        return invoice
