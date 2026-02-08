@@ -67,9 +67,9 @@ Output should contain a json of following data -
         -    phone
         -    additional_info
         line_items
-        - qty(number),pack(number),size(number),unit(LB,OZ etc.),
-        description(alphanumeric),code(alphanumeric),
-        unit_price(float),extended_price(float).
+        - qty(number),pack(number),size(number),unit(LB,OZ etc.),\
+description(alphanumeric),code(alphanumeric),\
+unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
         """
 
