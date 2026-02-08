@@ -1,0 +1,20 @@
+# Cloud Scheduler — triggers email intake job every 5 minutes
+
+resource "google_cloud_scheduler_job" "email_intake" {
+  name        = "email-intake-trigger"
+  description = "Triggers email intake Cloud Run Job every 5 minutes"
+  schedule    = "*/5 * * * *"
+  time_zone   = "America/New_York"
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://${var.region}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${var.project_id}/jobs/${google_cloud_run_v2_job.email_intake.name}:run"
+
+    oauth_token {
+      service_account_email = google_service_account.worker.email
+      scope                 = "https://www.googleapis.com/auth/cloud-platform"
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}

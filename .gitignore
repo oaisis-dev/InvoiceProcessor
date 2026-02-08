@@ -77,3 +77,6 @@ backend/config/
 # Processed text files
 backend/invoices/raw_texts/
 backend/invoices/struct_texts/
+
+
+sample_invoices/
