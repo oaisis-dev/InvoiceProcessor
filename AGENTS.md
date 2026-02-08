@@ -105,6 +105,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Do not mark issues `Done` from agent execution; reserve final state for human-reviewed completion.
 - Every completed issue must include an evidence comment with: what changed, exact tests run, docs updated, and residual risks.
 - Keep issue scope tight: one issue, one bounded deliverable; avoid opportunistic refactors.
+- Automation prompts must explicitly instruct Linear read/write behavior (pull issue from Linear, execute, then update Linear state/labels/comments with evidence). Avoid ambiguous prompts that omit the write-back steps.
 
 ## Secrets & Config
 
