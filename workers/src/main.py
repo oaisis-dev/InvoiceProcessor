@@ -60,10 +60,10 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
 
     # Pipeline steps
     steps = [
-        RotatePdfStep(storage),
+        RotatePdfStep(storage, invoice_repo),
         OcrStep(storage, ocr_provider, invoice_repo),
         ExtractStep(extractor, invoice_repo, line_item_repo),
-        ValidateStep(),
+        ValidateStep(invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo, account_mapper),
     ]
 

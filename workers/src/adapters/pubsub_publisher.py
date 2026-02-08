@@ -12,6 +12,7 @@ import json
 from google.cloud import pubsub_v1  # type: ignore[attr-defined]
 
 from src.domain.events import PubSubMessage
+from src.domain.exceptions import ProviderError
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -33,9 +34,11 @@ class PubSubPublisher:
         """Publish a message to the configured Pub/Sub topic."""
         try:
             return await asyncio.to_thread(self._publish_sync, message)
+        except ProviderError:
+            raise
         except Exception as exc:
             logger.error("Pub/Sub publish failed: %s", exc)
-            raise
+            raise ProviderError(f"Pub/Sub publish failed: {exc}") from exc
 
     def _publish_sync(self, message: PubSubMessage) -> str:
         publisher = self._get_publisher()

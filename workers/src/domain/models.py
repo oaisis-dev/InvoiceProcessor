@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 
@@ -17,7 +17,7 @@ class InvoiceRecord:
     processing_stage: str | None = None
     vendor_name: str | None = None
     invoice_number: str | None = None
-    invoice_date: date | None = None
+    invoice_date: str | None = None
     total_amount: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     raw_text: str | None = None
