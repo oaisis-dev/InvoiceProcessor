@@ -59,24 +59,12 @@ Thumbs.db
 # ==============================
 # Project-specific
 # ==============================
-# Runtime directories
-backend/invoices/tmp/
-backend/.auth/
-
-# Config with secrets (credentials files)
-backend/config/
-!backend/config/.gitkeep
-
 # Superset / Conductor
 .superset/
 .conductor/
 
 # Excel output files
 *.xlsx
-
-# Processed text files
-backend/invoices/raw_texts/
-backend/invoices/struct_texts/
 
 
 sample_invoices/
