@@ -1,7 +1,7 @@
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 class JsonFormatter(logging.Formatter):
@@ -11,7 +11,7 @@ class JsonFormatter(logging.Formatter):
         log_entry = {
             "severity": record.levelname,
             "message": record.getMessage(),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "logger": record.name,
         }
         if record.exc_info and record.exc_info[1]:

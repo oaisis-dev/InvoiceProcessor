@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-import email as email_lib
-from email.message import EmailMessage
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 from src.adapters.imap_email import ImapEmailClient
-from src.ports.email_client import EmailAttachment
 
 
 class TestExtractPdfAttachments:

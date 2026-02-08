@@ -36,7 +36,10 @@ def _ensure_genai_configured(api_key: str) -> None:
         genai.configure(api_key=api_key)
         _genai_configured = True
 
-EXTRACTION_PROMPT = """you are an intelligent invoice data segregator, your task is to read the raw text and extract the key invoice metadata and find the line items and ouput in structured json format. Output should contain a json of following data -
+EXTRACTION_PROMPT = """you are an intelligent invoice data segregator, \
+your task is to read the raw text and extract the key invoice metadata \
+and find the line items and ouput in structured json format. \
+Output should contain a json of following data -
         Invoice Information
         -    number
         -    date
@@ -64,11 +67,15 @@ EXTRACTION_PROMPT = """you are an intelligent invoice data segregator, your task
         -    phone
         -    additional_info
         line_items
-        - qty(number),pack(number),size(number),unit(LB,OZ etc.),description(alphanumeric),code(alphanumeric),unit_price(float),extended_price(float).
+        - qty(number),pack(number),size(number),unit(LB,OZ etc.),
+        description(alphanumeric),code(alphanumeric),
+        unit_price(float),extended_price(float).
         NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
         """
 
-CLASSIFICATION_PROMPT = """You are a product classification assistant. Your task is to assign each product description into one of the following categories:
+CLASSIFICATION_PROMPT = """You are a product classification assistant. \
+Your task is to assign each product description into one of the \
+following categories:
         COS-SEAFOOD
         COS-KITCHEN ALCOHOL
         COS-N/A BEVERAGES

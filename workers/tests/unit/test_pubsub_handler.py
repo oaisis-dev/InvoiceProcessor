@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
-
 from src.domain.exceptions import PermanentError, ProviderError
 
 

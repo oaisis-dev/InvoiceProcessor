@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import (
     InvoiceValidationError,
@@ -169,7 +168,6 @@ class TestInvoicePipeline:
 
         # Make DB update_status fail on the second call (first call sets processing)
         call_count = 0
-        original_update = invoice_repo.update_status
 
         def update_side_effect(*args: object, **kwargs: object) -> None:
             nonlocal call_count

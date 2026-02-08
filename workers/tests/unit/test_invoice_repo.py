@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from src.domain.enums import InvoiceStatus
 from src.repositories.invoice_repo import InvoiceRepository
@@ -38,7 +38,8 @@ class TestInvoiceRepository:
     def test_get_by_id_found(self) -> None:
         db = _make_db_mock()
         row = _sample_row()
-        db.client.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value.data = row
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.maybe_single.return_value.execute.return_value.data = row
 
         repo = InvoiceRepository(db)
         record = repo.get_by_id("inv-001")
@@ -50,7 +51,8 @@ class TestInvoiceRepository:
 
     def test_get_by_id_not_found(self) -> None:
         db = _make_db_mock()
-        db.client.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value.data = None
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.maybe_single.return_value.execute.return_value.data = None
 
         repo = InvoiceRepository(db)
         record = repo.get_by_id("nonexistent")

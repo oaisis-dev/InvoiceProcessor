@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from src.domain.enums import InvoiceStatus
@@ -103,7 +103,7 @@ class InvoiceRepository:
         ).eq("id", invoice_id).execute()
 
     def set_processed_at(self, invoice_id: str, timestamp: datetime | None = None) -> None:
-        ts = timestamp or datetime.now(timezone.utc)
+        ts = timestamp or datetime.now(UTC)
         self._db.client.table(TABLE).update(
             {"processed_at": ts.isoformat()}
         ).eq("id", invoice_id).execute()
@@ -118,7 +118,7 @@ class InvoiceRepository:
         status: str = InvoiceStatus.queued.value,
     ) -> None:
         """Insert a new invoice row (used by email intake)."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         data: dict[str, Any] = {
             "id": invoice_id,
             "org_id": org_id,

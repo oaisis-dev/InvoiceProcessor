@@ -37,7 +37,11 @@ class TestParseLlmOutput:
         assert result == {}
 
     def test_parses_nested_structure(self) -> None:
-        raw = '```json\n{"Invoice Information": {"number": "001", "date": "2025-01-01"}, "line_items": [{"qty": 1}]}\n```'
+        raw = (
+            '```json\n{"Invoice Information": '
+            '{"number": "001", "date": "2025-01-01"}, '
+            '"line_items": [{"qty": 1}]}\n```'
+        )
         result = parse_llm_output(raw)
         assert result["Invoice Information"]["number"] == "001"
         assert len(result["line_items"]) == 1

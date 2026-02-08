@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
 from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
 
 
@@ -113,7 +114,3 @@ class TestGridAlgorithm:
         _, confidence = provider._process_page_grid(response)
 
         assert confidence == pytest.approx(0.85, abs=0.01)
-
-
-# Need to import pytest for approx
-import pytest

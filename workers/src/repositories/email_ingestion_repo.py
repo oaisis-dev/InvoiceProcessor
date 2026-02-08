@@ -6,7 +6,7 @@ links each PDF attachment to an invoice row.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus
@@ -44,7 +44,7 @@ class EmailIngestionRepository:
         attachment_count: int,
     ) -> str:
         """Insert a new email_ingestions row. Returns the ingestion ID."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         data: dict[str, Any] = {
             "id": ingestion_id,
             "org_id": org_id,
@@ -69,7 +69,7 @@ class EmailIngestionRepository:
         if error_message is not None:
             data["error_message"] = error_message
         if status == EmailIngestionStatus.completed:
-            data["processed_at"] = datetime.now(timezone.utc).isoformat()
+            data["processed_at"] = datetime.now(UTC).isoformat()
         self._db.client.table(INGESTION_TABLE).update(data).eq(
             "id", ingestion_id
         ).execute()
