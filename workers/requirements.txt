@@ -1,0 +1,26 @@
+# Web framework (for Pub/Sub push endpoint)
+fastapi==0.115.12
+uvicorn==0.34.1
+
+# Database (Supabase client with service_role)
+supabase==2.13.0
+
+# Google Cloud
+google-cloud-vision==3.10.1
+google-cloud-storage==2.19.0
+google-cloud-pubsub==2.24.0
+google-generativeai==0.8.4
+
+# PDF processing
+PyMuPDF==1.25.5
+
+# Config & parsing
+pydantic-settings==2.7.1
+python-dotenv==1.1.0
+json5==0.12.0
+
+# Testing & quality gates
+pytest==8.3.5
+pytest-asyncio==0.24.0
+ruff>=0.4.0
+mypy>=1.10.0
