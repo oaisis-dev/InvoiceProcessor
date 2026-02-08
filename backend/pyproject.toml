@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "invoice-intelligence"
 version = "1.0.0"
@@ -6,6 +10,36 @@ requires-python = ">=3.10"
 license = {text = "Proprietary"}
 authors = [
     {name = "OAISIS", email = "yaw@openoaisis.com"},
+]
+dependencies = [
+    "fastapi==0.115.12",
+    "uvicorn==0.34.1",
+    "python-multipart==0.0.20",
+    "python-dotenv==1.1.0",
+    "google-cloud-vision==3.10.1",
+    "google-generativeai==0.8.4",
+    "pymongo==4.12.0",
+    "pandas==2.2.3",
+    "openpyxl==3.1.5",
+    "PyMuPDF==1.25.5",
+    "APScheduler==3.11.0",
+    "requests==2.32.3",
+    "json5==0.12.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.5", "ruff", "mypy"]
+
+[tool.setuptools.packages.find]
+include = [
+    "api*",
+    "services*",
+    "scheduler*",
+    "db*",
+    "AI_Processing*",
+    "File_Handling*",
+    "Mail_Processing*",
+    "Vendor_Processing*",
 ]
 
 [tool.pytest.ini_options]
