@@ -1,0 +1,15 @@
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.example
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests/
+scripts/
+sample_invoices/
+db/
+*.md
+.git
+.gitignore

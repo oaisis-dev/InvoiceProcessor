@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars and fill in real values
+# terraform.tfvars is gitignored — never commit secrets
+
+project_id     = "gen-lang-client-0217982473"
+region         = "us-central1"
+environment    = "beta"
+github_repo    = "your-org/invoice-intelligence"
+
+# Secrets
+supabase_url              = "https://your-project.supabase.co"
+supabase_service_role_key = "eyJ..."
+gemini_api_key            = "AIza..."
+email_user                = "invoices@example.com"
+email_pass                = "xxxx xxxx xxxx xxxx"
+email_intake_org_id       = "00000000-0000-0000-0000-000000000001"

@@ -1,0 +1,72 @@
+variable "project_id" {
+  description = "GCP project ID"
+  type        = string
+  default     = "gen-lang-client-0217982473"
+}
+
+variable "region" {
+  description = "GCP region for all resources"
+  type        = string
+  default     = "us-central1"
+}
+
+variable "environment" {
+  description = "Environment name (beta, prod)"
+  type        = string
+  default     = "beta"
+}
+
+variable "gcs_bucket_name" {
+  description = "GCS bucket for invoice PDFs"
+  type        = string
+  default     = "invoices_beta"
+}
+
+variable "pubsub_topic_name" {
+  description = "Pub/Sub topic for invoice processing"
+  type        = string
+  default     = "invoice-processing-beta"
+}
+
+variable "github_repo" {
+  description = "GitHub repository (owner/repo) for Workload Identity Federation"
+  type        = string
+  default     = ""
+}
+
+# Secrets — passed via tfvars or CLI, never committed
+variable "supabase_url" {
+  description = "Supabase project URL"
+  type        = string
+  sensitive   = true
+}
+
+variable "supabase_service_role_key" {
+  description = "Supabase service role key"
+  type        = string
+  sensitive   = true
+}
+
+variable "gemini_api_key" {
+  description = "Google Gemini API key"
+  type        = string
+  sensitive   = true
+}
+
+variable "email_user" {
+  description = "Email address for IMAP intake"
+  type        = string
+  sensitive   = true
+}
+
+variable "email_pass" {
+  description = "Email password / app password"
+  type        = string
+  sensitive   = true
+}
+
+variable "email_intake_org_id" {
+  description = "Organization UUID for email intake"
+  type        = string
+  default     = "00000000-0000-0000-0000-000000000001"
+}
