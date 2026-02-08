@@ -90,7 +90,7 @@ class InvoiceRepository:
         )
         current: dict[str, Any] = {}
         if response and response.data:
-            current = response.data.get("metadata") or {}  # type: ignore[union-attr]
+            current = response.data.get("metadata") or {}  # type: ignore[union-attr,assignment]
         current.update(updates)
         self._db.client.table(TABLE).update(
             {"metadata": current}

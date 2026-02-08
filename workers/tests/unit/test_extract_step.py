@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from src.domain.enums import InvoiceStatus, Source
+from src.domain.exceptions import ExtractionError
+from src.domain.models import InvoiceRecord
+from src.pipeline.steps.extract import ExtractStep
+from src.ports.llm import ExtractionResult
+
+
+def _make_invoice(**overrides: object) -> InvoiceRecord:
+    defaults = {
+        "id": "inv-001",
+        "org_id": "org-001",
+        "status": InvoiceStatus.processing,
+        "source": Source.web_upload,
+        "original_filename": "test.pdf",
+        "stored_path": "invoices/inv-001/test.pdf",
+        "raw_text": "INVOICE #123\nTotal: $100.00",
+    }
+    defaults.update(overrides)
+    return InvoiceRecord(**defaults)  # type: ignore[arg-type]
+
+
+def _make_extraction_result(**overrides: object) -> ExtractionResult:
+    defaults = {
+        "invoice_info": {"number": "INV-123", "date": "2025-01-01", "total": "1,250.00"},
+        "vendor_info": {"name": "Acme Corp"},
+        "customer_info": {"name": "Test Customer"},
+        "line_items": [
+            {"description": "Widget", "extended_price": "50.00"},
+            {"description": "Gadget", "extended_price": "75.00"},
+        ],
+        "raw_response": '{"Invoice Information": {}}',
+    }
+    defaults.update(overrides)
+    return ExtractionResult(**defaults)  # type: ignore[arg-type]
+
+
+def _make_deps(
+    extraction_result: ExtractionResult | None = None,
+) -> tuple[AsyncMock, MagicMock, MagicMock]:
+    extractor = AsyncMock()
+    extractor.extract_invoice_data.return_value = extraction_result or _make_extraction_result()
+    invoice_repo = MagicMock()
+    line_item_repo = MagicMock()
+    return extractor, invoice_repo, line_item_repo
+
+
+class TestExtractStep:
+    @pytest.mark.asyncio
+    async def test_should_run_true_when_no_extraction(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+        assert await step.should_run(invoice) is True
+
+    @pytest.mark.asyncio
+    async def test_should_run_false_when_already_extracted(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(metadata={"Invoice Information": {"number": "1"}})
+        assert await step.should_run(invoice) is False
+
+    @pytest.mark.asyncio
+    async def test_raises_extraction_error_without_raw_text(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(raw_text=None)
+
+        with pytest.raises(ExtractionError, match="No raw text"):
+            await step.execute(invoice)
+
+    @pytest.mark.asyncio
+    async def test_stores_extraction_results_in_db(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+
+        invoice_repo.store_extraction_results.assert_called_once_with(
+            invoice_id="inv-001",
+            metadata={
+                "Invoice Information": {"number": "INV-123", "date": "2025-01-01", "total": "1,250.00"},
+                "Vendor Information": {"name": "Acme Corp"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+            vendor_name="Acme Corp",
+            invoice_number="INV-123",
+            invoice_date="2025-01-01",
+            total_amount=1250.00,
+        )
+
+    @pytest.mark.asyncio
+    async def test_persists_line_items_with_sort_order(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+
+        line_item_repo.bulk_upsert.assert_called_once()
+        args = line_item_repo.bulk_upsert.call_args
+        items = args[0][1]
+        assert items[0]["sort_order"] == 1
+        assert items[1]["sort_order"] == 2
+
+    @pytest.mark.asyncio
+    async def test_parses_total_with_commas(self) -> None:
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "12,345.67"},
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+        assert updated.total_amount == 12345.67
+
+    @pytest.mark.asyncio
+    async def test_handles_unparseable_total(self) -> None:
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "N/A"},
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+        assert updated.total_amount is None
+
+    @pytest.mark.asyncio
+    async def test_skips_line_item_upsert_when_empty(self) -> None:
+        result = _make_extraction_result(line_items=[])
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+        line_item_repo.bulk_upsert.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_updates_in_memory_record(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+        assert updated.vendor_name == "Acme Corp"
+        assert updated.invoice_number == "INV-123"
+        assert "Invoice Information" in updated.metadata
