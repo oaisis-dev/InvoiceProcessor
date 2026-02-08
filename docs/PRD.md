@@ -1556,6 +1556,11 @@ Additional foundation work completed alongside Phase 0:
 
 The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extracts data → human reviews → export to Excel**. Everything else is secondary.
 
+### Agent Delivery References
+
+- Workflow runbook: `docs/delivery-workflow.md`
+- Issue template: `docs/issue-template.md`
+
 ---
 
 ### MVP Scope (Must Ship by Feb 21)
