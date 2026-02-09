@@ -1,11 +1,10 @@
-"use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Search, SlidersHorizontal } from "lucide-react";
-import { GlassCard } from "@/components/ui/glass-card";
-import { ConfidenceBadge } from "@/components/ui/confidence-badge";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import Link from "next/link";
+import { History, Clock } from "lucide-react";
+import {
+  GlassCard,
+  GlassCardHeader,
+  GlassCardContent,
+} from "@/components/ui/glass-card";
 import {
   Table,
   TableBody,
@@ -14,289 +13,249 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { apiFetch } from "@/lib/api";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { ClickableTableRow } from "@/components/ui/clickable-table-row";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SourceBadge } from "@/components/source-badge";
+import { EmptyState } from "@/components/empty-state";
+import { getProcessingHistory } from "@/lib/queries/processing-history";
+import { formatDateTime } from "@/lib/format";
 import type {
-  ProcessingHistoryRecord,
-  InvoiceStatus,
-} from "@/types/contracts";
+  ProcessingJobStatus,
+  ProcessingJobWithInvoice,
+} from "@/types/database";
+import { HistoryPagination } from "./pagination-client";
+import { StatusFilter } from "./status-filter-client";
 
-type TabFilter = "All" | InvoiceStatus;
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
-const TABS: TabFilter[] = [
-  "All",
-  "uploaded",
-  "queued",
-  "processing",
-  "ready_for_review",
+const JOB_STATUS_LABELS: Record<ProcessingJobStatus, string> = {
+  pending: "Pending",
+  running: "Running",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const JOB_STATUS_VARIANTS: Record<
+  ProcessingJobStatus,
+  "success" | "warning" | "error"
+> = {
+  pending: "warning",
+  running: "warning",
+  completed: "success",
+  failed: "error",
+};
+
+/**
+ * Compute a human-readable duration between two ISO timestamps.
+ * Returns null when timestamps are missing.
+ */
+function formatDuration(
+  startedAt: string | null,
+  completedAt: string | null
+): string {
+  if (!startedAt) return "\u2014";
+  if (!completedAt) return "In progress";
+
+  const ms = new Date(completedAt).getTime() - new Date(startedAt).getTime();
+  if (ms < 0) return "\u2014";
+
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+const VALID_STATUSES: ProcessingJobStatus[] = [
+  "pending",
+  "running",
+  "completed",
   "failed",
-  "cancelled",
-  "approved",
-  "exported",
 ];
 
-function formatAmount(value: number | null | undefined): string {
-  if (value === null || value === undefined) {
-    return "--";
-  }
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
+const PER_PAGE = 25;
 
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) {
-    return "--";
-  }
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
+// ---------------------------------------------------------------------------
+// Table row
+// ---------------------------------------------------------------------------
 
-function formatTimestamp(dateStr: string | null | undefined): string {
-  if (!dateStr) {
-    return "--";
-  }
-  const date = new Date(dateStr);
-  return `${date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  })} ${date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  })}`;
-}
-
-function useProcessingHistory() {
-  const [records, setRecords] = useState<ProcessingHistoryRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const response = await apiFetch<ProcessingHistoryRecord[]>(
-          "/api/v1/processing-history"
-        );
-        setRecords(response.data);
-      } catch {
-        // API errors are already handled by apiFetch
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  return { records, loading };
-}
-
-function TableSkeleton() {
+function HistoryRow({ job }: { job: ProcessingJobWithInvoice }) {
   return (
-    <GlassCard>
-      <div className="p-[25px]">
-        <div className="flex gap-4 border-b border-border-input pb-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-4 w-20" />
-          ))}
-        </div>
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex gap-4 py-5">
-            {Array.from({ length: 8 }).map((_, j) => (
-              <Skeleton key={j} className="h-4 w-20" />
-            ))}
-          </div>
-        ))}
-      </div>
-    </GlassCard>
+    <ClickableTableRow
+      href={`/invoices/${job.invoice_id}`}
+      className="border-b border-border-table hover:bg-primary-05"
+    >
+      <TableCell className="text-[14px] font-medium text-text-primary">
+        <Link
+          href={`/invoices/${job.invoice_id}`}
+          className="hover:underline"
+          tabIndex={-1}
+        >
+          {job.invoice.invoice_number ?? job.invoice_id.slice(0, 8)}
+        </Link>
+      </TableCell>
+      <TableCell className="text-[14px] text-text-primary">
+        {job.invoice.vendor_name ?? "\u2014"}
+      </TableCell>
+      <TableCell className="text-[14px] text-text-secondary capitalize">
+        {job.stage ?? "\u2014"}
+      </TableCell>
+      <TableCell>
+        <StatusBadge variant={JOB_STATUS_VARIANTS[job.status]}>
+          {JOB_STATUS_LABELS[job.status]}
+        </StatusBadge>
+      </TableCell>
+      <TableCell className="text-[14px] text-text-secondary tabular-nums">
+        {formatDuration(job.started_at, job.completed_at)}
+      </TableCell>
+      <TableCell className="text-[14px] text-text-secondary">
+        {formatDateTime(job.created_at)}
+      </TableCell>
+      <TableCell>
+        <SourceBadge source={job.invoice.source} />
+      </TableCell>
+    </ClickableTableRow>
   );
 }
 
-export default function ProcessingHistoryPage() {
-  const { records, loading } = useProcessingHistory();
-  const [activeTab, setActiveTab] = useState<TabFilter>("All");
-  const [search, setSearch] = useState("");
+// ---------------------------------------------------------------------------
+// Page component (Server Component)
+// ---------------------------------------------------------------------------
 
-  const handleSearch = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setSearch(e.target.value);
-    },
-    []
+export default async function ProcessingHistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+
+  // Parse search params
+  const rawStatus = typeof params.status === "string" ? params.status : undefined;
+  const status =
+    rawStatus && VALID_STATUSES.includes(rawStatus as ProcessingJobStatus)
+      ? (rawStatus as ProcessingJobStatus)
+      : undefined;
+  const page = Math.max(
+    1,
+    typeof params.page === "string" ? parseInt(params.page, 10) || 1 : 1
+  );
+  const perPage = Math.min(
+    100,
+    Math.max(
+      1,
+      typeof params.limit === "string"
+        ? parseInt(params.limit, 10) || PER_PAGE
+        : PER_PAGE
+    )
   );
 
-  const filteredRecords = useMemo(() => {
-    let result = records;
+  const { data: jobs, count } = await getProcessingHistory({
+    status,
+    page,
+    perPage,
+  });
 
-    if (activeTab !== "All") {
-      result = result.filter((r) => r.status === activeTab);
-    }
-
-    if (search.trim()) {
-      const query = search.toLowerCase();
-      result = result.filter(
-        (r) =>
-          r.invoice_id.toLowerCase().includes(query) ||
-          (r.vendor_name ?? "").toLowerCase().includes(query)
-      );
-    }
-
-    return result;
-  }, [records, activeTab, search]);
+  const totalPages = Math.max(1, Math.ceil(count / perPage));
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
-            Processing History
-          </h2>
-          <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
-            View and manage all processed invoices
-          </p>
-        </div>
-        <button
-          type="button"
-          className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-border-input bg-bg-page px-3 text-[14px] font-medium tracking-[-0.15px] text-text-primary transition-colors hover:bg-primary-05"
-        >
-          <Download className="size-4" aria-hidden="true" />
-          Export Logs
-        </button>
+      {/* Page heading */}
+      <div>
+        <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
+          Processing History
+        </h1>
+        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
+          View processing job history across all invoices
+        </p>
       </div>
 
       {/* Filter bar */}
       <GlassCard className="p-[25px]">
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-[578px]">
-            <Search
-              className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-secondary"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              placeholder="Search by invoice ID or vendor..."
-              value={search}
-              onChange={handleSearch}
-              aria-label="Search by invoice ID or vendor"
-              className="h-9 w-full rounded-[var(--radius-sm)] border border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/30"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-border-input bg-bg-page">
-              <SlidersHorizontal
-                className="size-4 text-text-secondary"
-                aria-hidden="true"
-              />
-            </div>
-            <div role="group" aria-label="Filter by status" className="flex items-center gap-2">
-              {TABS.map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  data-active={activeTab === tab ? "true" : "false"}
-                  aria-pressed={activeTab === tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-sm)] px-3 text-[14px] font-medium tracking-[-0.15px] transition-colors ${
-                    activeTab === tab
-                      ? "bg-primary text-white shadow-[var(--shadow-button)]"
-                      : "border border-border-input bg-bg-page text-text-primary hover:bg-primary-05"
-                  }`}
-                >
-                  {tab === "All" ? "All" : formatStatusLabel(tab)}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="flex items-center gap-4">
+          <StatusFilter
+            currentStatus={status ?? null}
+            statuses={VALID_STATUSES}
+            labels={JOB_STATUS_LABELS}
+          />
         </div>
       </GlassCard>
 
       {/* Data table */}
-      {loading ? (
-        <TableSkeleton />
-      ) : filteredRecords.length === 0 ? (
-        <GlassCard className="p-[25px]">
-          <p className="text-center text-[14px] text-text-secondary">
-            No processing history found
-          </p>
-        </GlassCard>
+      {jobs.length === 0 ? (
+        <EmptyState
+          icon={<History className="size-6 text-muted-foreground" />}
+          title="No processing history"
+          description={
+            status
+              ? `No processing jobs found with status "${JOB_STATUS_LABELS[status]}". Try clearing the filter.`
+              : "Processing jobs will appear here once invoices are submitted."
+          }
+          action={
+            status
+              ? { label: "Clear Filter", href: "/history" }
+              : { label: "Upload Invoices", href: "/upload" }
+          }
+        />
       ) : (
         <GlassCard>
-          <div className="p-[25px]">
+          <GlassCardHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock
+                  className="size-5 text-text-secondary"
+                  aria-hidden="true"
+                />
+                <span className="text-[14px] text-text-secondary">
+                  {count.toLocaleString()} job{count === 1 ? "" : "s"} found
+                </span>
+              </div>
+            </div>
+          </GlassCardHeader>
+          <GlassCardContent>
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border-input hover:bg-transparent">
                   <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Invoice ID
+                    Invoice
                   </TableHead>
                   <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
                     Vendor
                   </TableHead>
                   <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Invoice Date
-                  </TableHead>
-                  <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Processed
-                  </TableHead>
-                  <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Amount
-                  </TableHead>
-                  <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Confidence
+                    Stage
                   </TableHead>
                   <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
                     Status
                   </TableHead>
                   <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                    Destination
+                    Duration
+                  </TableHead>
+                  <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
+                    Started
+                  </TableHead>
+                  <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
+                    Source
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredRecords.map((record) => (
-                  <TableRow
-                    key={record.id}
-                    className="border-b border-border-table hover:bg-primary-05"
-                  >
-                    <TableCell className="text-[14px] font-medium text-text-primary">
-                      {record.invoice_id}
-                    </TableCell>
-                    <TableCell className="text-[14px] text-text-primary">
-                      {record.vendor_name ?? "--"}
-                    </TableCell>
-                    <TableCell className="text-[14px] text-text-secondary">
-                      {formatDate(record.invoice_date)}
-                    </TableCell>
-                    <TableCell className="text-[14px] text-text-secondary">
-                      {formatTimestamp(record.processed_at)}
-                    </TableCell>
-                    <TableCell className="text-[14px] font-medium text-text-primary">
-                      {formatAmount(record.total_amount)}
-                    </TableCell>
-                    <TableCell>
-                      {record.confidence ? (
-                        <ConfidenceBadge level={record.confidence} />
-                      ) : (
-                        <span className="text-[12px] text-text-secondary">--</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge variant={statusToVariant(record.status)}>
-                        {formatStatusLabel(record.status)}
-                      </StatusBadge>
-                    </TableCell>
-                    <TableCell className="text-[14px] text-text-secondary">
-                      {record.destination ?? "---"}
-                    </TableCell>
-                  </TableRow>
+                {jobs.map((job) => (
+                  <HistoryRow key={job.id} job={job} />
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </GlassCardContent>
         </GlassCard>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex justify-center">
+          <HistoryPagination currentPage={page} totalPages={totalPages} />
+        </div>
       )}
     </div>
   );

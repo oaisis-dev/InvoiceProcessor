@@ -1,303 +1,136 @@
-"use client";
-
-import { useCallback, useRef, useState } from "react";
-import { Upload, Mail, X, FileText, AlertCircle } from "lucide-react";
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   GlassCard,
   GlassCardHeader,
   GlassCardContent,
 } from "@/components/ui/glass-card";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
+import { getEmailIngestions } from "@/lib/queries/email-inbox";
+import { EmailIngestionStatus } from "@/components/email-ingestion-status";
+import { formatRelativeTime } from "@/lib/format";
+import { UploadSection } from "./upload-section";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-const ACCEPTED_TYPES = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-];
-const ACCEPTED_EXTENSIONS = [".pdf", ".png", ".jpg", ".jpeg"];
+// ---------------------------------------------------------------------------
+// Email Ingestion Section (Server Component)
+// ---------------------------------------------------------------------------
 
-interface FileEntry {
-  id: string;
-  file: File;
-  status: "pending" | "uploading" | "done" | "error";
-  error?: string;
-}
+async function EmailIngestionSection() {
+  const { data: ingestions } = await getEmailIngestions({ perPage: 5 });
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function validateFile(file: File): string | null {
-  const ext = `.${file.name.split(".").pop()?.toLowerCase()}`;
-  if (!ACCEPTED_TYPES.includes(file.type) && !ACCEPTED_EXTENSIONS.includes(ext)) {
-    return `"${file.name}" has an unsupported file type. Only PDF, PNG, and JPG files are accepted.`;
-  }
-  if (file.size > MAX_FILE_SIZE) {
-    return `"${file.name}" exceeds the 50MB limit (${formatFileSize(file.size)}).`;
-  }
-  return null;
-}
-
-export default function UploadPage() {
-  const [files, setFiles] = useState<FileEntry[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const processFiles = useCallback((fileList: FileList | null) => {
-    if (!fileList) return;
-
-    const newErrors: string[] = [];
-    const newFiles: FileEntry[] = [];
-
-    Array.from(fileList).forEach((file) => {
-      const error = validateFile(file);
-      if (error) {
-        newErrors.push(error);
-      } else {
-        newFiles.push({
-          id: `${file.name}-${Date.now()}-${Math.random()}`,
-          file,
-          status: "pending",
-        });
-      }
-    });
-
-    setErrors((prev) => [...prev, ...newErrors]);
-    setFiles((prev) => [...prev, ...newFiles]);
-  }, []);
-
-  const handleDragOver = useCallback(
-    (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(true);
-    },
-    []
+  // Derive summary stats from the most recent ingestions
+  const lastPollTime = ingestions.length > 0 ? ingestions[0].created_at : null;
+  const emailsProcessed = ingestions.filter(
+    (i) => i.status === "completed"
+  ).length;
+  const attachmentCount = ingestions.reduce(
+    (sum, i) => sum + i.attachment_count,
+    0
   );
-
-  const handleDragLeave = useCallback(
-    (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-        setIsDragging(false);
-      }
-    },
-    []
-  );
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(false);
-      processFiles(e.dataTransfer.files);
-    },
-    [processFiles]
-  );
-
-  const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      processFiles(e.target.files);
-      // Reset so re-selecting the same file triggers change
-      e.target.value = "";
-    },
-    [processFiles]
-  );
-
-  const handleBrowse = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  const removeFile = useCallback((id: string) => {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
-  }, []);
-
-  const dismissError = useCallback((index: number) => {
-    setErrors((prev) => prev.filter((_, i) => i !== index));
-  }, []);
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* Upload Invoices */}
-      <GlassCard>
-        <GlassCardHeader className="px-8 pt-8">
-          <h2 className="text-lg font-semibold leading-7 tracking-tight text-[var(--text-primary)]">
-            Upload Invoices
-          </h2>
-        </GlassCardHeader>
-        <GlassCardContent className="px-8 pb-8">
-          <div
-            role="region"
-            aria-label="File upload drop zone"
-            data-testid="drop-zone"
-            data-dragging={isDragging ? "true" : "false"}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`flex min-h-[280px] flex-col items-center justify-center rounded-[var(--radius-lg)] border-2 border-dashed transition-colors ${
-              isDragging
-                ? "border-[var(--primary)] bg-[var(--primary-05)]"
-                : "border-[var(--primary-10)] bg-muted/30"
-            }`}
-          >
-            <Upload
-              className="mb-4 size-12 text-[var(--primary)]"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            <p className="text-lg font-medium leading-7 tracking-tight text-[var(--text-primary)]">
-              Drop your invoice files here
+    <GlassCard>
+      <GlassCardHeader className="px-8 pt-8">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-semibold leading-7 tracking-tight text-foreground">
+              Email Ingestion
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Recent email polling activity from the processing workers
             </p>
-            <p className="mt-2 text-sm leading-5 tracking-normal text-[var(--text-secondary)]">
-              Supports PDF and image files (PNG, JPG)
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-6 rounded-[var(--radius-sm)] border-[var(--primary-10)] bg-[var(--bg-page)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--primary-05)]"
-              onClick={handleBrowse}
-            >
-              Browse Files
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".pdf,.png,.jpg,.jpeg"
-              onChange={handleFileChange}
-              className="hidden"
-              aria-label="Upload invoice files"
-            />
           </div>
-
-          {/* Error messages */}
-          {errors.length > 0 && (
-            <div className="mt-4 flex flex-col gap-2">
-              {errors.map((error, index) => (
-                <div
-                  key={`${error}-${index}`}
-                  className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--error-10)] px-4 py-2 text-sm text-[var(--error)]"
-                >
-                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="flex-1">{error}</span>
-                  <button
-                    type="button"
-                    onClick={() => dismissError(index)}
-                    className="shrink-0 cursor-pointer rounded p-0.5 hover:bg-[var(--error-10)]"
-                    aria-label={`Dismiss error: ${error}`}
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* File cards */}
-          {files.length > 0 && (
-            <div className="mt-4 flex flex-col gap-2">
-              {files.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--primary-10)] bg-white/50 px-4 py-3"
-                >
-                  <FileText
-                    className="size-5 shrink-0 text-[var(--primary)]"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-1 flex-col">
-                    <span className="text-sm font-medium text-[var(--text-primary)]">
-                      {entry.file.name}
-                    </span>
-                    <span className="text-xs text-[var(--text-secondary)]">
-                      {formatFileSize(entry.file.size)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeFile(entry.id)}
-                    className="shrink-0 cursor-pointer rounded p-1 hover:bg-[var(--primary-05)]"
-                    aria-label={`Remove ${entry.file.name}`}
-                  >
-                    <X className="size-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCardContent>
-      </GlassCard>
-
-      {/* Email Inbox Integration */}
-      <GlassCard>
-        <GlassCardHeader className="px-8 pt-8">
-          <div className="flex items-start justify-between">
-            <div className="flex flex-col gap-2">
-              <h2 className="text-lg font-semibold leading-7 tracking-tight text-[var(--text-primary)]">
-                Email Inbox Integration
-              </h2>
-              <p className="text-sm leading-5 text-[var(--text-secondary)]">
-                Automatically ingest invoices sent to your email
-              </p>
-            </div>
-            <span className="inline-flex items-center rounded-full bg-secondary px-3 py-1 text-xs text-[var(--text-secondary)]">
-              Not Connected
+          {lastPollTime && (
+            <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
+              Last poll: {formatRelativeTime(lastPollTime)}
             </span>
-          </div>
-        </GlassCardHeader>
-        <GlassCardContent className="px-8 pb-8">
-          <div className="flex flex-col gap-4">
-            <div className="flex gap-4">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled
-                      className="w-full rounded-[var(--radius-sm)] border-[var(--primary-10)] bg-[var(--bg-page)] text-sm font-medium text-[var(--text-primary)]"
-                    >
-                      <Mail className="size-4" aria-hidden="true" />
-                      Connect Gmail
-                    </Button>
+          )}
+        </div>
+      </GlassCardHeader>
+      <GlassCardContent className="px-8 pb-8">
+        <EmailIngestionStatus
+          lastPollTime={lastPollTime}
+          emailsProcessed={emailsProcessed}
+          attachmentCount={attachmentCount}
+        />
+
+        {/* Recent ingestions list */}
+        {ingestions.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            {ingestions.map((ingestion) => (
+              <div
+                key={ingestion.id}
+                className="flex items-center justify-between rounded-lg border border-border/50 bg-white/50 px-4 py-2.5 text-sm"
+              >
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="truncate font-medium text-foreground">
+                    {ingestion.subject}
                   </span>
-                </TooltipTrigger>
-                <TooltipContent>Coming Soon</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled
-                      className="w-full rounded-[var(--radius-sm)] border-[var(--primary-10)] bg-[var(--bg-page)] text-sm font-medium text-[var(--text-primary)]"
-                    >
-                      <Mail className="size-4" aria-hidden="true" />
-                      Connect Outlook
-                    </Button>
+                  <span className="truncate text-xs text-muted-foreground">
+                    From: {ingestion.from_email}
                   </span>
-                </TooltipTrigger>
-                <TooltipContent>Coming Soon</TooltipContent>
-              </Tooltip>
-            </div>
-            <p className="text-center text-xs text-[var(--text-secondary)]">
-              We&apos;ll request permission to read invoices from your inbox
-            </p>
+                </div>
+                <div className="ml-4 flex items-center gap-3 shrink-0">
+                  <span className="text-xs text-muted-foreground">
+                    {ingestion.attachment_count} attachment
+                    {ingestion.attachment_count === 1 ? "" : "s"}
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                      ingestion.status === "completed"
+                        ? "bg-green-50 text-green-700"
+                        : ingestion.status === "failed"
+                          ? "bg-red-50 text-red-700"
+                          : ingestion.status === "processing"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {ingestion.status.charAt(0).toUpperCase() +
+                      ingestion.status.slice(1)}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
-        </GlassCardContent>
-      </GlassCard>
+        )}
+      </GlassCardContent>
+    </GlassCard>
+  );
+}
+
+function EmailIngestionSkeleton() {
+  return (
+    <GlassCard>
+      <GlassCardHeader className="px-8 pt-8">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="mt-2 h-5 w-64" />
+      </GlassCardHeader>
+      <GlassCardContent className="px-8 pb-8">
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <div className="mt-4 flex flex-col gap-2">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+      </GlassCardContent>
+    </GlassCard>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
+
+export default function UploadPage() {
+  return (
+    <div className="flex flex-col gap-8">
+      {/* Upload section (Client Component) */}
+      <UploadSection />
+
+      {/* Email ingestion section (Server Component with suspense) */}
+      <Suspense fallback={<EmailIngestionSkeleton />}>
+        <EmailIngestionSection />
+      </Suspense>
     </div>
   );
 }
