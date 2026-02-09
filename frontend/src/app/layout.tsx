@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import Providers from "./providers";
 import "./globals.css";
 
 const inter = localFont({
@@ -24,6 +25,9 @@ const inter = localFont({
   ],
 });
 
+// ClerkProvider requires a valid publishable key at init — skip prerendering
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Invoice Intelligence | OAISIS",
   description: "AI-powered invoice processing for the restaurant industry",
@@ -37,7 +41,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.variable} font-sans antialiased`}>
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

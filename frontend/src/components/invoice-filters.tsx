@@ -1,0 +1,215 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { InvoiceStatus, InvoiceSource } from "@/types/database";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+type StatusOption = { value: InvoiceStatus | "all"; label: string };
+type SourceOption = { value: InvoiceSource | "all"; label: string };
+
+const STATUS_OPTIONS: StatusOption[] = [
+  { value: "all", label: "All Statuses" },
+  { value: "uploaded", label: "Uploaded" },
+  { value: "processing", label: "Processing" },
+  { value: "ready_for_review", label: "Ready for Review" },
+  { value: "approved", label: "Approved" },
+  { value: "exported", label: "Exported" },
+  { value: "failed", label: "Failed" },
+];
+
+const SOURCE_OPTIONS: SourceOption[] = [
+  { value: "all", label: "All Sources" },
+  { value: "web_upload", label: "Web Upload" },
+  { value: "email", label: "Email" },
+];
+
+const DEBOUNCE_MS = 400;
+
+// ---------------------------------------------------------------------------
+// Search input sub-component
+// ---------------------------------------------------------------------------
+
+/**
+ * Debounced search input. Uses a `key` prop (the URL search value) to reset
+ * local state when the URL changes externally, avoiding setState-in-effect.
+ */
+function SearchInput({
+  defaultValue,
+  onSearch,
+  disabled,
+}: {
+  defaultValue: string;
+  onSearch: (value: string) => void;
+  disabled: boolean;
+}) {
+  const [value, setValue] = useState(defaultValue);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const next = e.target.value;
+      setValue(next);
+
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        onSearch(next);
+      }, DEBOUNCE_MS);
+    },
+    [onSearch]
+  );
+
+  const handleClear = useCallback(() => {
+    setValue("");
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    onSearch("");
+  }, [onSearch]);
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  return (
+    <div className="relative min-w-[200px] flex-1">
+      <Search
+        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <input
+        type="text"
+        placeholder="Search invoices..."
+        value={value}
+        onChange={handleChange}
+        disabled={disabled}
+        className="h-9 w-full rounded-md border border-input bg-transparent py-1 pl-10 pr-8 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        aria-label="Search invoices"
+      />
+      {value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2"
+          onClick={handleClear}
+          aria-label="Clear search"
+        >
+          <X className="size-3.5" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
+
+export function InvoiceFilters() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+
+  // Derive current filter values from URL
+  const currentStatus = (searchParams.get("status") ?? "all") as
+    | InvoiceStatus
+    | "all";
+  const currentSource = (searchParams.get("source") ?? "all") as
+    | InvoiceSource
+    | "all";
+  const urlSearch = searchParams.get("search") ?? "";
+
+  /** Build a new URL with updated params and navigate. */
+  const updateParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+
+      for (const [key, val] of Object.entries(updates)) {
+        if (val === null || val === "" || val === "all") {
+          params.delete(key);
+        } else {
+          params.set(key, val);
+        }
+      }
+
+      // Reset to page 1 whenever filters change
+      params.delete("page");
+
+      const qs = params.toString();
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      startTransition(() => {
+        router.push(url, { scroll: false });
+      });
+    },
+    [pathname, router, searchParams, startTransition]
+  );
+
+  const handleStatusChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      updateParams({ status: e.target.value });
+    },
+    [updateParams]
+  );
+
+  const handleSourceChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      updateParams({ source: e.target.value });
+    },
+    [updateParams]
+  );
+
+  const handleSearch = useCallback(
+    (value: string) => {
+      updateParams({ search: value || null });
+    },
+    [updateParams]
+  );
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {/* Search input -- key resets local state when URL changes externally */}
+      <SearchInput
+        key={urlSearch}
+        defaultValue={urlSearch}
+        onSearch={handleSearch}
+        disabled={isPending}
+      />
+
+      {/* Status filter */}
+      <select
+        value={currentStatus}
+        onChange={handleStatusChange}
+        aria-label="Filter by status"
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      >
+        {STATUS_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+
+      {/* Source filter */}
+      <select
+        value={currentSource}
+        onChange={handleSourceChange}
+        aria-label="Filter by source"
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      >
+        {SOURCE_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

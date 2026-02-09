@@ -1,0 +1,215 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  ExternalLink,
+  AlertCircle,
+  Mail,
+  Paperclip,
+} from "lucide-react";
+import { GlassCard } from "@/components/ui/glass-card";
+import { EmailStatusBadge } from "@/components/email-status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import type {
+  EmailIngestionWithAttachments,
+  EmailAttachmentWithInvoice,
+  EmailAttachmentStatus,
+} from "@/types/database";
+
+interface EmailIngestionRowProps {
+  email: EmailIngestionWithAttachments;
+}
+
+const attachmentStatusConfig: Record<
+  EmailAttachmentStatus,
+  { label: string; variant: "success" | "warning" | "error" }
+> = {
+  pending: { label: "Pending", variant: "warning" },
+  queued: { label: "Queued", variant: "warning" },
+  skipped: { label: "Skipped", variant: "warning" },
+  failed: { label: "Failed", variant: "error" },
+};
+
+function AttachmentRow({
+  attachment,
+  isLast,
+}: {
+  attachment: EmailAttachmentWithInvoice;
+  isLast: boolean;
+}) {
+  const statusCfg = attachmentStatusConfig[attachment.status];
+  const hasInvoice = attachment.invoice_id !== null && attachment.invoice !== null;
+
+  return (
+    <div
+      className={`flex items-center gap-3 py-2.5 pl-12 pr-4 ${
+        !isLast ? "border-b border-border-input/50" : ""
+      }`}
+    >
+      {/* Tree connector */}
+      <span
+        className="flex size-4 shrink-0 items-center justify-center text-text-secondary"
+        aria-hidden="true"
+      >
+        {isLast ? "\u2514" : "\u251C"}
+      </span>
+
+      {/* File icon */}
+      <FileText
+        className="size-4 shrink-0 text-text-secondary"
+        aria-hidden="true"
+      />
+
+      {/* Filename */}
+      <span className="min-w-0 flex-1 truncate text-[13px] text-text-primary">
+        {attachment.filename}
+      </span>
+
+      {/* Invoice link or status */}
+      <div className="flex shrink-0 items-center gap-2">
+        {hasInvoice ? (
+          <Link
+            href={`/invoices/${attachment.invoice_id}`}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-primary-05"
+          >
+            {attachment.invoice?.vendor_name
+              ? `${attachment.invoice.vendor_name}`
+              : `Invoice`}
+            <ExternalLink className="size-3" aria-hidden="true" />
+          </Link>
+        ) : null}
+
+        <StatusBadge variant={statusCfg.variant}>
+          {statusCfg.label}
+        </StatusBadge>
+      </div>
+
+      {/* Error message for failed attachments */}
+      {attachment.status === "failed" && attachment.error_message && (
+        <div className="ml-auto flex items-center gap-1.5 text-[12px] text-error">
+          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{attachment.error_message}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
+  const [expanded, setExpanded] = useState(false);
+  const hasAttachments = email.email_attachments.length > 0;
+
+  return (
+    <GlassCard className="overflow-hidden transition-shadow hover:shadow-[0px_10px_20px_0px_rgba(0,0,0,0.12),0px_4px_8px_0px_rgba(0,0,0,0.08)]">
+      {/* Main row (clickable) */}
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        disabled={!hasAttachments}
+        aria-expanded={expanded}
+        aria-controls={`email-attachments-${email.id}`}
+        className={`flex w-full items-center gap-4 p-5 text-left transition-colors ${
+          hasAttachments
+            ? "cursor-pointer hover:bg-primary-05/50"
+            : "cursor-default"
+        }`}
+      >
+        {/* Mail icon */}
+        <div
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-10"
+          aria-hidden="true"
+        >
+          <Mail className="size-5 text-primary" />
+        </div>
+
+        {/* Content */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+          {/* Sender + subject */}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-[14px] font-medium leading-[20px] text-text-primary">
+              {email.from_email}
+            </span>
+            <span className="truncate text-[13px] leading-[18px] text-text-secondary">
+              {email.subject}
+            </span>
+          </div>
+
+          {/* Meta: attachments count, status, time */}
+          <div className="flex shrink-0 items-center gap-3">
+            {/* Attachment count */}
+            <span className="inline-flex items-center gap-1 text-[13px] text-text-secondary">
+              <Paperclip className="size-3.5" aria-hidden="true" />
+              {email.attachment_count} PDF{email.attachment_count !== 1 ? "s" : ""}
+            </span>
+
+            {/* Status badge */}
+            <EmailStatusBadge status={email.status} />
+
+            {/* Time */}
+            <span
+              className="hidden whitespace-nowrap text-[13px] text-text-secondary sm:inline"
+              title={formatDateTime(email.received_at ?? email.created_at)}
+            >
+              {formatRelativeTime(email.received_at ?? email.created_at)}
+            </span>
+          </div>
+        </div>
+
+        {/* Chevron */}
+        {hasAttachments && (
+          <span className="shrink-0 text-text-secondary" aria-hidden="true">
+            {expanded ? (
+              <ChevronDown className="size-5" />
+            ) : (
+              <ChevronRight className="size-5" />
+            )}
+          </span>
+        )}
+      </button>
+
+      {/* Error message for the email itself */}
+      {email.status === "failed" && email.error_message && !expanded && (
+        <div className="flex items-center gap-2 border-t border-error/20 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          {email.error_message}
+        </div>
+      )}
+
+      {/* Expandable attachments panel */}
+      <div
+        id={`email-attachments-${email.id}`}
+        className="grid transition-[grid-template-rows] duration-200 ease-in-out"
+        style={{
+          gridTemplateRows: expanded ? "1fr" : "0fr",
+        }}
+      >
+        <div className="overflow-hidden">
+          {hasAttachments && (
+            <div className="border-t border-border-input bg-white/40">
+              {/* Error message (shown inside expanded area too) */}
+              {email.status === "failed" && email.error_message && (
+                <div className="flex items-center gap-2 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
+                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                  {email.error_message}
+                </div>
+              )}
+
+              {email.email_attachments.map((attachment, index) => (
+                <AttachmentRow
+                  key={attachment.id}
+                  attachment={attachment}
+                  isLast={index === email.email_attachments.length - 1}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
