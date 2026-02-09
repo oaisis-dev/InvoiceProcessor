@@ -6,6 +6,11 @@ vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/"),
 }));
 
+// Mock Clerk's UserButton since it requires ClerkProvider context
+vi.mock("@clerk/nextjs", () => ({
+  UserButton: () => <div data-testid="clerk-user-button">UserButton</div>,
+}));
+
 import { AppHeader } from "./app-header";
 
 describe("AppHeader", () => {
@@ -30,10 +35,9 @@ describe("AppHeader", () => {
     expect(notifButton).toBeInTheDocument();
   });
 
-  it("renders the user avatar button", () => {
+  it("renders the Clerk UserButton", () => {
     render(<AppHeader title="Dashboard" subtitle="Overview" />);
-    const userButton = screen.getByRole("button", { name: /user menu/i });
-    expect(userButton).toBeInTheDocument();
+    expect(screen.getByTestId("clerk-user-button")).toBeInTheDocument();
   });
 
   it("renders notification indicator dot", () => {
