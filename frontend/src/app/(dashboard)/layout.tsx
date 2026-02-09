@@ -2,6 +2,9 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 
+// All dashboard pages require authentication — never statically prerender
+export const dynamic = "force-dynamic";
+
 export default function DashboardLayout({
   children,
 }: {
