@@ -12,7 +12,7 @@ export default function DashboardLayout({
       <AppSidebar />
       <main className="flex min-h-svh flex-1 flex-col overflow-auto">
         <DashboardHeader />
-        <div className="flex-1 bg-[var(--bg-page)] p-8">{children}</div>
+        <div className="flex-1 bg-[var(--bg-page)] p-4 sm:p-6 lg:p-8">{children}</div>
       </main>
     </SidebarProvider>
   );
