@@ -1,10 +1,60 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import type { Organization } from "@/types/database";
+
+// ---------------------------------------------------------------------------
+// Mock the Supabase query layer and API client
+// ---------------------------------------------------------------------------
+
+const mockOrg: Organization = {
+  id: "org-1",
+  name: "Twin Peaks Restaurant",
+  slug: "twin-peaks",
+  logo_url: null,
+  settings: {
+    default_export_format: "xlsx",
+    auto_approve_threshold: 95,
+    email_notifications: {
+      on_upload: true,
+      on_approval: true,
+      on_export: false,
+      on_failure: true,
+    },
+  },
+  created_at: "2024-01-01T00:00:00Z",
+  updated_at: "2024-01-01T00:00:00Z",
+};
+
+vi.mock("@/lib/queries/settings", () => ({
+  getOrgSettings: vi.fn(),
+}));
+
+vi.mock("@/lib/api-client", () => ({
+  updateOrgSettings: vi.fn(),
+}));
+
+// Mock sonner to prevent portal issues
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+import { getOrgSettings } from "@/lib/queries/settings";
 import GeneralSettingsPage from "./page";
 
+const mockedGetOrgSettings = vi.mocked(getOrgSettings);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedGetOrgSettings.mockResolvedValue(mockOrg);
+});
+
 describe("GeneralSettingsPage", () => {
-  it("renders the page title and subtitle", () => {
-    render(<GeneralSettingsPage />);
+  it("renders the page title and subtitle", async () => {
+    const Component = await GeneralSettingsPage();
+    render(Component);
 
     expect(screen.getByText("Settings")).toBeInTheDocument();
     expect(
@@ -12,92 +62,105 @@ describe("GeneralSettingsPage", () => {
     ).toBeInTheDocument();
   });
 
-  describe("Business Information card", () => {
-    it("renders the Business Information heading", () => {
-      render(<GeneralSettingsPage />);
-      expect(screen.getByText("Business Information")).toBeInTheDocument();
+  describe("Organization Information card", () => {
+    it("renders the Organization Information heading", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
+      expect(
+        screen.getByText("Organization Information")
+      ).toBeInTheDocument();
     });
 
-    it("renders Business Name input with default value", () => {
-      render(<GeneralSettingsPage />);
+    it("renders Organization Name input with value from query", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
 
-      const input = screen.getByLabelText("Business Name");
+      const input = screen.getByLabelText("Organization Name");
       expect(input).toBeInTheDocument();
-      expect(input).toHaveValue("My Restaurant Group");
-    });
-
-    it("renders Default Tax Rate input with default value", () => {
-      render(<GeneralSettingsPage />);
-
-      const input = screen.getByLabelText("Default Tax Rate (%)");
-      expect(input).toBeInTheDocument();
-      expect(input).toHaveValue("8.0");
-    });
-
-    it("renders Currency input with default value", () => {
-      render(<GeneralSettingsPage />);
-
-      const input = screen.getByLabelText("Currency");
-      expect(input).toBeInTheDocument();
-      expect(input).toHaveValue("USD");
-    });
-
-    it("renders tax rate and currency inputs side by side", () => {
-      render(<GeneralSettingsPage />);
-
-      const taxInput = screen.getByLabelText("Default Tax Rate (%)");
-      const currencyInput = screen.getByLabelText("Currency");
-
-      // Both inputs should be within a grid container
-      const taxParent = taxInput.closest("[data-slot='field']");
-      const currencyParent = currencyInput.closest("[data-slot='field']");
-      expect(taxParent?.parentElement).toBe(currencyParent?.parentElement);
+      expect(input).toHaveValue("Twin Peaks Restaurant");
     });
   });
 
-  describe("Multi-Location Configuration card", () => {
-    it("renders the Multi-Location Configuration heading", () => {
-      render(<GeneralSettingsPage />);
+  describe("Export & Processing card", () => {
+    it("renders the Export & Processing heading", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
       expect(
-        screen.getByText("Multi-Location Configuration")
+        screen.getByText("Export & Processing")
       ).toBeInTheDocument();
     });
 
-    it("renders the toggle switch with label", () => {
-      render(<GeneralSettingsPage />);
+    it("renders Default Export Format selector", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
 
-      expect(
-        screen.getByText("Enable Multi-Location Support")
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("Track invoices by location")
-      ).toBeInTheDocument();
-      expect(screen.getByRole("switch")).toBeInTheDocument();
+      const select = screen.getByLabelText("Default Export Format");
+      expect(select).toBeInTheDocument();
     });
 
-    it("renders Default Location input", () => {
-      render(<GeneralSettingsPage />);
+    it("renders Auto-Approve Threshold input", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
 
-      const input = screen.getByLabelText("Default Location");
+      const input = screen.getByLabelText("Auto-Approve Threshold (%)");
       expect(input).toBeInTheDocument();
-      expect(input).toHaveValue("Main Location");
+      expect(input).toHaveValue(95);
+    });
+  });
+
+  describe("Email Notifications card", () => {
+    it("renders the Email Notifications heading", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
+      expect(screen.getByText("Email Notifications")).toBeInTheDocument();
+    });
+
+    it("renders notification toggle labels", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
+
+      expect(screen.getByText("Invoice Uploaded")).toBeInTheDocument();
+      expect(screen.getByText("Invoice Approved")).toBeInTheDocument();
+      expect(screen.getByText("Invoice Exported")).toBeInTheDocument();
+      expect(screen.getByText("Processing Failed")).toBeInTheDocument();
+    });
+
+    it("renders switches for notification toggles", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
+
+      const switches = screen.getAllByRole("switch");
+      expect(switches.length).toBe(4);
     });
   });
 
   describe("Save Changes button", () => {
-    it("renders the Save Changes button", () => {
-      render(<GeneralSettingsPage />);
+    it("renders the Save Changes button", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
 
       const button = screen.getByRole("button", { name: /save changes/i });
       expect(button).toBeInTheDocument();
     });
 
-    it("has a Save icon inside the button", () => {
-      render(<GeneralSettingsPage />);
+    it("has a Save icon inside the button", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
 
       const button = screen.getByRole("button", { name: /save changes/i });
       const svg = button.querySelector("svg");
       expect(svg).toBeInTheDocument();
+    });
+  });
+
+  describe("null org fallback", () => {
+    it("renders with empty values when org is null", async () => {
+      mockedGetOrgSettings.mockResolvedValue(null);
+      const Component = await GeneralSettingsPage();
+      render(Component);
+
+      const input = screen.getByLabelText("Organization Name");
+      expect(input).toHaveValue("");
     });
   });
 });

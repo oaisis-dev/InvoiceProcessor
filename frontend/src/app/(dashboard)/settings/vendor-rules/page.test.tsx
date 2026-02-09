@@ -1,195 +1,206 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import type { VendorRule } from "@/types/database";
+
+// ---------------------------------------------------------------------------
+// Mock the query layer and API client
+// ---------------------------------------------------------------------------
+
+const mockRules: VendorRule[] = [
+  {
+    id: "rule-1",
+    org_id: "org-1",
+    vendor_name: "Sysco*",
+    is_active: true,
+    field_mappings: {},
+    category_overrides: { default_category: "Food & Beverage", default_account: 5000 },
+    approved_emails: ["orders@sysco.com"],
+    created_at: "2024-01-01T00:00:00Z",
+    updated_at: "2024-01-01T00:00:00Z",
+  },
+  {
+    id: "rule-2",
+    org_id: "org-1",
+    vendor_name: "US Foods",
+    is_active: true,
+    field_mappings: {},
+    category_overrides: { default_category: "Food & Beverage" },
+    approved_emails: [],
+    created_at: "2024-01-02T00:00:00Z",
+    updated_at: "2024-01-02T00:00:00Z",
+  },
+  {
+    id: "rule-3",
+    org_id: "org-1",
+    vendor_name: "Restaurant Depot",
+    is_active: true,
+    field_mappings: {},
+    category_overrides: { default_category: "Paper Goods" },
+    approved_emails: ["invoices@rdepot.com", "billing@rdepot.com", "extra@rdepot.com"],
+    created_at: "2024-01-03T00:00:00Z",
+    updated_at: "2024-01-03T00:00:00Z",
+  },
+];
+
+vi.mock("@/lib/queries/settings", () => ({
+  getVendorRules: vi.fn(),
+}));
+
+vi.mock("@/lib/api-client", () => ({
+  createVendorRule: vi.fn(),
+  updateVendorRule: vi.fn(),
+  deleteVendorRule: vi.fn(),
+}));
+
+// Mock sonner to prevent portal issues
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+import { getVendorRules } from "@/lib/queries/settings";
 import VendorRulesPage from "./page";
 
-describe("VendorRulesPage", () => {
-  it("renders the section heading and subtitle", () => {
-    render(<VendorRulesPage />);
+const mockedGetVendorRules = vi.mocked(getVendorRules);
 
-    expect(screen.getByText("Vendor Rules & Alerts")).toBeInTheDocument();
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedGetVendorRules.mockResolvedValue(mockRules);
+});
+
+describe("VendorRulesPage", () => {
+  it("renders the page heading and subtitle", async () => {
+    const Component = await VendorRulesPage();
+    render(Component);
+
+    expect(screen.getByText("Vendor Rules")).toBeInTheDocument();
     expect(
-      screen.getByText("Set price change thresholds for each vendor")
+      screen.getByText(
+        "Configure automatic categorization and account mapping for vendors"
+      )
     ).toBeInTheDocument();
   });
 
-  it("renders the Add Vendor button", () => {
-    render(<VendorRulesPage />);
+  it("renders the Add Rule button", async () => {
+    const Component = await VendorRulesPage();
+    render(Component);
 
-    const button = screen.getByRole("button", { name: /add vendor/i });
+    const button = screen.getByRole("button", { name: /add rule/i });
     expect(button).toBeInTheDocument();
     expect(button.querySelector("svg")).toBeInTheDocument();
   });
 
-  describe("default vendor cards", () => {
-    it("renders three default vendors", () => {
-      render(<VendorRulesPage />);
+  describe("vendor rules table", () => {
+    it("renders vendor names from query data", async () => {
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const vendorNameInputs = screen.getAllByLabelText("Vendor Name");
-      expect(vendorNameInputs).toHaveLength(3);
+      expect(screen.getByText("Sysco*")).toBeInTheDocument();
+      expect(screen.getByText("US Foods")).toBeInTheDocument();
+      expect(screen.getByText("Restaurant Depot")).toBeInTheDocument();
     });
 
-    it("renders Sysco Foods with threshold 10", () => {
-      render(<VendorRulesPage />);
+    it("renders table headers", async () => {
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      const thresholdInputs = screen.getAllByLabelText(
-        "Price Alert Threshold (%)"
-      );
-
-      expect(vendorInputs[0]).toHaveValue("Sysco Foods");
-      expect(thresholdInputs[0]).toHaveValue("10");
+      expect(screen.getByText("Vendor Pattern")).toBeInTheDocument();
+      expect(screen.getByText("Category")).toBeInTheDocument();
+      expect(screen.getByText("Account")).toBeInTheDocument();
+      expect(screen.getByText("Approved Emails")).toBeInTheDocument();
+      expect(screen.getByText("Actions")).toBeInTheDocument();
     });
 
-    it("renders US Foods with threshold 15", () => {
-      render(<VendorRulesPage />);
+    it("renders category display from category_overrides", async () => {
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      const thresholdInputs = screen.getAllByLabelText(
-        "Price Alert Threshold (%)"
-      );
-
-      expect(vendorInputs[1]).toHaveValue("US Foods");
-      expect(thresholdInputs[1]).toHaveValue("15");
+      // Two rules share "Food & Beverage" so use getAllByText
+      const foodEntries = screen.getAllByText("Food & Beverage");
+      expect(foodEntries.length).toBe(2);
+      expect(screen.getByText("Paper Goods")).toBeInTheDocument();
     });
 
-    it("renders Restaurant Depot with threshold 12", () => {
-      render(<VendorRulesPage />);
+    it("renders edit and delete buttons for each rule", async () => {
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      const thresholdInputs = screen.getAllByLabelText(
-        "Price Alert Threshold (%)"
-      );
-
-      expect(vendorInputs[2]).toHaveValue("Restaurant Depot");
-      expect(thresholdInputs[2]).toHaveValue("12");
-    });
-
-    it("renders a delete button for each vendor", () => {
-      render(<VendorRulesPage />);
+      const editButtons = screen.getAllByRole("button", {
+        name: /edit /i,
+      });
+      expect(editButtons).toHaveLength(3);
 
       const deleteButtons = screen.getAllByRole("button", {
-        name: /delete vendor/i,
+        name: /delete /i,
       });
       expect(deleteButtons).toHaveLength(3);
-      deleteButtons.forEach((btn) => {
-        expect(btn.querySelector("svg")).toBeInTheDocument();
-      });
+    });
+
+    it("renders email badges for approved emails", async () => {
+      const Component = await VendorRulesPage();
+      render(Component);
+
+      expect(screen.getByText("orders@sysco.com")).toBeInTheDocument();
+      // Restaurant Depot has 3 emails, only 2 shown + a "+1 more" badge
+      expect(screen.getByText("invoices@rdepot.com")).toBeInTheDocument();
+      expect(screen.getByText("billing@rdepot.com")).toBeInTheDocument();
+      expect(screen.getByText("+1 more")).toBeInTheDocument();
     });
   });
 
-  describe("add/remove vendors dynamically", () => {
-    it("adds a new vendor when clicking Add Vendor", async () => {
+  describe("Add Rule form", () => {
+    it("shows the form when clicking Add Rule", async () => {
       const user = userEvent.setup();
-      render(<VendorRulesPage />);
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const addButton = screen.getByRole("button", { name: /add vendor/i });
+      const addButton = screen.getByRole("button", { name: /add rule/i });
       await user.click(addButton);
 
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      expect(vendorInputs).toHaveLength(4);
-    });
-
-    it("removes a vendor when clicking the delete button", async () => {
-      const user = userEvent.setup();
-      render(<VendorRulesPage />);
-
-      const deleteButtons = screen.getAllByRole("button", {
-        name: /delete vendor/i,
-      });
-      await user.click(deleteButtons[0]);
-
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      expect(vendorInputs).toHaveLength(2);
-
-      // Sysco Foods should be removed
-      expect(screen.queryByDisplayValue("Sysco Foods")).not.toBeInTheDocument();
-    });
-
-    it("updates vendor name when typing", async () => {
-      const user = userEvent.setup();
-      render(<VendorRulesPage />);
-
-      const vendorInputs = screen.getAllByLabelText("Vendor Name");
-      await user.clear(vendorInputs[0]);
-      await user.type(vendorInputs[0], "New Vendor");
-
-      expect(vendorInputs[0]).toHaveValue("New Vendor");
-    });
-
-    it("updates threshold when typing", async () => {
-      const user = userEvent.setup();
-      render(<VendorRulesPage />);
-
-      const thresholdInputs = screen.getAllByLabelText(
-        "Price Alert Threshold (%)"
-      );
-      await user.clear(thresholdInputs[0]);
-      await user.type(thresholdInputs[0], "25");
-
-      expect(thresholdInputs[0]).toHaveValue("25");
-    });
-  });
-
-  describe("Line Item Categorization section", () => {
-    it("renders the section heading", () => {
-      render(<VendorRulesPage />);
-
-      expect(screen.getByText("Line Item Categorization")).toBeInTheDocument();
-    });
-
-    it("renders the section description", () => {
-      render(<VendorRulesPage />);
-
+      expect(screen.getByText("Add Vendor Rule")).toBeInTheDocument();
       expect(
-        screen.getByText(
-          "Define how line items should be categorized for accounting"
-        )
+        screen.getByLabelText(/vendor name pattern/i)
       ).toBeInTheDocument();
     });
 
-    it("renders three category toggles", () => {
-      render(<VendorRulesPage />);
-
-      expect(screen.getByText("Food & Beverage")).toBeInTheDocument();
-      expect(screen.getByText("Paper Goods")).toBeInTheDocument();
-      expect(screen.getByText("Cleaning Supplies")).toBeInTheDocument();
-    });
-
-    it("renders all toggles as checked by default", () => {
-      render(<VendorRulesPage />);
-
-      const switches = screen.getAllByRole("switch");
-      switches.forEach((sw) => {
-        expect(sw).toHaveAttribute("data-state", "checked");
-      });
-    });
-
-    it("toggles a category off when clicked", async () => {
+    it("hides the Add Rule button when form is open", async () => {
       const user = userEvent.setup();
-      render(<VendorRulesPage />);
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const switches = screen.getAllByRole("switch");
-      await user.click(switches[0]);
+      const addButton = screen.getByRole("button", { name: /add rule/i });
+      await user.click(addButton);
 
-      expect(switches[0]).toHaveAttribute("data-state", "unchecked");
+      expect(
+        screen.queryByRole("button", { name: /add rule/i })
+      ).not.toBeInTheDocument();
+    });
+
+    it("can close the form with the Cancel button", async () => {
+      const user = userEvent.setup();
+      const Component = await VendorRulesPage();
+      render(Component);
+
+      await user.click(screen.getByRole("button", { name: /add rule/i }));
+      expect(screen.getByText("Add Vendor Rule")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /cancel/i }));
+      expect(
+        screen.queryByText("Add Vendor Rule")
+      ).not.toBeInTheDocument();
     });
   });
 
-  describe("Save Changes button", () => {
-    it("renders the Save Changes button", () => {
-      render(<VendorRulesPage />);
+  describe("empty state", () => {
+    it("renders empty state when no rules exist", async () => {
+      mockedGetVendorRules.mockResolvedValue([]);
+      const Component = await VendorRulesPage();
+      render(Component);
 
-      const button = screen.getByRole("button", { name: /save changes/i });
-      expect(button).toBeInTheDocument();
-    });
-
-    it("has a Save icon inside the button", () => {
-      render(<VendorRulesPage />);
-
-      const button = screen.getByRole("button", { name: /save changes/i });
-      const svg = button.querySelector("svg");
-      expect(svg).toBeInTheDocument();
+      expect(screen.getByText("No vendor rules yet")).toBeInTheDocument();
     });
   });
 });

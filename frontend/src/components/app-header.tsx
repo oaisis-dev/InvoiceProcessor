@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, Bell, User } from "lucide-react";
+import { Search, Bell } from "lucide-react";
+import { UserButton } from "@clerk/nextjs";
 
 interface AppHeaderProps {
   title: string;
@@ -43,13 +44,13 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
           />
         </button>
 
-        <button
-          type="button"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] transition-colors hover:bg-white/50"
-          aria-label="User menu"
-        >
-          <User className="h-4 w-4 text-[var(--text-secondary)]" />
-        </button>
+        <UserButton
+          appearance={{
+            elements: {
+              avatarBox: "h-8 w-8",
+            },
+          }}
+        />
       </div>
     </header>
   );

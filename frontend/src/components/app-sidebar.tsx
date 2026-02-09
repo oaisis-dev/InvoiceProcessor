@@ -43,7 +43,7 @@ const navItems: NavItem[] = [
   { title: "Dashboard", href: "/", icon: LayoutDashboard },
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
-  { title: "Email Inbox", href: "/email", icon: Mail, disabled: true },
+  { title: "Email Inbox", href: "/email-inbox", icon: Mail },
   { title: "Excel Connections", href: "/excel", icon: Table2, disabled: true },
   { title: "History", href: "/history", icon: Clock },
   { title: "Settings", href: "/settings", icon: Settings },

@@ -1,0 +1,166 @@
+import type { Invoice, Organization, VendorRule } from "@/types/database";
+
+// ---------------------------------------------------------------------------
+// Client-side mutation helpers.
+// These call Next.js API routes (NOT FastAPI directly). The Next.js route
+// handlers forward requests to the backend with proper auth headers.
+// ---------------------------------------------------------------------------
+
+/** Typed error class for API responses */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public details?: unknown
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      message = body?.error?.message ?? body?.detail ?? message;
+    } catch {
+      // Response body was not JSON; use the default message.
+    }
+    throw new ApiError(message, res.status);
+  }
+  // 204 No Content — nothing to parse
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json() as Promise<T>;
+}
+
+// ---- Invoice mutations ----------------------------------------------------
+
+export type UploadResult = {
+  uploaded: number;
+  invoiceIds: string[];
+};
+
+/**
+ * Upload one or more PDF files for processing.
+ */
+export async function uploadInvoices(files: File[]): Promise<UploadResult> {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append("files", file);
+  }
+
+  const res = await fetch("/api/invoices/upload", {
+    method: "POST",
+    body: formData,
+    // Do NOT set Content-Type — browser sets it with the boundary
+  });
+
+  return handleResponse<UploadResult>(res);
+}
+
+/**
+ * Approve a reviewed invoice.
+ */
+export async function approveInvoice(id: string): Promise<void> {
+  const res = await fetch(`/api/invoices/${id}/approve`, {
+    method: "POST",
+  });
+  await handleResponse<void>(res);
+}
+
+/**
+ * Export an approved invoice. Returns a Blob (Excel file).
+ */
+export async function exportInvoice(id: string): Promise<Blob> {
+  const res = await fetch(`/api/invoices/${id}/export`, {
+    method: "POST",
+  });
+
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      const body = await res.json();
+      message = body?.error?.message ?? body?.detail ?? message;
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(message, res.status);
+  }
+
+  return res.blob();
+}
+
+/**
+ * Update invoice metadata (user corrections during review).
+ */
+export async function updateInvoice(
+  id: string,
+  data: Partial<Invoice>
+): Promise<Invoice> {
+  const res = await fetch(`/api/invoices/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<Invoice>(res);
+}
+
+// ---- Organization settings mutations --------------------------------------
+
+/**
+ * Update org-level settings (name, logo, preferences).
+ */
+export async function updateOrgSettings(
+  data: Partial<Organization>
+): Promise<Organization> {
+  const res = await fetch("/api/settings/organization", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<Organization>(res);
+}
+
+// ---- Vendor rule mutations ------------------------------------------------
+
+/**
+ * Create a new vendor rule.
+ */
+export async function createVendorRule(
+  data: Omit<VendorRule, "id" | "created_at" | "updated_at">
+): Promise<VendorRule> {
+  const res = await fetch("/api/settings/vendor-rules", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<VendorRule>(res);
+}
+
+/**
+ * Update an existing vendor rule.
+ */
+export async function updateVendorRule(
+  id: string,
+  data: Partial<VendorRule>
+): Promise<VendorRule> {
+  const res = await fetch(`/api/settings/vendor-rules/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<VendorRule>(res);
+}
+
+/**
+ * Delete a vendor rule.
+ */
+export async function deleteVendorRule(id: string): Promise<void> {
+  const res = await fetch(`/api/settings/vendor-rules/${id}`, {
+    method: "DELETE",
+  });
+  await handleResponse<void>(res);
+}
