@@ -25,6 +25,9 @@ const inter = localFont({
   ],
 });
 
+// ClerkProvider requires a valid publishable key at init — skip prerendering
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Invoice Intelligence | OAISIS",
   description: "AI-powered invoice processing for the restaurant industry",
