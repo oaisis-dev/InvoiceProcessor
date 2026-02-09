@@ -3,8 +3,8 @@
 **Product**: Invoice Intelligence (I.I.)
 **Company**: OAISIS (openoaisis.com)
 **Version**: 1.0 (MVP)
-**Last Updated**: 2026-02-06
-**Authors**: Yaw Boateng, with input from Brent Reader, Christopher Cahill, Subbu Reddy
+**Last Updated**: 2026-02-08
+**Authors**: Yaw Boateng, with input from Brent Reader, Christopher Cahill, Sachin Manikantan
 
 ---
 
@@ -51,7 +51,7 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 - Errors from outsourced teams that clients must take responsibility for
 - Cash deficits due to payment/tipping system issues
 
-**OAISIS Differentiator**: AI-native invoice processing that works out of the box — no steep learning curve, no manual data entry. The system identifies items at the line-item level independent of vendor, then organizes them into the correct accounting categories automatically.
+**OAISIS Differentiator**: AI-native invoice processing that works out of the box — no steep learning curve, no manual data entry. The system identifies items at the line-item level independent of vendor, then organizes them into the correct accounting categories automatically. The classification is flexible enough to handle vendor changes (e.g., recognizing "chicken" as "poultry" regardless of which vendor supplies it).
 
 ### 1.4 Target Users
 
@@ -63,22 +63,23 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 
 ### 1.5 Team
 
-| Member | Role | Domain |
-|--------|------|--------|
-| Yaw Boateng | Engineering Lead | yaw@openoaisis.com |
-| Brent Reader | Product/Operations | brent@openoaisis.com |
-| Christopher Cahill | Strategy/Product | chris@openoaisis.com |
-| Subbu Reddy | Engineering | subbu@openoaisis.com |
-| Sachin | Engineering | sachin@openoaisis.com |
-| Abhishek | Backend Dev (InvoiceProcessor) | GitHub: CGA21 |
-| Sai Sruthi | Backend Dev (InvoiceProcessor) | esaisruthi5@gmail.com |
-| Nathnael | Backend Dev / Testing | GitHub: Nathnael7 |
+| Member | Role | Domain | Status |
+|--------|------|--------|--------|
+| Yaw Boateng | Engineering Lead | yaw@openoaisis.com | Active |
+| Brent Reader | Product/Operations | brent@openoaisis.com | Active |
+| Christopher Cahill | Strategy/Product | chris@openoaisis.com | Active |
+| Sachin Manikantan | Engineering (Backend/GCP) | sachin@openoaisis.com | Active |
+| Subbu Reddy | Engineering (Infrastructure) | subbu@openoaisis.com | Inactive |
+| Abhishek | Backend Dev (InvoiceProcessor) | GitHub: CGA21 | Inactive |
+| Sai Sruthi | Backend Dev (InvoiceProcessor) | esaisruthi5@gmail.com | Inactive |
+| Nathnael | Backend Dev / Testing | GitHub: Nathnael7 | Inactive |
 
 ### 1.6 Commercial Assumptions (From MVP Scope Responses)
 
 - **MVP pricing model**: flat monthly fee of **$100 per location**. Usage tiers above a threshold are a future pricing evolution.
 - **Early target groups**: Fox Restaurant Group (~100 locations) and Twin Peaks (~120 locations).
 - **Known unknowns**: exact invoice volume and vendor-format concentration are still TBD with customers.
+- **Prior validation**: A successful demo was given to Twin Peaks, confirming market interest. However, the demo system was not robust enough for scalable enterprise use — the current rebuild addresses that gap.
 
 ---
 
@@ -1179,11 +1180,12 @@ jobs:
 
 ### 4.2 Deferred to v2+
 
-| # | Page | Reason |
+| # | Page/Feature | Reason |
 |---|------|--------|
 | 3 | **Settings** (parent) | General Settings page covers MVP needs |
 | 4 | **Email Inbox** | Email polling works in background; dedicated UI comes later |
 | 7 | **Connected Sales Sheet Authentication** | R365/InfoSync OAuth integration is complex; cloud Excel export covers MVP |
+| — | **Embedded Spreadsheet View** | Dashboard spreadsheet editing for data manipulation deferred to V2 if too complex for MVP (confirmed Feb 7) |
 
 ### 4.3 MVP User Journey
 
@@ -1210,6 +1212,26 @@ Two export options:
 
 1. **Downloadable Excel file**: Generated .xlsx with standardized columns (vendor name, invoice ID, qty, item name, category, subcategory, price). User downloads from the dashboard
 2. **Cloud Excel (OneDrive/Google Sheets)**: Push to admin-configured destination(s). First export writes invoice rows; correction re-exports should overwrite the existing row for that invoice (idempotent sync), not append duplicates
+
+#### 4.5.1 Corporate Spreadsheet Structure
+
+The export target is a **corporate master spreadsheet** that consolidates all restaurant location data:
+
+- Each restaurant location gets its own **tab** (e.g., "Twin Peaks - Frisco TX", "Twin Peaks - Plano TX")
+- A **final consolidation tab** aggregates data across all locations for a company-wide P&L overview
+- The spreadsheet contains **all invoices** (not just one per export) — data accumulates over time, typically on a weekly cadence
+- Items from a single invoice are **distributed to the relevant fields** in the spreadsheet (e.g., chicken → poultry section, shrimp → seafood section, tequila → liquor section)
+- **Metadata standardization** across all invoices is required so the corporate spreadsheet can produce complex reports
+
+#### 4.5.2 Scope Boundary
+
+OAISIS translates invoice data accurately into the client's Excel fields. **We do not build or manage**:
+- Pivot tables
+- P&L reports
+- Complex spreadsheet protocols or formulas
+- Consolidation logic within the spreadsheet itself
+
+The client owns and manages their spreadsheet structure. Our job is to populate the correct fields accurately.
 
 ---
 
@@ -1416,11 +1438,14 @@ See `docs/api-contracts.md` for full endpoint payloads.
 
 ### 6.3 Invoice Review & Approval Flow
 
+**Purpose**: Human verification is the critical step that ensures accuracy. The dashboard exists so a human can verify the OCR results before data reaches the client's spreadsheets. This removes friction for both restaurant managers and corporate accountants.
+
 **Trigger**: User clicks an invoice in `ready_for_review` status
 
-**Layout**: Side-by-side view
+**Layout**: Side-by-side view (MVP)
 - **Left panel**: PDF viewer (embedded PDF renderer, paginated)
 - **Right panel**: Editable data table
+- **V2 upgrade**: Embedded spreadsheet view replacing the data table for richer editing (see §4.2)
 
 **Data table structure**:
 - **Metadata section**: Invoice #, date, due date, vendor name, vendor address, customer info, subtotal, tax, total
@@ -1446,12 +1471,14 @@ See `docs/api-contracts.md` for full endpoint payloads.
 
 ### 6.5 Batch Processing
 
-**When user uploads 20 files at once**:
+**Maximum batch size**: 20 invoices per user per upload. This represents the ideal optimization threshold (confirmed Feb 7, 2026).
+
+**When user uploads up to 20 files at once**:
 1. All files enter `uploaded` state simultaneously
 2. Backend processes files in parallel (ThreadPoolExecutor, configurable concurrency)
 3. Frontend shows a batch progress view:
-   - Total files: 20
-   - Completed: X / 20
+   - Total files: N (max 20)
+   - Completed: X / N
    - Per-file status cards with individual progress
 4. As each file completes, its status updates independently (to `ready_for_review` or `failed`)
 5. User can review completed invoices while others are still processing
@@ -1463,11 +1490,19 @@ See `docs/api-contracts.md` for full endpoint payloads.
 **Standardized columns** (all vendors write to the same sheet):
 - vendor_name, invoice_id, invoice_date, quantity, item_name, category, subcategory, unit_price, extended_price
 
+**Spreadsheet structure** (per §4.5.1):
+- One tab per restaurant location
+- Final consolidation tab for company-wide overview
+- All invoices accumulate in the spreadsheet (typically weekly cadence)
+- Line items are distributed to the correct category sections/columns within the location's tab
+- Required metadata must be standardized across all invoices for client reporting needs
+
 **Connection setup** (in General Settings):
 1. User provides the URL/ID of their cloud spreadsheet
 2. System authenticates via Microsoft Graph API (OneDrive) or Google Sheets API
 3. System detects existing columns and maps them
-4. On "Push to Sheet", data is appended as new rows
+4. On "Push to Sheet", data is written to the correct location tab
+5. Items from a single invoice are distributed to the relevant fields (e.g., poultry, seafood, liquor sections)
 
 ### 6.7 Vendor Rules Engine
 
@@ -1549,12 +1584,16 @@ Additional foundation work completed alongside Phase 0:
 
 ## 8. Implementation Roadmap
 
-### Target: MVP Launch Feb 21, 2026
+### Target: Client Demo Feb 14, MVP Launch Feb 21, 2026
+
+**Client Demo Deadline**: Feb 14, 2026 — solidly functioning tool ready for client presentation. This is the hard target: core flow must work end-to-end.
+
+**MVP Launch**: Feb 21, 2026 — polished, tested MVP with remaining P1/P2 features.
 
 **Timeline**: 3 weeks (Feb 3 - Feb 21, 2026)
 **Working days**: ~14 days (excluding weekends)
 
-The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extracts data → human reviews → export to Excel**. Everything else is secondary.
+The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice → AI extracts data → human reviews → export to Excel**. Everything else is secondary. The remaining week (Feb 17-21) is for polish, edge cases, and secondary features.
 
 ### Agent Delivery References
 
@@ -1583,13 +1622,21 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Processing history page | P2 | Not started |
 | Cloud sheet export (Google Sheets) | P2 | Not started |
 
-**Deferred to post-MVP:**
+**Deferred to post-demo (Feb 14-21):**
+- Vendor rules (basic)
+- Processing history page
+- Cloud sheet export (Google Sheets)
+- Basic validation (total matching)
+- Duplicate detection (warning only)
+
+**Deferred to post-MVP (Feb 21+):**
 - Email/Gmail integration (folder polling)
 - Settings page (org branding, preferences)
 - Audit log UI
 - Notifications (email on failure)
 - Multi-location data isolation
 - Onboarding walkthrough
+- Embedded spreadsheet view in dashboard (V2)
 
 ---
 
@@ -1623,7 +1670,7 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Fri Feb 14 | Inline editing | Edit any field, save changes, show correction history |
 | Sat-Sun | Buffer / catch-up | |
 
-**Week 2 Milestone**: Full flow works — upload → process → review → edit. No export yet.
+**Week 2 Milestone / CLIENT DEMO (Feb 14)**: Full flow works — upload → process → review → edit → export to Excel. Tool must be solidly functioning for client presentation. One week of prep time follows before full implementation.
 
 ---
 
@@ -1650,8 +1697,10 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | Auth takes longer than expected | Use Supabase Auth (simplest option), defer Clerk evaluation to post-MVP |
 | AI pipeline integration issues | Pipeline already works — focus on Supabase integration, not AI changes |
 | PDF viewer complexity | Use react-pdf or iframe embed — don't build custom viewer |
-| Scope creep | Ruthlessly cut P2 features if behind. Core loop (upload → review → export) is all that matters |
+| Scope creep | Ruthlessly cut P2 features if behind. Core loop (upload → review → export) is all that matters for Feb 14 demo |
 | Cloud Run deployment issues | Deploy backend early (Day 3), iterate from there |
+| Feb 14 demo deadline | Core flow (upload → process → review → export) must work end-to-end by Feb 14. All secondary features (vendor rules, processing history, settings) are post-demo |
+| Previous pipeline limitations | Original demo system not enterprise-grade. Evaluate and adapt existing pipeline code — do not assume it works as-is |
 
 ---
 
@@ -1775,9 +1824,18 @@ The MVP must demonstrate the core value prop: **upload a PDF invoice → AI extr
 | API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
 | Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
 | Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
+| Client demo deadline | Solidly functioning tool must be ready by **Feb 14** for client presentation. Team has one week after demo for remaining implementation. | 2026-02-07 |
+| Batch size limit | Maximum 20 invoices per user per upload. Twenty invoices is the ideal optimization threshold for parallel processing. | 2026-02-07 |
+| Export scope boundary | OAISIS translates invoice data into client Excel fields only. We do NOT build or manage pivot tables, P&L reports, or complex spreadsheet protocols. The client owns their spreadsheet structure. | 2026-02-07 |
+| Corporate spreadsheet structure | Export target uses tabs: one tab per restaurant location, final consolidation tab for company-wide P&L overview. Data accumulates over time (typically weekly). | 2026-02-07 |
+| Dashboard spreadsheet editing | Embedded spreadsheet view in dashboard for inline data manipulation is a **V2 feature**. MVP uses the existing side-by-side review view with field-level editing. | 2026-02-07 |
+| Email polling duplicates | Email polling process needs handling for duplicates and non-invoice emails. Filtering by subject keywords and approved vendor emails; duplicate detection by invoice number + vendor + date. | 2026-02-07 |
+| Item distribution in export | A single invoice containing multiple items (e.g., chicken, shrimp, tequila) has its data distributed to relevant category fields/sections in the spreadsheet (e.g., poultry, seafood, liquor). | 2026-02-07 |
+| Prior pipeline assessment | Previous demo system (shown to Twin Peaks) was not robust enough for scalable enterprise. Current rebuild addresses this. Existing pipeline code to be evaluated and adapted, not used as-is. | 2026-02-07 |
 
 ### Future Scope (v2+)
 
+- **Embedded spreadsheet view in dashboard** — users can view and manipulate data representation within the dashboard, enabling scalable classification without hands-on implementation mapping. If dashboard spreadsheet editing is too complex for MVP, this is a V2 feature (confirmed Feb 7, 2026)
 - **Email Inbox page** with dedicated email management UI
 - **R365/InfoSync direct integration** via OAuth
 - **Gmail/Outlook API webhooks** replacing folder polling
