@@ -1,84 +1,73 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import UploadPage from "./page";
 
-// Mock the API module
-vi.mock("@/lib/api", () => ({
-  apiFetch: vi.fn(),
+// ---------------------------------------------------------------------------
+// Mock modules used by upload components
+// ---------------------------------------------------------------------------
+
+vi.mock("@/lib/api-client", () => ({
+  uploadInvoices: vi.fn(),
 }));
 
-// Mock tooltip components (Radix portals don't work in jsdom)
-vi.mock("@/components/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({
-    children,
-    ...props
-  }: {
-    children: React.ReactNode;
-    asChild?: boolean;
-  }) => <span {...props}>{children}</span>,
-  TooltipContent: ({ children }: { children: React.ReactNode }) => (
-    <span role="tooltip">{children}</span>
-  ),
-  TooltipProvider: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
-  ),
+// Mock sonner to prevent portal issues
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
 }));
+
+// Mock the email inbox query module so the async EmailIngestionSection
+// doesn't trigger real Supabase calls when rendering the full page
+vi.mock("@/lib/queries/email-inbox", () => ({
+  getEmailIngestions: vi.fn().mockResolvedValue({ data: [], count: 0 }),
+}));
+
+import { UploadSection } from "./upload-section";
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("UploadPage", () => {
-  describe("page structure", () => {
-    it("renders two GlassCard sections", () => {
-      const { container } = render(<UploadPage />);
-      const glassCards = container.querySelectorAll(
-        "[data-slot='glass-card']"
-      );
-      expect(glassCards.length).toBe(2);
-    });
-  });
-
+describe("UploadSection", () => {
   describe("Upload Invoices section", () => {
     it("renders 'Upload Invoices' heading", () => {
-      render(<UploadPage />);
+      render(<UploadSection />);
       expect(screen.getByText("Upload Invoices")).toBeInTheDocument();
     });
 
     it("renders drop zone with descriptive text", () => {
-      render(<UploadPage />);
+      render(<UploadSection />);
       expect(
-        screen.getByText("Drop your invoice files here")
+        screen.getByText("Drop your PDF files here")
       ).toBeInTheDocument();
     });
 
     it("renders supported formats text", () => {
-      render(<UploadPage />);
+      render(<UploadSection />);
       expect(
-        screen.getByText("Supports PDF and image files (PNG, JPG)")
+        screen.getByText(/PDF files only/i)
       ).toBeInTheDocument();
     });
 
     it("renders Browse Files button", () => {
-      render(<UploadPage />);
+      render(<UploadSection />);
       expect(
         screen.getByRole("button", { name: /browse files/i })
       ).toBeInTheDocument();
     });
 
-    it("has a hidden file input accepting .pdf, .png, .jpg", () => {
-      const { container } = render(<UploadPage />);
+    it("has a hidden file input accepting .pdf", () => {
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
       expect(fileInput).toBeTruthy();
-      expect(fileInput.accept).toBe(".pdf,.png,.jpg,.jpeg");
+      expect(fileInput.accept).toBe(".pdf");
     });
 
     it("renders an upload icon (Lucide Upload)", () => {
-      const { container } = render(<UploadPage />);
-      // Lucide icons render as <svg> elements
+      const { container } = render(<UploadSection />);
       const dropZone = container.querySelector("[data-testid='drop-zone']");
       expect(dropZone).toBeTruthy();
       const svg = dropZone?.querySelector("svg");
@@ -86,7 +75,7 @@ describe("UploadPage", () => {
     });
 
     it("opens file dialog when Browse Files button is clicked", () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -101,17 +90,25 @@ describe("UploadPage", () => {
     });
 
     it("applies dashed border styling to drop zone", () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const dropZone = container.querySelector("[data-testid='drop-zone']");
       expect(dropZone).toBeTruthy();
       expect(dropZone).toHaveClass("border-dashed");
       expect(dropZone).toHaveClass("border-2");
     });
+
+    it("renders a GlassCard container", () => {
+      const { container } = render(<UploadSection />);
+      const glassCards = container.querySelectorAll(
+        "[data-slot='glass-card']"
+      );
+      expect(glassCards.length).toBe(1);
+    });
   });
 
   describe("drag and drop behavior", () => {
     it("highlights drop zone on dragover", () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const dropZone = container.querySelector(
         "[data-testid='drop-zone']"
       ) as HTMLElement;
@@ -124,7 +121,7 @@ describe("UploadPage", () => {
     });
 
     it("removes highlight on dragleave", () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const dropZone = container.querySelector(
         "[data-testid='drop-zone']"
       ) as HTMLElement;
@@ -139,8 +136,8 @@ describe("UploadPage", () => {
   });
 
   describe("file validation", () => {
-    it("rejects files over 50MB", async () => {
-      const { container } = render(<UploadPage />);
+    it("rejects files over 10MB", async () => {
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -149,20 +146,20 @@ describe("UploadPage", () => {
         type: "application/pdf",
       });
       Object.defineProperty(largeFile, "size", {
-        value: 51 * 1024 * 1024,
+        value: 11 * 1024 * 1024,
       });
 
       fireEvent.change(fileInput, { target: { files: [largeFile] } });
 
       await waitFor(() => {
         expect(
-          screen.getByText(/exceeds the 50MB limit/i)
+          screen.getByText(/exceeds/i)
         ).toBeInTheDocument();
       });
     });
 
     it("rejects unsupported file types", async () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -175,13 +172,13 @@ describe("UploadPage", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/unsupported file type/i)
+          screen.getByText(/not a PDF/i)
         ).toBeInTheDocument();
       });
     });
 
     it("accepts valid PDF files", async () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -201,7 +198,7 @@ describe("UploadPage", () => {
 
   describe("file upload progress cards", () => {
     it("shows file card after selecting a valid file", async () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -215,12 +212,12 @@ describe("UploadPage", () => {
 
       await waitFor(() => {
         expect(screen.getByText("invoice.pdf")).toBeInTheDocument();
-        expect(screen.getByText("2.00 MB")).toBeInTheDocument();
+        expect(screen.getByText("2.0 MB")).toBeInTheDocument();
       });
     });
 
     it("shows remove button on file cards", async () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -240,7 +237,7 @@ describe("UploadPage", () => {
     });
 
     it("removes file card when remove button is clicked", async () => {
-      const { container } = render(<UploadPage />);
+      const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
@@ -262,64 +259,6 @@ describe("UploadPage", () => {
       fireEvent.click(removeButton);
 
       expect(screen.queryByText("invoice.pdf")).not.toBeInTheDocument();
-    });
-  });
-
-  describe("Email Inbox Integration section", () => {
-    it("renders 'Email Inbox Integration' heading", () => {
-      render(<UploadPage />);
-      expect(
-        screen.getByText("Email Inbox Integration")
-      ).toBeInTheDocument();
-    });
-
-    it("renders subtitle text", () => {
-      render(<UploadPage />);
-      expect(
-        screen.getByText(
-          "Automatically ingest invoices sent to your email"
-        )
-      ).toBeInTheDocument();
-    });
-
-    it("renders 'Not Connected' badge", () => {
-      render(<UploadPage />);
-      expect(screen.getByText("Not Connected")).toBeInTheDocument();
-    });
-
-    it("renders disabled Connect Gmail button", () => {
-      render(<UploadPage />);
-      const gmailButton = screen.getByRole("button", {
-        name: /connect gmail/i,
-      });
-      expect(gmailButton).toBeDisabled();
-    });
-
-    it("renders disabled Connect Outlook button", () => {
-      render(<UploadPage />);
-      const outlookButton = screen.getByRole("button", {
-        name: /connect outlook/i,
-      });
-      expect(outlookButton).toBeDisabled();
-    });
-
-    it("renders email permission disclaimer", () => {
-      render(<UploadPage />);
-      expect(
-        screen.getByText(
-          "We'll request permission to read invoices from your inbox"
-        )
-      ).toBeInTheDocument();
-    });
-
-    it("shows Coming Soon tooltip text for disabled buttons", () => {
-      render(<UploadPage />);
-      // Our mocked tooltip renders the text inline
-      const tooltips = screen.getAllByRole("tooltip");
-      const comingSoonTooltips = tooltips.filter(
-        (t) => t.textContent === "Coming Soon"
-      );
-      expect(comingSoonTooltips.length).toBe(2);
     });
   });
 });

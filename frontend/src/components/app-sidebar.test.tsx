@@ -68,15 +68,17 @@ describe("AppSidebar", () => {
 
   it("marks disabled items with aria-disabled", () => {
     renderSidebar();
-    const emailInboxButton = screen.getByText("Email Inbox").closest(
-      "[data-sidebar='menu-button']"
-    );
-    expect(emailInboxButton).toHaveAttribute("aria-disabled", "true");
-
+    // Only Excel Connections is disabled in the current nav config
     const excelButton = screen.getByText("Excel Connections").closest(
       "[data-sidebar='menu-button']"
     );
     expect(excelButton).toHaveAttribute("aria-disabled", "true");
+
+    // Email Inbox is NOT disabled
+    const emailInboxButton = screen.getByText("Email Inbox").closest(
+      "[data-sidebar='menu-button']"
+    );
+    expect(emailInboxButton).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("renders navigation links for enabled items", () => {
