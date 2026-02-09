@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import InvoiceValidationError
 from src.domain.models import InvoiceRecord, LineItem

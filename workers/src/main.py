@@ -59,7 +59,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     vendor_rule_repo = VendorRuleRepository(db)
 
     # Adapters
-    storage = GcsFileStorage(settings.gcs_bucket_name)
+    storage = GcsFileStorage(settings.gcs_bucket_name, settings.gcp_project_id)
     ocr_provider = GoogleVisionOcrProvider()
     extractor = GeminiLlmExtractor(
         api_key=settings.gemini_api_key, test_mode=settings.invoice_test_mode

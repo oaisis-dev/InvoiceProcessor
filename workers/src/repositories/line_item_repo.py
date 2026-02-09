@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from src.domain.models import LineItem
@@ -20,7 +19,7 @@ class LineItemRepository:
         """Atomic delete+insert via RPC (single transaction in Postgres)."""
         result = self._db.client.rpc(
             "upsert_line_items",
-            {"p_invoice_id": invoice_id, "p_items": json.dumps(items)},
+            {"p_invoice_id": invoice_id, "p_items": items},  # Pass as list, not json.dumps
         ).execute()
         count = result.data if isinstance(result.data, int) else 0
         logger.info("Upserted %d line items for invoice %s", count, invoice_id)

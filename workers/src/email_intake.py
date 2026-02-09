@@ -197,7 +197,7 @@ def _build_worker(settings: object) -> EmailIntakeWorker:
         username=s.email_user,
         password=s.email_pass,
     )
-    storage = GcsFileStorage(s.gcs_bucket_name)
+    storage = GcsFileStorage(s.gcs_bucket_name, s.gcp_project_id)
     publisher = PubSubPublisher(s.gcp_project_id, s.pubsub_topic)
     invoice_repo = InvoiceRepository(db)
     email_repo = EmailIngestionRepository(db)
