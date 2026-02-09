@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.models import InvoiceRecord
 from src.pipeline.steps.rotate_pdf import RotatePdfStep

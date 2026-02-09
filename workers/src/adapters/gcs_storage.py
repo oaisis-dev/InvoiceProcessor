@@ -19,13 +19,14 @@ logger = get_logger(__name__)
 class GcsFileStorage:
     """Google Cloud Storage adapter implementing FileStorage protocol."""
 
-    def __init__(self, bucket_name: str) -> None:
+    def __init__(self, bucket_name: str, project_id: str | None = None) -> None:
         self._bucket_name = bucket_name
+        self._project_id = project_id
         self._client: storage.Client | None = None
 
     def _get_client(self) -> storage.Client:
         if self._client is None:
-            self._client = storage.Client()
+            self._client = storage.Client(project=self._project_id)
         return self._client
 
     async def download(self, stored_path: str) -> bytes:

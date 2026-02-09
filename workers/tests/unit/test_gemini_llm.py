@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from src.adapters.gemini_llm import (
     GeminiLlmClassifier,
     GeminiLlmExtractor,

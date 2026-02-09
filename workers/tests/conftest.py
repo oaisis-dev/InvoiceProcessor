@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.events import PubSubMessage
 from src.domain.models import InvoiceRecord, LineItem
 from src.ports.llm import ExtractionResult
 from src.ports.ocr import OcrResult
-
 
 # ---------------------------------------------------------------------------
 # Stub providers (implement port protocols via structural typing)

@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import ExtractionError
 from src.domain.models import InvoiceRecord
@@ -85,7 +84,11 @@ class TestExtractStep:
         invoice_repo.store_extraction_results.assert_called_once_with(
             invoice_id="inv-001",
             metadata={
-                "Invoice Information": {"number": "INV-123", "date": "2025-01-01", "total": "1,250.00"},
+                "Invoice Information": {
+                    "number": "INV-123",
+                    "date": "2025-01-01",
+                    "total": "1,250.00",
+                },
                 "Vendor Information": {"name": "Acme Corp"},
                 "Customer Information": {"name": "Test Customer"},
             },

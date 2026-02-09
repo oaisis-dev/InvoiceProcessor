@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from src.domain.models import ProcessingJob
@@ -38,7 +38,7 @@ class ProcessingJobRepository:
         self._db.client.table(TABLE).update(
             {
                 "status": "completed",
-                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "completed_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", job_id).execute()
         logger.info("Job %s completed", job_id)
@@ -48,7 +48,7 @@ class ProcessingJobRepository:
             {
                 "status": "failed",
                 "error_message": error_message,
-                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "completed_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", job_id).execute()
         logger.info("Job %s failed: %s", job_id, error_message)

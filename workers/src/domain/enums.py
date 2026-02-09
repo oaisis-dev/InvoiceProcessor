@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class InvoiceStatus(str, Enum):
+class InvoiceStatus(StrEnum):
     uploaded = "uploaded"
     queued = "queued"
     processing = "processing"
@@ -12,33 +12,33 @@ class InvoiceStatus(str, Enum):
     exported = "exported"
 
 
-class ProcessingStage(str, Enum):
+class ProcessingStage(StrEnum):
     ocr = "ocr"
     extraction = "extraction"
     validation = "validation"
     classification = "classification"
 
 
-class JobStatus(str, Enum):
+class JobStatus(StrEnum):
     pending = "pending"
     running = "running"
     completed = "completed"
     failed = "failed"
 
 
-class Source(str, Enum):
+class Source(StrEnum):
     web_upload = "web_upload"
     email = "email"
 
 
-class EmailIngestionStatus(str, Enum):
+class EmailIngestionStatus(StrEnum):
     received = "received"
     processing = "processing"
     completed = "completed"
     failed = "failed"
 
 
-class EmailAttachmentStatus(str, Enum):
+class EmailAttachmentStatus(StrEnum):
     pending = "pending"
     queued = "queued"
     skipped = "skipped"

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from unittest.mock import MagicMock
 
 from src.repositories.line_item_repo import LineItemRepository
@@ -28,7 +27,7 @@ class TestLineItemRepository:
         assert count == 3
         db.client.rpc.assert_called_once_with(
             "upsert_line_items",
-            {"p_invoice_id": "inv-001", "p_items": json.dumps(items)},
+            {"p_invoice_id": "inv-001", "p_items": items},
         )
 
     def test_bulk_upsert_handles_non_int_result(self) -> None:
@@ -42,21 +41,24 @@ class TestLineItemRepository:
 
     def test_has_classified_items_true(self) -> None:
         db = _make_db_mock()
-        db.client.table.return_value.select.return_value.eq.return_value.not_.is_.return_value.execute.return_value.count = 5
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.not_.is_.return_value.execute.return_value.count = 5
 
         repo = LineItemRepository(db)
         assert repo.has_classified_items("inv-001") is True
 
     def test_has_classified_items_false(self) -> None:
         db = _make_db_mock()
-        db.client.table.return_value.select.return_value.eq.return_value.not_.is_.return_value.execute.return_value.count = 0
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.not_.is_.return_value.execute.return_value.count = 0
 
         repo = LineItemRepository(db)
         assert repo.has_classified_items("inv-001") is False
 
     def test_get_by_invoice_id_returns_models(self) -> None:
         db = _make_db_mock()
-        db.client.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value.data = [
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.order.return_value.execute.return_value.data = [
             {
                 "id": "li-001",
                 "invoice_id": "inv-001",
@@ -85,7 +87,8 @@ class TestLineItemRepository:
 
     def test_get_by_invoice_id_empty(self) -> None:
         db = _make_db_mock()
-        db.client.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value.data = []
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.order.return_value.execute.return_value.data = []
 
         repo = LineItemRepository(db)
         items = repo.get_by_invoice_id("inv-001")
