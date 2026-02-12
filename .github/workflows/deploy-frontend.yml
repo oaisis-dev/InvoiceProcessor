@@ -88,3 +88,4 @@ jobs:
           service: invoice-frontend
           image: ${{ env.REGISTRY }}/invoice-frontend:${{ github.sha }}
           region: ${{ env.REGION }}
+          flags: "--service-account=invoice-frontend@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
