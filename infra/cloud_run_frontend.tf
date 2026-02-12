@@ -113,6 +113,7 @@ resource "google_cloud_run_v2_service" "frontend" {
   depends_on = [
     google_project_service.apis,
     google_secret_manager_secret_version.secrets,
+    google_project_iam_member.frontend_secrets,
   ]
 }
 
