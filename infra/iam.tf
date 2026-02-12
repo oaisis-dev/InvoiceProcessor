@@ -61,6 +61,39 @@ resource "google_service_account_iam_member" "deployer_act_as_worker" {
   member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
 }
 
+# --- Frontend service account ---
+
+resource "google_service_account" "frontend" {
+  account_id   = "invoice-frontend"
+  display_name = "Invoice Frontend"
+  description  = "Service account for Next.js frontend on Cloud Run"
+}
+
+resource "google_project_iam_member" "frontend_storage" {
+  project = var.project_id
+  role    = "roles/storage.objectAdmin"
+  member  = "serviceAccount:${google_service_account.frontend.email}"
+}
+
+resource "google_project_iam_member" "frontend_pubsub" {
+  project = var.project_id
+  role    = "roles/pubsub.publisher"
+  member  = "serviceAccount:${google_service_account.frontend.email}"
+}
+
+resource "google_project_iam_member" "frontend_secrets" {
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.frontend.email}"
+}
+
+resource "google_service_account_iam_member" "deployer_act_as_frontend" {
+  count              = var.github_repo != "" ? 1 : 0
+  service_account_id = google_service_account.frontend.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   count                     = var.github_repo != "" ? 1 : 0
   provider                  = google-beta
