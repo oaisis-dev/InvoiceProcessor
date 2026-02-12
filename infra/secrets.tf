@@ -7,6 +7,9 @@ locals {
     "gemini-api-key"            = var.gemini_api_key
     "email-user"                = var.email_user
     "email-pass"                = var.email_pass
+    "clerk-secret-key"          = var.clerk_secret_key
+    "clerk-webhook-secret"      = var.clerk_webhook_secret
+    "supabase-anon-key"         = var.supabase_anon_key
   }
 }
 

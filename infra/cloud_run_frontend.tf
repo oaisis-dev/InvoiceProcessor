@@ -1,0 +1,125 @@
+# Frontend — Cloud Run Service
+# Serves the Next.js app with Clerk auth, Supabase queries, GCS uploads
+
+locals {
+  frontend_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-frontend:latest"
+}
+
+resource "google_cloud_run_v2_service" "frontend" {
+  name     = "invoice-frontend"
+  location = var.region
+
+  template {
+    service_account = google_service_account.frontend.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 3
+    }
+
+    timeout = "60s"
+
+    containers {
+      image = local.frontend_image
+
+      ports {
+        container_port = 8080
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "1Gi"
+        }
+      }
+
+      # Non-secret env vars
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "GCS_BUCKET_NAME"
+        value = var.gcs_bucket_name
+      }
+      env {
+        name  = "PUBSUB_TOPIC"
+        value = var.pubsub_topic_name
+      }
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      # Next.js standalone defaults to localhost — must be 0.0.0.0 for Cloud Run
+      env {
+        name  = "HOSTNAME"
+        value = "0.0.0.0"
+      }
+      # Clerk middleware reads this server-side via process.env at runtime
+      env {
+        name  = "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
+        value = var.clerk_publishable_key
+      }
+
+      # Secrets from Secret Manager
+      env {
+        name = "CLERK_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["clerk-secret-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "CLERK_WEBHOOK_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "SUPABASE_SERVICE_ROLE_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "NEXT_PUBLIC_SUPABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["supabase-anon-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_secret_manager_secret_version.secrets,
+  ]
+}
+
+# Allow unauthenticated access — public web app, Clerk handles auth at app level
+resource "google_cloud_run_v2_service_iam_member" "frontend_public" {
+  name     = google_cloud_run_v2_service.frontend.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
