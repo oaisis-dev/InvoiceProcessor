@@ -94,6 +94,16 @@ export async function exportInvoice(id: string): Promise<Blob> {
 }
 
 /**
+ * Retry a failed invoice — resets status and re-publishes to Pub/Sub.
+ */
+export async function retryInvoice(id: string): Promise<void> {
+  const res = await fetch(`/api/invoices/${id}/retry`, {
+    method: "POST",
+  });
+  await handleResponse<void>(res);
+}
+
+/**
  * Update invoice metadata (user corrections during review).
  */
 export async function updateInvoice(
