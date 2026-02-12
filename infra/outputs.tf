@@ -34,3 +34,13 @@ output "scheduler_job" {
   description = "Cloud Scheduler job name"
   value       = google_cloud_scheduler_job.email_intake.name
 }
+
+output "frontend_url" {
+  description = "Cloud Run frontend URL"
+  value       = google_cloud_run_v2_service.frontend.uri
+}
+
+output "frontend_service_account" {
+  description = "Service account email used by frontend"
+  value       = google_service_account.frontend.email
+}
