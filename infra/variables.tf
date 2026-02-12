@@ -70,3 +70,27 @@ variable "email_intake_org_id" {
   type        = string
   default     = "00000000-0000-0000-0000-000000000001"
 }
+
+# --- Frontend (Clerk + Supabase anon) ---
+
+variable "clerk_secret_key" {
+  description = "Clerk secret key for Next.js auth"
+  type        = string
+  sensitive   = true
+}
+
+variable "clerk_webhook_secret" {
+  description = "Clerk webhook signing secret"
+  type        = string
+  sensitive   = true
+}
+
+variable "clerk_publishable_key" {
+  description = "Clerk publishable key (NEXT_PUBLIC, not sensitive — embedded in client JS)"
+  type        = string
+}
+
+variable "supabase_anon_key" {
+  description = "Supabase anon key (used by frontend server + client)"
+  type        = string
+}
