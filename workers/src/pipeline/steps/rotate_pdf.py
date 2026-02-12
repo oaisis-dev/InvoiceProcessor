@@ -1,4 +1,9 @@
-"""Step 1: PDF rotation detection and correction."""
+"""Step 1: PDF rotation detection and correction.
+
+Downloads the original PDF, detects if rotation is needed for OCR,
+and stores corrected bytes in-memory on the invoice record.
+The original file in GCS is never modified.
+"""
 
 from __future__ import annotations
 
@@ -26,11 +31,12 @@ class RotatePdfStep:
         pdf_bytes = await self._storage.download(invoice.stored_path)
         rotated_bytes, was_rotated = auto_rotate(pdf_bytes)
 
+        # Store corrected bytes in-memory for downstream steps (OCR).
+        # The original file in GCS is never overwritten.
+        invoice.pdf_bytes = rotated_bytes if was_rotated else pdf_bytes
+
         if was_rotated:
-            await self._storage.upload(
-                invoice.stored_path, rotated_bytes, "application/pdf"
-            )
-            logger.info("Uploaded rotated PDF for invoice %s", invoice.id)
+            logger.info("PDF corrected in-memory for invoice %s", invoice.id)
 
         invoice.metadata["rotation_checked"] = True
         invoice.metadata["was_rotated"] = was_rotated

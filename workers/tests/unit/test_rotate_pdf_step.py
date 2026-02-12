@@ -45,7 +45,7 @@ class TestRotatePdfStep:
 
     @pytest.mark.asyncio
     @patch("src.pipeline.steps.rotate_pdf.auto_rotate")
-    async def test_no_rotation_does_not_upload(self, mock_rotate: MagicMock) -> None:
+    async def test_no_rotation_stores_original_bytes(self, mock_rotate: MagicMock) -> None:
         mock_rotate.return_value = (b"%PDF-fake-content", False)
         storage, invoice_repo = _make_deps()
         step = RotatePdfStep(storage, invoice_repo)
@@ -54,12 +54,13 @@ class TestRotatePdfStep:
         result = await step.execute(invoice)
 
         storage.upload.assert_not_called()
+        assert result.pdf_bytes == b"%PDF-fake-content"
         assert result.metadata["rotation_checked"] is True
         assert result.metadata["was_rotated"] is False
 
     @pytest.mark.asyncio
     @patch("src.pipeline.steps.rotate_pdf.auto_rotate")
-    async def test_rotation_uploads_corrected_pdf(self, mock_rotate: MagicMock) -> None:
+    async def test_rotation_stores_corrected_bytes_in_memory(self, mock_rotate: MagicMock) -> None:
         mock_rotate.return_value = (b"%PDF-rotated", True)
         storage, invoice_repo = _make_deps()
         step = RotatePdfStep(storage, invoice_repo)
@@ -67,9 +68,10 @@ class TestRotatePdfStep:
 
         result = await step.execute(invoice)
 
-        storage.upload.assert_called_once_with(
-            "invoices/inv-001/test.pdf", b"%PDF-rotated", "application/pdf"
-        )
+        # Original in GCS is never overwritten
+        storage.upload.assert_not_called()
+        # Corrected bytes stored in-memory for OCR
+        assert result.pdf_bytes == b"%PDF-rotated"
         assert result.metadata["was_rotated"] is True
 
     @pytest.mark.asyncio
