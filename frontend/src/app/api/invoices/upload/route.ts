@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
+import { uploadToGcs } from "@/lib/gcp/storage";
+import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -13,7 +14,6 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = await createServerClient();
-  const adminSupabase = createAdminClient();
 
   // ---------- Look up internal user & org -----------
   const { data: user, error: userError } = await supabase
@@ -87,48 +87,42 @@ export async function POST(request: NextRequest) {
   const errors: string[] = [];
 
   for (const file of validFiles) {
-    // 1. Create invoice record
-    const storedPath = `${user.org_id}/${crypto.randomUUID()}/${file.name}`;
+    // 1. Generate UUID upfront (matches email intake pattern)
+    const invoiceId = crypto.randomUUID();
+    const storedPath = `invoices/${invoiceId}/${file.name}`;
 
-    const { data: invoice, error: insertError } = await supabase
+    // 2. Upload PDF to GCS
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    try {
+      await uploadToGcs(storedPath, fileBuffer, "application/pdf");
+    } catch (err) {
+      errors.push(`Failed to upload "${file.name}": ${err instanceof Error ? err.message : String(err)}`);
+      continue;
+    }
+
+    // 3. Insert invoice record with pre-generated UUID
+    const { error: insertError } = await supabase
       .from("invoices")
       .insert({
+        id: invoiceId,
         org_id: user.org_id,
-        status: "uploaded",
+        status: "queued",
         source: "web_upload",
         original_filename: file.name,
         stored_path: storedPath,
         uploaded_by: user.id,
         metadata: {},
         progress: 0,
-      })
-      .select("id")
-      .single();
-
-    if (insertError || !invoice) {
-      errors.push(`Failed to create record for "${file.name}": ${insertError?.message}`);
-      continue;
-    }
-
-    // 2. Upload file to Supabase Storage (admin client bypasses RLS on storage)
-    const fileBuffer = await file.arrayBuffer();
-    const { error: uploadError } = await adminSupabase.storage
-      .from("invoices")
-      .upload(storedPath, fileBuffer, {
-        contentType: "application/pdf",
-        upsert: false,
       });
 
-    if (uploadError) {
-      errors.push(`Failed to upload "${file.name}": ${uploadError.message}`);
-      // Clean up the invoice record
-      await supabase.from("invoices").delete().eq("id", invoice.id);
+    if (insertError) {
+      errors.push(`Failed to create record for "${file.name}": ${insertError.message}`);
       continue;
     }
 
-    // 3. Create processing_jobs record
+    // 4. Create processing_jobs record
     const { error: jobError } = await supabase.from("processing_jobs").insert({
-      invoice_id: invoice.id,
+      invoice_id: invoiceId,
       attempt: 1,
       status: "pending",
       metadata: {},
@@ -136,10 +130,26 @@ export async function POST(request: NextRequest) {
 
     if (jobError) {
       errors.push(`Failed to create processing job for "${file.name}": ${jobError.message}`);
-      // The invoice was created and file uploaded; continue anyway
     }
 
-    createdIds.push(invoice.id);
+    // 5. Publish to Pub/Sub so worker picks it up
+    try {
+      await publishInvoiceProcessing({
+        invoice_id: invoiceId,
+        org_id: user.org_id,
+        attempt: 1,
+        source: "web_upload",
+      });
+    } catch (err) {
+      // Revert status so UI shows it wasn't queued
+      await supabase
+        .from("invoices")
+        .update({ status: "uploaded" })
+        .eq("id", invoiceId);
+      errors.push(`Failed to queue "${file.name}" for processing: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    createdIds.push(invoiceId);
   }
 
   if (createdIds.length === 0) {
@@ -151,7 +161,8 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json(
     {
-      invoice_ids: createdIds,
+      uploaded: createdIds.length,
+      invoiceIds: createdIds,
       ...(errors.length > 0 ? { partial_errors: errors } : {}),
     },
     { status: 201 }

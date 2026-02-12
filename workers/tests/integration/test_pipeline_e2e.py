@@ -381,14 +381,14 @@ class TestFullPipelineE2E:
 
     @pytest.mark.asyncio
     @patch("src.pipeline.steps.rotate_pdf.auto_rotate", return_value=(b"rotated-pdf", True))
-    async def test_pdf_rotation_uploads_corrected_file(
+    async def test_pdf_rotation_keeps_original_in_gcs(
         self,
         mock_auto_rotate,
         client: httpx.AsyncClient,
         pipeline_and_repos,
         mock_storage,
     ) -> None:
-        """PDF that needs rotation → upload called with rotated bytes."""
+        """PDF that needs rotation → corrected in-memory only, GCS untouched."""
         pipeline, invoice_repo, line_item_repo, job_repo = pipeline_and_repos
 
         envelope = _make_envelope({
@@ -400,12 +400,8 @@ class TestFullPipelineE2E:
 
         assert response.status_code == 200
 
-        # Verify rotated PDF was uploaded
-        mock_storage.upload.assert_called_once_with(
-            "invoices/inv-e2e-001/test-invoice.pdf",
-            b"rotated-pdf",
-            "application/pdf",
-        )
+        # Original file in GCS is never overwritten
+        mock_storage.upload.assert_not_called()
 
         # Verify metadata was persisted with was_rotated=True
         invoice_repo.update_metadata.assert_any_call(

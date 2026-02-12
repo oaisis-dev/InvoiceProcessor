@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,23 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasError, setHasError] = useState<boolean>(false);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Measure container width for responsive rendering
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        // Subtract border/padding (2px border each side)
+        setContainerWidth(Math.floor(entry.contentRect.width));
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const onDocumentLoadSuccess = useCallback(
     ({ numPages: total }: { numPages: number }) => {
@@ -100,22 +117,27 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
         </div>
       ) : (
         <>
-          <div className="relative overflow-hidden rounded-lg border border-border bg-white">
+          <div
+            ref={containerRef}
+            className="relative overflow-hidden rounded-lg border border-border bg-white"
+          >
             {isLoading && <PdfLoadingSkeleton />}
             <Document
               file={fileUrl}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               loading={<PdfLoadingSkeleton />}
-              className="flex justify-center [&_canvas]:!max-w-full [&_canvas]:!h-auto"
+              className="flex justify-center"
             >
-              <Page
-                pageNumber={currentPage}
-                width={560}
-                renderAnnotationLayer={false}
-                renderTextLayer={false}
-                loading={<PdfLoadingSkeleton />}
-              />
+              {containerWidth > 0 && (
+                <Page
+                  pageNumber={currentPage}
+                  width={containerWidth}
+                  renderAnnotationLayer={false}
+                  renderTextLayer={false}
+                  loading={<PdfLoadingSkeleton />}
+                />
+              )}
             </Document>
           </div>
 

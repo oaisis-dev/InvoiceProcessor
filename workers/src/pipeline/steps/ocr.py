@@ -29,7 +29,8 @@ class OcrStep:
         return not invoice.raw_text
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
-        pdf_bytes = await self._storage.download(invoice.stored_path)
+        # Use in-memory bytes from RotatePdfStep if available, else download
+        pdf_bytes = invoice.pdf_bytes or await self._storage.download(invoice.stored_path)
         result = await self._ocr.extract_text(pdf_bytes)
 
         self._invoice_repo.store_raw_text(invoice.id, result.raw_text, result.confidence)

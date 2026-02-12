@@ -51,9 +51,7 @@ export default async function InvoiceReviewPage({
     notFound();
   }
 
-  const pdfUrl = invoice.stored_path
-    ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/invoices/${invoice.stored_path}`
-    : null;
+  const pdfUrl = invoice.stored_path ? `/api/invoices/${id}/pdf` : null;
 
   return (
     <div className="flex flex-col gap-6">
