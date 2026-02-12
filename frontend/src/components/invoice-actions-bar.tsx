@@ -2,10 +2,10 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, Download, XCircle, Loader2 } from "lucide-react";
+import { CheckCircle, Download, XCircle, RotateCcw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { approveInvoice, exportInvoice } from "@/lib/api-client";
+import { approveInvoice, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
 
 interface InvoiceActionsBarProps {
@@ -13,6 +13,7 @@ interface InvoiceActionsBarProps {
   onApprove: () => void;
   onExport: () => void;
   onReject: () => void;
+  onRetry?: () => void;
 }
 
 /**
@@ -38,15 +39,18 @@ export function InvoiceActionsBar({
   onApprove,
   onExport,
   onReject,
+  onRetry,
 }: InvoiceActionsBarProps) {
   const router = useRouter();
   const [isApproving, setIsApproving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
 
   const canApprove = APPROVABLE_STATUSES.includes(invoice.status);
   const canExport = EXPORTABLE_STATUSES.includes(invoice.status);
+  const canRetry = invoice.status === "failed";
   const isCancelled = invoice.status === "cancelled";
 
   const handleApprove = useCallback(async () => {
@@ -110,8 +114,41 @@ export function InvoiceActionsBar({
     }
   }, [invoice.id, onReject, router]);
 
+  const handleRetry = useCallback(async () => {
+    setIsRetrying(true);
+    try {
+      await retryInvoice(invoice.id);
+      toast.success("Invoice queued for reprocessing");
+      onRetry?.();
+      router.refresh();
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to retry invoice";
+      toast.error(message);
+    } finally {
+      setIsRetrying(false);
+    }
+  }, [invoice.id, onRetry, router]);
+
   return (
     <div className="flex items-center gap-2">
+      {/* Retry (failed invoices only) */}
+      {canRetry && (
+        <Button
+          size="sm"
+          onClick={handleRetry}
+          disabled={isRetrying}
+          className="bg-amber-600 text-white hover:bg-amber-700"
+        >
+          {isRetrying ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RotateCcw className="size-4" />
+          )}
+          {isRetrying ? "Retrying..." : "Retry"}
+        </Button>
+      )}
+
       {/* Approve */}
       <Button
         size="sm"

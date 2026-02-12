@@ -59,6 +59,10 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     router.push("/invoices");
   }, [router]);
 
+  const handleRetry = useCallback(() => {
+    setInvoice((prev) => ({ ...prev, status: "queued", error_message: null }));
+  }, []);
+
   return (
     <>
       {/* Actions bar */}
@@ -68,6 +72,7 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
           onApprove={handleApprove}
           onExport={handleExport}
           onReject={handleReject}
+          onRetry={handleRetry}
         />
       </div>
 

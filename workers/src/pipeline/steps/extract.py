@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from src.domain.exceptions import ExtractionError
@@ -12,6 +13,34 @@ from src.repositories.line_item_repo import LineItemRepository
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+# Common date formats the LLM might return
+_DATE_FORMATS = [
+    "%d - %b - %Y",   # 05 - Feb - 2025
+    "%d-%b-%Y",        # 05-Feb-2025
+    "%d %b %Y",        # 05 Feb 2025
+    "%b %d, %Y",       # Feb 05, 2025
+    "%B %d, %Y",       # February 05, 2025
+    "%m/%d/%Y",        # 02/05/2025
+    "%m-%d-%Y",        # 02-05-2025
+    "%d/%m/%Y",        # 05/02/2025
+    "%Y-%m-%d",        # 2025-02-05 (ISO)
+    "%d-%m-%Y",        # 05-02-2025
+]
+
+
+def _normalize_date(raw: str | None) -> str | None:
+    """Parse various LLM date formats into YYYY-MM-DD for Postgres."""
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(cleaned, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    logger.warning("Could not parse date: %s — storing as-is", cleaned)
+    return cleaned
 
 
 class ExtractStep:
@@ -47,7 +76,7 @@ class ExtractStep:
         # Extract header fields
         vendor_name = result.vendor_info.get("name")
         invoice_number = result.invoice_info.get("number")
-        invoice_date = result.invoice_info.get("date")
+        invoice_date = _normalize_date(result.invoice_info.get("date"))
         total_str = result.invoice_info.get("total")
         total_amount: float | None = None
         if total_str:
