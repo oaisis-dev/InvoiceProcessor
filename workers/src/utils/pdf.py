@@ -2,6 +2,9 @@
 
 Adapted from backend/File_Handling/autorotate.py — works with bytes
 instead of file paths for Cloud Run compatibility.
+
+Corrects pages that have sideways text (e.g. landscape-scanned documents
+that should be portrait). Leaves correctly-oriented pages alone.
 """
 
 from __future__ import annotations
@@ -13,13 +16,14 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def page_needs_rotation(page: fitz.Page) -> bool:
-    """Analyze text layout to determine if rotation is needed.
+def _text_is_sideways(page: fitz.Page) -> bool:
+    """Analyze text layout to determine if text appears sideways.
 
-    Returns True if majority of text blocks are vertically oriented.
+    Returns True if the majority of text spans are taller than wide,
+    indicating the text is rotated 90°.
     """
-    vertical_blocks = 0
-    horizontal_blocks = 0
+    vertical = 0
+    horizontal = 0
 
     for block in page.get_text("dict")["blocks"]:
         if block["type"] != 0:
@@ -34,38 +38,38 @@ def page_needs_rotation(page: fitz.Page) -> bool:
                 width = abs(x1 - x0)
                 height = abs(y1 - y0)
                 if height > width:
-                    vertical_blocks += 1
+                    vertical += 1
                 else:
-                    horizontal_blocks += 1
+                    horizontal += 1
 
-    return vertical_blocks > horizontal_blocks
+    return vertical > horizontal
 
 
-def pdf_needs_rotation(pdf_bytes: bytes) -> bool:
-    """Returns True if the majority of pages in the PDF need rotation."""
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    try:
-        pages_needing_rotation = 0
-        total_pages = len(doc)
+def _page_needs_rotation(page: fitz.Page) -> bool:
+    """Determine if a single page needs 90° rotation.
 
-        for page in doc:
-            if page.rect.height > page.rect.width or page_needs_rotation(page):
-                pages_needing_rotation += 1
+    A page needs rotation when:
+    - It's landscape (wider than tall) AND text reads sideways, OR
+    - It has existing PDF rotation metadata that makes text sideways
+    """
+    is_landscape = page.rect.width > page.rect.height
+    has_rotation = page.rotation != 0
 
-        decision = pages_needing_rotation > total_pages / 2
-        logger.info(
-            "Rotation check: %d/%d pages need rotation → %s",
-            pages_needing_rotation,
-            total_pages,
-            decision,
-        )
-        return decision
-    finally:
-        doc.close()
+    if has_rotation and _text_is_sideways(page):
+        return True
+
+    if is_landscape and _text_is_sideways(page):
+        return True
+
+    return False
 
 
 def auto_rotate(pdf_bytes: bytes) -> tuple[bytes, bool]:
-    """Rotate portrait pages to landscape if needed.
+    """Correct pages with sideways text to upright orientation.
+
+    Only rotates pages where text appears sideways (e.g. landscape scans
+    of portrait documents). Portrait pages with normal horizontal text
+    are left untouched.
 
     Returns:
         tuple: (possibly_rotated_pdf_bytes, was_rotated)
@@ -75,16 +79,21 @@ def auto_rotate(pdf_bytes: bytes) -> tuple[bytes, bool]:
 
     try:
         for page in doc:
-            if page.rect.height > page.rect.width or page_needs_rotation(page):
+            if _page_needs_rotation(page):
                 page.set_rotation((page.rotation + 90) % 360)
                 rotated = True
+                logger.info(
+                    "Rotated page %d (was %s, text sideways)",
+                    page.number + 1,
+                    "landscape" if page.rect.width > page.rect.height else "portrait",
+                )
 
         if rotated:
             result_bytes = doc.tobytes()
-            logger.info("PDF rotated to landscape (%d bytes)", len(result_bytes))
+            logger.info("PDF corrected (%d bytes)", len(result_bytes))
             return result_bytes, True
         else:
-            logger.info("PDF already in landscape, no rotation needed")
+            logger.info("PDF orientation OK, no rotation needed")
             return pdf_bytes, False
     finally:
         doc.close()

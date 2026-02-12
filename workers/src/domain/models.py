@@ -26,6 +26,7 @@ class InvoiceRecord:
     progress: int = 0
     uploaded_at: datetime | None = None
     processed_at: datetime | None = None
+    pdf_bytes: bytes | None = None  # in-memory PDF for pipeline (not persisted)
 
 
 @dataclass
