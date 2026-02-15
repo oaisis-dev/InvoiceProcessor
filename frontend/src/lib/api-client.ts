@@ -118,6 +118,33 @@ export async function updateInvoice(
   return handleResponse<Invoice>(res);
 }
 
+/**
+ * Run an on-demand duplicate check for an invoice.
+ */
+export async function checkDuplicate(
+  id: string
+): Promise<{ duplicate_status: string; match_count: number }> {
+  const res = await fetch(`/api/invoices/${id}/check-duplicate`, {
+    method: "POST",
+  });
+  return handleResponse<{ duplicate_status: string; match_count: number }>(res);
+}
+
+/**
+ * Resolve a suspected duplicate: dismiss the warning or confirm as duplicate.
+ */
+export async function resolveDuplicate(
+  id: string,
+  action: "dismiss" | "confirm_duplicate"
+): Promise<void> {
+  const res = await fetch(`/api/invoices/${id}/resolve-duplicate`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  await handleResponse<void>(res);
+}
+
 // ---- Organization settings mutations --------------------------------------
 
 /**

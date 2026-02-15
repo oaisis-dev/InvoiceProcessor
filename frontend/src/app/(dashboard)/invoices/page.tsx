@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText } from "lucide-react";
+import { AlertTriangle, FileText } from "lucide-react";
 import {
   GlassCard,
   GlassCardContent,
@@ -21,7 +21,7 @@ import { ClickableTableRow } from "@/components/ui/clickable-table-row";
 import { getInvoices } from "@/lib/queries/invoices";
 import { formatCurrency, formatDate, formatRelativeTime } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
-import type { InvoiceStatus, InvoiceSource } from "@/types/database";
+import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -48,6 +48,9 @@ export default async function InvoicesPage({
     ? (params.source as InvoiceSource | "all")
     : undefined;
   const search = typeof params.search === "string" ? params.search : undefined;
+  const duplicateStatus = typeof params.duplicateStatus === "string"
+    ? (params.duplicateStatus as DuplicateStatus)
+    : undefined;
   const page = typeof params.page === "string" ? Math.max(1, parseInt(params.page, 10) || 1) : 1;
   const perPage = typeof params.limit === "string"
     ? Math.max(1, Math.min(100, parseInt(params.limit, 10) || DEFAULT_PER_PAGE))
@@ -58,6 +61,7 @@ export default async function InvoicesPage({
     status,
     source,
     search,
+    duplicateStatus,
     page,
     perPage,
   });
@@ -146,9 +150,20 @@ export default async function InvoicesPage({
                       {formatCurrency(invoice.total_amount)}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge variant={statusToVariant(invoice.status)}>
-                        {formatStatusLabel(invoice.status)}
-                      </StatusBadge>
+                      <div className="flex items-center gap-1.5">
+                        <StatusBadge variant={statusToVariant(invoice.status)}>
+                          {formatStatusLabel(invoice.status)}
+                        </StatusBadge>
+                        {invoice.duplicate_status === "suspected" && (
+                          <span
+                            className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
+                            title="Possible duplicate"
+                          >
+                            <AlertTriangle className="size-3" aria-hidden="true" />
+                            Dup
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <SourceBadge source={invoice.source} />

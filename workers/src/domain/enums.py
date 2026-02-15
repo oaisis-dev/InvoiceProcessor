@@ -13,8 +13,10 @@ class InvoiceStatus(StrEnum):
 
 
 class ProcessingStage(StrEnum):
+    rotate_pdf = "rotate_pdf"
     ocr = "ocr"
     extraction = "extraction"
+    duplicate_check = "duplicate_check"
     validation = "validation"
     classification = "classification"
 

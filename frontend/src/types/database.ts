@@ -1,7 +1,6 @@
 // ---------------------------------------------------------------------------
 // Database row types — match Supabase/Postgres schema exactly.
-// Source of truth: backend/db/migrations/0001_mvp_baseline.up.sql
-//                  backend/db/migrations/0002_add_workers_schema.up.sql
+// Source of truth: db/migrations/ (see db/README.md for full index)
 // ---------------------------------------------------------------------------
 
 // ---- Status / enum union types --------------------------------------------
@@ -17,10 +16,19 @@ export type InvoiceStatus =
   | "exported";
 
 export type ProcessingStage =
+  | "rotate_pdf"
   | "ocr"
   | "extraction"
+  | "duplicate_check"
   | "validation"
   | "classification";
+
+export type DuplicateStatus =
+  | "unchecked"
+  | "none"
+  | "suspected"
+  | "confirmed_duplicate"
+  | "dismissed";
 
 export type ProcessingJobStage = ProcessingStage | "export";
 
@@ -102,6 +110,9 @@ export type Invoice = {
   exported_at: string | null;
   rejection_note: string | null;
   progress: number;
+  duplicate_status: DuplicateStatus;
+  duplicate_of: string | null;
+  duplicate_group_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -191,6 +202,18 @@ export type EmailAttachment = {
 
 // ---- Composite / joined types ---------------------------------------------
 
+export type DuplicateGroupMember = {
+  id: string;
+  vendor_name: string | null;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  total_amount: number | null;
+  status: InvoiceStatus;
+  source: InvoiceSource;
+  duplicate_status: DuplicateStatus;
+  uploaded_at: string;
+};
+
 export type InvoiceWithLineItems = Invoice & {
   line_items: InvoiceLineItem[];
   email_context?: {
@@ -198,6 +221,7 @@ export type InvoiceWithLineItems = Invoice & {
     subject: string;
     received_at: string;
   };
+  duplicate_group?: DuplicateGroupMember[];
 };
 
 export type ProcessingJobWithInvoice = ProcessingJob & {
@@ -222,6 +246,7 @@ export type DashboardStats = {
   queued: number;
   exported: number;
   processed_today: number;
+  suspected_duplicates: number;
 };
 
 // ---- Filter types for queries ---------------------------------------------
@@ -231,6 +256,7 @@ export type InvoiceFilters = {
   vendor?: string;
   search?: string;
   source?: InvoiceSource | "all";
+  duplicateStatus?: DuplicateStatus;
   dateFrom?: string;
   dateTo?: string;
   page?: number;

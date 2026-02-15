@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  AlertTriangle,
   FileText,
   ClipboardCheck,
   Loader2,
@@ -304,6 +305,39 @@ export default async function DashboardPage() {
 
       {/* Stat cards */}
       <StatsGrid stats={stats} />
+
+      {/* Duplicate alert — shown only when there are suspected duplicates */}
+      {stats.suspected_duplicates > 0 && (
+        <GlassCard className="border-amber-200 bg-amber-50/50 p-[25px]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-[12px] bg-amber-100">
+                <AlertTriangle
+                  className="size-5 text-amber-600"
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="text-[14px] font-medium text-amber-900">
+                  {stats.suspected_duplicates} suspected{" "}
+                  {stats.suspected_duplicates === 1
+                    ? "duplicate"
+                    : "duplicates"}
+                </p>
+                <p className="text-[12px] text-amber-700">
+                  Review and resolve potential duplicate invoices
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" asChild className="border-amber-300 text-amber-800 hover:bg-amber-100">
+              <Link href="/invoices?duplicateStatus=suspected">
+                Review Duplicates
+                <ArrowRight className="ml-1 size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </GlassCard>
+      )}
 
       {/* Quick actions + email summary */}
       <QuickActionsCard emailCount={emailCount} />
