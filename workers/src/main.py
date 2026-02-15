@@ -22,6 +22,7 @@ from src.config import get_settings
 from src.domain.exceptions import PermanentError, RetryableError
 from src.pipeline.orchestrator import InvoicePipeline
 from src.pipeline.steps.classify import ClassifyStep
+from src.pipeline.steps.duplicate_check import DuplicateCheckStep
 from src.pipeline.steps.extract import ExtractStep
 from src.pipeline.steps.ocr import OcrStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
@@ -74,6 +75,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         RotatePdfStep(storage, invoice_repo),
         OcrStep(storage, ocr_provider, invoice_repo),
         ExtractStep(extractor, invoice_repo, line_item_repo),
+        DuplicateCheckStep(invoice_repo),
         ValidateStep(invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo, account_mapper),
     ]

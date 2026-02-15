@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 from src.domain.enums import InvoiceStatus
@@ -101,8 +102,128 @@ class TestInvoiceRepository:
         record = InvoiceRepository._to_record(row)
         assert record.total_amount is None
 
+    def test_to_record_maps_uploaded_at(self) -> None:
+        row = _sample_row()
+        row["uploaded_at"] = "2025-01-15T10:30:00+00:00"
+        row["processed_at"] = "2025-01-15T11:00:00+00:00"
+        record = InvoiceRepository._to_record(row)
+        assert record.uploaded_at == datetime(2025, 1, 15, 10, 30, tzinfo=timezone.utc)
+        assert record.processed_at == datetime(2025, 1, 15, 11, 0, tzinfo=timezone.utc)
+
+    def test_to_record_handles_none_uploaded_at(self) -> None:
+        row = _sample_row()
+        record = InvoiceRepository._to_record(row)
+        assert record.uploaded_at is None
+        assert record.processed_at is None
+
     def test_to_record_handles_missing_metadata(self) -> None:
         row = _sample_row()
         row["metadata"] = None
         record = InvoiceRepository._to_record(row)
         assert record.metadata == {}
+
+    # ---- Duplicate detection ---------------------------------------------------
+
+    def test_to_record_maps_duplicate_fields(self) -> None:
+        row = _sample_row()
+        row["duplicate_status"] = "suspected"
+        row["duplicate_of"] = "inv-original"
+        row["duplicate_group_id"] = "group-abc"
+        record = InvoiceRepository._to_record(row)
+        assert record.duplicate_status == "suspected"
+        assert record.duplicate_of == "inv-original"
+        assert record.duplicate_group_id == "group-abc"
+
+    def test_to_record_defaults_duplicate_status_to_unchecked(self) -> None:
+        row = _sample_row()
+        # No duplicate columns in row (pre-migration data)
+        record = InvoiceRepository._to_record(row)
+        assert record.duplicate_status == "unchecked"
+        assert record.duplicate_of is None
+        assert record.duplicate_group_id is None
+
+    def test_find_duplicates_calls_supabase(self) -> None:
+        db = _make_db_mock()
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value.execute.return_value.data = []
+
+        repo = InvoiceRepository(db)
+        result = repo.find_duplicates("org-1", "Sysco", "INV-123", "inv-self")
+
+        assert result == []
+        db.client.table.assert_called_with("invoices")
+
+    def test_find_duplicates_escapes_like_chars(self) -> None:
+        db = _make_db_mock()
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value.execute.return_value.data = []
+
+        repo = InvoiceRepository(db)
+        repo.find_duplicates("org-1", "100% Vendor", "INV_001", "inv-self")
+
+        # Verify ilike was called with escaped values
+        ilike_calls = chain.eq.return_value.ilike.call_args_list
+        assert ilike_calls[0] == (("vendor_name", r"100\% Vendor"),)
+
+    def test_update_duplicate_status_updates_columns(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+        repo.update_duplicate_status(
+            "inv-001",
+            status="suspected",
+            duplicate_of="inv-original",
+            duplicate_group_id="group-abc",
+        )
+
+        call_data = db.client.table.return_value.update.call_args[0][0]
+        assert call_data["duplicate_status"] == "suspected"
+        assert call_data["duplicate_of"] == "inv-original"
+        assert call_data["duplicate_group_id"] == "group-abc"
+
+    def test_update_duplicate_status_skips_none_values(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+        repo.update_duplicate_status("inv-001", status="none")
+
+        call_data = db.client.table.return_value.update.call_args[0][0]
+        assert call_data == {"duplicate_status": "none"}
+
+    def test_update_duplicate_status_noop_when_all_none(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+        repo.update_duplicate_status("inv-001")
+
+        db.client.table.return_value.update.assert_not_called()
+
+    def test_get_duplicate_group(self) -> None:
+        db = _make_db_mock()
+        fake_data = [
+            {"id": "inv-1", "status": "approved"},
+            {"id": "inv-2", "status": "suspected"},
+        ]
+        chain = db.client.table.return_value.select.return_value
+        chain.eq.return_value.order.return_value.execute.return_value.data = fake_data
+
+        repo = InvoiceRepository(db)
+        result = repo.get_duplicate_group("group-abc")
+
+        assert len(result) == 2
+        assert result[0]["id"] == "inv-1"
+
+    def test_advisory_lock_calls_rpc(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+        repo.advisory_lock(12345)
+
+        db.client.rpc.assert_called_once_with(
+            "advisory_lock_invoice_dedup", {"lock_key": 12345}
+        )
+
+    def test_advisory_unlock_calls_rpc(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+        repo.advisory_unlock(12345)
+
+        db.client.rpc.assert_called_once_with(
+            "advisory_unlock_invoice_dedup", {"lock_key": 12345}
+        )

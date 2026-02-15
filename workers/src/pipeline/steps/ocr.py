@@ -13,7 +13,7 @@ logger = get_logger(__name__)
 
 class OcrStep:
     stage_name = "ocr"
-    progress_weight = 30
+    progress_weight = 28
 
     def __init__(
         self,

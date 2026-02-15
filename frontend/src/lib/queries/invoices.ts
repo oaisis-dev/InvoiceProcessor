@@ -5,6 +5,8 @@ import type {
   InvoiceLineItem,
   InvoiceFilters,
   DashboardStats,
+  DuplicateGroupMember,
+  DuplicateStatus,
   InvoiceStatus,
 } from "@/types/database";
 
@@ -48,6 +50,10 @@ export async function getInvoices(
 
   if (filters.source && filters.source !== "all") {
     query = query.eq("source", filters.source);
+  }
+
+  if (filters.duplicateStatus) {
+    query = query.eq("duplicate_status", filters.duplicateStatus);
   }
 
   if (filters.dateFrom) {
@@ -112,6 +118,22 @@ export async function getInvoiceById(
     line_items: lineItems,
   };
 
+  // For invoices with a duplicate group, fetch group members
+  if (invoice.duplicate_group_id) {
+    const { data: groupMembers } = await supabase
+      .from("invoices")
+      .select(
+        "id, vendor_name, invoice_number, invoice_date, total_amount, status, source, duplicate_status, uploaded_at"
+      )
+      .eq("duplicate_group_id", invoice.duplicate_group_id)
+      .neq("id", invoice.id)
+      .order("uploaded_at", { ascending: true });
+
+    if (groupMembers) {
+      result.duplicate_group = groupMembers as DuplicateGroupMember[];
+    }
+  }
+
   // For email-sourced invoices, resolve the email context
   if (invoice.source === "email") {
     const { data: attachment } = await supabase
@@ -154,13 +176,16 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   // Fetch all invoices with just the status column (lightweight)
   const { data, error } = await supabase
     .from("invoices")
-    .select("status, uploaded_at");
+    .select("status, uploaded_at, duplicate_status");
 
   if (error) {
     throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
   }
 
-  const rows = (data ?? []) as Pick<Invoice, "status" | "uploaded_at">[];
+  const rows = (data ?? []) as Pick<
+    Invoice,
+    "status" | "uploaded_at" | "duplicate_status"
+  >[];
 
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
@@ -174,6 +199,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     queued: 0,
     exported: 0,
     processed_today: 0,
+    suspected_duplicates: 0,
   };
 
   const pendingStatuses: InvoiceStatus[] = [
@@ -189,6 +215,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     if (row.status === "queued") stats.queued++;
     if (row.status === "exported") stats.exported++;
     if (row.uploaded_at >= todayISO) stats.processed_today++;
+    if (row.duplicate_status === "suspected") stats.suspected_duplicates++;
   }
 
   return stats;
