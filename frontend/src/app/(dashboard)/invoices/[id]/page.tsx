@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,12 @@ export default async function InvoiceReviewPage({
               <StatusBadge variant={statusToVariant(invoice.status)}>
                 {formatStatusLabel(invoice.status)}
               </StatusBadge>
+              {invoice.duplicate_status === "suspected" && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                  <AlertTriangle className="size-3" aria-hidden="true" />
+                  Possible Duplicate
+                </span>
+              )}
             </div>
             <p className="text-sm text-muted-foreground">
               {invoice.vendor_name ?? "Unknown vendor"}

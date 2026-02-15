@@ -34,10 +34,10 @@ export async function GET(
         "Cache-Control": "private, max-age=3600",
       },
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to retrieve PDF" },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("PDF download failed for invoice %s:", id, err);
+    const message =
+      err instanceof Error ? err.message : "Failed to retrieve PDF";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -2,10 +2,10 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, Download, XCircle, RotateCcw, Loader2 } from "lucide-react";
+import { CheckCircle, Download, XCircle, RotateCcw, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { approveInvoice, exportInvoice, retryInvoice } from "@/lib/api-client";
+import { approveInvoice, checkDuplicate, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
 
 interface InvoiceActionsBarProps {
@@ -14,7 +14,9 @@ interface InvoiceActionsBarProps {
   onExport: () => void;
   onReject: () => void;
   onRetry?: () => void;
+  onCheckDuplicate?: () => void;
 }
+
 
 /**
  * Statuses where the approve action is available.
@@ -40,18 +42,20 @@ export function InvoiceActionsBar({
   onExport,
   onReject,
   onRetry,
+  onCheckDuplicate,
 }: InvoiceActionsBarProps) {
   const router = useRouter();
   const [isApproving, setIsApproving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
 
   const canApprove = APPROVABLE_STATUSES.includes(invoice.status);
   const canExport = EXPORTABLE_STATUSES.includes(invoice.status);
-  const canRetry = invoice.status === "failed";
   const isCancelled = invoice.status === "cancelled";
+  const canCheckDuplicate = !!(invoice.vendor_name && invoice.invoice_number);
 
   const handleApprove = useCallback(async () => {
     setIsApproving(true);
@@ -118,36 +122,73 @@ export function InvoiceActionsBar({
     setIsRetrying(true);
     try {
       await retryInvoice(invoice.id);
-      toast.success("Invoice queued for reprocessing");
+      toast.success("Invoice queued for full reprocessing");
       onRetry?.();
       router.refresh();
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to retry invoice";
+        err instanceof Error ? err.message : "Failed to reprocess invoice";
       toast.error(message);
     } finally {
       setIsRetrying(false);
     }
   }, [invoice.id, onRetry, router]);
 
+  const handleCheckDuplicate = useCallback(async () => {
+    setIsCheckingDuplicate(true);
+    try {
+      const result = await checkDuplicate(invoice.id);
+      if (result.match_count > 0) {
+        toast.warning(
+          `Found ${result.match_count} potential duplicate${result.match_count === 1 ? "" : "s"}`
+        );
+      } else {
+        toast.success("No duplicates found");
+      }
+      onCheckDuplicate?.();
+      router.refresh();
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to check duplicates";
+      toast.error(message);
+    } finally {
+      setIsCheckingDuplicate(false);
+    }
+  }, [invoice.id, onCheckDuplicate, router]);
+
   return (
     <div className="flex items-center gap-2">
-      {/* Retry (failed invoices only) */}
-      {canRetry && (
+      {/* Check Duplicates */}
+      {canCheckDuplicate && (
         <Button
+          variant="outline"
           size="sm"
-          onClick={handleRetry}
-          disabled={isRetrying}
-          className="bg-amber-600 text-white hover:bg-amber-700"
+          onClick={handleCheckDuplicate}
+          disabled={isCheckingDuplicate}
         >
-          {isRetrying ? (
+          {isCheckingDuplicate ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
-            <RotateCcw className="size-4" />
+            <Search className="size-4" />
           )}
-          {isRetrying ? "Retrying..." : "Retry"}
+          {isCheckingDuplicate ? "Checking..." : "Check Duplicates"}
         </Button>
       )}
+
+      {/* Retry / Reprocess */}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleRetry}
+        disabled={isRetrying}
+      >
+        {isRetrying ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <RotateCcw className="size-4" />
+        )}
+        {isRetrying ? "Reprocessing..." : "Reprocess"}
+      </Button>
 
       {/* Approve */}
       <Button

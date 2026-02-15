@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { InvoiceStatus, InvoiceSource } from "@/types/database";
+import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -12,6 +12,7 @@ import type { InvoiceStatus, InvoiceSource } from "@/types/database";
 
 type StatusOption = { value: InvoiceStatus | "all"; label: string };
 type SourceOption = { value: InvoiceSource | "all"; label: string };
+type DuplicateOption = { value: DuplicateStatus | "all"; label: string };
 
 const STATUS_OPTIONS: StatusOption[] = [
   { value: "all", label: "All Statuses" },
@@ -27,6 +28,14 @@ const SOURCE_OPTIONS: SourceOption[] = [
   { value: "all", label: "All Sources" },
   { value: "web_upload", label: "Web Upload" },
   { value: "email", label: "Email" },
+];
+
+const DUPLICATE_OPTIONS: DuplicateOption[] = [
+  { value: "all", label: "All Duplicates" },
+  { value: "suspected", label: "Suspected" },
+  { value: "confirmed_duplicate", label: "Confirmed" },
+  { value: "dismissed", label: "Dismissed" },
+  { value: "none", label: "No Duplicates" },
 ];
 
 const DEBOUNCE_MS = 400;
@@ -125,6 +134,9 @@ export function InvoiceFilters() {
   const currentSource = (searchParams.get("source") ?? "all") as
     | InvoiceSource
     | "all";
+  const currentDuplicateStatus = (searchParams.get("duplicateStatus") ?? "all") as
+    | DuplicateStatus
+    | "all";
   const urlSearch = searchParams.get("search") ?? "";
 
   /** Build a new URL with updated params and navigate. */
@@ -162,6 +174,13 @@ export function InvoiceFilters() {
   const handleSourceChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       updateParams({ source: e.target.value });
+    },
+    [updateParams]
+  );
+
+  const handleDuplicateChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      updateParams({ duplicateStatus: e.target.value });
     },
     [updateParams]
   );
@@ -205,6 +224,20 @@ export function InvoiceFilters() {
         className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
       >
         {SOURCE_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+
+      {/* Duplicate status filter */}
+      <select
+        value={currentDuplicateStatus}
+        onChange={handleDuplicateChange}
+        aria-label="Filter by duplicate status"
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      >
+        {DUPLICATE_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
           </option>
