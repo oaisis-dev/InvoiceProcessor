@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { PdfViewer } from "@/components/pdf-viewer";
 import { InvoiceMetadataForm } from "@/components/invoice-metadata-form";
@@ -22,12 +22,12 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
 
-  // Sync server data into local state after router.refresh() completes.
-  // Optimistic updates (handleApprove, etc.) provide immediate feedback;
-  // this effect reconciles with the authoritative server response.
-  useEffect(() => {
+  // Sync server data into local state when updated_at changes (after
+  // router.refresh()). React docs recommend this pattern over useEffect
+  // for adjusting state based on prop changes during render.
+  if (invoice.updated_at !== initialInvoice.updated_at) {
     setInvoice(initialInvoice);
-  }, [initialInvoice.updated_at]);
+  }
 
   const handleMetadataSave = useCallback(
     (updated: Invoice) => {
