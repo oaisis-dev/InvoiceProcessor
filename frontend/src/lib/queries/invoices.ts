@@ -6,7 +6,6 @@ import type {
   InvoiceFilters,
   DashboardStats,
   DuplicateGroupMember,
-  DuplicateStatus,
   InvoiceStatus,
 } from "@/types/database";
 
