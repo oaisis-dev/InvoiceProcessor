@@ -37,13 +37,6 @@ export async function POST(
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  if (invoice.status !== "failed") {
-    return NextResponse.json(
-      { error: `Cannot retry invoice in status "${invoice.status}"` },
-      { status: 400 }
-    );
-  }
-
   // Get latest attempt number
   const { data: lastJob } = await supabase
     .from("processing_jobs")
@@ -55,11 +48,32 @@ export async function POST(
 
   const nextAttempt = (lastJob?.attempt ?? 0) + 1;
 
-  // Reset status and clear error
+  // Full reprocess: reset status, clear all pipeline metadata/columns so
+  // every step's should_run returns true, and delete existing line items.
   const { error: updateError } = await supabase
     .from("invoices")
-    .update({ status: "queued", error_message: null, progress: 0 })
+    .update({
+      status: "queued",
+      error_message: null,
+      progress: 0,
+      processing_stage: null,
+      metadata: {},
+      raw_text: null,
+      vendor_name: null,
+      invoice_number: null,
+      invoice_date: null,
+      total_amount: null,
+      confidence_scores: null,
+      duplicate_status: "unchecked",
+      duplicate_of: null,
+      duplicate_group_id: null,
+    })
     .eq("id", id);
+
+  if (!updateError) {
+    // Delete existing line items so classify's should_run returns true
+    await supabase.from("invoice_line_items").delete().eq("invoice_id", id);
+  }
 
   if (updateError) {
     return NextResponse.json(

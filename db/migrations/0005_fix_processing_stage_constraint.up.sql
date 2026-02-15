@@ -1,4 +1,4 @@
--- Migration 0003: Fix processing_stage CHECK constraint to include rotate_pdf
+-- Migration 0005: Fix processing_stage CHECK constraint to include rotate_pdf
 BEGIN;
 
 -- Fix invoices table constraint

@@ -27,6 +27,10 @@ class InvoiceRecord:
     uploaded_at: datetime | None = None
     processed_at: datetime | None = None
     pdf_bytes: bytes | None = None  # in-memory PDF for pipeline (not persisted)
+    # Duplicate detection
+    duplicate_status: str = "unchecked"
+    duplicate_of: str | None = None
+    duplicate_group_id: str | None = None
 
 
 @dataclass

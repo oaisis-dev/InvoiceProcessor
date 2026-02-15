@@ -1,6 +1,6 @@
 # Database Migrations
 
-SQL migrations for the Supabase PostgreSQL database used by the processing workers.
+Central SQL migrations for the Supabase PostgreSQL database, shared by both the Next.js frontend and processing workers.
 
 ## Applying Migrations
 
@@ -10,6 +10,7 @@ Run the `.up.sql` files **in order** against your Supabase project using the SQL
 # Via psql
 psql "$DATABASE_URL" -f db/migrations/0001_mvp_baseline.up.sql
 psql "$DATABASE_URL" -f db/migrations/0002_add_workers_schema.up.sql
+# ... continue in order
 ```
 
 Or paste each file's contents into the **Supabase Dashboard > SQL Editor** and execute.
@@ -19,8 +20,9 @@ Or paste each file's contents into the **Supabase Dashboard > SQL Editor** and e
 Run the `.down.sql` files in **reverse order**:
 
 ```bash
-psql "$DATABASE_URL" -f db/migrations/0002_add_workers_schema.down.sql
-psql "$DATABASE_URL" -f db/migrations/0001_mvp_baseline.down.sql
+psql "$DATABASE_URL" -f db/migrations/0006_add_duplicate_detection.down.sql
+psql "$DATABASE_URL" -f db/migrations/0004_rebrand_to_oaisis.down.sql
+# ... continue in reverse
 ```
 
 ## Migration Index
@@ -29,6 +31,10 @@ psql "$DATABASE_URL" -f db/migrations/0001_mvp_baseline.down.sql
 |---|------|-------------|
 | 0001 | `mvp_baseline` | Core schema: organizations, locations, users, invoices, invoice_line_items, vendor_rules, processing_jobs, audit_logs. Includes RLS policies, `set_updated_at()` trigger, `current_user_org_id()` helper. |
 | 0002 | `add_workers_schema` | Workers additions: `invoices.progress` column, `email_ingestions` + `email_attachments` tables, `upsert_line_items()` RPC, `acquire_processing_lock()` RPC. |
+| 0003 | `rls_policies` | Row-level security policies for frontend Supabase access. |
+| 0004 | `rebrand_to_oaisis` | Rebrand org/app naming. |
+| 0005 | `fix_processing_stage_constraint` | Fix `processing_stage` CHECK constraint to include `rotate_pdf`. |
+| 0006 | `add_duplicate_detection` | Duplicate detection: `duplicate_status`, `duplicate_of`, `duplicate_group_id` columns, lookup indexes, advisory lock functions, `duplicate_check` processing stage. |
 
 ## Seeding Data
 

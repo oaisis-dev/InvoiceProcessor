@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timezone
 from typing import Any
 
 from src.domain.enums import InvoiceStatus
@@ -11,6 +11,13 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 TABLE = "invoices"
+
+
+def _parse_ts(value: str | None) -> datetime | None:
+    """Parse an ISO-8601 timestamp string from Supabase into a datetime."""
+    if not value:
+        return None
+    return datetime.fromisoformat(value)
 
 
 class InvoiceRepository:
@@ -131,6 +138,88 @@ class InvoiceRepository:
         self._db.client.table(TABLE).insert(data).execute()
         logger.info("Inserted invoice %s (source=%s)", invoice_id, source)
 
+    # ---- Duplicate detection methods ----------------------------------------
+
+    def find_duplicates(
+        self,
+        org_id: str,
+        vendor_name: str,
+        invoice_number: str,
+        exclude_id: str,
+    ) -> list[InvoiceRecord]:
+        """Find invoices with matching org + vendor + invoice number (case-insensitive).
+
+        Special characters in vendor_name/invoice_number are escaped to prevent
+        ilike pattern injection (% and _ characters).
+        """
+        safe_vendor = vendor_name.replace("%", r"\%").replace("_", r"\_")
+        safe_number = invoice_number.replace("%", r"\%").replace("_", r"\_")
+
+        response = (
+            self._db.client.table(TABLE)
+            .select("*")
+            .eq("org_id", org_id)
+            .ilike("vendor_name", safe_vendor)
+            .ilike("invoice_number", safe_number)
+            .neq("id", exclude_id)
+            .neq("status", "cancelled")
+            .execute()
+        )
+        rows: list[dict[str, Any]] = response.data  # type: ignore[assignment]
+        return [self._to_record(row) for row in rows]
+
+    def update_duplicate_status(
+        self,
+        invoice_id: str,
+        status: str | None = None,
+        duplicate_of: str | None = None,
+        duplicate_group_id: str | None = None,
+    ) -> None:
+        updates: dict[str, Any] = {}
+        if status is not None:
+            updates["duplicate_status"] = status
+        if duplicate_of is not None:
+            updates["duplicate_of"] = duplicate_of
+        if duplicate_group_id is not None:
+            updates["duplicate_group_id"] = duplicate_group_id
+
+        if updates:
+            self._db.client.table(TABLE).update(updates).eq(
+                "id", invoice_id
+            ).execute()
+            logger.info(
+                "Duplicate status for invoice %s → %s", invoice_id, updates
+            )
+
+    def get_duplicate_group(self, group_id: str) -> list[dict[str, Any]]:
+        """Fetch summary of all invoices in a duplicate group (for UI)."""
+        response = (
+            self._db.client.table(TABLE)
+            .select(
+                "id, vendor_name, invoice_number, invoice_date, total_amount, "
+                "status, source, duplicate_status, uploaded_at"
+            )
+            .eq("duplicate_group_id", group_id)
+            .order("uploaded_at")
+            .execute()
+        )
+        result: list[dict[str, Any]] = response.data  # type: ignore[assignment]
+        return result
+
+    def advisory_lock(self, key: int) -> None:
+        """Acquire a Postgres session-level advisory lock for dedup serialization."""
+        self._db.client.rpc(
+            "advisory_lock_invoice_dedup", {"lock_key": key}
+        ).execute()
+
+    def advisory_unlock(self, key: int) -> None:
+        """Release a Postgres session-level advisory lock."""
+        self._db.client.rpc(
+            "advisory_unlock_invoice_dedup", {"lock_key": key}
+        ).execute()
+
+    # ---- Internal helpers ---------------------------------------------------
+
     @staticmethod
     def _to_record(row: dict[str, Any]) -> InvoiceRecord:
         return InvoiceRecord(
@@ -151,4 +240,9 @@ class InvoiceRepository:
             confidence_scores=row.get("confidence_scores"),
             error_message=row.get("error_message"),
             progress=row.get("progress", 0),
+            uploaded_at=_parse_ts(row.get("uploaded_at")),
+            processed_at=_parse_ts(row.get("processed_at")),
+            duplicate_status=row.get("duplicate_status", "unchecked"),
+            duplicate_of=row.get("duplicate_of"),
+            duplicate_group_id=row.get("duplicate_group_id"),
         )

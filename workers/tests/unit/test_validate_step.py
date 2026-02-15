@@ -72,7 +72,7 @@ class TestValidateStep:
         invoice = _make_invoice()
         result = await step.execute(invoice)
         assert result.metadata["validated"] is True
-        invoice_repo.update_metadata.assert_called_once_with(
+        invoice_repo.update_metadata.assert_any_call(
             "inv-001", {"validated": True}
         )
 
@@ -137,3 +137,146 @@ class TestValidateStep:
 
         with pytest.raises(InvoiceValidationError, match="Line item 1: missing extended_price"):
             await step.execute(invoice)
+
+
+class TestTotalMismatchCheck:
+    @pytest.mark.asyncio
+    async def test_total_mismatch_stores_recommendation(self) -> None:
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=50.00),
+            _make_line_item(id="li-2", description="B", extended_price=30.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        assert len(recs) == 1
+        assert recs[0]["type"] == "total_mismatch"
+        assert recs[0]["expected_total"] == 100.00
+        assert recs[0]["computed_total"] == 80.00
+        assert recs[0]["difference"] == 20.00
+        invoice_repo.update_metadata.assert_any_call(
+            "inv-001", {"recommendations": recs}
+        )
+
+    @pytest.mark.asyncio
+    async def test_no_mismatch_no_recommendation(self) -> None:
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=60.00),
+            _make_line_item(id="li-2", description="B", extended_price=40.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_total_amount_null_skips_mismatch_check(self) -> None:
+        items = [
+            _make_line_item(description="A", extended_price=50.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=None)
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_no_line_items_skips_mismatch_check(self) -> None:
+        invoice_repo, line_item_repo = _make_repos(line_items=[])
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_all_null_extended_prices_skips_mismatch_check(self) -> None:
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=None),
+            _make_line_item(id="li-2", description="B", extended_price=None),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        # Validation will fail on missing extended_price, but recommendations
+        # should still be stored (empty, since all prices are None)
+        with pytest.raises(InvoiceValidationError):
+            await step.execute(invoice)
+
+        invoice_repo.update_metadata.assert_any_call(
+            "inv-001", {"recommendations": []}
+        )
+
+    @pytest.mark.asyncio
+    async def test_floating_point_rounding(self) -> None:
+        """3 x $33.33 = $99.99 should match total $99.99 exactly."""
+        items = [
+            _make_line_item(id=f"li-{i}", description=f"Item {i}", extended_price=33.33)
+            for i in range(3)
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=99.99)
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_mismatch_stored_even_when_validation_errors_exist(self) -> None:
+        items = [
+            _make_line_item(description=None, extended_price=50.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        with pytest.raises(InvoiceValidationError, match="missing description"):
+            await step.execute(invoice)
+
+        # Recommendations should still have been persisted before the raise
+        invoice_repo.update_metadata.assert_any_call(
+            "inv-001",
+            {
+                "recommendations": [
+                    {
+                        "type": "total_mismatch",
+                        "message": "Invoice total is $100.00 but line items sum to $50.00 (difference: $50.00)",
+                        "expected_total": 100.00,
+                        "computed_total": 50.00,
+                        "difference": 50.00,
+                    }
+                ]
+            },
+        )
+
+    @pytest.mark.asyncio
+    async def test_mismatch_with_partial_null_prices(self) -> None:
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=50.00),
+            _make_line_item(id="li-2", description="B", extended_price=None),
+            _make_line_item(id="li-3", description="C", extended_price=30.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        # Validation will fail on item 2 missing extended_price, but recommendations
+        # should still be stored (mismatch: 100 vs 80)
+        with pytest.raises(InvoiceValidationError):
+            await step.execute(invoice)
+
+        calls = invoice_repo.update_metadata.call_args_list
+        rec_call = [c for c in calls if "recommendations" in c[0][1]]
+        assert len(rec_call) == 1
+        recs = rec_call[0][0][1]["recommendations"]
+        assert len(recs) == 1
+        assert recs[0]["expected_total"] == 100.00
+        assert recs[0]["computed_total"] == 80.00

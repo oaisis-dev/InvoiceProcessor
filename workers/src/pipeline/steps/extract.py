@@ -45,7 +45,7 @@ def _normalize_date(raw: str | None) -> str | None:
 
 class ExtractStep:
     stage_name = "extraction"
-    progress_weight = 30
+    progress_weight = 27
 
     def __init__(
         self,
