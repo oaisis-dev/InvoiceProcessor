@@ -174,7 +174,7 @@ export function InvoiceActionsBar({
           ) : (
             <Search className="size-4" />
           )}
-          {isCheckingDuplicate ? "Checking..." : "Check Duplicates"}
+          {isCheckingDuplicate ? "Checking…" : "Check Duplicates"}
         </Button>
       )}
 
@@ -190,7 +190,7 @@ export function InvoiceActionsBar({
         ) : (
           <RotateCcw className="size-4" />
         )}
-        {isRetrying ? "Reprocessing..." : "Reprocess"}
+        {isRetrying ? "Reprocessing…" : "Reprocess"}
       </Button>
 
       {/* Approve */}
@@ -205,7 +205,7 @@ export function InvoiceActionsBar({
         ) : (
           <CheckCircle className="size-4" />
         )}
-        {isApproving ? "Approving..." : "Approve"}
+        {isApproving ? "Approving…" : "Approve"}
       </Button>
 
       {/* Export */}
@@ -220,7 +220,7 @@ export function InvoiceActionsBar({
         ) : (
           <Download className="size-4" />
         )}
-        {isExporting ? "Exporting..." : "Download"}
+        {isExporting ? "Exporting…" : "Download"}
       </Button>
 
       {/* Reject with confirmation */}

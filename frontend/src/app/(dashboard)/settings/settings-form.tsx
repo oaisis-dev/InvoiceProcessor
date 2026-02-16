@@ -183,6 +183,8 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
           <Field label="Organization Name" htmlFor="org-name">
             <Input
               id="org-name"
+              name="organization_name"
+              autoComplete="organization"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Enter your organization name"
@@ -206,11 +208,12 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
             >
               <select
                 id="export-format"
+                name="default_export_format"
                 value={exportFormat}
                 onChange={(e) =>
                   setExportFormat(e.target.value as "xlsx" | "csv")
                 }
-                className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]"
+                className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:border-[var(--primary)] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20"
               >
                 <option value="xlsx">Excel (.xlsx)</option>
                 <option value="csv">CSV (.csv)</option>
@@ -223,9 +226,12 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
             >
               <Input
                 id="auto-approve"
+                name="auto_approve_threshold"
                 type="number"
                 min={0}
                 max={100}
+                inputMode="numeric"
+                autoComplete="off"
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
                 placeholder="95"
@@ -249,11 +255,12 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
           >
             <select
               id="routing-mode"
+              name="routing_mode"
               value={routingMode}
               onChange={(e) =>
                 setRoutingMode(e.target.value as "org_wide" | "per_location")
               }
-              className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]"
+              className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:border-[var(--primary)] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20"
             >
               <option value="org_wide">Organization-wide default</option>
               <option value="per_location">Per-location with fallback</option>
@@ -267,6 +274,9 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
           >
             <Input
               id="org-default-destination"
+              name="org_default_destination"
+              autoComplete="off"
+              inputMode="url"
               value={orgDefaultDestination}
               onChange={(e) => setOrgDefaultDestination(e.target.value)}
               placeholder="e.g., gsheets://finance/main"
@@ -293,6 +303,9 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
                   >
                     <Input
                       id={`location-destination-${location.id}`}
+                      name={`location_destination_${location.id}`}
+                      autoComplete="off"
+                      inputMode="url"
                       value={locationOverrides[location.id] ?? ""}
                       onChange={(e) => updateLocationOverride(location.id, e.target.value)}
                       placeholder="e.g., gsheets://locations/downtown"
@@ -354,7 +367,7 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
           ) : (
             <Save className="size-4" />
           )}
-          {isPending ? "Saving..." : "Save Changes"}
+          {isPending ? "Saving…" : "Save Changes"}
         </Button>
       </div>
     </div>

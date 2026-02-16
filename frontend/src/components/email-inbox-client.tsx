@@ -104,9 +104,9 @@ export function EmailInboxClient({
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h2 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
+          <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
             Email Inbox
-          </h2>
+          </h1>
           <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
             Emails received by the automated intake system
           </p>
@@ -170,11 +170,15 @@ export function EmailInboxClient({
             />
             <input
               type="text"
-              placeholder="Search by sender or subject..."
+              name="email_inbox_search"
+              autoComplete="off"
+              inputMode="search"
+              spellCheck={false}
+              placeholder="Search by sender or subject…"
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
               aria-label="Search emails by sender or subject"
-              className="h-9 w-full rounded-[var(--radius-sm)] border border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/30"
+              className="h-9 w-full rounded-[var(--radius-sm)] border border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary outline-none transition-colors focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30"
             />
           </form>
         </div>
