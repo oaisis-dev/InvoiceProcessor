@@ -94,7 +94,11 @@ function SearchInput({
       />
       <input
         type="text"
-        placeholder="Search invoices..."
+        name="invoice_search"
+        autoComplete="off"
+        inputMode="search"
+        spellCheck={false}
+        placeholder="Search invoices…"
         value={value}
         onChange={handleChange}
         disabled={disabled}
@@ -204,6 +208,7 @@ export function InvoiceFilters() {
 
       {/* Status filter */}
       <select
+        name="invoice_status"
         value={currentStatus}
         onChange={handleStatusChange}
         aria-label="Filter by status"
@@ -218,6 +223,7 @@ export function InvoiceFilters() {
 
       {/* Source filter */}
       <select
+        name="invoice_source"
         value={currentSource}
         onChange={handleSourceChange}
         aria-label="Filter by source"
@@ -232,6 +238,7 @@ export function InvoiceFilters() {
 
       {/* Duplicate status filter */}
       <select
+        name="invoice_duplicate_status"
         value={currentDuplicateStatus}
         onChange={handleDuplicateChange}
         aria-label="Filter by duplicate status"

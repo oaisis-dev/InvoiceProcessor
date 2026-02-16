@@ -135,7 +135,7 @@ export function InvoiceMetadataForm({ invoice, onSave }: InvoiceMetadataFormProp
               ) : (
                 <Save className="size-4" />
               )}
-              {isSaving ? "Saving..." : "Save Changes"}
+              {isSaving ? "Saving…" : "Save Changes"}
             </Button>
           )}
         </div>

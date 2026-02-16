@@ -19,6 +19,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -457,7 +465,7 @@ function VendorRuleForm({
             <Save className="size-4" />
           )}
           {isSaving
-            ? "Saving..."
+            ? "Saving…"
             : isEditing
               ? "Update Rule"
               : "Create Rule"}
@@ -472,40 +480,32 @@ function VendorRuleForm({
 // ---------------------------------------------------------------------------
 
 function DeleteConfirmation({
+  open,
   vendorName,
   onConfirm,
   onCancel,
   isDeleting,
 }: {
+  open: boolean;
   vendorName: string;
   onConfirm: () => void;
   onCancel: () => void;
   isDeleting: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div
-        className="absolute inset-0 bg-black/40"
-        onClick={onCancel}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
-        role="button"
-        tabIndex={0}
-        aria-label="Close dialog"
-      />
-      <div className="relative bg-white rounded-2xl shadow-xl p-6 max-w-md w-full mx-4 space-y-4">
-        <h3 className="text-lg font-semibold text-[var(--text-primary)]">
-          Delete Vendor Rule
-        </h3>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Are you sure you want to delete the rule for{" "}
-          <span className="font-medium text-[var(--text-primary)]">
-            {vendorName}
-          </span>
-          ? This action cannot be undone.
-        </p>
-        <div className="flex justify-end gap-2">
+    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>Delete Vendor Rule</DialogTitle>
+          <DialogDescription>
+            Are you sure you want to delete the rule for{" "}
+            <span className="font-medium text-[var(--text-primary)]">
+              {vendorName}
+            </span>
+            ? This action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
           <Button
             variant="outline"
             onClick={onCancel}
@@ -524,11 +524,11 @@ function DeleteConfirmation({
             ) : (
               <Trash2 className="size-4" />
             )}
-            {isDeleting ? "Deleting..." : "Delete Rule"}
+            {isDeleting ? "Deleting…" : "Delete Rule"}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -789,8 +789,9 @@ export function VendorRulesClient({ initialRules }: VendorRulesClientProps) {
       )}
 
       {/* Delete confirmation dialog */}
-      {deleteState.open && deleteState.rule && (
+      {deleteState.rule && (
         <DeleteConfirmation
+          open={deleteState.open}
           vendorName={deleteState.rule.vendor_name}
           onConfirm={handleDelete}
           onCancel={() => setDeleteState({ open: false, rule: null })}
