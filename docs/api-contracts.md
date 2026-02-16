@@ -42,10 +42,61 @@ Legacy values are normalized at the API boundary (for example, `pushed_to_excel`
 ### Invoices
 - `GET /api/invoices` -> `ApiResponse<InvoiceSummary[]>` + `meta.pagination`
 - `GET /api/invoices/{id}` -> `ApiResponse<InvoiceDetail>`
-- `GET /api/invoices/{id}/status` -> `ApiResponse<InvoiceStatusPayload>`
-- `POST /api/invoices/upload` -> `ApiResponse<UploadResult>`
+- `GET /api/invoices/{id}/status` -> `InvoiceStatusPayload` (frontend BFF route)
+- `POST /api/invoices/upload` -> `UploadResult` (frontend BFF route)
 - `POST /api/invoices/{id}/approve` -> `ApiResponse<ApproveResult>`
 - `POST /api/invoices/{id}/export` -> file download (status set/kept as `exported`)
+
+### Upload Contract (`POST /api/invoices/upload`)
+
+Frontend uses the Next.js route handler contract below (not envelope-wrapped):
+
+```json
+{
+  "uploaded": 2,
+  "invoiceIds": [
+    "b88910e2-84e8-4066-8daa-c61f38ed63d4",
+    "7d20a5dc-eb88-4de1-88e8-c91d2ef04960"
+  ],
+  "results": [
+    {
+      "fileName": "invoice-a.pdf",
+      "invoiceId": "b88910e2-84e8-4066-8daa-c61f38ed63d4",
+      "status": "queued"
+    },
+    {
+      "fileName": "invoice-b.pdf",
+      "status": "failed",
+      "error": "Invalid PDF file"
+    }
+  ]
+}
+```
+
+Notes:
+- `uploaded` and `invoiceIds` remain for backward compatibility.
+- `results[]` is deterministic per file and should be used for partial success handling in UI.
+- `results[].status` supports `queued | failed`.
+
+### Status Polling Contract (`GET /api/invoices/{id}/status`)
+
+Frontend polls this route every 2 seconds for non-terminal uploads:
+
+```json
+{
+  "id": "b88910e2-84e8-4066-8daa-c61f38ed63d4",
+  "status": "processing",
+  "progress": 65,
+  "processing_stage": "ocr",
+  "error_message": null,
+  "updated_at": "2026-02-16T10:15:00.000Z"
+}
+```
+
+Notes:
+- Route is RLS-scoped by current user/org context.
+- Polling stops in frontend once status is terminal (`ready_for_review`, `failed`, `approved`, `exported`, `cancelled`).
+- `error_message` should be rendered per-file when present.
 
 ### Export Semantics (`POST /api/invoices/{id}/export`)
 
@@ -54,6 +105,19 @@ Legacy values are normalized at the API boundary (for example, `pushed_to_excel`
 - `exported -> exported`: re-export path (idempotent record semantics)
 - Persistence semantics: update existing invoice row and refresh `exported_at`; do not append/create additional invoice rows for the same invoice
 - Audit log payload includes a `re_export` marker and `previous_status`
+
+#### Invoice List Query Examples
+
+- Full list, first page:
+  - `GET /api/invoices`
+- Filter by status:
+  - `GET /api/invoices?status=ready_for_review`
+- Filter by vendor + date range:
+  - `GET /api/invoices?vendor=Sysco&dateFrom=2026-01-01&dateTo=2026-01-31`
+- Combine search/source/duplicate filters:
+  - `GET /api/invoices?search=INV-120&source=email&duplicateStatus=suspected`
+- Paginate with filters:
+  - `GET /api/invoices?status=processing&page=2&limit=25`
 
 ### Processing History
 - `GET /api/processing-history` -> `ApiResponse<ProcessingHistoryRecord[]>` + `meta.pagination`

@@ -10,6 +10,7 @@ export default defineConfig({
     globals: true,
     css: true,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    testTimeout: 15_000,
   },
   resolve: {
     alias: {

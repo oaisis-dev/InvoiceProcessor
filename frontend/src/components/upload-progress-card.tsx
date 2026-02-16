@@ -9,27 +9,30 @@ import {
   Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { InvoiceStatus } from "@/types/contracts";
+import { formatStatusLabel } from "@/lib/invoice-status";
+import type { InvoiceStatus } from "@/types/database";
 
 export interface UploadProgressCardProps {
   filename: string;
-  status: InvoiceStatus;
+  status: InvoiceStatus | "uploading";
   /** Progress percentage 0-100 */
   progress: number;
   error?: string;
+  statusLabel?: string;
   className?: string;
 }
 
 type VisualState = "uploading" | "processing" | "completed" | "failed";
 
-function mapStatusToVisual(status: InvoiceStatus): VisualState {
+function mapStatusToVisual(status: InvoiceStatus | "uploading"): VisualState {
   switch (status) {
+    case "uploading":
     case "uploaded":
     case "queued":
       return "uploading";
     case "processing":
-    case "ready_for_review":
       return "processing";
+    case "ready_for_review":
     case "approved":
     case "exported":
       return "completed";
@@ -47,32 +50,27 @@ const stateConfig: Record<
     icon: React.ElementType;
     iconClass: string;
     barClass: string;
-    label: string;
   }
 > = {
   uploading: {
     icon: Upload,
     iconClass: "text-blue-600",
     barClass: "bg-blue-500",
-    label: "Uploading",
   },
   processing: {
     icon: LoaderCircle,
     iconClass: "text-amber-600 animate-spin",
     barClass: "bg-amber-500",
-    label: "Processing",
   },
   completed: {
     icon: CircleCheck,
     iconClass: "text-success",
     barClass: "bg-success",
-    label: "Completed",
   },
   failed: {
     icon: CircleX,
     iconClass: "text-error",
     barClass: "bg-error",
-    label: "Failed",
   },
 };
 
@@ -81,12 +79,20 @@ export function UploadProgressCard({
   status,
   progress,
   error,
+  statusLabel,
   className,
 }: UploadProgressCardProps) {
   const visualState = mapStatusToVisual(status);
   const config = stateConfig[visualState];
   const Icon = config.icon;
   const clampedProgress = Math.max(0, Math.min(100, progress));
+  const resolvedStatusLabel =
+    statusLabel
+    ?? (status === "uploading"
+      ? "Uploading"
+      : visualState === "completed"
+        ? "Completed"
+        : formatStatusLabel(status));
 
   return (
     <div
@@ -95,7 +101,7 @@ export function UploadProgressCard({
         className
       )}
       role="status"
-      aria-label={`${filename}: ${config.label}${clampedProgress < 100 ? `, ${clampedProgress}%` : ""}`}
+      aria-label={`${filename}: ${resolvedStatusLabel}${clampedProgress < 100 ? `, ${clampedProgress}%` : ""}`}
     >
       <div className="shrink-0" aria-hidden="true">
         <FileText className="size-5 text-muted-foreground" />
@@ -106,7 +112,7 @@ export function UploadProgressCard({
             {filename}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {config.label}
+            {resolvedStatusLabel}
           </span>
         </div>
         <div className="mt-1.5">
@@ -127,7 +133,7 @@ export function UploadProgressCard({
             />
           </div>
         </div>
-        {visualState === "failed" && error && (
+        {error && (
           <p className="mt-1 truncate text-xs text-error">{error}</p>
         )}
       </div>

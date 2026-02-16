@@ -5,32 +5,8 @@ import { getInvoiceById } from "@/lib/queries/invoices";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { InvoiceReviewClient } from "./review-client";
-
-/**
- * Map invoice status to StatusBadge variant.
- */
-function statusToVariant(status: string): "success" | "warning" | "error" {
-  switch (status) {
-    case "approved":
-    case "exported":
-      return "success";
-    case "failed":
-    case "cancelled":
-      return "error";
-    default:
-      return "warning";
-  }
-}
-
-/**
- * Human-readable status labels.
- */
-function formatStatusLabel(status: string): string {
-  return status
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 export default async function InvoiceReviewPage({
   params,
@@ -91,7 +67,7 @@ export default async function InvoiceReviewPage({
 
       {/* Client-side interactive content */}
       <InvoiceReviewClient
-        key={invoice.updated_at}
+        key={`${invoice.id}:${invoice.updated_at}`}
         invoice={invoice}
         pdfUrl={pdfUrl}
       />

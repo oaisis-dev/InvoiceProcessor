@@ -9,8 +9,9 @@ import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
 import { EmailContextBanner } from "@/components/email-context-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
-import { toast } from "sonner";
 import { updateInvoice } from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
+import { Loader2, Save } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 
 interface InvoiceReviewClientProps {
@@ -18,35 +19,66 @@ interface InvoiceReviewClientProps {
   pdfUrl: string | null;
 }
 
+type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
+
 export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: InvoiceReviewClientProps) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const handleMetadataSave = useCallback(
-    (updated: Invoice) => {
-      setInvoice((prev) => ({ ...prev, ...updated }));
+  const markDirty = useCallback(() => {
+    setSaveError(null);
+    setSaveState((prev) => (prev === "saving" ? prev : "dirty"));
+  }, []);
+
+  const handleMetadataChange = useCallback(
+    (updates: Partial<Invoice>) => {
+      setInvoice((prev) => ({ ...prev, ...updates }));
+      markDirty();
     },
-    []
+    [markDirty]
   );
 
-  const handleLineItemsUpdate = useCallback(
-    async (items: InvoiceLineItem[]) => {
-      try {
-        await updateInvoice(invoice.id, {
-          metadata: {
-            ...invoice.metadata,
-            line_items_edited: true,
-          },
-        } as Partial<Invoice>);
-        setInvoice((prev) => ({ ...prev, line_items: items }));
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to update line items";
-        toast.error(message);
-      }
+  const handleLineItemsChange = useCallback(
+    (items: InvoiceLineItem[]) => {
+      setInvoice((prev) => ({ ...prev, line_items: items }));
+      markDirty();
     },
-    [invoice.id, invoice.metadata]
+    [markDirty]
   );
+
+  const handleSave = useCallback(async () => {
+    if (saveState !== "dirty") return;
+    setSaveState("saving");
+    setSaveError(null);
+
+    const payload: Partial<Invoice> & { line_items: InvoiceLineItem[] } = {
+      vendor_name: invoice.vendor_name,
+      invoice_number: invoice.invoice_number,
+      invoice_date: invoice.invoice_date,
+      total_amount: invoice.total_amount,
+      metadata: {
+        ...(invoice.metadata ?? {}),
+        line_items_edited: true,
+      },
+      line_items: invoice.line_items,
+    };
+
+    try {
+      const updated = await updateInvoice(invoice.id, payload);
+      setInvoice((prev) => ({
+        ...prev,
+        ...updated,
+        line_items: prev.line_items,
+      }));
+      setSaveState("saved");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Save failed";
+      setSaveError(message);
+      setSaveState("error");
+    }
+  }, [invoice, saveState]);
 
   const handleApprove = useCallback(() => {
     setInvoice((prev) => ({ ...prev, status: "approved" }));
@@ -105,6 +137,14 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     return { expectedTotal: expected, computedTotal: computed };
   }, [invoice.total_amount, invoice.line_items]);
 
+  const saveStateMessage = useMemo(() => {
+    if (saveState === "dirty") return "Unsaved changes";
+    if (saveState === "saving") return "Saving changes...";
+    if (saveState === "saved") return "All changes saved";
+    if (saveState === "error") return "Save failed";
+    return "No changes yet";
+  }, [saveState]);
+
   return (
     <>
       {/* Actions bar */}
@@ -117,6 +157,25 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
           onRetry={handleRetry}
           onCheckDuplicate={handleDuplicateCheck}
         />
+      </div>
+
+      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-4 py-2">
+        <p className="text-sm text-muted-foreground">
+          {saveStateMessage}
+          {saveState === "error" && saveError ? `: ${saveError}` : ""}
+        </p>
+        <Button
+          size="sm"
+          onClick={handleSave}
+          disabled={saveState !== "dirty" && saveState !== "error"}
+        >
+          {saveState === "saving" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}
+          {saveState === "saving" ? "Saving..." : "Save Changes"}
+        </Button>
       </div>
 
       {/* Duplicate warning banner — only shown for suspected duplicates */}
@@ -157,11 +216,12 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
         <div className="flex flex-col gap-6">
           <InvoiceMetadataForm
             invoice={invoice}
-            onSave={handleMetadataSave}
+            onChange={handleMetadataChange}
           />
           <LineItemsTable
+            invoiceId={invoice.id}
             lineItems={invoice.line_items}
-            onUpdate={handleLineItemsUpdate}
+            onChange={handleLineItemsChange}
           />
         </div>
       </div>

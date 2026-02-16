@@ -1192,9 +1192,9 @@ jobs:
 1. **Sign in** via Supabase Auth (Google or Microsoft SSO)
 2. **Land on Dashboard** — see stats (invoices processed today, pending review, total time saved)
 3. **Upload invoices** — drag-and-drop PDFs into the upload modal (1 or batch of 20+)
-4. **Watch progress** — batch progress bar per file (Uploaded -> Queued -> Processing)
-5. **Review results** — side-by-side view: original PDF on left, editable data table on right. Low-confidence fields highlighted in yellow/red
-6. **Make corrections** — edit any field inline. Fix vendor name, category, amounts
+4. **Watch progress** — each file gets its own status card. Upload queue state comes from `POST /api/invoices/upload`, then the UI polls `GET /api/invoices/{id}/status` every 2 seconds until a terminal state (`ready_for_review`, `failed`, `approved`, `exported`, `cancelled`).
+5. **Review results** — side-by-side view: original PDF on left, editable invoice data on right, plus explicit save state text (`Unsaved changes`, `Saving changes...`, `All changes saved`, `Save failed`).
+6. **Make corrections** — metadata and line-item edits are staged locally and persisted together via `Save Changes` so both payloads stay in sync.
 7. **Approve** — click "Approve" to confirm the data
 8. **Export** — download as Excel file, or push to connected cloud spreadsheet
 9. **View history** — see all past processing runs in Processing History
@@ -1405,44 +1405,58 @@ The client owns and manages their spreadsheet structure. Our job is to populate 
 
 **Behavior**:
 1. Upload modal opens with drag-and-drop zone
-2. User drops 1-N PDF files (or clicks to browse)
-3. Files are validated client-side (type: .pdf, size: < 50MB each)
-4. Files uploaded to FastAPI backend via multipart form
-5. Backend saves files, creates invoice records with status `uploaded`
-6. Backend enqueues each file for processing (status -> `queued`)
-7. Frontend shows per-file progress cards:
-   - File name, upload timestamp
-   - Status badge (progresses through states)
-   - Progress bar during `processing`
-8. As each file completes, status updates to `ready_for_review` or `failed`
-9. User clicks any completed file to open the Review view
+2. User drops 1-N PDF files (or clicks to browse).
+3. Files are validated client-side (type `.pdf`, size `<=10MB` each, max `20` valid files).
+4. Frontend submits multipart form to `POST /api/invoices/upload`.
+5. Upload response includes compatibility fields (`uploaded`, `invoiceIds`) and deterministic per-file `results[]` for partial success handling.
+6. Frontend renders per-file progress cards immediately from `results[]` (`queued` or `failed` with reason).
+7. For each queued file with an `invoiceId`, frontend polls `GET /api/invoices/{id}/status` every 2 seconds.
+8. Polling stops per file on terminal status or when polling fails/times out, with a visible fallback message instructing user to open the invoice for latest state.
+9. User clicks any completed file to open the Review view.
 
 ### 6.2 API Contracts (Frontend ↔ Backend)
-
-**Response Envelope**:
-All JSON endpoints return `ApiResponse<T>` with optional pagination metadata.
-
-```
-{
-  "data": { ... },
-  "meta": {
-    "pagination": { "total": 0, "skip": 0, "limit": 20, "has_more": false }
-  }
-}
-```
 
 **Canonical Statuses** (used across UI + API):
 `uploaded`, `queued`, `processing`, `ready_for_review`, `failed`, `cancelled`, `approved`, `exported`.
 
-See `docs/api-contracts.md` for full endpoint payloads.
+**Upload contract used by frontend BFF** (`POST /api/invoices/upload`):
 
-### 6.3 Dashboard + Processing History Query Behavior (Implemented 2026-02-16)
+```json
+{
+  "uploaded": 2,
+  "invoiceIds": ["uuid-1", "uuid-2"],
+  "results": [
+    { "fileName": "a.pdf", "invoiceId": "uuid-1", "status": "queued" },
+    { "fileName": "b.pdf", "status": "failed", "error": "Invalid PDF" }
+  ]
+}
+```
 
-- Dashboard stats are computed using canonical OpenAPI field names (`total_invoices`, `pending_review`, etc.) with a UI compatibility mapping for existing dashboard cards.
-- Stats queries are count-based and index-friendly (no full invoice-row scan for status cards).
-- Dashboard "Recent Invoices" uses a dedicated query path with deterministic ordering (`uploaded_at DESC, id DESC`) instead of reusing the full invoices list query.
-- Processing History uses deterministic ordering (`created_at DESC, id DESC`) with explicit support for status/date/invoice filters plus stable pagination.
-- Query scoping relies on Supabase RLS policies for org isolation; app-side query helpers intentionally avoid duplicate org filter logic.
+- `uploaded` + `invoiceIds` are retained for backward compatibility.
+- `results[]` is the source of truth for per-file status/error rendering.
+
+**Status polling contract used by frontend BFF** (`GET /api/invoices/{id}/status`):
+
+```json
+{
+  "id": "uuid-1",
+  "status": "processing",
+  "progress": 65,
+  "processing_stage": "ocr",
+  "error_message": null,
+  "updated_at": "2026-02-16T10:15:00.000Z"
+}
+```
+
+See `docs/api-contracts.md` for full endpoint payload details and examples.
+
+### 6.3 Invoice Review Persistence + Save Lifecycle (Implemented 2026-02-16)
+
+- Review page uses a single draft state owner (`InvoiceReviewClient`) for metadata + line items.
+- Editing either section moves save state to `Unsaved changes`; save button persists all edited metadata fields and full `line_items` in one `PUT /api/invoices/{id}` call.
+- Save lifecycle is explicit in UI: `Unsaved changes` -> `Saving changes...` -> `All changes saved` (or `Save failed` with backend error message).
+- `Approve`, `Export`, `Reject`, and `Retry` actions remain on the action bar and are unaffected by save-lifecycle state.
+- Saved updates preserve line-item edits for refresh/next render and mark metadata with `line_items_edited: true` for auditability.
 
 ### 6.4 Invoice Review & Approval Flow
 
