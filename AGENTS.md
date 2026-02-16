@@ -4,29 +4,30 @@ This file guides coding agents working in this repository. Keep changes small an
 
 ## Repo Overview
 
-- `backend/`: FastAPI invoice processing pipeline (Python).
+- `workers/`: FastAPI invoice processing pipeline (Python 3.12). Event-driven: Pub/Sub trigger, GCS storage, Supabase persistence. Deployed to Cloud Run.
 - `frontend/`: Next.js App Router UI (TypeScript, Tailwind, shadcn/ui).
+- `db/`: SQL migrations for Supabase (shared by frontend and workers).
 - `docs/`: Product/architecture context, including `docs/PRD.md`.
-- `.github/workflows/ci.yml`: CI commands for backend and frontend.
+- `.github/workflows/ci.yml`: CI for frontend and workers.
 
 ## Build, Lint, Test Commands
 
-### Backend (Python 3) — working directory: `backend/`
+### Workers (Python 3.12) — working directory: `workers/`
 
 - Install deps:
   - `python3 -m pip install --upgrade pip`
-  - `python3 -m pip install -r requirements.txt`
-  - `python3 -m pip install ruff mypy`
+  - `pip install -r requirements.txt`
+  - `pip install ruff mypy` (if not in requirements)
 - Lint:
-  - `ruff check .`
+  - `ruff check src/ tests/`
 - Type check:
-  - `mypy --ignore-missing-imports services/ api/ db/`
+  - `mypy src/`
 - Tests (all):
   - `python3 -m pytest tests/ -v --tb=short`
 - Single test file:
-  - `python3 -m pytest tests/test_processor.py -v --tb=short`
+  - `python3 -m pytest tests/unit/test_orchestrator.py -v --tb=short`
 - Single test by name:
-  - `python3 -m pytest tests/test_processor.py -k "test_process_invoice_file" -v --tb=short`
+  - `python3 -m pytest tests/ -k "test_process_invoice" -v --tb=short`
 
 ### Frontend (Next.js) — working directory: `frontend/`
 
@@ -44,16 +45,16 @@ This file guides coding agents working in this repository. Keep changes small an
 ### CI (reference)
 
 See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
-- Backend: Python 3.10, ruff, mypy, pytest
-- Frontend: Node 22, npm ci, eslint, tsc, next build
+- Workers: Python 3.12, ruff, mypy, pytest (working directory `workers/`).
+- Frontend: Node 22, npm ci, eslint, tsc, next build.
 
 ## Code Style and Conventions
 
-### Python (backend)
+### Python (workers)
 
 - Formatting/linting via Ruff:
-  - Line length 120 (`backend/pyproject.toml`).
-  - Lint rules: `E`, `F`, `I`, `W` with `E501` ignored.
+  - Line length 100 (`workers/pyproject.toml`).
+  - Select: E, F, I, W, UP.
 - Type checking via mypy:
   - `ignore_missing_imports = true` (expect some third-party libs without stubs).
 - Pytest config:
@@ -65,10 +66,10 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Imports:
   - Keep imports explicit and module-qualified when appropriate (see `docs/FOR_YAW.md`).
 - Error handling:
-  - FastAPI routes raise `HTTPException` on invalid input (`backend/api/routes/*.py`).
+  - Workers: raise domain exceptions (`RetryableError`, `PermanentError`, etc.); FastAPI handler returns 500 for retryable (Pub/Sub retries) and 200 after handling permanent errors.
   - Pipeline is designed to fail one invoice without killing the batch (see `docs/FOR_YAW.md`).
 - Logging:
-  - Modules configure logging with a standard format. Prefer `logging` over `print` in non-test code.
+  - Modules use structured logging. Prefer `logging` over `print` in non-test code.
 
 ### TypeScript/React (frontend)
 
@@ -85,17 +86,17 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 
 ## Key Architecture Notes (from docs)
 
-- Processing pipeline is orchestrated by scheduler + processor; keep single responsibility boundaries.
+- Processing pipeline is event-driven: Pub/Sub → single invoice per request → sequential steps with DB checkpoints (idempotent, resumable). See `docs/plans/workers-implementation-plan.md`.
 - Avoid mismatched call signatures and namespace errors (lessons in `docs/FOR_YAW.md`).
 - Tests must import from real module paths (avoid fake/legacy import paths).
 
 ## Editing Guidelines
 
-- Respect existing folder boundaries: backend Python code stays in `backend/`, UI in `frontend/`.
+- Respect existing folder boundaries: workers Python code stays in `workers/`, UI in `frontend/`, shared DB migrations in `db/`.
 - Keep functions single-purpose; avoid cross-module coupling.
 - Do not introduce new linters/formatters without updating CI and configs.
 - Prefer small, reversible changes; keep API surface stable when possible.
-- If asked to “fix” MCP configs, prefer in-place edits to `~/.codex/config.toml` over remove/re-add, and confirm sandbox/escalation needs first.
+- If asked to "fix" MCP configs, prefer in-place edits to `~/.codex/config.toml` over remove/re-add, and confirm sandbox/escalation needs first.
 
 ## Agent Delivery Rules (Invoice Intelligence)
 
@@ -110,22 +111,26 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 ## Secrets & Config
 
 - Do not commit `.env` or credentials.
-- Environment variables are documented in `.env.example` (check for naming consistency).
+- Workers: `workers/.env.example` documents env vars (Supabase, GCP, GCS, Pub/Sub, Gemini, email intake).
+- Frontend: `frontend/.env.local.example` for Clerk, Supabase, `NEXT_PUBLIC_API_URL`, etc.
 
 ## Where to Look First
 
-- Pipeline orchestration: `backend/scheduler/jobs.py`
-- Single invoice processing: `backend/services/processor.py`
-- OCR & LLM: `backend/AI_Processing/gv.py`, `backend/AI_Processing/gemini.py`
-- File outputs: `backend/File_Handling/file_handling.py`
-- DB access: `backend/db/connection.py`, `backend/db/store_metadata.py`, `backend/db/store_lineitems.py`
-- API routes: `backend/api/routes/`
+- Pipeline orchestration: `workers/src/pipeline/orchestrator.py`
+- Pipeline steps: `workers/src/pipeline/steps/` (rotate_pdf, ocr, extract, duplicate_check, validate, classify)
+- OCR & LLM: `workers/src/adapters/google_vision_ocr.py`, `workers/src/adapters/gemini_llm.py`
+- Storage: `workers/src/adapters/gcs_storage.py`
+- DB access: `workers/src/repositories/` (invoice_repo, line_item_repo, processing_job_repo, vendor_rule_repo, email_ingestion_repo)
+- Worker entry: `workers/src/main.py`
+- Email intake (cron): `workers/src/email_intake.py`
+- Frontend API routes: `frontend/src/app/api/`
 - UI pages: `frontend/src/app/`
+- DB migrations: `db/migrations/`, `db/README.md`
 
 ## If You Add Tests
 
-- Backend: place under `backend/tests/` and follow pytest naming.
-- Frontend: no test runner configured yet; add only if you also wire tooling and CI.
+- Workers: place under `workers/tests/` (unit/ and integration/) and follow pytest naming.
+- Frontend: test infrastructure exists; add component/integration tests as needed and wire tooling/CI if extending.
 
 ## Notes on Missing Rules
 
