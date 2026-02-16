@@ -1,6 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  parseOrgSettings,
+  resolveExportDestination,
+} from "@/lib/settings/export-routing";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(
@@ -9,7 +13,10 @@ export async function POST(
 ) {
   const { userId } = await auth();
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: { message: "Unauthorized" } },
+      { status: 401 }
+    );
   }
 
   const { id } = await params;
@@ -24,7 +31,7 @@ export async function POST(
 
   if (userError || !user) {
     return NextResponse.json(
-      { error: "User not found in database" },
+      { error: { message: "User not found in database" } },
       { status: 403 }
     );
   }
@@ -37,15 +44,56 @@ export async function POST(
     .single();
 
   if (fetchError || !invoice) {
-    return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: { message: "Invoice not found" } },
+      { status: 404 }
+    );
   }
 
   if (invoice.status !== "approved") {
     return NextResponse.json(
       {
-        error: `Invoice must be approved before export. Current status: "${invoice.status}"`,
+        error: {
+          message: `Invoice must be approved before export. Current status: "${invoice.status}"`,
+        },
       },
       { status: 400 }
+    );
+  }
+
+  const { data: organization, error: organizationError } = await supabase
+    .from("organizations")
+    .select("settings")
+    .eq("id", invoice.org_id)
+    .single();
+
+  if (organizationError || !organization) {
+    return NextResponse.json(
+      {
+        error: {
+          message: `Failed to load organization export settings: ${organizationError?.message ?? "organization not found"}`,
+        },
+      },
+      { status: 500 }
+    );
+  }
+
+  const parsedSettings = parseOrgSettings(
+    (organization.settings ?? {}) as Record<string, unknown>
+  );
+  const destinationResolution = resolveExportDestination(
+    parsedSettings.export_routing,
+    invoice.location_id
+  );
+  if (!destinationResolution.destination) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            "Export destination is not configured. Update Settings > Export Routing.",
+        },
+      },
+      { status: 422 }
     );
   }
 
@@ -57,24 +105,43 @@ export async function POST(
 
   if (lineItemsError) {
     return NextResponse.json(
-      { error: `Failed to fetch line items: ${lineItemsError.message}` },
+      {
+        error: {
+          message: `Failed to fetch line items: ${lineItemsError.message}`,
+        },
+      },
       { status: 500 }
     );
   }
 
   // ---------- Update status to exported -----------
   const now = new Date().toISOString();
+  const metadata =
+    invoice.metadata && typeof invoice.metadata === "object"
+      ? { ...(invoice.metadata as Record<string, unknown>) }
+      : {};
+  metadata.export = {
+    destination: destinationResolution.destination,
+    destination_source: destinationResolution.source,
+    exported_at: now,
+  };
+
   const { error: updateError } = await supabase
     .from("invoices")
     .update({
       status: "exported",
       exported_at: now,
+      metadata,
     })
     .eq("id", id);
 
   if (updateError) {
     return NextResponse.json(
-      { error: `Failed to update export status: ${updateError.message}` },
+      {
+        error: {
+          message: `Failed to update export status: ${updateError.message}`,
+        },
+      },
       { status: 500 }
     );
   }
@@ -87,7 +154,11 @@ export async function POST(
     action: "exported",
     resource_type: "invoice",
     resource_id: id,
-    changes: { exported_at: now },
+    changes: {
+      exported_at: now,
+      destination: destinationResolution.destination,
+      destination_source: destinationResolution.source,
+    },
   });
 
   // ---------- Return export data (JSON for now; FastAPI Excel integration is future) -----------
@@ -100,8 +171,10 @@ export async function POST(
       total_amount: invoice.total_amount,
       status: "exported",
       exported_at: now,
-      metadata: invoice.metadata,
+      metadata,
     },
+    destination: destinationResolution.destination,
+    destination_source: destinationResolution.source,
     line_items: lineItems ?? [],
   });
 }
