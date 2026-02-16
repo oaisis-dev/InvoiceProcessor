@@ -47,6 +47,19 @@ Legacy values are normalized at the API boundary (for example, `pushed_to_excel`
 - `POST /api/invoices/{id}/approve` -> `ApiResponse<ApproveResult>`
 - `POST /api/invoices/{id}/export` -> file download (status set to `exported`)
 
+#### Invoice List Query Examples
+
+- Full list, first page:
+  - `GET /api/invoices`
+- Filter by status:
+  - `GET /api/invoices?status=ready_for_review`
+- Filter by vendor + date range:
+  - `GET /api/invoices?vendor=Sysco&dateFrom=2026-01-01&dateTo=2026-01-31`
+- Combine search/source/duplicate filters:
+  - `GET /api/invoices?search=INV-120&source=email&duplicateStatus=suspected`
+- Paginate with filters:
+  - `GET /api/invoices?status=processing&page=2&limit=25`
+
 ### Processing History
 - `GET /api/processing-history` -> `ApiResponse<ProcessingHistoryRecord[]>` + `meta.pagination`
 

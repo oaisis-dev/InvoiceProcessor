@@ -1191,13 +1191,13 @@ jobs:
 
 1. **Sign in** via Supabase Auth (Google or Microsoft SSO)
 2. **Land on Dashboard** — see stats (invoices processed today, pending review, total time saved)
-3. **Upload invoices** — drag-and-drop PDFs into the upload modal (1 or batch of 20+)
-4. **Watch progress** — batch progress bar per file (Uploaded -> Queued -> Processing)
-5. **Review results** — side-by-side view: original PDF on left, editable data table on right. Low-confidence fields highlighted in yellow/red
-6. **Make corrections** — edit any field inline. Fix vendor name, category, amounts
-7. **Approve** — click "Approve" to confirm the data
-8. **Export** — download as Excel file, or push to connected cloud spreadsheet
-9. **View history** — see all past processing runs in Processing History
+3. **Upload invoices** — drag-and-drop PDFs into the upload page (single or batch)
+4. **Track each file** — each file keeps its own progress card and status lifecycle (`queued` -> `processing` -> terminal state). Mixed batches stay visible (success + failure together)
+5. **Open review quickly** — files in `ready_for_review` expose direct navigation to `/invoices/{id}`
+6. **Filter invoice list** — use search, vendor, source, duplicate status, date range, and full 8-status coverage on All Invoices
+7. **Review results** — side-by-side view: original PDF on left, editable metadata/line-items on right with confidence indicators
+8. **Make corrections + save** — inline edits create explicit unsaved state, then persist via one save action with inline success/error feedback
+9. **Approve / export / view history** — complete downstream actions and audit processing runs in Processing History
 
 ### 4.4 MVP Ingestion Paths
 
@@ -1404,18 +1404,15 @@ The client owns and manages their spreadsheet structure. Our job is to populate 
 **Trigger**: User clicks "Upload" button on Dashboard or navigates to Upload page
 
 **Behavior**:
-1. Upload modal opens with drag-and-drop zone
-2. User drops 1-N PDF files (or clicks to browse)
-3. Files are validated client-side (type: .pdf, size: < 50MB each)
-4. Files uploaded to FastAPI backend via multipart form
-5. Backend saves files, creates invoice records with status `uploaded`
-6. Backend enqueues each file for processing (status -> `queued`)
-7. Frontend shows per-file progress cards:
-   - File name, upload timestamp
-   - Status badge (progresses through states)
-   - Progress bar during `processing`
-8. As each file completes, status updates to `ready_for_review` or `failed`
-9. User clicks any completed file to open the Review view
+1. Upload page shows drag-and-drop zone and batch selection controls.
+2. User adds 1-N PDF files (or clicks to browse).
+3. Files are validated client-side (`.pdf`, max 10 MB each, max 20 files per batch).
+4. Frontend submits multipart request to `POST /api/invoices/upload`, including stable client file IDs.
+5. Backend returns per-file outcomes in one response (`results[]` with `id`, `status`, optional `reason`) while preserving compatibility fields (`uploaded`, `invoiceIds`).
+6. Frontend keeps all file cards visible after submit (no single success screen), including mixed outcomes.
+7. For accepted files, frontend polls `GET /api/invoices/{id}/status` every 2 seconds.
+8. Polling stops when file reaches a terminal state, times out, or exceeds transient polling retry threshold.
+9. `ready_for_review` files expose direct navigation to `/invoices/{id}`; failed files show inline backend reason.
 
 ### 6.2 API Contracts (Frontend ↔ Backend)
 
@@ -1433,6 +1430,15 @@ All JSON endpoints return `ApiResponse<T>` with optional pagination metadata.
 
 **Canonical Statuses** (used across UI + API):
 `uploaded`, `queued`, `processing`, `ready_for_review`, `failed`, `cancelled`, `approved`, `exported`.
+
+**Frontend workflow contracts (implemented)**:
+- `POST /api/invoices/upload` returns:
+  - Compatibility fields: `uploaded`, `invoiceIds`
+  - Per-file entries: `results[]` (`id`, `file_id`, `filename`, `status`, `reason`)
+- `GET /api/invoices/{id}/status` returns:
+  - `id`, `status`, `processing_stage`, `progress`, `error_message`
+- `/invoices` list query supports:
+  - `status`, `source`, `search`, `vendor`, `duplicateStatus`, `dateFrom`, `dateTo`, `page`, `limit`
 
 See `docs/api-contracts.md` for full endpoint payloads.
 
@@ -1452,6 +1458,13 @@ See `docs/api-contracts.md` for full endpoint payloads.
 - **Line items table**: qty, pack, size, unit, description, code, unit_price, extended_price, category, account, subAccount
 - Low-confidence fields highlighted in yellow (< 80% confidence) or red (< 50%)
 - All fields are editable inline (click to edit)
+
+**Save-state UX behavior (implemented)**:
+- Review client keeps a baseline snapshot and local draft for metadata + line items.
+- Edit lifecycle is explicit: `idle` -> `dirty` -> `saving` -> (`saved` or `error`).
+- Unsaved indicators are visible inline (field/row indicators + summary bar), not toast-only.
+- Save persists metadata and full `line_items` replacement through `PUT /api/invoices/{id}`.
+- After successful save, baseline re-syncs and page refreshes server data for re-hydration.
 
 **Actions**:
 - "Approve" — sets status to `approved`, records audit event

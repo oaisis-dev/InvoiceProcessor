@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   ApiError,
   uploadInvoices,
+  getInvoiceStatus,
   approveInvoice,
   exportInvoice,
   updateInvoice,
@@ -102,6 +103,52 @@ describe("uploadInvoices", () => {
     await expect(
       uploadInvoices([new File(["x"], "big.pdf")])
     ).rejects.toThrow(ApiError);
+  });
+
+  it("optionally includes file_ids for per-file result mapping", async () => {
+    const file = new File(["pdf-content"], "invoice1.pdf", {
+      type: "application/pdf",
+    });
+
+    mockFetch.mockResolvedValue(
+      jsonResponse({ uploaded: 1, invoiceIds: ["id1"], results: [] })
+    );
+
+    await uploadInvoices([file], ["client-1"]);
+
+    const formData = mockFetch.mock.calls[0][1].body as FormData;
+    expect(formData.getAll("file_ids")).toEqual(["client-1"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getInvoiceStatus
+// ---------------------------------------------------------------------------
+
+describe("getInvoiceStatus", () => {
+  it("fetches invoice status payload", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        id: "inv_001",
+        status: "processing",
+        processing_stage: "ocr",
+        progress: 45,
+        error_message: null,
+      })
+    );
+
+    const result = await getInvoiceStatus("inv_001");
+
+    expect(mockFetch).toHaveBeenCalledWith("/api/invoices/inv_001/status", {
+      method: "GET",
+    });
+    expect(result).toEqual({
+      id: "inv_001",
+      status: "processing",
+      processing_stage: "ocr",
+      progress: 45,
+      error_message: null,
+    });
   });
 });
 
