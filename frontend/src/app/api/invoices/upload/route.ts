@@ -7,6 +7,13 @@ import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
+type UploadResultItem = {
+  fileName: string;
+  invoiceId?: string;
+  status: "queued" | "failed";
+  error?: string;
+};
+
 export async function POST(request: NextRequest) {
   const { userId } = await auth();
   if (!userId) {
@@ -84,7 +91,7 @@ export async function POST(request: NextRequest) {
 
   // ---------- Process each file -----------
   const createdIds: string[] = [];
-  const errors: string[] = [];
+  const results: UploadResultItem[] = [];
 
   for (const file of validFiles) {
     // 1. Generate UUID upfront (matches email intake pattern)
@@ -96,7 +103,11 @@ export async function POST(request: NextRequest) {
     try {
       await uploadToGcs(storedPath, fileBuffer, "application/pdf");
     } catch (err) {
-      errors.push(`Failed to upload "${file.name}": ${err instanceof Error ? err.message : String(err)}`);
+      results.push({
+        fileName: file.name,
+        status: "failed",
+        error: `Failed to upload: ${err instanceof Error ? err.message : String(err)}`,
+      });
       continue;
     }
 
@@ -116,7 +127,11 @@ export async function POST(request: NextRequest) {
       });
 
     if (insertError) {
-      errors.push(`Failed to create record for "${file.name}": ${insertError.message}`);
+      results.push({
+        fileName: file.name,
+        status: "failed",
+        error: `Failed to create invoice: ${insertError.message}`,
+      });
       continue;
     }
 
@@ -129,7 +144,17 @@ export async function POST(request: NextRequest) {
     });
 
     if (jobError) {
-      errors.push(`Failed to create processing job for "${file.name}": ${jobError.message}`);
+      await supabase
+        .from("invoices")
+        .update({ status: "uploaded", error_message: `Failed to queue job: ${jobError.message}` })
+        .eq("id", invoiceId);
+      results.push({
+        fileName: file.name,
+        invoiceId,
+        status: "failed",
+        error: `Failed to create processing job: ${jobError.message}`,
+      });
+      continue;
     }
 
     // 5. Publish to Pub/Sub so worker picks it up
@@ -146,15 +171,26 @@ export async function POST(request: NextRequest) {
         .from("invoices")
         .update({ status: "uploaded" })
         .eq("id", invoiceId);
-      errors.push(`Failed to queue "${file.name}" for processing: ${err instanceof Error ? err.message : String(err)}`);
+      results.push({
+        fileName: file.name,
+        invoiceId,
+        status: "failed",
+        error: `Failed to publish processing event: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      continue;
     }
 
     createdIds.push(invoiceId);
+    results.push({
+      fileName: file.name,
+      invoiceId,
+      status: "queued",
+    });
   }
 
   if (createdIds.length === 0) {
     return NextResponse.json(
-      { error: "All uploads failed", details: errors },
+      { error: "All uploads failed", results },
       { status: 500 }
     );
   }
@@ -163,7 +199,7 @@ export async function POST(request: NextRequest) {
     {
       uploaded: createdIds.length,
       invoiceIds: createdIds,
-      ...(errors.length > 0 ? { partial_errors: errors } : {}),
+      results,
     },
     { status: 201 }
   );
