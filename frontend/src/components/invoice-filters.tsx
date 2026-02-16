@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatStatusLabel, INVOICE_STATUSES } from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -16,12 +17,10 @@ type DuplicateOption = { value: DuplicateStatus | "all"; label: string };
 
 const STATUS_OPTIONS: StatusOption[] = [
   { value: "all", label: "All Statuses" },
-  { value: "uploaded", label: "Uploaded" },
-  { value: "processing", label: "Processing" },
-  { value: "ready_for_review", label: "Ready for Review" },
-  { value: "approved", label: "Approved" },
-  { value: "exported", label: "Exported" },
-  { value: "failed", label: "Failed" },
+  ...INVOICE_STATUSES.map((status) => ({
+    value: status,
+    label: formatStatusLabel(status),
+  })),
 ];
 
 const SOURCE_OPTIONS: SourceOption[] = [
@@ -137,6 +136,9 @@ export function InvoiceFilters() {
   const currentDuplicateStatus = (searchParams.get("duplicateStatus") ?? "all") as
     | DuplicateStatus
     | "all";
+  const currentVendor = searchParams.get("vendor") ?? "";
+  const currentDateFrom = searchParams.get("dateFrom") ?? "";
+  const currentDateTo = searchParams.get("dateTo") ?? "";
   const urlSearch = searchParams.get("search") ?? "";
 
   /** Build a new URL with updated params and navigate. */
@@ -192,6 +194,27 @@ export function InvoiceFilters() {
     [updateParams]
   );
 
+  const handleVendorChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      updateParams({ vendor: e.target.value });
+    },
+    [updateParams]
+  );
+
+  const handleDateFromChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      updateParams({ dateFrom: e.target.value });
+    },
+    [updateParams]
+  );
+
+  const handleDateToChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      updateParams({ dateTo: e.target.value });
+    },
+    [updateParams]
+  );
+
   return (
     <div className="flex flex-wrap items-center gap-3">
       {/* Search input -- key resets local state when URL changes externally */}
@@ -200,6 +223,16 @@ export function InvoiceFilters() {
         defaultValue={urlSearch}
         onSearch={handleSearch}
         disabled={isPending}
+      />
+
+      <input
+        type="text"
+        value={currentVendor}
+        onChange={handleVendorChange}
+        disabled={isPending}
+        placeholder="Filter vendor..."
+        aria-label="Filter by vendor"
+        className="h-9 min-w-[180px] rounded-md border border-input bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
       />
 
       {/* Status filter */}
@@ -243,6 +276,24 @@ export function InvoiceFilters() {
           </option>
         ))}
       </select>
+
+      <input
+        type="date"
+        value={currentDateFrom}
+        onChange={handleDateFromChange}
+        disabled={isPending}
+        aria-label="Filter from invoice date"
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      />
+
+      <input
+        type="date"
+        value={currentDateTo}
+        onChange={handleDateToChange}
+        disabled={isPending}
+        aria-label="Filter to invoice date"
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      />
     </div>
   );
 }
