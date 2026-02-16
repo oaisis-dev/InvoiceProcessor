@@ -45,7 +45,15 @@ Legacy values are normalized at the API boundary (for example, `pushed_to_excel`
 - `GET /api/invoices/{id}/status` -> `ApiResponse<InvoiceStatusPayload>`
 - `POST /api/invoices/upload` -> `ApiResponse<UploadResult>`
 - `POST /api/invoices/{id}/approve` -> `ApiResponse<ApproveResult>`
-- `POST /api/invoices/{id}/export` -> file download (status set to `exported`)
+- `POST /api/invoices/{id}/export` -> file download (status set/kept as `exported`)
+
+### Export Semantics (`POST /api/invoices/{id}/export`)
+
+- Accepted source statuses: `approved`, `exported`
+- `approved -> exported`: first export transition
+- `exported -> exported`: re-export path (idempotent record semantics)
+- Persistence semantics: update existing invoice row and refresh `exported_at`; do not append/create additional invoice rows for the same invoice
+- Audit log payload includes a `re_export` marker and `previous_status`
 
 ### Processing History
 - `GET /api/processing-history` -> `ApiResponse<ProcessingHistoryRecord[]>` + `meta.pagination`

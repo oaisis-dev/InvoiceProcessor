@@ -1465,6 +1465,8 @@ See `docs/api-contracts.md` for full endpoint payloads.
 - "Approve" — sets status to `approved`, records audit event
 - "Download Excel" — generates .xlsx and triggers browser download
 - "Push to Sheet" — sends data to connected cloud spreadsheet, sets status to `exported`
+- Post-export corrections are allowed: invoices in `exported` can be edited and re-exported.
+- Re-export is idempotent at the invoice record level: the same invoice record is updated (`exported_at` refreshed) rather than creating duplicate invoice rows.
 - "Reject" — sends back to `failed` with optional note
 
 ### 6.5 Error Handling & Retry Flow

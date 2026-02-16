@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { userId } = await auth();
@@ -40,10 +40,13 @@ export async function POST(
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  if (invoice.status !== "approved") {
+  const isReExport = invoice.status === "exported";
+  const canExport = invoice.status === "approved" || isReExport;
+
+  if (!canExport) {
     return NextResponse.json(
       {
-        error: `Invoice must be approved before export. Current status: "${invoice.status}"`,
+        error: `Invoice must be approved or exported before export. Current status: "${invoice.status}"`,
       },
       { status: 400 }
     );
@@ -87,7 +90,11 @@ export async function POST(
     action: "exported",
     resource_type: "invoice",
     resource_id: id,
-    changes: { exported_at: now },
+    changes: {
+      exported_at: now,
+      previous_status: invoice.status,
+      re_export: isReExport,
+    },
   });
 
   // ---------- Return export data (JSON for now; FastAPI Excel integration is future) -----------
