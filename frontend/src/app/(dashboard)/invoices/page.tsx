@@ -20,7 +20,11 @@ import {
 import { ClickableTableRow } from "@/components/ui/clickable-table-row";
 import { getInvoices } from "@/lib/queries/invoices";
 import { formatCurrency, formatDate, formatRelativeTime } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import {
+  formatStatusLabel,
+  INVOICE_STATUSES,
+  statusToVariant,
+} from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -28,6 +32,16 @@ import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/data
 // ---------------------------------------------------------------------------
 
 const DEFAULT_PER_PAGE = 25;
+
+function parseInvoiceStatus(
+  value: string | string[] | undefined
+): InvoiceStatus | undefined {
+  if (typeof value !== "string") return undefined;
+  if (INVOICE_STATUSES.includes(value as InvoiceStatus)) {
+    return value as InvoiceStatus;
+  }
+  return undefined;
+}
 
 // ---------------------------------------------------------------------------
 // Page
@@ -41,13 +55,14 @@ export default async function InvoicesPage({
   const params = await searchParams;
 
   // Parse filter values from searchParams
-  const status = typeof params.status === "string"
-    ? (params.status as InvoiceStatus)
-    : undefined;
+  const status = parseInvoiceStatus(params.status);
   const source = typeof params.source === "string"
     ? (params.source as InvoiceSource | "all")
     : undefined;
   const search = typeof params.search === "string" ? params.search : undefined;
+  const vendor = typeof params.vendor === "string" ? params.vendor : undefined;
+  const dateFrom = typeof params.dateFrom === "string" ? params.dateFrom : undefined;
+  const dateTo = typeof params.dateTo === "string" ? params.dateTo : undefined;
   const duplicateStatus = typeof params.duplicateStatus === "string"
     ? (params.duplicateStatus as DuplicateStatus)
     : undefined;
@@ -61,6 +76,9 @@ export default async function InvoicesPage({
     status,
     source,
     search,
+    vendor,
+    dateFrom,
+    dateTo,
     duplicateStatus,
     page,
     perPage,
