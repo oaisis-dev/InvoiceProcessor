@@ -10,7 +10,7 @@ CURRENT="$(pwd)"
 while IFS= read -r WT; do
   [ -z "$WT" ] && continue
   [ "$WT" = "$CURRENT" ] && continue
-  for F in .env .env.local backend/.env backend/.env.local frontend/.env frontend/.env.local; do
+  for F in .env .env.local workers/.env workers/.env.local frontend/.env frontend/.env.local; do
     if [ -f "$WT/$F" ] && [ ! -f "$CURRENT/$F" ]; then
       mkdir -p "$(dirname "$CURRENT/$F")"
       cp "$WT/$F" "$CURRENT/$F"
@@ -18,7 +18,7 @@ while IFS= read -r WT; do
   done
 done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
 
-cd backend
+cd workers
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
@@ -38,7 +38,7 @@ CURRENT="$(pwd)"
 while IFS= read -r WT; do
   [ -z "$WT" ] && continue
   [ "$WT" = "$CURRENT" ] && continue
-  for F in .env .env.local backend/.env backend/.env.local frontend/.env frontend/.env.local; do
+  for F in .env .env.local workers/.env workers/.env.local frontend/.env frontend/.env.local; do
     if [ -f "$WT/$F" ] && [ ! -f "$CURRENT/$F" ]; then
       mkdir -p "$(dirname "$CURRENT/$F")"
       cp "$WT/$F" "$CURRENT/$F"
@@ -46,7 +46,7 @@ while IFS= read -r WT; do
   done
 done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
 
-cd backend
+cd workers
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
@@ -57,13 +57,13 @@ npm ci
 '''
 
 [[actions]]
-name = "Run Backend"
+name = "Run Workers"
 icon = "run"
 command = '''
 set -euo pipefail
-cd backend
+cd workers
 . .venv/bin/activate
-python app.py
+uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 '''
 
 [[actions]]
@@ -76,14 +76,14 @@ npm run dev
 '''
 
 [[actions]]
-name = "Verify Backend"
+name = "Verify Workers"
 icon = "test"
 command = '''
 set -euo pipefail
-cd backend
+cd workers
 . .venv/bin/activate
-ruff check .
-mypy --ignore-missing-imports services/ api/ db/
+ruff check src/ tests/
+mypy src/
 python -m pytest tests/ -v --tb=short
 '''
 
@@ -103,10 +103,10 @@ name = "Verify All"
 icon = "test"
 command = '''
 set -euo pipefail
-cd backend
+cd workers
 . .venv/bin/activate
-ruff check .
-mypy --ignore-missing-imports services/ api/ db/
+ruff check src/ tests/
+mypy src/
 python -m pytest tests/ -v --tb=short
 cd ../frontend
 npm run lint
@@ -115,7 +115,7 @@ npm run build
 '''
 
 [[actions]]
-name = "Run App (Backend + Frontend)"
+name = "Run App (Workers + Frontend)"
 icon = "run"
 command = '''
 set -euo pipefail
@@ -126,9 +126,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 (
-  cd backend
+  cd workers
   . .venv/bin/activate
-  python app.py
+  uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 ) &
 
 (
