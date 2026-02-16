@@ -248,7 +248,10 @@ class TestTotalMismatchCheck:
                 "recommendations": [
                     {
                         "type": "total_mismatch",
-                        "message": "Invoice total is $100.00 but line items sum to $50.00 (difference: $50.00)",
+                        "message": (
+                            "Invoice total is $100.00 but line items "
+                            "sum to $50.00 (difference: $50.00)"
+                        ),
                         "expected_total": 100.00,
                         "computed_total": 50.00,
                         "difference": 50.00,

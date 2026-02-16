@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 from src.domain.enums import InvoiceStatus
@@ -107,8 +107,8 @@ class TestInvoiceRepository:
         row["uploaded_at"] = "2025-01-15T10:30:00+00:00"
         row["processed_at"] = "2025-01-15T11:00:00+00:00"
         record = InvoiceRepository._to_record(row)
-        assert record.uploaded_at == datetime(2025, 1, 15, 10, 30, tzinfo=timezone.utc)
-        assert record.processed_at == datetime(2025, 1, 15, 11, 0, tzinfo=timezone.utc)
+        assert record.uploaded_at == datetime(2025, 1, 15, 10, 30, tzinfo=UTC)
+        assert record.processed_at == datetime(2025, 1, 15, 11, 0, tzinfo=UTC)
 
     def test_to_record_handles_none_uploaded_at(self) -> None:
         row = _sample_row()
@@ -145,7 +145,9 @@ class TestInvoiceRepository:
     def test_find_duplicates_calls_supabase(self) -> None:
         db = _make_db_mock()
         chain = db.client.table.return_value.select.return_value
-        chain.eq.return_value.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value.execute.return_value.data = []
+        eq = chain.eq.return_value
+        match_chain = eq.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value
+        match_chain.execute.return_value.data = []
 
         repo = InvoiceRepository(db)
         result = repo.find_duplicates("org-1", "Sysco", "INV-123", "inv-self")
@@ -156,7 +158,9 @@ class TestInvoiceRepository:
     def test_find_duplicates_escapes_like_chars(self) -> None:
         db = _make_db_mock()
         chain = db.client.table.return_value.select.return_value
-        chain.eq.return_value.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value.execute.return_value.data = []
+        eq = chain.eq.return_value
+        match_chain = eq.ilike.return_value.ilike.return_value.neq.return_value.neq.return_value
+        match_chain.execute.return_value.data = []
 
         repo = InvoiceRepository(db)
         repo.find_duplicates("org-1", "100% Vendor", "INV_001", "inv-self")
