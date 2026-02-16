@@ -9,54 +9,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { updateOrgSettings } from "@/lib/api-client";
+import {
+  parseOrgSettings,
+  type OrgSettings,
+} from "@/lib/settings/export-routing";
 import type { Organization } from "@/types/database";
-
-// ---------------------------------------------------------------------------
-// Types for the settings form fields derived from Organization.settings JSONB
-// ---------------------------------------------------------------------------
-
-type OrgSettings = {
-  default_export_format: "xlsx" | "csv";
-  auto_approve_threshold: number;
-  email_notifications: {
-    on_upload: boolean;
-    on_approval: boolean;
-    on_export: boolean;
-    on_failure: boolean;
-  };
-};
-
-const DEFAULT_SETTINGS: OrgSettings = {
-  default_export_format: "xlsx",
-  auto_approve_threshold: 95,
-  email_notifications: {
-    on_upload: true,
-    on_approval: true,
-    on_export: false,
-    on_failure: true,
-  },
-};
-
-function parseSettings(raw: Record<string, unknown>): OrgSettings {
-  const s = raw as Partial<OrgSettings>;
-  const emailNotif = (s.email_notifications ?? {}) as Partial<
-    OrgSettings["email_notifications"]
-  >;
-  return {
-    default_export_format:
-      s.default_export_format === "csv" ? "csv" : "xlsx",
-    auto_approve_threshold:
-      typeof s.auto_approve_threshold === "number"
-        ? s.auto_approve_threshold
-        : DEFAULT_SETTINGS.auto_approve_threshold,
-    email_notifications: {
-      on_upload: emailNotif.on_upload ?? DEFAULT_SETTINGS.email_notifications.on_upload,
-      on_approval: emailNotif.on_approval ?? DEFAULT_SETTINGS.email_notifications.on_approval,
-      on_export: emailNotif.on_export ?? DEFAULT_SETTINGS.email_notifications.on_export,
-      on_failure: emailNotif.on_failure ?? DEFAULT_SETTINGS.email_notifications.on_failure,
-    },
-  };
-}
+import type { SettingsLocation } from "@/lib/queries/settings";
 
 // ---------------------------------------------------------------------------
 // Reusable field wrapper
@@ -127,14 +85,15 @@ function NotificationToggle({
 
 interface SettingsFormProps {
   org: Organization | null;
+  locations: SettingsLocation[];
 }
 
-export function SettingsForm({ org }: SettingsFormProps) {
+export function SettingsForm({ org, locations }: SettingsFormProps) {
   const [isPending, startTransition] = useTransition();
 
   // Form state
   const [name, setName] = useState(org?.name ?? "");
-  const settings = parseSettings(org?.settings ?? {});
+  const settings = parseOrgSettings((org?.settings ?? {}) as Record<string, unknown>);
   const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">(
     settings.default_export_format
   );
@@ -144,6 +103,13 @@ export function SettingsForm({ org }: SettingsFormProps) {
   const [notifications, setNotifications] = useState(
     settings.email_notifications
   );
+  const [routingMode, setRoutingMode] = useState(settings.export_routing.mode);
+  const [orgDefaultDestination, setOrgDefaultDestination] = useState(
+    settings.export_routing.org_default_destination
+  );
+  const [locationOverrides, setLocationOverrides] = useState<Record<string, string>>(
+    settings.export_routing.location_overrides
+  );
 
   const toggleNotification = useCallback(
     (key: keyof OrgSettings["email_notifications"]) => {
@@ -151,6 +117,14 @@ export function SettingsForm({ org }: SettingsFormProps) {
     },
     []
   );
+  const activeLocations = locations.filter((location) => location.is_active);
+
+  const updateLocationOverride = useCallback((locationId: string, value: string) => {
+    setLocationOverrides((prev) => ({
+      ...prev,
+      [locationId]: value,
+    }));
+  }, []);
 
   function handleSave() {
     const thresholdNum = Number(threshold);
@@ -158,9 +132,23 @@ export function SettingsForm({ org }: SettingsFormProps) {
       toast.error("Auto-approve threshold must be between 0 and 100");
       return;
     }
+    if (!orgDefaultDestination.trim()) {
+      toast.error("Organization default destination is required");
+      return;
+    }
 
     startTransition(async () => {
       try {
+        const sanitizedLocationOverrides = Object.entries(locationOverrides).reduce<
+          Record<string, string>
+        >((acc, [locationId, destination]) => {
+          const trimmed = destination.trim();
+          if (trimmed) {
+            acc[locationId] = trimmed;
+          }
+          return acc;
+        }, {});
+
         await updateOrgSettings({
           name: name.trim() || undefined,
           settings: {
@@ -168,6 +156,11 @@ export function SettingsForm({ org }: SettingsFormProps) {
             default_export_format: exportFormat,
             auto_approve_threshold: thresholdNum,
             email_notifications: notifications,
+            export_routing: {
+              mode: routingMode,
+              org_default_destination: orgDefaultDestination.trim(),
+              location_overrides: sanitizedLocationOverrides,
+            },
           },
         });
         toast.success("Settings saved successfully");
@@ -240,6 +233,76 @@ export function SettingsForm({ org }: SettingsFormProps) {
               />
             </Field>
           </div>
+        </div>
+      </GlassCard>
+
+      {/* Export Routing */}
+      <GlassCard className="p-[25px]">
+        <h2 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight mb-4">
+          Export Routing
+        </h2>
+        <div className="space-y-4">
+          <Field
+            label="Routing Mode"
+            htmlFor="routing-mode"
+            description="Choose whether exports use one destination for all locations or per-location overrides"
+          >
+            <select
+              id="routing-mode"
+              value={routingMode}
+              onChange={(e) =>
+                setRoutingMode(e.target.value as "org_wide" | "per_location")
+              }
+              className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]"
+            >
+              <option value="org_wide">Organization-wide default</option>
+              <option value="per_location">Per-location with fallback</option>
+            </select>
+          </Field>
+
+          <Field
+            label="Organization Default Destination"
+            htmlFor="org-default-destination"
+            description="Fallback destination used for all exports and for locations without an override"
+          >
+            <Input
+              id="org-default-destination"
+              value={orgDefaultDestination}
+              onChange={(e) => setOrgDefaultDestination(e.target.value)}
+              placeholder="e.g., gsheets://finance/main"
+              className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white px-3 text-sm"
+            />
+          </Field>
+
+          {routingMode === "per_location" && (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
+                Per-Location Overrides
+              </p>
+              {activeLocations.length === 0 ? (
+                <p className="text-sm text-[var(--text-secondary)]">
+                  No active locations found. Exports will use the organization default destination.
+                </p>
+              ) : (
+                activeLocations.map((location) => (
+                  <Field
+                    key={location.id}
+                    label={location.name}
+                    htmlFor={`location-destination-${location.id}`}
+                    description="Leave blank to use organization default destination"
+                  >
+                    <Input
+                      id={`location-destination-${location.id}`}
+                      value={locationOverrides[location.id] ?? ""}
+                      onChange={(e) => updateLocationOverride(location.id, e.target.value)}
+                      placeholder="e.g., gsheets://locations/downtown"
+                      className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white px-3 text-sm"
+                    />
+                  </Field>
+                ))
+              )}
+            </div>
+          )}
         </div>
       </GlassCard>
 

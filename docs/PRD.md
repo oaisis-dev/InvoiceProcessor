@@ -1778,15 +1778,14 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 
 #### User Experience & Permissions
 6. **Role permission matrix (final detail)** — Confirmed: location users are location-scoped, no cross-location visibility, vendor rules are admin-managed. Still open: explicit approve/delete rights split between Location Admin vs Back-Office Staff.
-7. **Export configuration UX** — Decision is admin-managed and flexible (org-wide vs per-location). Open: exact settings UX and fallback behavior when a location has no assigned destination.
 
 #### Edge Cases
-8. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
-9. **Vendor onboarding** — When a new vendor starts sending invoices, how is the system configured? Just "it works" via AI, or admin adds vendor rules first? What's the expected accuracy without vendor-specific rules?
+7. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
+8. **Vendor onboarding** — When a new vendor starts sending invoices, how is the system configured? Just "it works" via AI, or admin adds vendor rules first? What's the expected accuracy without vendor-specific rules?
 
 #### Schema Implications (from interview)
-10. **Custom category taxonomy** — Orgs can customize their category list. Need to design: `org_categories` table? How does default OAISIS taxonomy seed new orgs? How does Gemini classification map to org-specific categories?
-11. **Future vendor roll-up analytics** — MVP stores exact extracted vendor names + human corrections. Open for v2: whether to add canonical vendor entities for cross-variant spend rollups.
+9. **Custom category taxonomy** — Orgs can customize their category list. Need to design: `org_categories` table? How does default OAISIS taxonomy seed new orgs? How does Gemini classification map to org-specific categories?
+10. **Future vendor roll-up analytics** — MVP stores exact extracted vendor names + human corrections. Open for v2: whether to add canonical vendor entities for cross-variant spend rollups.
 
 ### Resolved Decisions
 
@@ -1807,6 +1806,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Role boundaries | Location users can only work within their location. Admin controls vendor rules and export destination configuration, with corporate oversight across locations. | 2026-02-05 |
 | Audit trail visibility | Correction history visible to admins and anyone viewing the invoice. Invoice detail page should show a "History" section with changes. | 2026-02-03 |
 | Export destination ownership | Export routing is admin-configured and should support both per-location sheets and corporate rollups, based on customer workflow. | 2026-02-05 |
+| Export configuration UX and fallback | Finalized: settings support `org_wide` and `per_location` routing; destination resolution is location override first, then org default fallback. If neither resolves, export is blocked with a clear validation error. | 2026-02-16 |
 | Invoice correction after export | Editing is allowed after export. Re-export should overwrite/update the previously exported invoice row (no duplicate append). | 2026-02-05 |
 | Vendor name normalization | MVP stores the exact extracted vendor name and allows human correction. Canonical vendor normalization is deferred. | 2026-02-05 |
 | Item-level normalization | Not needed for MVP. Category-level aggregation is sufficient. Item matching across invoices deferred to v2+. | 2026-02-03 |
