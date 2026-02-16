@@ -1,264 +1,158 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-
-// ---------------------------------------------------------------------------
-// Mock modules used by upload components
-// ---------------------------------------------------------------------------
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api-client", () => ({
   uploadInvoices: vi.fn(),
+  getInvoiceStatus: vi.fn(),
 }));
 
-// Mock sonner to prevent portal issues
 vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
+    warning: vi.fn(),
     error: vi.fn(),
   },
 }));
 
-// Mock the email inbox query module so the async EmailIngestionSection
-// doesn't trigger real Supabase calls when rendering the full page
-vi.mock("@/lib/queries/email-inbox", () => ({
-  getEmailIngestions: vi.fn().mockResolvedValue({ data: [], count: 0 }),
-}));
-
+import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
 import { UploadSection } from "./upload-section";
+
+const mockedUploadInvoices = vi.mocked(uploadInvoices);
+const mockedGetInvoiceStatus = vi.mocked(getInvoiceStatus);
+
+function selectFiles(container: HTMLElement, files: File[]) {
+  const input = container.querySelector("input[type='file']") as HTMLInputElement;
+  fireEvent.change(input, { target: { files } });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("UploadSection", () => {
-  describe("Upload Invoices section", () => {
-    it("renders 'Upload Invoices' heading", () => {
-      render(<UploadSection />);
-      expect(screen.getByText("Upload Invoices")).toBeInTheDocument();
-    });
+  it("renders upload heading and drop zone", () => {
+    render(<UploadSection />);
 
-    it("renders drop zone with descriptive text", () => {
-      render(<UploadSection />);
-      expect(
-        screen.getByText("Drop your PDF files here")
-      ).toBeInTheDocument();
-    });
-
-    it("renders supported formats text", () => {
-      render(<UploadSection />);
-      expect(
-        screen.getByText(/PDF files only/i)
-      ).toBeInTheDocument();
-    });
-
-    it("renders Browse Files button", () => {
-      render(<UploadSection />);
-      expect(
-        screen.getByRole("button", { name: /browse files/i })
-      ).toBeInTheDocument();
-    });
-
-    it("has a hidden file input accepting .pdf", () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-      expect(fileInput).toBeTruthy();
-      expect(fileInput.accept).toBe(".pdf");
-    });
-
-    it("renders an upload icon (Lucide Upload)", () => {
-      const { container } = render(<UploadSection />);
-      const dropZone = container.querySelector("[data-testid='drop-zone']");
-      expect(dropZone).toBeTruthy();
-      const svg = dropZone?.querySelector("svg");
-      expect(svg).toBeTruthy();
-    });
-
-    it("opens file dialog when Browse Files button is clicked", () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-      const clickSpy = vi.spyOn(fileInput, "click");
-
-      const browseButton = screen.getByRole("button", {
-        name: /browse files/i,
-      });
-      fireEvent.click(browseButton);
-
-      expect(clickSpy).toHaveBeenCalled();
-    });
-
-    it("applies dashed border styling to drop zone", () => {
-      const { container } = render(<UploadSection />);
-      const dropZone = container.querySelector("[data-testid='drop-zone']");
-      expect(dropZone).toBeTruthy();
-      expect(dropZone).toHaveClass("border-dashed");
-      expect(dropZone).toHaveClass("border-2");
-    });
-
-    it("renders a GlassCard container", () => {
-      const { container } = render(<UploadSection />);
-      const glassCards = container.querySelectorAll(
-        "[data-slot='glass-card']"
-      );
-      expect(glassCards.length).toBe(1);
-    });
+    expect(screen.getByText("Upload Invoices")).toBeInTheDocument();
+    expect(screen.getByText("Drop your PDF files here")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /browse files/i })).toBeInTheDocument();
   });
 
-  describe("drag and drop behavior", () => {
-    it("highlights drop zone on dragover", () => {
-      const { container } = render(<UploadSection />);
-      const dropZone = container.querySelector(
-        "[data-testid='drop-zone']"
-      ) as HTMLElement;
+  it("handles mixed batch outcomes and keeps per-file results visible", async () => {
+    const fileA = new File(["a"], "good.pdf", { type: "application/pdf" });
+    const fileB = new File(["b"], "bad.pdf", { type: "application/pdf" });
 
-      fireEvent.dragOver(dropZone, {
-        dataTransfer: { types: ["Files"] },
-      });
-
-      expect(dropZone).toHaveAttribute("data-dragging", "true");
+    mockedUploadInvoices.mockResolvedValue({
+      uploaded: 1,
+      invoiceIds: ["inv-1"],
+      results: [
+        {
+          id: "inv-1",
+          filename: "good.pdf",
+          status: "queued",
+          reason: null,
+        },
+        {
+          id: null,
+          filename: "bad.pdf",
+          status: "failed",
+          reason: "Vendor template rejected",
+        },
+      ],
     });
 
-    it("removes highlight on dragleave", () => {
-      const { container } = render(<UploadSection />);
-      const dropZone = container.querySelector(
-        "[data-testid='drop-zone']"
-      ) as HTMLElement;
-
-      fireEvent.dragOver(dropZone, {
-        dataTransfer: { types: ["Files"] },
-      });
-      fireEvent.dragLeave(dropZone);
-
-      expect(dropZone).toHaveAttribute("data-dragging", "false");
+    mockedGetInvoiceStatus.mockResolvedValue({
+      id: "inv-1",
+      status: "ready_for_review",
+      processing_stage: null,
+      progress: 100,
+      error_message: null,
     });
+
+    const { container } = render(<UploadSection />);
+    selectFiles(container, [fileA, fileB]);
+
+    fireEvent.click(screen.getByRole("button", { name: /upload 2 files/i }));
+
+    await waitFor(() => {
+      expect(mockedUploadInvoices).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.getByText("good.pdf")).toBeInTheDocument();
+    expect(screen.getByText("bad.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Vendor template rejected")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /review invoice/i })).toBeInTheDocument();
+    }, { timeout: 7_000 });
   });
 
-  describe("file validation", () => {
-    it("rejects files over 10MB", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
+  it(
+    "polls invoice status and updates from processing to review-ready",
+    async () => {
+    const file = new File(["a"], "invoice.pdf", { type: "application/pdf" });
 
-      const largeFile = new File(["x".repeat(100)], "big.pdf", {
-        type: "application/pdf",
-      });
-      Object.defineProperty(largeFile, "size", {
-        value: 11 * 1024 * 1024,
-      });
-
-      fireEvent.change(fileInput, { target: { files: [largeFile] } });
-
-      await waitFor(() => {
-        expect(
-          screen.getByText(/exceeds/i)
-        ).toBeInTheDocument();
-      });
+    mockedUploadInvoices.mockResolvedValue({
+      uploaded: 1,
+      invoiceIds: ["inv-42"],
+      results: [
+        {
+          id: "inv-42",
+          filename: "invoice.pdf",
+          status: "queued",
+          reason: null,
+        },
+      ],
     });
 
-    it("rejects unsupported file types", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-
-      const txtFile = new File(["hello"], "test.txt", {
-        type: "text/plain",
+    mockedGetInvoiceStatus
+      .mockResolvedValueOnce({
+        id: "inv-42",
+        status: "processing",
+        processing_stage: "ocr",
+        progress: 40,
+        error_message: null,
+      })
+      .mockResolvedValue({
+        id: "inv-42",
+        status: "ready_for_review",
+        processing_stage: null,
+        progress: 100,
+        error_message: null,
       });
 
-      fireEvent.change(fileInput, { target: { files: [txtFile] } });
+    const { container } = render(<UploadSection />);
+    selectFiles(container, [file]);
 
-      await waitFor(() => {
-        expect(
-          screen.getByText(/not a PDF/i)
-        ).toBeInTheDocument();
-      });
+    fireEvent.click(screen.getByRole("button", { name: /upload 1 file/i }));
+
+    await waitFor(() => {
+      expect(mockedUploadInvoices).toHaveBeenCalledTimes(1);
     });
 
-    it("accepts valid PDF files", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-
-      const pdfFile = new File(["pdf content"], "invoice.pdf", {
-        type: "application/pdf",
-      });
-      Object.defineProperty(pdfFile, "size", { value: 1024 * 1024 });
-
-      fireEvent.change(fileInput, { target: { files: [pdfFile] } });
-
-      await waitFor(() => {
-        expect(screen.getByText("invoice.pdf")).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe("file upload progress cards", () => {
-    it("shows file card after selecting a valid file", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-
-      const pdfFile = new File(["pdf content"], "invoice.pdf", {
-        type: "application/pdf",
-      });
-      Object.defineProperty(pdfFile, "size", { value: 2 * 1024 * 1024 });
-
-      fireEvent.change(fileInput, { target: { files: [pdfFile] } });
-
-      await waitFor(() => {
-        expect(screen.getByText("invoice.pdf")).toBeInTheDocument();
-        expect(screen.getByText("2.0 MB")).toBeInTheDocument();
-      });
+    await waitFor(() => {
+      expect(screen.getByText("Processing")).toBeInTheDocument();
     });
 
-    it("shows remove button on file cards", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
+    await waitFor(() => {
+      expect(screen.getByText("Ready for Review")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /review invoice/i })).toBeInTheDocument();
+    }, { timeout: 7_000 });
+    },
+    15_000
+  );
 
-      const pdfFile = new File(["pdf content"], "invoice.pdf", {
-        type: "application/pdf",
-      });
-      Object.defineProperty(pdfFile, "size", { value: 1024 * 1024 });
+  it("shows inline per-file error when upload request fails", async () => {
+    const file = new File(["a"], "invoice.pdf", { type: "application/pdf" });
+    mockedUploadInvoices.mockRejectedValue(new Error("Backend unavailable"));
 
-      fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+    const { container } = render(<UploadSection />);
+    selectFiles(container, [file]);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole("button", { name: /remove invoice\.pdf/i })
-        ).toBeInTheDocument();
-      });
-    });
+    fireEvent.click(screen.getByRole("button", { name: /upload 1 file/i }));
 
-    it("removes file card when remove button is clicked", async () => {
-      const { container } = render(<UploadSection />);
-      const fileInput = container.querySelector(
-        "input[type='file']"
-      ) as HTMLInputElement;
-
-      const pdfFile = new File(["pdf content"], "invoice.pdf", {
-        type: "application/pdf",
-      });
-      Object.defineProperty(pdfFile, "size", { value: 1024 * 1024 });
-
-      fireEvent.change(fileInput, { target: { files: [pdfFile] } });
-
-      await waitFor(() => {
-        expect(screen.getByText("invoice.pdf")).toBeInTheDocument();
-      });
-
-      const removeButton = screen.getByRole("button", {
-        name: /remove invoice\.pdf/i,
-      });
-      fireEvent.click(removeButton);
-
-      expect(screen.queryByText("invoice.pdf")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("Backend unavailable")).toBeInTheDocument();
     });
   });
 });

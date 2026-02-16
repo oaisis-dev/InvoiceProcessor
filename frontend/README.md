@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# InvoiceProcessor Frontend
 
-## Getting Started
+Next.js App Router frontend for Invoice Intelligence. This UI handles upload + live processing status, invoice list filtering, and invoice review/correction workflows.
 
-First, run the development server:
+## Local Development
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+App runs at [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Core User Workflows
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 1) Upload + Progress Tracking
 
-## Learn More
+- Upload supports PDF files only, max 20 files per batch, max 10 MB per file.
+- The upload UI keeps per-file cards visible after submit (including mixed outcomes).
+- `POST /api/invoices/upload` response supports:
+  - Compatibility: `uploaded`, `invoiceIds`
+  - Per-file outcomes: `results[]` with `id`, `file_id`, `filename`, `status`, `reason`
+- Accepted files are polled through `GET /api/invoices/{id}/status` every 2s.
+- Polling stops on terminal status (`ready_for_review`, `failed`, `cancelled`, `approved`, `exported`), timeout, or repeated polling failure.
+- `ready_for_review` cards provide direct navigation to `/invoices/{id}`.
 
-To learn more about Next.js, take a look at the following resources:
+### 2) All Invoices Filters
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`/invoices` supports URL-driven filters and pagination:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `status` (all 8 canonical statuses)
+- `search`
+- `vendor`
+- `source`
+- `duplicateStatus`
+- `dateFrom`
+- `dateTo`
+- `page`
+- `limit`
 
-## Deploy on Vercel
+Status labels and variants are centralized in `src/lib/invoice-status.ts` and shared between list + detail views.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 3) Invoice Review + Save UX
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Review page uses a draft model with baseline snapshot + editable draft.
+- Inline metadata + line-item edits mark the page as dirty with visible unsaved indicators.
+- Save lifecycle is explicit: `idle`, `dirty`, `saving`, `saved`, `error`.
+- Save persists metadata and `line_items` in one request:
+  - `PUT /api/invoices/{id}` with a full `line_items` replacement payload.
+- Save success/error states are rendered inline in the review page (not only toasts).
+
+## Verification Commands
+
+```bash
+npm test
+npm run lint
+rm -rf .next && npx tsc --noEmit
+rm -rf .next && npm run build
+```
+
+If full-suite test timing is noisy on your machine, keep `npm test` as the primary gate (the repository uses a 15s Vitest timeout to reduce parallel-run flakes).
