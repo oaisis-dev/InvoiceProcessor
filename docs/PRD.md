@@ -1436,7 +1436,15 @@ All JSON endpoints return `ApiResponse<T>` with optional pagination metadata.
 
 See `docs/api-contracts.md` for full endpoint payloads.
 
-### 6.3 Invoice Review & Approval Flow
+### 6.3 Dashboard + Processing History Query Behavior (Implemented 2026-02-16)
+
+- Dashboard stats are computed using canonical OpenAPI field names (`total_invoices`, `pending_review`, etc.) with a UI compatibility mapping for existing dashboard cards.
+- Stats queries are count-based and index-friendly (no full invoice-row scan for status cards).
+- Dashboard "Recent Invoices" uses a dedicated query path with deterministic ordering (`uploaded_at DESC, id DESC`) instead of reusing the full invoices list query.
+- Processing History uses deterministic ordering (`created_at DESC, id DESC`) with explicit support for status/date/invoice filters plus stable pagination.
+- Query scoping relies on Supabase RLS policies for org isolation; app-side query helpers intentionally avoid duplicate org filter logic.
+
+### 6.4 Invoice Review & Approval Flow
 
 **Purpose**: Human verification is the critical step that ensures accuracy. The dashboard exists so a human can verify the OCR results before data reaches the client's spreadsheets. This removes friction for both restaurant managers and corporate accountants.
 
@@ -1459,7 +1467,7 @@ See `docs/api-contracts.md` for full endpoint payloads.
 - "Push to Sheet" — sends data to connected cloud spreadsheet, sets status to `exported`
 - "Reject" — sends back to `failed` with optional note
 
-### 6.4 Error Handling & Retry Flow
+### 6.5 Error Handling & Retry Flow
 
 **When AI extraction fails**:
 1. First attempt: Standard Gemini extraction with current prompts
@@ -1469,7 +1477,7 @@ See `docs/api-contracts.md` for full endpoint payloads.
 5. User can manually enter data or re-upload a cleaner scan
 6. System notifies user of failure (in-app notification + optional email)
 
-### 6.5 Batch Processing
+### 6.6 Batch Processing
 
 **Maximum batch size**: 20 invoices per user per upload. This represents the ideal optimization threshold (confirmed Feb 7, 2026).
 
@@ -1483,7 +1491,7 @@ See `docs/api-contracts.md` for full endpoint payloads.
 4. As each file completes, its status updates independently (to `ready_for_review` or `failed`)
 5. User can review completed invoices while others are still processing
 
-### 6.6 Cloud Excel Export
+### 6.7 Cloud Excel Export
 
 **Target**: Client's existing shared OneDrive workbook or Google Sheet
 
@@ -1504,7 +1512,7 @@ See `docs/api-contracts.md` for full endpoint payloads.
 4. On "Push to Sheet", data is written to the correct location tab
 5. Items from a single invoice are distributed to the relevant fields (e.g., poultry, seafood, liquor sections)
 
-### 6.7 Vendor Rules Engine
+### 6.8 Vendor Rules Engine
 
 **Purpose**: Override AI behavior for known vendors
 
@@ -1607,7 +1615,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Feature | Priority | Status |
 |---------|----------|--------|
 | Sign in / sign out (Supabase Auth) | P0 | Not started |
-| Dashboard with stats | P0 | Not started |
+| Dashboard with stats | P0 | Implemented (canonical stats + hardened query paths, 2026-02-16) |
 | Upload invoices (drag-drop, batch) | P0 | Not started |
 | AI processing pipeline (OCR → Gemini → classify) | P0 | Backend exists, needs Supabase integration |
 | Real-time processing status | P0 | Not started |
@@ -1619,7 +1627,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Basic validation (total matching) | P1 | Not started |
 | Duplicate detection (warning only) | P2 | Not started |
 | Vendor rules (basic) | P2 | Not started |
-| Processing history page | P2 | Not started |
+| Processing history page | P2 | Implemented (deterministic pagination/filter query path, 2026-02-16) |
 | Cloud sheet export (Google Sheets) | P2 | Not started |
 
 **Deferred to post-demo (Feb 14-21):**

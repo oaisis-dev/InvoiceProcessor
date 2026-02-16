@@ -14,6 +14,7 @@ const mockStats: DashboardStats = {
   queued: 5,
   exported: 9,
   processed_today: 23,
+  suspected_duplicates: 0,
 };
 
 const mockInvoices: Invoice[] = [
@@ -77,18 +78,25 @@ const mockInvoices: Invoice[] = [
 
 vi.mock("@/lib/queries/invoices", () => ({
   getDashboardStats: vi.fn(),
-  getInvoices: vi.fn(),
+  getRecentInvoices: vi.fn(),
+  getInvoiceSourceCount: vi.fn(),
 }));
 
-import { getDashboardStats, getInvoices } from "@/lib/queries/invoices";
+import {
+  getDashboardStats,
+  getInvoiceSourceCount,
+  getRecentInvoices,
+} from "@/lib/queries/invoices";
 import DashboardPage from "./page";
 
 const mockedGetStats = vi.mocked(getDashboardStats);
-const mockedGetInvoices = vi.mocked(getInvoices);
+const mockedGetRecentInvoices = vi.mocked(getRecentInvoices);
+const mockedGetInvoiceSourceCount = vi.mocked(getInvoiceSourceCount);
 
 function setupMocks() {
   mockedGetStats.mockResolvedValue(mockStats);
-  mockedGetInvoices.mockResolvedValue({ data: mockInvoices, count: 2 });
+  mockedGetRecentInvoices.mockResolvedValue(mockInvoices);
+  mockedGetInvoiceSourceCount.mockResolvedValue(2);
 }
 
 beforeEach(() => {
@@ -209,28 +217,26 @@ describe("DashboardPage", () => {
       expect(mockedGetStats).toHaveBeenCalledOnce();
     });
 
-    it("calls getInvoices for recent invoices", async () => {
+    it("calls getRecentInvoices for recent invoices", async () => {
       setupMocks();
       await DashboardPage();
 
-      expect(mockedGetInvoices).toHaveBeenCalledWith({ perPage: 5 });
+      expect(mockedGetRecentInvoices).toHaveBeenCalledWith(5);
     });
 
-    it("calls getInvoices for email count", async () => {
+    it("calls getInvoiceSourceCount for email count", async () => {
       setupMocks();
       await DashboardPage();
 
-      expect(mockedGetInvoices).toHaveBeenCalledWith({
-        source: "email",
-        perPage: 1,
-      });
+      expect(mockedGetInvoiceSourceCount).toHaveBeenCalledWith("email");
     });
   });
 
   describe("empty state", () => {
     it("renders empty state when no invoices", async () => {
       mockedGetStats.mockResolvedValue(mockStats);
-      mockedGetInvoices.mockResolvedValue({ data: [], count: 0 });
+      mockedGetRecentInvoices.mockResolvedValue([]);
+      mockedGetInvoiceSourceCount.mockResolvedValue(0);
       const Component = await DashboardPage();
       render(Component);
 
