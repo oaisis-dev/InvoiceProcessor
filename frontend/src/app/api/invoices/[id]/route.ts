@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 
 /** Statuses that allow manual edits. */
-const EDITABLE_STATUSES = new Set(["ready_for_review", "needs_manual_review"]);
+const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
 
 export async function PUT(
   request: NextRequest,
