@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: useLocalWebServer
     ? {
         command:
-          "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_placeholder NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder npm run dev -- --hostname 127.0.0.1 --port 3000",
+          "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5jb20k NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder npm run dev -- --hostname 127.0.0.1 --port 3000",
         port: 3000,
         timeout: 120_000,
         reuseExistingServer: !process.env.CI,
