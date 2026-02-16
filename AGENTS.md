@@ -140,3 +140,4 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 
 - When asked for a more comprehensive approach, explicitly review relevant skills and call out which ones are being applied before proceeding.
 - When introducing a new DB RPC dependency in frontend runtime paths, always provide a graceful fallback (or explicit migration guard) so pages do not crash before migrations reach production/schema cache.
+- For epic closure tasks, reconcile against implemented behavior and contracts in code/tests/docs before changing Linear state; child-issue status alone is not sufficient evidence.

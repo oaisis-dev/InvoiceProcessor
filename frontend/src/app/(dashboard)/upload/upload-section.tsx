@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Upload, FileText, X, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { Upload, FileText, X, AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   GlassCard,
@@ -10,7 +10,10 @@ import {
   GlassCardContent,
 } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { uploadInvoices } from "@/lib/api-client";
+import { UploadProgressCard } from "@/components/upload-progress-card";
+import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
+import type { InvoiceStatus } from "@/types/database";
+import { isTerminalStatus } from "@/lib/invoice-status";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -21,6 +24,11 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_FILE_SIZE_LABEL = "10 MB";
 const ACCEPTED_MIME = "application/pdf";
 const ACCEPTED_EXT = ".pdf";
+const POLL_INTERVAL_MS = 2000;
+const MAX_POLL_FAILURES = 1;
+const MAX_POLL_CYCLES = 90;
+const POLL_FAILURE_MESSAGE = "Status updates unavailable. Open invoice for the latest state.";
+const POLL_TIMEOUT_MESSAGE = "Status updates timed out. Open invoice for the latest state.";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,7 +40,16 @@ interface QueuedFile {
   error: string | null;
 }
 
-type UploadState = "idle" | "uploading" | "done" | "error";
+type UploadState = "idle" | "uploading" | "error";
+
+type TrackedUpload = {
+  id: string;
+  fileName: string;
+  invoiceId?: string;
+  status: InvoiceStatus;
+  progress: number;
+  error?: string;
+};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -55,6 +72,33 @@ function validateFile(file: File): string | null {
   return null;
 }
 
+function getDefaultProgress(status: InvoiceStatus): number {
+  switch (status) {
+    case "uploaded":
+      return 5;
+    case "queued":
+      return 15;
+    case "processing":
+      return 65;
+    case "ready_for_review":
+    case "approved":
+    case "exported":
+      return 100;
+    case "failed":
+    case "cancelled":
+      return 100;
+    default:
+      return 0;
+  }
+}
+
+function resolveProgress(status: InvoiceStatus, progress?: number | null): number {
+  if (typeof progress === "number" && progress >= 0 && progress <= 100) {
+    return progress;
+  }
+  return getDefaultProgress(status);
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -62,11 +106,26 @@ function validateFile(file: File): string | null {
 export function UploadSection() {
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [uploadState, setUploadState] = useState<UploadState>("idle");
-  const [uploadedIds, setUploadedIds] = useState<string[]>([]);
+  const [trackedUploads, setTrackedUploads] = useState<TrackedUpload[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const validFiles = queuedFiles.filter((f) => f.error === null);
+  const pollingGuardRef = useRef(false);
+  const pollFailureCountsRef = useRef<Record<string, number>>({});
+  const pollCycleCountsRef = useRef<Record<string, number>>({});
+
+  const validFiles = useMemo(
+    () => queuedFiles.filter((f) => f.error === null),
+    [queuedFiles]
+  );
+
+  const activeUploads = useMemo(
+    () =>
+      trackedUploads.filter(
+        (item) => !!item.invoiceId && !isTerminalStatus(item.status) && !item.error
+      ),
+    [trackedUploads]
+  );
 
   /** Add files from a FileList (drag-drop or browse). */
   const addFiles = useCallback((fileList: FileList | null) => {
@@ -148,22 +207,52 @@ export function UploadSection() {
   // ---- Upload handler ----
 
   const handleUpload = useCallback(async () => {
-    const filesToUpload = queuedFiles
-      .filter((f) => f.error === null)
-      .map((f) => f.file);
+    const filesToUpload = queuedFiles.filter((f) => f.error === null);
 
     if (filesToUpload.length === 0) return;
 
     setUploadState("uploading");
 
     try {
-      const result = await uploadInvoices(filesToUpload);
-      setUploadState("done");
-      setUploadedIds(result.invoiceIds);
-      setQueuedFiles([]);
+      const result = await uploadInvoices(filesToUpload.map((f) => f.file));
+      const byFilename = new Map((result.results ?? []).map((item) => [item.fileName, item]));
+
+      const nextTracked: TrackedUpload[] = filesToUpload.map((entry, index) => {
+        const resolved = byFilename.get(entry.file.name);
+        const fallbackId = result.invoiceIds[index];
+        const status = resolved?.status ?? (fallbackId ? "queued" : "failed");
+        const invoiceId = resolved?.invoiceId ?? fallbackId;
+        const error = resolved?.error;
+
+        return {
+          id: entry.id,
+          fileName: entry.file.name,
+          invoiceId,
+          status,
+          progress: resolveProgress(status),
+          ...(error ? { error } : {}),
+        };
+      });
+
+      setTrackedUploads((prev) => {
+        const keepExisting = prev.filter(
+          (item) => !nextTracked.some((next) => next.fileName === item.fileName)
+        );
+        return [...keepExisting, ...nextTracked];
+      });
+
+      // Keep invalid files visible, clear uploaded-valid files.
+      setQueuedFiles((prev) => prev.filter((f) => f.error !== null));
+      setUploadState("idle");
+
       toast.success(
         `${result.uploaded} invoice${result.uploaded === 1 ? "" : "s"} uploaded successfully`
       );
+
+      const failedCount = nextTracked.filter((item) => item.status === "failed").length;
+      if (failedCount > 0) {
+        toast.error(`${failedCount} file${failedCount === 1 ? "" : "s"} failed to queue.`);
+      }
     } catch (err) {
       setUploadState("error");
       const message =
@@ -174,9 +263,77 @@ export function UploadSection() {
 
   const handleReset = useCallback(() => {
     setQueuedFiles([]);
+    setTrackedUploads([]);
     setUploadState("idle");
-    setUploadedIds([]);
+    pollFailureCountsRef.current = {};
+    pollCycleCountsRef.current = {};
   }, []);
+
+  // ---- Polling ----
+
+  useEffect(() => {
+    if (activeUploads.length === 0) return;
+
+    const pollOnce = async () => {
+      if (pollingGuardRef.current) return;
+      pollingGuardRef.current = true;
+
+      try {
+        const updates = new Map<string, Partial<TrackedUpload>>();
+
+        for (const item of activeUploads) {
+          if (!item.invoiceId) continue;
+
+          const invoiceId = item.invoiceId;
+          const pollCycle = (pollCycleCountsRef.current[invoiceId] ?? 0) + 1;
+          pollCycleCountsRef.current[invoiceId] = pollCycle;
+
+          if (pollCycle > MAX_POLL_CYCLES) {
+            updates.set(invoiceId, { error: POLL_TIMEOUT_MESSAGE });
+            continue;
+          }
+
+          try {
+            const payload = await getInvoiceStatus(invoiceId);
+            pollFailureCountsRef.current[invoiceId] = 0;
+            updates.set(invoiceId, {
+              status: payload.status,
+              progress: resolveProgress(payload.status, payload.progress),
+              error: payload.error_message ?? undefined,
+            });
+          } catch {
+            const failures = (pollFailureCountsRef.current[invoiceId] ?? 0) + 1;
+            pollFailureCountsRef.current[invoiceId] = failures;
+
+            if (failures >= MAX_POLL_FAILURES) {
+              updates.set(invoiceId, { error: POLL_FAILURE_MESSAGE });
+            }
+          }
+        }
+
+        if (updates.size > 0) {
+          setTrackedUploads((prev) =>
+            prev.map((item) => {
+              if (!item.invoiceId) return item;
+              const update = updates.get(item.invoiceId);
+              return update ? { ...item, ...update } : item;
+            })
+          );
+        }
+      } finally {
+        pollingGuardRef.current = false;
+      }
+    };
+
+    void pollOnce();
+    const interval = window.setInterval(() => {
+      void pollOnce();
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [activeUploads]);
 
   // ---- Render ----
 
@@ -191,162 +348,163 @@ export function UploadSection() {
         </p>
       </GlassCardHeader>
       <GlassCardContent className="px-8 pb-8">
-        {/* Success state */}
-        {uploadState === "done" ? (
-          <div className="flex min-h-[200px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-green-200 bg-green-50/30 py-8">
-            <CheckCircle2
-              className="mb-4 size-12 text-green-600"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            <p className="text-lg font-medium text-foreground">
-              Upload complete
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {uploadedIds.length} invoice
-              {uploadedIds.length === 1 ? " has" : "s have"} been queued for
-              processing
-            </p>
-            <div className="mt-6 flex items-center gap-3">
-              <Button variant="default" size="sm" asChild>
-                <Link href="/invoices">View Invoices</Link>
-              </Button>
-              <Button variant="outline" size="sm" onClick={handleReset}>
-                Upload More
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Drop zone */}
-            <div
-              role="region"
-              aria-label="File upload drop zone"
-              data-testid="drop-zone"
-              data-dragging={isDragging ? "true" : "false"}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              className={`flex min-h-[200px] flex-col items-center justify-center rounded-xl border-2 border-dashed transition-colors ${
-                isDragging
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-muted/30"
-              }`}
-            >
-              <Upload
-                className="mb-4 size-12 text-primary"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <p className="text-lg font-medium text-foreground">
-                Drop your PDF files here
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                PDF files only, up to {MAX_FILES} files, max{" "}
-                {MAX_FILE_SIZE_LABEL} each
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-6"
-                onClick={handleBrowse}
-                disabled={uploadState === "uploading"}
-              >
-                Browse Files
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ACCEPTED_EXT}
-                onChange={handleFileInputChange}
-                className="hidden"
-                aria-label="Select PDF files to upload"
-              />
-            </div>
+        {/* Drop zone */}
+        <div
+          role="region"
+          aria-label="File upload drop zone"
+          data-testid="drop-zone"
+          data-dragging={isDragging ? "true" : "false"}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`flex min-h-[200px] flex-col items-center justify-center rounded-xl border-2 border-dashed transition-colors ${
+            isDragging
+              ? "border-primary bg-primary/5"
+              : "border-border bg-muted/30"
+          }`}
+        >
+          <Upload
+            className="mb-4 size-12 text-primary"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <p className="text-lg font-medium text-foreground">
+            Drop your PDF files here
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            PDF files only, up to {MAX_FILES} files, max {MAX_FILE_SIZE_LABEL} each
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-6"
+            onClick={handleBrowse}
+            disabled={uploadState === "uploading"}
+          >
+            Browse Files
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={ACCEPTED_EXT}
+            onChange={handleFileInputChange}
+            className="hidden"
+            aria-label="Select PDF files to upload"
+          />
+        </div>
 
-            {/* Queued files list */}
-            {queuedFiles.length > 0 && (
-              <div className="mt-4 flex flex-col gap-2">
-                {queuedFiles.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
-                      entry.error
-                        ? "border-red-200 bg-red-50/50"
-                        : "border-border/50 bg-white/50"
+        {/* Queued files list */}
+        {queuedFiles.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            {queuedFiles.map((entry) => (
+              <div
+                key={entry.id}
+                className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
+                  entry.error
+                    ? "border-red-200 bg-red-50/50"
+                    : "border-border/50 bg-white/50"
+                }`}
+              >
+                {entry.error ? (
+                  <AlertCircle
+                    className="size-5 shrink-0 text-red-500"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <FileText
+                    className="size-5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={`truncate text-sm font-medium ${
+                      entry.error ? "text-red-700" : "text-foreground"
                     }`}
                   >
-                    {entry.error ? (
-                      <AlertCircle
-                        className="size-5 shrink-0 text-red-500"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <FileText
-                        className="size-5 shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span
-                        className={`truncate text-sm font-medium ${
-                          entry.error ? "text-red-700" : "text-foreground"
-                        }`}
-                      >
-                        {entry.file.name}
-                      </span>
-                      {entry.error ? (
-                        <span className="text-xs text-red-600">
-                          {entry.error}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {formatFileSize(entry.file.size)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(entry.id)}
-                      disabled={uploadState === "uploading"}
-                      className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                      aria-label={`Remove ${entry.file.name}`}
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Upload button */}
-            {validFiles.length > 0 && (
-              <div className="mt-4 flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  {validFiles.length} file
-                  {validFiles.length === 1 ? "" : "s"} ready to upload
-                </p>
-                <Button
-                  onClick={handleUpload}
-                  disabled={uploadState === "uploading"}
-                >
-                  {uploadState === "uploading" ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      Uploading…
-                    </>
+                    {entry.file.name}
+                  </span>
+                  {entry.error ? (
+                    <span className="text-xs text-red-600">
+                      {entry.error}
+                    </span>
                   ) : (
-                    <>
-                      <Upload className="size-4" />
-                      Upload {validFiles.length} File
-                      {validFiles.length === 1 ? "" : "s"}
-                    </>
+                    <span className="text-xs text-muted-foreground">
+                      {formatFileSize(entry.file.size)}
+                    </span>
                   )}
-                </Button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeFile(entry.id)}
+                  disabled={uploadState === "uploading"}
+                  className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  aria-label={`Remove ${entry.file.name}`}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
               </div>
-            )}
-          </>
+            ))}
+          </div>
+        )}
+
+        {/* Upload button */}
+        {validFiles.length > 0 && (
+          <div className="mt-4 flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              {validFiles.length} file
+              {validFiles.length === 1 ? "" : "s"} ready to upload
+            </p>
+            <Button
+              onClick={handleUpload}
+              disabled={uploadState === "uploading"}
+            >
+              {uploadState === "uploading" ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Uploading…
+                </>
+              ) : (
+                <>
+                  <Upload className="size-4" />
+                  Upload {validFiles.length} File
+                  {validFiles.length === 1 ? "" : "s"}
+                </>
+              )}
+            </Button>
+          </div>
+        )}
+
+        {/* Server-tracked statuses */}
+        {trackedUploads.length > 0 && (
+          <div className="mt-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-foreground">Upload Progress</p>
+              <Button variant="ghost" size="sm" onClick={handleReset}>
+                Clear
+              </Button>
+            </div>
+
+            {trackedUploads.map((item) => (
+              <div key={item.id} className="space-y-1">
+                <UploadProgressCard
+                  filename={item.fileName}
+                  status={item.status}
+                  progress={item.progress}
+                  error={item.error}
+                />
+                {item.invoiceId && (
+                  <Link
+                    href={`/invoices/${item.invoiceId}`}
+                    className="pl-1 text-xs text-primary underline-offset-2 hover:underline"
+                  >
+                    Open Invoice
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </GlassCardContent>
     </GlassCard>

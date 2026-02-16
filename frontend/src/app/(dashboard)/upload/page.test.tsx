@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ---------------------------------------------------------------------------
@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/api-client", () => ({
   uploadInvoices: vi.fn(),
+  getInvoiceStatus: vi.fn(),
 }));
 
 // Mock sonner to prevent portal issues
@@ -24,9 +25,11 @@ vi.mock("@/lib/queries/email-inbox", () => ({
 }));
 
 import { UploadSection } from "./upload-section";
+import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("UploadSection", () => {
@@ -259,6 +262,173 @@ describe("UploadSection", () => {
       fireEvent.click(removeButton);
 
       expect(screen.queryByText("invoice.pdf")).not.toBeInTheDocument();
+    });
+
+    it("preserves mixed upload results and surfaces backend errors per file", async () => {
+      const mockedUploadInvoices = vi.mocked(uploadInvoices);
+      const mockedGetInvoiceStatus = vi.mocked(getInvoiceStatus);
+      mockedUploadInvoices.mockResolvedValue({
+        uploaded: 1,
+        invoiceIds: ["inv_ok"],
+        results: [
+          {
+            fileName: "ok.pdf",
+            invoiceId: "inv_ok",
+            status: "queued",
+          },
+          {
+            fileName: "bad.pdf",
+            status: "failed",
+            error: "Duplicate invoice",
+          },
+        ],
+      });
+      mockedGetInvoiceStatus.mockResolvedValue({
+        id: "inv_ok",
+        status: "queued",
+        progress: 10,
+      });
+
+      const { container } = render(<UploadSection />);
+      const fileInput = container.querySelector(
+        "input[type='file']"
+      ) as HTMLInputElement;
+      const fileA = new File(["pdf-a"], "ok.pdf", { type: "application/pdf" });
+      const fileB = new File(["pdf-b"], "bad.pdf", { type: "application/pdf" });
+
+      fireEvent.change(fileInput, { target: { files: [fileA, fileB] } });
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: /upload 2 files/i })
+        ).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /upload 2 files/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText("ok.pdf")).toBeInTheDocument();
+        expect(screen.getByText("bad.pdf")).toBeInTheDocument();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Duplicate invoice/i)).toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(mockedGetInvoiceStatus).toHaveBeenCalledWith("inv_ok");
+      });
+    });
+
+    it("polls status and updates file progression to terminal state", async () => {
+      const mockedUploadInvoices = vi.mocked(uploadInvoices);
+      const mockedGetInvoiceStatus = vi.mocked(getInvoiceStatus);
+      const setIntervalSpy = vi.spyOn(window, "setInterval");
+      const clearIntervalSpy = vi.spyOn(window, "clearInterval");
+      mockedUploadInvoices.mockResolvedValue({
+        uploaded: 1,
+        invoiceIds: ["inv_progress"],
+        results: [
+          {
+            fileName: "progress.pdf",
+            invoiceId: "inv_progress",
+            status: "queued",
+          },
+        ],
+      });
+      mockedGetInvoiceStatus
+        .mockResolvedValueOnce({
+          id: "inv_progress",
+          status: "processing",
+          progress: 65,
+        })
+        .mockResolvedValueOnce({
+          id: "inv_progress",
+          status: "ready_for_review",
+          progress: 100,
+        });
+
+      const { container } = render(<UploadSection />);
+      const fileInput = container.querySelector(
+        "input[type='file']"
+      ) as HTMLInputElement;
+      const file = new File(["pdf"], "progress.pdf", { type: "application/pdf" });
+
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      fireEvent.click(screen.getByRole("button", { name: /upload 1 file/i }));
+
+      await waitFor(() => {
+        expect(mockedUploadInvoices).toHaveBeenCalled();
+        expect(mockedGetInvoiceStatus).toHaveBeenCalled();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Completed/i)).toBeInTheDocument();
+      });
+      expect(
+        screen.getByRole("link", { name: /open invoice/i })
+      ).toBeInTheDocument();
+
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+    });
+
+    it("shows polling fallback error without dropping successful uploads", async () => {
+      const mockedUploadInvoices = vi.mocked(uploadInvoices);
+      const mockedGetInvoiceStatus = vi.mocked(getInvoiceStatus);
+      let intervalHandler: TimerHandler | null = null;
+      const setIntervalSpy = vi
+        .spyOn(window, "setInterval")
+        .mockImplementation((handler) => {
+          intervalHandler = handler;
+          return 1 as unknown as number;
+        });
+      const clearIntervalSpy = vi
+        .spyOn(window, "clearInterval")
+        .mockImplementation(() => {});
+      mockedUploadInvoices.mockResolvedValue({
+        uploaded: 1,
+        invoiceIds: ["inv_stuck"],
+        results: [
+          {
+            fileName: "stuck.pdf",
+            invoiceId: "inv_stuck",
+            status: "queued",
+          },
+        ],
+      });
+      mockedGetInvoiceStatus.mockRejectedValue(new Error("network down"));
+
+      const { container } = render(<UploadSection />);
+      const fileInput = container.querySelector(
+        "input[type='file']"
+      ) as HTMLInputElement;
+      const file = new File(["pdf"], "stuck.pdf", { type: "application/pdf" });
+
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      fireEvent.click(screen.getByRole("button", { name: /upload 1 file/i }));
+
+      await waitFor(() => {
+        expect(mockedUploadInvoices).toHaveBeenCalled();
+        expect(typeof intervalHandler).toBe("function");
+      });
+
+      await act(async () => {
+        await (intervalHandler as () => Promise<void>)();
+        await (intervalHandler as () => Promise<void>)();
+        await (intervalHandler as () => Promise<void>)();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText("stuck.pdf")).toBeInTheDocument();
+        expect(
+          screen.getByText(/Status updates unavailable/i)
+        ).toBeInTheDocument();
+      });
+
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
     });
   });
 });

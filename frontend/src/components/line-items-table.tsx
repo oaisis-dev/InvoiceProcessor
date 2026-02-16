@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,8 +22,9 @@ import { formatCurrency } from "@/lib/format";
 import type { InvoiceLineItem } from "@/types/database";
 
 interface LineItemsTableProps {
+  invoiceId: string;
   lineItems: InvoiceLineItem[];
-  onUpdate: (items: InvoiceLineItem[]) => void;
+  onChange: (items: InvoiceLineItem[]) => void;
 }
 
 type EditableLineItemField =
@@ -81,25 +82,24 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
   };
 }
 
-export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
-  const [items, setItems] = useState<InvoiceLineItem[]>(lineItems);
+export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTableProps) {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editValue, setEditValue] = useState<string>("");
 
   const startEditing = useCallback(
     (rowIndex: number, field: EditableLineItemField) => {
-      const rawValue = getCellRawValue(items[rowIndex]!, field);
+      const rawValue = getCellRawValue(lineItems[rowIndex]!, field);
       setEditingCell({ rowIndex, field });
       setEditValue(rawValue);
     },
-    [items]
+    [lineItems]
   );
 
   const commitEdit = useCallback(() => {
     if (!editingCell) return;
 
     const { rowIndex, field } = editingCell;
-    const item = items[rowIndex];
+    const item = lineItems[rowIndex];
     if (!item) return;
 
     const updatedItem = { ...item };
@@ -111,12 +111,11 @@ export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
       (updatedItem as Record<string, unknown>)[field] = editValue || null;
     }
 
-    const updated = items.map((it, i) => (i === rowIndex ? updatedItem : it));
-    setItems(updated);
-    onUpdate(updated);
+    const updated = lineItems.map((it, i) => (i === rowIndex ? updatedItem : it));
+    onChange(updated);
     setEditingCell(null);
     setEditValue("");
-  }, [editingCell, editValue, items, onUpdate]);
+  }, [editingCell, editValue, lineItems, onChange]);
 
   const cancelEdit = useCallback(() => {
     setEditingCell(null);
@@ -136,32 +135,28 @@ export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
   );
 
   const addRow = useCallback(() => {
-    const invoiceId = items[0]?.invoice_id ?? "";
-    const maxSort = items.reduce((max, it) => Math.max(max, it.sort_order), 0);
+    const maxSort = lineItems.reduce((max, it) => Math.max(max, it.sort_order), 0);
     const newItem = createEmptyLineItem(invoiceId, maxSort + 1);
-    const updated = [...items, newItem];
-    setItems(updated);
-    onUpdate(updated);
-  }, [items, onUpdate]);
+    onChange([...lineItems, newItem]);
+  }, [invoiceId, lineItems, onChange]);
 
   const deleteRow = useCallback(
     (rowIndex: number) => {
-      const updated = items.filter((_, i) => i !== rowIndex);
+      const updated = lineItems.filter((_, i) => i !== rowIndex);
       // Recompute sort_order
       const renumbered = updated.map((it, i) => ({
         ...it,
         sort_order: i + 1,
       }));
-      setItems(renumbered);
-      onUpdate(renumbered);
+      onChange(renumbered);
     },
-    [items, onUpdate]
+    [lineItems, onChange]
   );
 
-  const computedTotal = items.reduce(
+  const computedTotal = useMemo(() => lineItems.reduce(
     (sum, item) => sum + (item.extended_price ?? 0),
     0
-  );
+  ), [lineItems]);
 
   const columns: { field: EditableLineItemField; label: string; align: "left" | "right"; width: string }[] = [
     { field: "quantity", label: "Qty", align: "right", width: "w-16" },
@@ -179,7 +174,7 @@ export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
           <h3 className="text-base font-semibold text-foreground">
             Line Items
             <span className="ml-2 text-sm font-normal text-muted-foreground">
-              ({items.length})
+              ({lineItems.length})
             </span>
           </h3>
           <Button variant="outline" size="sm" onClick={addRow}>
@@ -189,7 +184,7 @@ export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
         </div>
       </GlassCardHeader>
       <GlassCardContent>
-        {items.length === 0 ? (
+        {lineItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
             <p className="text-sm font-medium">No line items</p>
             <p className="text-xs">Click &quot;Add Row&quot; to add line items manually.</p>
@@ -211,7 +206,7 @@ export function LineItemsTable({ lineItems, onUpdate }: LineItemsTableProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item, rowIndex) => (
+              {lineItems.map((item, rowIndex) => (
                 <TableRow key={item.id}>
                   <TableCell className="text-muted-foreground">
                     {item.sort_order}
