@@ -24,6 +24,7 @@ type DashboardAggregateRow = CanonicalDashboardStats & {
 };
 
 const DASHBOARD_STATS_RPC = "get_dashboard_stats_aggregate";
+const DASHBOARD_RPC_NOT_FOUND_CODE = "PGRST202";
 
 /**
  * Count invoices using index-friendly head/count queries.
@@ -73,6 +74,71 @@ function normalizeDashboardAggregate(
   };
 }
 
+function isMissingDashboardRpc(error: {
+  code?: string;
+  message: string;
+}): boolean {
+  return (
+    error.code === DASHBOARD_RPC_NOT_FOUND_CODE ||
+    /get_dashboard_stats_aggregate/i.test(error.message)
+  );
+}
+
+/**
+ * Legacy fallback for environments where the dashboard RPC migration
+ * has not been applied yet.
+ */
+async function getDashboardAggregateLegacy(): Promise<DashboardAggregateRow> {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayStartISO = todayStart.toISOString();
+
+  const [
+    totalInvoices,
+    pendingReview,
+    approved,
+    failed,
+    processing,
+    queued,
+    uploaded,
+    cancelled,
+    exported,
+    processedToday,
+    suspectedDuplicates,
+    emailInvoices,
+  ] = await Promise.all([
+    countInvoices(),
+    countInvoices((query) => query.eq("status", "ready_for_review")),
+    countInvoices((query) => query.eq("status", "approved")),
+    countInvoices((query) => query.eq("status", "failed")),
+    countInvoices((query) => query.eq("status", "processing")),
+    countInvoices((query) => query.eq("status", "queued")),
+    countInvoices((query) => query.eq("status", "uploaded")),
+    countInvoices((query) => query.eq("status", "cancelled")),
+    countInvoices((query) => query.eq("status", "exported")),
+    countInvoices((query) => query.gte("uploaded_at", todayStartISO)),
+    countInvoices((query) => query.eq("duplicate_status", "suspected")),
+    countInvoices((query) => query.eq("source", "email")),
+  ]);
+
+  return {
+    total_invoices: totalInvoices,
+    processed_today: processedToday,
+    pending_review: pendingReview,
+    approved,
+    failed,
+    processing,
+    queued,
+    uploaded,
+    cancelled,
+    exported,
+    total_amount: null,
+    avg_processing_time_minutes: null,
+    suspected_duplicates: suspectedDuplicates,
+    email_invoices: emailInvoices,
+  };
+}
+
 /**
  * Fetch dashboard aggregates in one DB call.
  */
@@ -81,6 +147,9 @@ async function getDashboardAggregate(): Promise<DashboardAggregateRow> {
   const { data, error } = await supabase.rpc(DASHBOARD_STATS_RPC).single();
 
   if (error) {
+    if (isMissingDashboardRpc(error)) {
+      return getDashboardAggregateLegacy();
+    }
     throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
   }
 

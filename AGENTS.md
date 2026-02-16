@@ -139,3 +139,4 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 ## Agent Lessons
 
 - When asked for a more comprehensive approach, explicitly review relevant skills and call out which ones are being applied before proceeding.
+- When introducing a new DB RPC dependency in frontend runtime paths, always provide a graceful fallback (or explicit migration guard) so pages do not crash before migrations reach production/schema cache.

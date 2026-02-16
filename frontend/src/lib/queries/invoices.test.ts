@@ -17,7 +17,7 @@ import {
 type QueryResult = {
   data: unknown;
   count?: number | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 };
 
 type MockBuilder = ReturnType<typeof createMockBuilder>;
@@ -198,6 +198,49 @@ describe("invoices query helpers", () => {
     expect(stats.suspected_duplicates).toBe(2);
     expect(stats.email_invoices).toBe(9);
     expect(rpcCalls[0]?.fn).toBe("get_dashboard_stats_aggregate");
+  });
+
+  it("falls back to legacy count queries when RPC is missing", async () => {
+    const { client, calls, rpcCalls } = createMockSupabase([
+      {
+        data: null,
+        error: {
+          code: "PGRST202",
+          message:
+            "Could not find the function public.get_dashboard_stats_aggregate without parameters in the schema cache",
+        },
+      },
+      { data: null, count: 20, error: null },
+      { data: null, count: 5, error: null },
+      { data: null, count: 4, error: null },
+      { data: null, count: 1, error: null },
+      { data: null, count: 2, error: null },
+      { data: null, count: 3, error: null },
+      { data: null, count: 2, error: null },
+      { data: null, count: 1, error: null },
+      { data: null, count: 6, error: null },
+      { data: null, count: 9, error: null },
+      { data: null, count: 2, error: null },
+      { data: null, count: 7, error: null },
+    ]);
+
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    const stats = await getDashboardStats();
+
+    expect(rpcCalls[0]?.fn).toBe("get_dashboard_stats_aggregate");
+    expect(calls).toHaveLength(12);
+    expect(stats).toMatchObject({
+      total: 20,
+      pending: 9,
+      approved: 4,
+      failed: 1,
+      queued: 3,
+      exported: 6,
+      processed_today: 9,
+      suspected_duplicates: 2,
+      email_invoices: 7,
+    });
   });
 
   it("returns recent invoices with deterministic order and limit", async () => {
