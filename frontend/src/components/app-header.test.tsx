@@ -26,7 +26,7 @@ describe("AppHeader", () => {
 
   it("renders the search input", () => {
     render(<AppHeader title="Dashboard" subtitle="Overview" />);
-    expect(screen.getByPlaceholderText("Search invoices...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search invoices…")).toBeInTheDocument();
   });
 
   it("renders the notification bell button", () => {
@@ -48,7 +48,7 @@ describe("AppHeader", () => {
 
   it("search input has correct accessible role", () => {
     render(<AppHeader title="Dashboard" subtitle="Overview" />);
-    const searchInput = screen.getByPlaceholderText("Search invoices...");
+    const searchInput = screen.getByPlaceholderText("Search invoices…");
     expect(searchInput).toHaveAttribute("type", "search");
   });
 });

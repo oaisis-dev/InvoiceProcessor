@@ -247,6 +247,7 @@ export type DashboardStats = {
   exported: number;
   processed_today: number;
   suspected_duplicates: number;
+  email_invoices: number;
 };
 
 // ---- Filter types for queries ---------------------------------------------

@@ -12,7 +12,10 @@ import { cn } from "@/lib/utils";
 const ReactPdfModule = dynamic(
   () =>
     import("react-pdf").then((m) => {
-      m.pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${m.pdfjs.version}/build/pdf.worker.min.mjs`;
+      m.pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+        "pdfjs-dist/build/pdf.worker.min.mjs",
+        import.meta.url
+      ).toString();
       return { default: m.Document };
     }),
   { ssr: false }

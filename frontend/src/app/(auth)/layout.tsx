@@ -4,7 +4,8 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div
+    <main
+      id="main-content"
       data-testid="auth-layout"
       className="relative flex min-h-svh items-center justify-center overflow-hidden bg-[var(--bg-page)]"
     >
@@ -22,6 +23,6 @@ export default function AuthLayout({
       />
       {/* Centered content */}
       <div className="relative z-10">{children}</div>
-    </div>
+    </main>
   );
 }

@@ -9,9 +9,9 @@ interface ClickableTableRowProps extends React.ComponentProps<"tr"> {
 }
 
 /**
- * A table row that navigates to `href` when clicked or when Enter is pressed.
- * Clicks on interactive elements (buttons, links, inputs) inside the row are
- * not intercepted -- only clicks on the row background trigger navigation.
+ * A table row that preserves native link semantics while still supporting
+ * pointer-based row click affordance. Keyboard navigation should rely on
+ * links/buttons inside cells, not the row itself.
  */
 export function ClickableTableRow({
   href,
@@ -31,29 +31,12 @@ export function ClickableTableRow({
     [href, router]
   );
 
-  const handleKeyDown = React.useCallback(
-    (e: React.KeyboardEvent<HTMLTableRowElement>) => {
-      if (e.key === "Enter") {
-        // Don't navigate if focus is on an interactive element inside the row
-        const target = e.target as HTMLElement;
-        if (target.closest("a, button, input, select, textarea")) return;
-        e.preventDefault();
-        router.push(href);
-      }
-    },
-    [href, router]
-  );
-
   return (
     <tr
       data-slot="table-row"
-      tabIndex={0}
-      role="link"
-      aria-label={`View details`}
       onClick={handleClick}
-      onKeyDown={handleKeyDown}
       className={cn(
-        "hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "hover:bg-muted/50 data-[state=selected]:bg-muted border-b cursor-pointer transition-colors",
         className
       )}
       {...props}

@@ -18,6 +18,14 @@ type InvoiceCountQuery = {
   gte: (column: string, value: string) => InvoiceCountQuery;
 };
 
+type DashboardAggregateRow = CanonicalDashboardStats & {
+  suspected_duplicates: number;
+  email_invoices: number;
+};
+
+const DASHBOARD_STATS_RPC = "get_dashboard_stats_aggregate";
+const DASHBOARD_RPC_NOT_FOUND_CODE = "PGRST202";
+
 /**
  * Count invoices using index-friendly head/count queries.
  * Org scoping is handled by Supabase RLS policies.
@@ -41,10 +49,46 @@ async function countInvoices(
   return count ?? 0;
 }
 
+function normalizeDashboardAggregate(
+  row: Partial<DashboardAggregateRow> | null
+): DashboardAggregateRow {
+  return {
+    total_invoices: Number(row?.total_invoices ?? 0),
+    processed_today: Number(row?.processed_today ?? 0),
+    pending_review: Number(row?.pending_review ?? 0),
+    approved: Number(row?.approved ?? 0),
+    failed: Number(row?.failed ?? 0),
+    processing: Number(row?.processing ?? 0),
+    queued: Number(row?.queued ?? 0),
+    uploaded: Number(row?.uploaded ?? 0),
+    cancelled: Number(row?.cancelled ?? 0),
+    exported: Number(row?.exported ?? 0),
+    total_amount:
+      row?.total_amount == null ? null : Number(row.total_amount),
+    avg_processing_time_minutes:
+      row?.avg_processing_time_minutes == null
+        ? null
+        : Number(row.avg_processing_time_minutes),
+    suspected_duplicates: Number(row?.suspected_duplicates ?? 0),
+    email_invoices: Number(row?.email_invoices ?? 0),
+  };
+}
+
+function isMissingDashboardRpc(error: {
+  code?: string;
+  message: string;
+}): boolean {
+  return (
+    error.code === DASHBOARD_RPC_NOT_FOUND_CODE ||
+    /get_dashboard_stats_aggregate/i.test(error.message)
+  );
+}
+
 /**
- * Canonical dashboard stats (OpenAPI field names).
+ * Legacy fallback for environments where the dashboard RPC migration
+ * has not been applied yet.
  */
-export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardStats> {
+async function getDashboardAggregateLegacy(): Promise<DashboardAggregateRow> {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
   const todayStartISO = todayStart.toISOString();
@@ -60,6 +104,8 @@ export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardSt
     cancelled,
     exported,
     processedToday,
+    suspectedDuplicates,
+    emailInvoices,
   ] = await Promise.all([
     countInvoices(),
     countInvoices((query) => query.eq("status", "ready_for_review")),
@@ -71,6 +117,8 @@ export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardSt
     countInvoices((query) => query.eq("status", "cancelled")),
     countInvoices((query) => query.eq("status", "exported")),
     countInvoices((query) => query.gte("uploaded_at", todayStartISO)),
+    countInvoices((query) => query.eq("duplicate_status", "suspected")),
+    countInvoices((query) => query.eq("source", "email")),
   ]);
 
   return {
@@ -86,6 +134,48 @@ export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardSt
     exported,
     total_amount: null,
     avg_processing_time_minutes: null,
+    suspected_duplicates: suspectedDuplicates,
+    email_invoices: emailInvoices,
+  };
+}
+
+/**
+ * Fetch dashboard aggregates in one DB call.
+ */
+async function getDashboardAggregate(): Promise<DashboardAggregateRow> {
+  const supabase = await createServerClient();
+  const { data, error } = await supabase.rpc(DASHBOARD_STATS_RPC).single();
+
+  if (error) {
+    if (isMissingDashboardRpc(error)) {
+      return getDashboardAggregateLegacy();
+    }
+    throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
+  }
+
+  return normalizeDashboardAggregate(
+    data as Partial<DashboardAggregateRow> | null
+  );
+}
+
+/**
+ * Canonical dashboard stats (OpenAPI field names).
+ */
+export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardStats> {
+  const aggregate = await getDashboardAggregate();
+  return {
+    total_invoices: aggregate.total_invoices,
+    processed_today: aggregate.processed_today,
+    pending_review: aggregate.pending_review,
+    approved: aggregate.approved,
+    failed: aggregate.failed,
+    processing: aggregate.processing,
+    queued: aggregate.queued,
+    uploaded: aggregate.uploaded,
+    cancelled: aggregate.cancelled,
+    exported: aggregate.exported,
+    total_amount: aggregate.total_amount,
+    avg_processing_time_minutes: aggregate.avg_processing_time_minutes,
   };
 }
 
@@ -94,7 +184,8 @@ export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardSt
  */
 export function mapCanonicalDashboardStatsToUi(
   stats: CanonicalDashboardStats,
-  suspectedDuplicates: number
+  suspectedDuplicates: number,
+  emailInvoices: number
 ): UiDashboardStats {
   return {
     total: stats.total_invoices,
@@ -105,6 +196,7 @@ export function mapCanonicalDashboardStatsToUi(
     exported: stats.exported,
     processed_today: stats.processed_today,
     suspected_duplicates: suspectedDuplicates,
+    email_invoices: emailInvoices,
   };
 }
 
@@ -293,10 +385,24 @@ export async function getInvoiceSourceCount(source: InvoiceSource): Promise<numb
  * Aggregate dashboard stats using canonical contract fields + UI mapping.
  */
 export async function getDashboardStats(): Promise<UiDashboardStats> {
-  const [canonicalStats, suspectedDuplicates] = await Promise.all([
-    getCanonicalDashboardStats(),
-    countInvoices((query) => query.eq("duplicate_status", "suspected")),
-  ]);
+  const aggregate = await getDashboardAggregate();
 
-  return mapCanonicalDashboardStatsToUi(canonicalStats, suspectedDuplicates);
+  return mapCanonicalDashboardStatsToUi(
+    {
+      total_invoices: aggregate.total_invoices,
+      processed_today: aggregate.processed_today,
+      pending_review: aggregate.pending_review,
+      approved: aggregate.approved,
+      failed: aggregate.failed,
+      processing: aggregate.processing,
+      queued: aggregate.queued,
+      uploaded: aggregate.uploaded,
+      cancelled: aggregate.cancelled,
+      exported: aggregate.exported,
+      total_amount: aggregate.total_amount,
+      avg_processing_time_minutes: aggregate.avg_processing_time_minutes,
+    },
+    aggregate.suspected_duplicates,
+    aggregate.email_invoices
+  );
 }

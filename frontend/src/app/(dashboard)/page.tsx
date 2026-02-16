@@ -29,7 +29,6 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import {
   getDashboardStats,
-  getInvoiceSourceCount,
   getRecentInvoices,
 } from "@/lib/queries/invoices";
 import { formatCurrency, formatDate } from "@/lib/format";
@@ -182,7 +181,6 @@ function RecentInvoicesTable({ invoices }: { invoices: Invoice[] }) {
                   <Link
                     href={`/invoices/${invoice.id}`}
                     className="hover:underline"
-                    tabIndex={-1}
                   >
                     {invoice.invoice_number ?? invoice.original_filename}
                   </Link>
@@ -222,9 +220,9 @@ function QuickActionsCard({ emailCount }: { emailCount: number }) {
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       {/* Quick Actions */}
       <GlassCard className="p-[25px]">
-        <h3 className="text-[16px] font-semibold text-text-primary">
+        <h2 className="text-[16px] font-semibold text-text-primary">
           Quick Actions
-        </h3>
+        </h2>
         <p className="mt-1 text-[14px] text-text-secondary">
           Common tasks to get you started
         </p>
@@ -254,9 +252,9 @@ function QuickActionsCard({ emailCount }: { emailCount: number }) {
       <GlassCard className="p-[25px]">
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-[16px] font-semibold text-text-primary">
+            <h2 className="text-[16px] font-semibold text-text-primary">
               Email Ingestion
-            </h3>
+            </h2>
             <p className="mt-1 text-[14px] text-text-secondary">
               Invoices received via email
             </p>
@@ -287,8 +285,6 @@ export default async function DashboardPage() {
     getDashboardStats(),
     getRecentInvoices(5),
   ]);
-
-  const emailCount = await getInvoiceSourceCount("email");
 
   return (
     <div className="flex flex-col gap-6">
@@ -339,7 +335,7 @@ export default async function DashboardPage() {
       )}
 
       {/* Quick actions + email summary */}
-      <QuickActionsCard emailCount={emailCount} />
+      <QuickActionsCard emailCount={stats.email_invoices} />
 
       {/* Recent invoices table */}
       <RecentInvoicesTable invoices={recentInvoices} />
