@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { Organization } from "@/types/database";
+import type { Location, Organization } from "@/types/database";
 
 // ---------------------------------------------------------------------------
 // Mock the Supabase query layer and API client
@@ -20,13 +20,23 @@ const mockOrg: Organization = {
       on_export: false,
       on_failure: true,
     },
+    export_routing: {
+      mode: "org_wide",
+      org_default_destination: "gsheets://finance/main",
+      location_overrides: {},
+    },
   },
   created_at: "2024-01-01T00:00:00Z",
   updated_at: "2024-01-01T00:00:00Z",
 };
 
+const mockLocations: Pick<Location, "id" | "name" | "is_active">[] = [
+  { id: "loc-1", name: "Downtown", is_active: true },
+  { id: "loc-2", name: "Airport", is_active: true },
+];
+
 vi.mock("@/lib/queries/settings", () => ({
-  getOrgSettings: vi.fn(),
+  getOrgSettingsBundle: vi.fn(),
 }));
 
 vi.mock("@/lib/api-client", () => ({
@@ -41,14 +51,17 @@ vi.mock("sonner", () => ({
   },
 }));
 
-import { getOrgSettings } from "@/lib/queries/settings";
+import { getOrgSettingsBundle } from "@/lib/queries/settings";
 import GeneralSettingsPage from "./page";
 
-const mockedGetOrgSettings = vi.mocked(getOrgSettings);
+const mockedGetOrgSettingsBundle = vi.mocked(getOrgSettingsBundle);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockedGetOrgSettings.mockResolvedValue(mockOrg);
+  mockedGetOrgSettingsBundle.mockResolvedValue({
+    organization: mockOrg,
+    locations: mockLocations,
+  });
 });
 
 describe("GeneralSettingsPage", () => {
@@ -134,6 +147,19 @@ describe("GeneralSettingsPage", () => {
     });
   });
 
+  describe("Export Routing card", () => {
+    it("renders export routing controls", async () => {
+      const Component = await GeneralSettingsPage();
+      render(Component);
+
+      expect(screen.getByText("Export Routing")).toBeInTheDocument();
+      expect(screen.getByLabelText("Routing Mode")).toBeInTheDocument();
+      expect(
+        screen.getByLabelText("Organization Default Destination")
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("Save Changes button", () => {
     it("renders the Save Changes button", async () => {
       const Component = await GeneralSettingsPage();
@@ -155,7 +181,10 @@ describe("GeneralSettingsPage", () => {
 
   describe("null org fallback", () => {
     it("renders with empty values when org is null", async () => {
-      mockedGetOrgSettings.mockResolvedValue(null);
+      mockedGetOrgSettingsBundle.mockResolvedValue({
+        organization: null,
+        locations: [],
+      });
       const Component = await GeneralSettingsPage();
       render(Component);
 

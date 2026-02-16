@@ -1,216 +1,331 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { POST } from "./route";
+
+const mockAuth = vi.fn();
+const mockCreateServerClient = vi.fn();
+const mockCreateAdminClient = vi.fn();
 
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: vi.fn(),
+  auth: (...args: unknown[]) => mockAuth(...args),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createServerClient: vi.fn(),
+  createServerClient: (...args: unknown[]) => mockCreateServerClient(...args),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: (...args: unknown[]) => mockCreateAdminClient(...args),
 }));
 
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { POST } from "./route";
-
-type QueryResult = {
-  data?: unknown;
-  error?: { message: string } | null;
+type QueryResult<T> = {
+  data: T;
+  error: { message: string } | null;
 };
 
-function createQueryBuilder(table: string, result: QueryResult, trackers: {
-  updates: Array<{ table: string; payload: Record<string, unknown> }>;
-  inserts: Array<{ table: string; payload: unknown }>;
-}) {
-  const builder: Record<string, ReturnType<typeof vi.fn>> = {};
-
-  builder.select = vi.fn().mockReturnValue(builder);
-  builder.eq = vi.fn().mockReturnValue(builder);
-  builder.order = vi.fn().mockReturnValue(builder);
-  builder.update = vi.fn((payload: Record<string, unknown>) => {
-    trackers.updates.push({ table, payload });
-    return builder;
-  });
-  builder.insert = vi.fn((payload: unknown) => {
-    trackers.inserts.push({ table, payload });
-    return Promise.resolve({ data: null, error: null });
-  });
-  builder.single = vi
-    .fn()
-    .mockResolvedValue({ data: result.data ?? null, error: result.error ?? null });
-  builder.then = vi.fn((resolve: (value: QueryResult) => void) =>
-    resolve({ data: result.data ?? null, error: result.error ?? null })
-  );
-
+function createUsersBuilder(result: QueryResult<{ id: string; org_id: string } | null>) {
+  const builder: Record<string, unknown> = {};
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.single = vi.fn(async () => result);
   return builder;
 }
 
-function createSupabaseWithSteps(steps: Array<{ table: string; result: QueryResult }>) {
-  const trackers = {
-    updates: [] as Array<{ table: string; payload: Record<string, unknown> }>,
-    inserts: [] as Array<{ table: string; payload: unknown }>,
-  };
+function createInvoicesBuilder(options: {
+  fetchResult: QueryResult<Record<string, unknown> | null>;
+  updateResult?: QueryResult<null>;
+}) {
+  let updatePayload: Record<string, unknown> | null = null;
+  let mode: "fetch" | "update" = "fetch";
+  const builder: Record<string, unknown> = {};
 
-  const from = vi.fn((table: string) => {
-    const step = steps.shift();
-    if (!step) throw new Error(`Unexpected query on table: ${table}`);
-    if (step.table !== table) {
-      throw new Error(`Expected table ${step.table} but received ${table}`);
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => {
+    if (mode === "update") {
+      return options.updateResult ?? { data: null, error: null };
     }
-    return createQueryBuilder(table, step.result, trackers);
+    return builder;
+  });
+  builder.single = vi.fn(async () => options.fetchResult);
+  builder.update = vi.fn((payload: Record<string, unknown>) => {
+    mode = "update";
+    updatePayload = payload;
+    return builder;
   });
 
-  return { client: { from }, trackers };
+  return {
+    builder,
+    getUpdatePayload: () => updatePayload,
+  };
 }
 
-const mockedAuth = vi.mocked(auth);
-const mockedCreateServerClient = vi.mocked(createServerClient);
-const mockedCreateAdminClient = vi.mocked(createAdminClient);
+function createOrganizationBuilder(
+  result: QueryResult<{ settings: Record<string, unknown> } | null>
+) {
+  const builder: Record<string, unknown> = {};
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.single = vi.fn(async () => result);
+  return builder;
+}
+
+function createLineItemsBuilder(result: QueryResult<unknown[]>) {
+  const builder: Record<string, unknown> = {};
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.order = vi.fn(async () => result);
+  return builder;
+}
+
+function setupExportSupabase(options?: {
+  invoice?: QueryResult<Record<string, unknown> | null>;
+  organization?: QueryResult<{ settings: Record<string, unknown> } | null>;
+  lineItems?: QueryResult<unknown[]>;
+}) {
+  const usersBuilder = createUsersBuilder({
+    data: { id: "user-1", org_id: "org-1" },
+    error: null,
+  });
+
+  const invoicesBuilderState = createInvoicesBuilder({
+    fetchResult: options?.invoice ?? {
+      data: {
+        id: "inv-1",
+        org_id: "org-1",
+        location_id: "loc-1",
+        status: "approved",
+        vendor_name: "Vendor",
+        invoice_number: "123",
+        invoice_date: "2026-01-10",
+        total_amount: 120.5,
+        metadata: {},
+      },
+      error: null,
+    },
+    updateResult: { data: null, error: null },
+  });
+
+  const organizationsBuilder = createOrganizationBuilder(
+    options?.organization ?? {
+      data: {
+        settings: {
+          export_routing: {
+            mode: "per_location",
+            org_default_destination: "gsheets://org-default",
+            location_overrides: {
+              "loc-1": "gsheets://downtown",
+            },
+          },
+        },
+      },
+      error: null,
+    }
+  );
+
+  const lineItemsBuilder = createLineItemsBuilder(
+    options?.lineItems ?? {
+      data: [{ id: "li-1", invoice_id: "inv-1", sort_order: 1 }],
+      error: null,
+    }
+  );
+
+  const supabase = {
+    from: vi.fn((table: string) => {
+      if (table === "users") return usersBuilder;
+      if (table === "invoices") return invoicesBuilderState.builder;
+      if (table === "organizations") return organizationsBuilder;
+      if (table === "invoice_line_items") return lineItemsBuilder;
+      throw new Error(`Unexpected table in test: ${table}`);
+    }),
+  };
+
+  mockCreateServerClient.mockResolvedValue(supabase);
+
+  const insertMock = vi.fn(async () => ({ error: null }));
+  mockCreateAdminClient.mockReturnValue({
+    from: vi.fn(() => ({
+      insert: insertMock,
+    })),
+  });
+
+  return {
+    invoicesBuilderState,
+    insertMock,
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockedAuth.mockResolvedValue({ userId: "clerk_user_1" } as never);
+  mockAuth.mockResolvedValue({ userId: "test_user_id" });
 });
 
-describe("POST /api/invoices/[id]/export", () => {
-  it("exports approved invoices and records non-re-export audit metadata", async () => {
-    const { client, trackers } = createSupabaseWithSteps([
-      { table: "users", result: { data: { id: "user-1", org_id: "org-1" } } },
-      {
-        table: "invoices",
-        result: {
-          data: {
-            id: "inv-1",
-            status: "approved",
-            vendor_name: "Vendor",
-            invoice_number: "INV-1",
-            invoice_date: "2026-02-16",
-            total_amount: 42,
-            metadata: {},
-          },
-        },
-      },
-      { table: "invoice_line_items", result: { data: [{ id: "li-1" }] } },
-      { table: "invoices", result: { error: null } },
-    ]);
+describe("/api/invoices/[id]/export", () => {
+  it("uses per-location override destination when present", async () => {
+    const { insertMock } = setupExportSupabase();
 
-    const auditPayloads: unknown[] = [];
-    mockedCreateServerClient.mockResolvedValue(client as never);
-    mockedCreateAdminClient.mockReturnValue({
-      from: vi.fn((table: string) => {
-        expect(table).toBe("audit_logs");
-        return {
-          insert: vi.fn((payload: unknown) => {
-            auditPayloads.push(payload);
-            return Promise.resolve({ error: null });
-          }),
-        };
-      }),
-    } as never);
-
-    const response = await POST(new Request("http://localhost") as never, {
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
 
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.invoice.status).toBe("exported");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.destination).toBe("gsheets://downtown");
+    expect(body.destination_source).toBe("location_override");
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          destination: "gsheets://downtown",
+          destination_source: "location_override",
+          previous_status: "approved",
+          re_export: false,
+        }),
+      })
+    );
+  });
 
-    const invoiceUpdate = trackers.updates.find((entry) => entry.table === "invoices");
-    expect(invoiceUpdate?.payload.status).toBe("exported");
-    expect(invoiceUpdate?.payload.exported_at).toEqual(expect.any(String));
-
-    expect(auditPayloads).toHaveLength(1);
-    expect(auditPayloads[0]).toMatchObject({
-      action: "exported",
-      resource_id: "inv-1",
-      changes: {
-        re_export: false,
-        previous_status: "approved",
+  it("falls back to org default destination when override is missing", async () => {
+    setupExportSupabase({
+      organization: {
+        data: {
+          settings: {
+            export_routing: {
+              mode: "per_location",
+              org_default_destination: "gsheets://org-default",
+              location_overrides: {},
+            },
+          },
+        },
+        error: null,
       },
     });
+
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.destination).toBe("gsheets://org-default");
+    expect(body.destination_source).toBe("org_default");
+  });
+
+  it("returns 422 when export destination is unresolved", async () => {
+    const { invoicesBuilderState } = setupExportSupabase({
+      organization: {
+        data: {
+          settings: {
+            export_routing: {
+              mode: "org_wide",
+              org_default_destination: "",
+              location_overrides: {},
+            },
+          },
+        },
+        error: null,
+      },
+    });
+
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+
+    expect(res.status).toBe(422);
+    expect(invoicesBuilderState.getUpdatePayload()).toBeNull();
+  });
+
+  it("records destination metadata on invoice update", async () => {
+    const { invoicesBuilderState } = setupExportSupabase();
+
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+    expect(res.status).toBe(200);
+
+    expect(invoicesBuilderState.getUpdatePayload()).toEqual(
+      expect.objectContaining({
+        status: "exported",
+        metadata: expect.objectContaining({
+          export: expect.objectContaining({
+            destination: "gsheets://downtown",
+            destination_source: "location_override",
+          }),
+        }),
+      })
+    );
   });
 
   it("allows re-export from exported status and marks audit as re-export", async () => {
-    const { client, trackers } = createSupabaseWithSteps([
-      { table: "users", result: { data: { id: "user-1", org_id: "org-1" } } },
-      {
-        table: "invoices",
-        result: {
-          data: {
-            id: "inv-1",
-            status: "exported",
-            vendor_name: "Vendor",
-            invoice_number: "INV-1",
-            invoice_date: "2026-02-16",
-            total_amount: 42,
-            metadata: {},
-          },
+    const { insertMock } = setupExportSupabase({
+      invoice: {
+        data: {
+          id: "inv-1",
+          org_id: "org-1",
+          location_id: "loc-1",
+          status: "exported",
+          vendor_name: "Vendor",
+          invoice_number: "123",
+          invoice_date: "2026-01-10",
+          total_amount: 120.5,
+          metadata: {},
         },
+        error: null,
       },
-      { table: "invoice_line_items", result: { data: [{ id: "li-1" }] } },
-      { table: "invoices", result: { error: null } },
-    ]);
+    });
 
-    const auditPayloads: unknown[] = [];
-    mockedCreateServerClient.mockResolvedValue(client as never);
-    mockedCreateAdminClient.mockReturnValue({
-      from: vi.fn(() => ({
-        insert: vi.fn((payload: unknown) => {
-          auditPayloads.push(payload);
-          return Promise.resolve({ error: null });
-        }),
-      })),
-    } as never);
-
-    const response = await POST(new Request("http://localhost") as never, {
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
 
-    expect(response.status).toBe(200);
-
-    const invoiceUpdate = trackers.updates.find((entry) => entry.table === "invoices");
-    expect(invoiceUpdate?.payload.status).toBe("exported");
-    expect(trackers.inserts.some((entry) => entry.table === "invoices")).toBe(false);
-
-    expect(auditPayloads[0]).toMatchObject({
-      changes: {
-        re_export: true,
-        previous_status: "exported",
-      },
-    });
+    expect(res.status).toBe(200);
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          previous_status: "exported",
+          re_export: true,
+          destination: "gsheets://downtown",
+          destination_source: "location_override",
+        }),
+      })
+    );
   });
 
-  it("rejects export when invoice is not approved/exported", async () => {
-    const { client } = createSupabaseWithSteps([
-      { table: "users", result: { data: { id: "user-1", org_id: "org-1" } } },
-      {
-        table: "invoices",
-        result: {
-          data: {
-            id: "inv-1",
-            status: "ready_for_review",
-          },
+  it("rejects export when invoice is not approved or exported", async () => {
+    setupExportSupabase({
+      invoice: {
+        data: {
+          id: "inv-1",
+          org_id: "org-1",
+          location_id: "loc-1",
+          status: "ready_for_review",
+          metadata: {},
         },
+        error: null,
       },
-    ]);
+    });
 
-    mockedCreateServerClient.mockResolvedValue(client as never);
-    mockedCreateAdminClient.mockReturnValue({
-      from: vi.fn(),
-    } as never);
-
-    const response = await POST(new Request("http://localhost") as never, {
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
 
-    expect(response.status).toBe(400);
-    const body = await response.json();
-    expect(body.error).toContain("approved");
-    expect(body.error).toContain("exported");
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.message).toContain("approved or exported");
   });
 });
