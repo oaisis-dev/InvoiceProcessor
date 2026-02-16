@@ -13,21 +13,27 @@ import type {
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 25;
 
+type InvoiceCountQuery = {
+  eq: (column: string, value: string) => InvoiceCountQuery;
+  gte: (column: string, value: string) => InvoiceCountQuery;
+};
+
 /**
  * Count invoices using index-friendly head/count queries.
  * Org scoping is handled by Supabase RLS policies.
  */
 async function countInvoices(
-  applyFilters?: (query: any) => unknown
+  applyFilters?: (query: InvoiceCountQuery) => InvoiceCountQuery
 ): Promise<number> {
   const supabase = await createServerClient();
-  let query = supabase.from("invoices").select("id", { head: true, count: "exact" });
+  const baseQuery = supabase
+    .from("invoices")
+    .select("id", { head: true, count: "exact" });
+  const query = applyFilters
+    ? applyFilters(baseQuery as unknown as InvoiceCountQuery)
+    : (baseQuery as unknown as InvoiceCountQuery);
 
-  if (applyFilters) {
-    query = (applyFilters(query as never) as typeof query) ?? query;
-  }
-
-  const { count, error } = await query;
+  const { count, error } = await (query as unknown as typeof baseQuery);
   if (error) {
     throw new Error(`Failed to count invoices: ${error.message}`);
   }
