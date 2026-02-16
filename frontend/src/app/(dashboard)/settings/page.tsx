@@ -1,8 +1,8 @@
-import { getOrgSettings } from "@/lib/queries/settings";
+import { getOrgSettingsBundle } from "@/lib/queries/settings";
 import { SettingsForm } from "./settings-form";
 
 export default async function GeneralSettingsPage() {
-  const org = await getOrgSettings();
+  const { organization, locations } = await getOrgSettingsBundle();
 
   return (
     <div className="space-y-8">
@@ -16,7 +16,7 @@ export default async function GeneralSettingsPage() {
         </p>
       </div>
 
-      <SettingsForm org={org} />
+      <SettingsForm org={organization} locations={locations} />
     </div>
   );
 }
