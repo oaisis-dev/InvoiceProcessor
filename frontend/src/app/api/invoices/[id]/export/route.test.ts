@@ -58,7 +58,9 @@ function createInvoicesBuilder(options: {
   };
 }
 
-function createOrganizationBuilder(result: QueryResult<{ settings: Record<string, unknown> } | null>) {
+function createOrganizationBuilder(
+  result: QueryResult<{ settings: Record<string, unknown> } | null>
+) {
   const builder: Record<string, unknown> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
@@ -83,6 +85,7 @@ function setupExportSupabase(options?: {
     data: { id: "user-1", org_id: "org-1" },
     error: null,
   });
+
   const invoicesBuilderState = createInvoicesBuilder({
     fetchResult: options?.invoice ?? {
       data: {
@@ -100,6 +103,7 @@ function setupExportSupabase(options?: {
     },
     updateResult: { data: null, error: null },
   });
+
   const organizationsBuilder = createOrganizationBuilder(
     options?.organization ?? {
       data: {
@@ -116,6 +120,7 @@ function setupExportSupabase(options?: {
       error: null,
     }
   );
+
   const lineItemsBuilder = createLineItemsBuilder(
     options?.lineItems ?? {
       data: [{ id: "li-1", invoice_id: "inv-1", sort_order: 1 }],
@@ -132,6 +137,7 @@ function setupExportSupabase(options?: {
       throw new Error(`Unexpected table in test: ${table}`);
     }),
   };
+
   mockCreateServerClient.mockResolvedValue(supabase);
 
   const insertMock = vi.fn(async () => ({ error: null }));
@@ -159,7 +165,9 @@ describe("/api/invoices/[id]/export", () => {
     const req = new Request("http://localhost/api/invoices/inv-1/export", {
       method: "POST",
     });
-    const res = await POST(req as never, { params: Promise.resolve({ id: "inv-1" }) });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -170,6 +178,8 @@ describe("/api/invoices/[id]/export", () => {
         changes: expect.objectContaining({
           destination: "gsheets://downtown",
           destination_source: "location_override",
+          previous_status: "approved",
+          re_export: false,
         }),
       })
     );
@@ -194,7 +204,9 @@ describe("/api/invoices/[id]/export", () => {
     const req = new Request("http://localhost/api/invoices/inv-1/export", {
       method: "POST",
     });
-    const res = await POST(req as never, { params: Promise.resolve({ id: "inv-1" }) });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -221,7 +233,9 @@ describe("/api/invoices/[id]/export", () => {
     const req = new Request("http://localhost/api/invoices/inv-1/export", {
       method: "POST",
     });
-    const res = await POST(req as never, { params: Promise.resolve({ id: "inv-1" }) });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
 
     expect(res.status).toBe(422);
     expect(invoicesBuilderState.getUpdatePayload()).toBeNull();
@@ -233,7 +247,9 @@ describe("/api/invoices/[id]/export", () => {
     const req = new Request("http://localhost/api/invoices/inv-1/export", {
       method: "POST",
     });
-    const res = await POST(req as never, { params: Promise.resolve({ id: "inv-1" }) });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
     expect(res.status).toBe(200);
 
     expect(invoicesBuilderState.getUpdatePayload()).toEqual(
@@ -248,5 +264,68 @@ describe("/api/invoices/[id]/export", () => {
       })
     );
   });
-});
 
+  it("allows re-export from exported status and marks audit as re-export", async () => {
+    const { insertMock } = setupExportSupabase({
+      invoice: {
+        data: {
+          id: "inv-1",
+          org_id: "org-1",
+          location_id: "loc-1",
+          status: "exported",
+          vendor_name: "Vendor",
+          invoice_number: "123",
+          invoice_date: "2026-01-10",
+          total_amount: 120.5,
+          metadata: {},
+        },
+        error: null,
+      },
+    });
+
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          previous_status: "exported",
+          re_export: true,
+          destination: "gsheets://downtown",
+          destination_source: "location_override",
+        }),
+      })
+    );
+  });
+
+  it("rejects export when invoice is not approved or exported", async () => {
+    setupExportSupabase({
+      invoice: {
+        data: {
+          id: "inv-1",
+          org_id: "org-1",
+          location_id: "loc-1",
+          status: "ready_for_review",
+          metadata: {},
+        },
+        error: null,
+      },
+    });
+
+    const req = new Request("http://localhost/api/invoices/inv-1/export", {
+      method: "POST",
+    });
+    const res = await POST(req as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.message).toContain("approved or exported");
+  });
+});

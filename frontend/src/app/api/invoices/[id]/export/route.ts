@@ -8,7 +8,7 @@ import {
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { userId } = await auth();
@@ -50,11 +50,14 @@ export async function POST(
     );
   }
 
-  if (invoice.status !== "approved") {
+  const isReExport = invoice.status === "exported";
+  const canExport = invoice.status === "approved" || isReExport;
+
+  if (!canExport) {
     return NextResponse.json(
       {
         error: {
-          message: `Invoice must be approved before export. Current status: "${invoice.status}"`,
+          message: `Invoice must be approved or exported before export. Current status: "${invoice.status}"`,
         },
       },
       { status: 400 }
@@ -156,6 +159,8 @@ export async function POST(
     resource_id: id,
     changes: {
       exported_at: now,
+      previous_status: invoice.status,
+      re_export: isReExport,
       destination: destinationResolution.destination,
       destination_source: destinationResolution.source,
     },
