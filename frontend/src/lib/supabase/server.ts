@@ -2,6 +2,12 @@ import "server-only";
 
 import { auth } from "@clerk/nextjs/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
+
+const getSupabaseToken = cache(async () => {
+  const { getToken } = await auth();
+  return getToken({ template: "supabase" });
+});
 
 /**
  * Creates an authenticated Supabase client for use in Server Components,
@@ -16,9 +22,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * ```
  */
 export async function createServerClient(): Promise<SupabaseClient> {
-  const { getToken } = await auth();
-
-  const token = await getToken({ template: "supabase" });
+  const token = await getSupabaseToken();
 
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

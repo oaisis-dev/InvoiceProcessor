@@ -215,6 +215,7 @@ export const mockDashboardStats: DashboardStats = {
   exported: 10,
   processed_today: 5,
   suspected_duplicates: 1,
+  email_invoices: 8,
 };
 
 export const mockProcessingJob: ProcessingJob = {

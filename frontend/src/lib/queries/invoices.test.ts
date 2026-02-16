@@ -51,6 +51,7 @@ function createMockBuilder(result: QueryResult) {
 
 function createMockSupabase(resultQueue: QueryResult[]) {
   const calls: Array<{ table: string; builder: MockBuilder }> = [];
+  const rpcCalls: Array<{ fn: string; builder: MockBuilder }> = [];
 
   const from = vi.fn((table: string) => {
     const nextResult = resultQueue.shift() ?? {
@@ -63,9 +64,21 @@ function createMockSupabase(resultQueue: QueryResult[]) {
     return builder;
   });
 
+  const rpc = vi.fn((fn: string) => {
+    const nextResult = resultQueue.shift() ?? {
+      data: null,
+      count: null,
+      error: null,
+    };
+    const builder = createMockBuilder(nextResult);
+    rpcCalls.push({ fn, builder });
+    return builder;
+  });
+
   return {
-    client: { from },
+    client: { from, rpc },
     calls,
+    rpcCalls,
   };
 }
 
@@ -77,17 +90,26 @@ beforeEach(() => {
 
 describe("invoices query helpers", () => {
   it("returns canonical dashboard stats with required OpenAPI fields", async () => {
-    const { client, calls } = createMockSupabase([
-      { data: null, count: 50, error: null },
-      { data: null, count: 12, error: null },
-      { data: null, count: 9, error: null },
-      { data: null, count: 4, error: null },
-      { data: null, count: 7, error: null },
-      { data: null, count: 3, error: null },
-      { data: null, count: 6, error: null },
-      { data: null, count: 2, error: null },
-      { data: null, count: 5, error: null },
-      { data: null, count: 18, error: null },
+    const { client, calls, rpcCalls } = createMockSupabase([
+      {
+        data: {
+          total_invoices: 50,
+          pending_review: 12,
+          approved: 9,
+          failed: 4,
+          processing: 7,
+          queued: 3,
+          uploaded: 6,
+          cancelled: 2,
+          exported: 5,
+          processed_today: 18,
+          total_amount: null,
+          avg_processing_time_minutes: null,
+          suspected_duplicates: 4,
+          email_invoices: 19,
+        },
+        error: null,
+      },
     ]);
 
     mockedCreateServerClient.mockResolvedValue(client as never);
@@ -109,10 +131,8 @@ describe("invoices query helpers", () => {
       avg_processing_time_minutes: null,
     });
 
-    expect(calls.every((call) => call.table === "invoices")).toBe(true);
-
-    const allEqCalls = calls.flatMap((call) => call.builder.eq.mock.calls);
-    expect(allEqCalls.some(([column]) => column === "org_id")).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(rpcCalls[0]?.fn).toBe("get_dashboard_stats_aggregate");
   });
 
   it("maps canonical dashboard stats to current UI card shape", () => {
@@ -131,7 +151,8 @@ describe("invoices query helpers", () => {
         total_amount: null,
         avg_processing_time_minutes: null,
       },
-      6
+      6,
+      41
     );
 
     expect(mapped).toEqual({
@@ -143,22 +164,31 @@ describe("invoices query helpers", () => {
       exported: 8,
       processed_today: 14,
       suspected_duplicates: 6,
+      email_invoices: 41,
     });
   });
 
-  it("uses canonical stats query plus duplicate count for UI dashboard stats", async () => {
-    const { client, calls } = createMockSupabase([
-      { data: null, count: 12, error: null },
-      { data: null, count: 3, error: null },
-      { data: null, count: 4, error: null },
-      { data: null, count: 1, error: null },
-      { data: null, count: 2, error: null },
-      { data: null, count: 1, error: null },
-      { data: null, count: 5, error: null },
-      { data: null, count: 1, error: null },
-      { data: null, count: 0, error: null },
-      { data: null, count: 7, error: null },
-      { data: null, count: 2, error: null },
+  it("uses aggregate RPC for UI dashboard stats", async () => {
+    const { client, rpcCalls } = createMockSupabase([
+      {
+        data: {
+          total_invoices: 12,
+          pending_review: 3,
+          approved: 4,
+          failed: 1,
+          processing: 2,
+          queued: 1,
+          uploaded: 5,
+          cancelled: 1,
+          exported: 0,
+          processed_today: 7,
+          total_amount: null,
+          avg_processing_time_minutes: null,
+          suspected_duplicates: 2,
+          email_invoices: 9,
+        },
+        error: null,
+      },
     ]);
 
     mockedCreateServerClient.mockResolvedValue(client as never);
@@ -166,10 +196,8 @@ describe("invoices query helpers", () => {
     const stats = await getDashboardStats();
 
     expect(stats.suspected_duplicates).toBe(2);
-    expect(calls[calls.length - 1]?.builder.eq).toHaveBeenCalledWith(
-      "duplicate_status",
-      "suspected"
-    );
+    expect(stats.email_invoices).toBe(9);
+    expect(rpcCalls[0]?.fn).toBe("get_dashboard_stats_aggregate");
   });
 
   it("returns recent invoices with deterministic order and limit", async () => {
