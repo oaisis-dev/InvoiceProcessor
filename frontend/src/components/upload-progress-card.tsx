@@ -31,8 +31,8 @@ function mapStatusToVisual(status: InvoiceStatus | "uploading"): VisualState {
     case "queued":
       return "uploading";
     case "processing":
-    case "ready_for_review":
       return "processing";
+    case "ready_for_review":
     case "approved":
     case "exported":
       return "completed";
@@ -88,7 +88,11 @@ export function UploadProgressCard({
   const clampedProgress = Math.max(0, Math.min(100, progress));
   const resolvedStatusLabel =
     statusLabel
-    ?? (status === "uploading" ? "Uploading" : formatStatusLabel(status));
+    ?? (status === "uploading"
+      ? "Uploading"
+      : visualState === "completed"
+        ? "Completed"
+        : formatStatusLabel(status));
 
   return (
     <div
@@ -129,7 +133,7 @@ export function UploadProgressCard({
             />
           </div>
         </div>
-        {visualState === "failed" && error && (
+        {error && (
           <p className="mt-1 truncate text-xs text-error">{error}</p>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
-import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
   _request: NextRequest,
@@ -14,15 +14,25 @@ export async function GET(
   const { id } = await params;
   const supabase = await createServerClient();
 
-  const { data, error } = await supabase
+  const { data: user, error: userError } = await supabase
+    .from("users")
+    .select("id")
+    .eq("external_id", userId)
+    .single();
+
+  if (userError || !user) {
+    return NextResponse.json({ error: "User not found" }, { status: 403 });
+  }
+
+  const { data: invoice, error: invoiceError } = await supabase
     .from("invoices")
-    .select("id, status, processing_stage, progress, error_message")
+    .select("id, status, progress, processing_stage, error_message, updated_at")
     .eq("id", id)
     .single();
 
-  if (error || !data) {
+  if (invoiceError || !invoice) {
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  return NextResponse.json(data);
+  return NextResponse.json(invoice);
 }

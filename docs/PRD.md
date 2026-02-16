@@ -1191,13 +1191,13 @@ jobs:
 
 1. **Sign in** via Supabase Auth (Google or Microsoft SSO)
 2. **Land on Dashboard** — see stats (invoices processed today, pending review, total time saved)
-3. **Upload invoices** — drag-and-drop PDFs into the upload page (single or batch)
-4. **Track each file** — each file keeps its own progress card and status lifecycle (`queued` -> `processing` -> terminal state). Mixed batches stay visible (success + failure together)
-5. **Open review quickly** — files in `ready_for_review` expose direct navigation to `/invoices/{id}`
-6. **Filter invoice list** — use search, vendor, source, duplicate status, date range, and full 8-status coverage on All Invoices
-7. **Review results** — side-by-side view: original PDF on left, editable metadata/line-items on right with confidence indicators
-8. **Make corrections + save** — inline edits create explicit unsaved state, then persist via one save action with inline success/error feedback
-9. **Approve / export / view history** — complete downstream actions and audit processing runs in Processing History
+3. **Upload invoices** — drag-and-drop PDFs into the upload modal (1 or batch of 20+)
+4. **Watch progress** — each file gets its own status card. Upload queue state comes from `POST /api/invoices/upload`, then the UI polls `GET /api/invoices/{id}/status` every 2 seconds until a terminal state (`ready_for_review`, `failed`, `approved`, `exported`, `cancelled`).
+5. **Review results** — side-by-side view: original PDF on left, editable invoice data on right, plus explicit save state text (`Unsaved changes`, `Saving changes...`, `All changes saved`, `Save failed`).
+6. **Make corrections** — metadata and line-item edits are staged locally and persisted together via `Save Changes` so both payloads stay in sync.
+7. **Approve** — click "Approve" to confirm the data
+8. **Export** — download as Excel file, or push to connected cloud spreadsheet
+9. **View history** — see all past processing runs in Processing History
 
 ### 4.4 MVP Ingestion Paths
 
@@ -1404,51 +1404,59 @@ The client owns and manages their spreadsheet structure. Our job is to populate 
 **Trigger**: User clicks "Upload" button on Dashboard or navigates to Upload page
 
 **Behavior**:
-1. Upload page shows drag-and-drop zone and batch selection controls.
-2. User adds 1-N PDF files (or clicks to browse).
-3. Files are validated client-side (`.pdf`, max 10 MB each, max 20 files per batch).
-4. Frontend submits multipart request to `POST /api/invoices/upload`, including stable client file IDs.
-5. Backend returns per-file outcomes in one response (`results[]` with `id`, `status`, optional `reason`) while preserving compatibility fields (`uploaded`, `invoiceIds`).
-6. Frontend keeps all file cards visible after submit (no single success screen), including mixed outcomes.
-7. For accepted files, frontend polls `GET /api/invoices/{id}/status` every 2 seconds.
-8. Polling stops when file reaches a terminal state, times out, or exceeds transient polling retry threshold.
-9. `ready_for_review` files expose direct navigation to `/invoices/{id}`; failed files show inline backend reason.
+1. Upload modal opens with drag-and-drop zone
+2. User drops 1-N PDF files (or clicks to browse).
+3. Files are validated client-side (type `.pdf`, size `<=10MB` each, max `20` valid files).
+4. Frontend submits multipart form to `POST /api/invoices/upload`.
+5. Upload response includes compatibility fields (`uploaded`, `invoiceIds`) and deterministic per-file `results[]` for partial success handling.
+6. Frontend renders per-file progress cards immediately from `results[]` (`queued` or `failed` with reason).
+7. For each queued file with an `invoiceId`, frontend polls `GET /api/invoices/{id}/status` every 2 seconds.
+8. Polling stops per file on terminal status or when polling fails/times out, with a visible fallback message instructing user to open the invoice for latest state.
+9. User clicks any completed file to open the Review view.
 
 ### 6.2 API Contracts (Frontend ↔ Backend)
-
-**Response Envelope**:
-All JSON endpoints return `ApiResponse<T>` with optional pagination metadata.
-
-```
-{
-  "data": { ... },
-  "meta": {
-    "pagination": { "total": 0, "skip": 0, "limit": 20, "has_more": false }
-  }
-}
-```
 
 **Canonical Statuses** (used across UI + API):
 `uploaded`, `queued`, `processing`, `ready_for_review`, `failed`, `cancelled`, `approved`, `exported`.
 
-**Frontend workflow contracts (implemented)**:
-- `POST /api/invoices/upload` returns:
-  - Compatibility fields: `uploaded`, `invoiceIds`
-  - Per-file entries: `results[]` (`id`, `file_id`, `filename`, `status`, `reason`)
-- `GET /api/invoices/{id}/status` returns:
-  - `id`, `status`, `processing_stage`, `progress`, `error_message`
-- `/invoices` list query supports:
-  - `status`, `source`, `search`, `vendor`, `duplicateStatus`, `dateFrom`, `dateTo`, `page`, `limit`
+**Upload contract used by frontend BFF** (`POST /api/invoices/upload`):
 
-See `docs/api-contracts.md` for full endpoint payloads.
+```json
+{
+  "uploaded": 2,
+  "invoiceIds": ["uuid-1", "uuid-2"],
+  "results": [
+    { "fileName": "a.pdf", "invoiceId": "uuid-1", "status": "queued" },
+    { "fileName": "b.pdf", "status": "failed", "error": "Invalid PDF" }
+  ]
+}
+```
 
-### 6.3 Dashboard + Processing History Query Behavior (Implemented 2026-02-16)
+- `uploaded` + `invoiceIds` are retained for backward compatibility.
+- `results[]` is the source of truth for per-file status/error rendering.
 
-- Dashboard stats are computed using canonical OpenAPI field names (`total_invoices`, `pending_review`, etc.) with a UI compatibility mapping for existing dashboard cards.
-- Stats queries are count-based and index-friendly (no full invoice-row scan for status cards).
-- Dashboard "Recent Invoices" uses a dedicated query path with deterministic ordering (`uploaded_at DESC, id DESC`) instead of reusing the full invoices list query.
-- Processing History uses deterministic ordering (`created_at DESC, id DESC`) with explicit support for status/date/invoice filters plus stable pagination.
-- Query scoping relies on Supabase RLS policies for org isolation; app-side query helpers intentionally avoid duplicate org filter logic.
+**Status polling contract used by frontend BFF** (`GET /api/invoices/{id}/status`):
+
+```json
+{
+  "id": "uuid-1",
+  "status": "processing",
+  "progress": 65,
+  "processing_stage": "ocr",
+  "error_message": null,
+  "updated_at": "2026-02-16T10:15:00.000Z"
+}
+```
+
+See `docs/api-contracts.md` for full endpoint payload details and examples.
+
+### 6.3 Invoice Review Persistence + Save Lifecycle (Implemented 2026-02-16)
+
+- Review page uses a single draft state owner (`InvoiceReviewClient`) for metadata + line items.
+- Editing either section moves save state to `Unsaved changes`; save button persists all edited metadata fields and full `line_items` in one `PUT /api/invoices/{id}` call.
+- Save lifecycle is explicit in UI: `Unsaved changes` -> `Saving changes...` -> `All changes saved` (or `Save failed` with backend error message).
+- `Approve`, `Export`, `Reject`, and `Retry` actions remain on the action bar and are unaffected by save-lifecycle state.
+- Saved updates preserve line-item edits for refresh/next render and mark metadata with `line_items_edited: true` for auditability.
 
 ### 6.4 Invoice Review & Approval Flow
 
@@ -1466,13 +1474,6 @@ See `docs/api-contracts.md` for full endpoint payloads.
 - **Line items table**: qty, pack, size, unit, description, code, unit_price, extended_price, category, account, subAccount
 - Low-confidence fields highlighted in yellow (< 80% confidence) or red (< 50%)
 - All fields are editable inline (click to edit)
-
-**Save-state UX behavior (implemented)**:
-- Review client keeps a baseline snapshot and local draft for metadata + line items.
-- Edit lifecycle is explicit: `idle` -> `dirty` -> `saving` -> (`saved` or `error`).
-- Unsaved indicators are visible inline (field/row indicators + summary bar), not toast-only.
-- Save persists metadata and full `line_items` replacement through `PUT /api/invoices/{id}`.
-- After successful save, baseline re-syncs and page refreshes server data for re-hydration.
 
 **Actions**:
 - "Approve" — sets status to `approved`, records audit event

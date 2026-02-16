@@ -38,20 +38,24 @@ export const statusVariants: Record<InvoiceStatus, BadgeVariant> = {
   exported: "success",
 };
 
+const terminalStatuses = new Set<InvoiceStatus>([
+  "ready_for_review",
+  "failed",
+  "cancelled",
+  "approved",
+  "exported",
+]);
+
+export function isTerminalStatus(status: InvoiceStatus): boolean {
+  return terminalStatuses.has(status);
+}
+
 export function formatStatusLabel(status: InvoiceStatus): string {
   return statusLabels[status] ?? status;
 }
 
 export function statusToVariant(status: InvoiceStatus): BadgeVariant {
   return statusVariants[status] ?? "warning";
-}
-
-export function isTerminalStatus(status: InvoiceStatus): boolean {
-  return status === "ready_for_review"
-    || status === "failed"
-    || status === "cancelled"
-    || status === "approved"
-    || status === "exported";
 }
 
 export function isNonTerminalStatus(status: InvoiceStatus): boolean {
