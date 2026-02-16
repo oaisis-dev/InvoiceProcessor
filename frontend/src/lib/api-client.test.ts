@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   ApiError,
   uploadInvoices,
+  getInvoiceStatus,
   approveInvoice,
   exportInvoice,
   updateInvoice,
@@ -102,6 +103,31 @@ describe("uploadInvoices", () => {
     await expect(
       uploadInvoices([new File(["x"], "big.pdf")])
     ).rejects.toThrow(ApiError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getInvoiceStatus
+// ---------------------------------------------------------------------------
+
+describe("getInvoiceStatus", () => {
+  it("sends GET to /api/invoices/{id}/status", async () => {
+    const payload = {
+      id: "inv_001",
+      status: "processing",
+      progress: 42,
+      processing_stage: "ocr",
+      error_message: null,
+      updated_at: "2026-02-16T00:00:00.000Z",
+    };
+    mockFetch.mockResolvedValue(jsonResponse(payload));
+
+    const result = await getInvoiceStatus("inv_001");
+
+    expect(mockFetch).toHaveBeenCalledWith("/api/invoices/inv_001/status", {
+      method: "GET",
+    });
+    expect(result).toEqual(payload);
   });
 });
 

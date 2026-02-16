@@ -1,4 +1,11 @@
-import type { Invoice, Location, Organization, VendorRule } from "@/types/database";
+import type {
+  Invoice,
+  InvoiceStatus,
+  ProcessingStage,
+  Location,
+  Organization,
+  VendorRule,
+} from "@/types/database";
 
 // ---------------------------------------------------------------------------
 // Client-side mutation helpers.
@@ -41,6 +48,23 @@ async function handleResponse<T>(res: Response): Promise<T> {
 export type UploadResult = {
   uploaded: number;
   invoiceIds: string[];
+  results?: UploadResultItem[];
+};
+
+export type UploadResultItem = {
+  fileName: string;
+  invoiceId?: string;
+  status: "queued" | "failed";
+  error?: string;
+};
+
+export type InvoiceStatusPayload = {
+  id: string;
+  status: InvoiceStatus;
+  progress: number;
+  processing_stage: ProcessingStage | null;
+  error_message: string | null;
+  updated_at: string;
 };
 
 /**
@@ -59,6 +83,16 @@ export async function uploadInvoices(files: File[]): Promise<UploadResult> {
   });
 
   return handleResponse<UploadResult>(res);
+}
+
+/**
+ * Fetch current status/progress for an invoice.
+ */
+export async function getInvoiceStatus(id: string): Promise<InvoiceStatusPayload> {
+  const res = await fetch(`/api/invoices/${id}/status`, {
+    method: "GET",
+  });
+  return handleResponse<InvoiceStatusPayload>(res);
 }
 
 /**

@@ -25,6 +25,18 @@ export const statusVariants: Record<
   exported: "success",
 };
 
+const terminalStatuses = new Set<InvoiceStatus>([
+  "ready_for_review",
+  "failed",
+  "cancelled",
+  "approved",
+  "exported",
+]);
+
+export function isTerminalStatus(status: InvoiceStatus): boolean {
+  return terminalStatuses.has(status);
+}
+
 export function formatStatusLabel(status: InvoiceStatus): string {
   return statusLabels[status] ?? status;
 }

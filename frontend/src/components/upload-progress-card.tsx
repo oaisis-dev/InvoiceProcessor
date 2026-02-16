@@ -28,8 +28,8 @@ function mapStatusToVisual(status: InvoiceStatus): VisualState {
     case "queued":
       return "uploading";
     case "processing":
-    case "ready_for_review":
       return "processing";
+    case "ready_for_review":
     case "approved":
     case "exported":
       return "completed";
@@ -127,7 +127,7 @@ export function UploadProgressCard({
             />
           </div>
         </div>
-        {visualState === "failed" && error && (
+        {error && (
           <p className="mt-1 truncate text-xs text-error">{error}</p>
         )}
       </div>
