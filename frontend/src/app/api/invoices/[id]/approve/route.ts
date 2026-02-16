@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { userId } = await auth();
@@ -47,10 +47,10 @@ export async function POST(
     );
   }
 
-  if (invoice.status !== "ready_for_review" && invoice.status !== "needs_manual_review") {
+  if (invoice.status !== "ready_for_review") {
     return NextResponse.json(
       {
-        error: `Invoice cannot be approved in status "${invoice.status}". Must be "ready_for_review" or "needs_manual_review".`,
+        error: `Invoice cannot be approved in status "${invoice.status}". Must be "ready_for_review".`,
       },
       { status: 400 }
     );

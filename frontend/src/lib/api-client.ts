@@ -2,6 +2,7 @@ import type {
   Invoice,
   InvoiceLineItem,
   InvoiceStatus,
+  Location,
   Organization,
   ProcessingStage,
   VendorRule,
@@ -30,7 +31,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
-      message = body?.error?.message ?? body?.detail ?? message;
+      message = body?.error?.message ?? body?.error ?? body?.detail ?? message;
     } catch {
       // Response body was not JSON; use the default message.
     }
@@ -126,7 +127,7 @@ export async function exportInvoice(id: string): Promise<Blob> {
     let message = `Export failed (${res.status})`;
     try {
       const body = await res.json();
-      message = body?.error?.message ?? body?.detail ?? message;
+      message = body?.error?.message ?? body?.error ?? body?.detail ?? message;
     } catch {
       // not JSON
     }
@@ -194,18 +195,25 @@ export async function resolveDuplicate(
 
 // ---- Organization settings mutations --------------------------------------
 
+export type SettingsLocation = Pick<Location, "id" | "name" | "is_active">;
+
+export type SettingsPayload = {
+  organization: Organization;
+  locations: SettingsLocation[];
+};
+
 /**
  * Update org-level settings (name, logo, preferences).
  */
 export async function updateOrgSettings(
-  data: Partial<Organization>
-): Promise<Organization> {
-  const res = await fetch("/api/settings/organization", {
+  data: { name?: string; settings?: Record<string, unknown> }
+): Promise<SettingsPayload> {
+  const res = await fetch("/api/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
-  return handleResponse<Organization>(res);
+  return handleResponse<SettingsPayload>(res);
 }
 
 // ---- Vendor rule mutations ------------------------------------------------

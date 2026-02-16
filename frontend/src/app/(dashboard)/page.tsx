@@ -27,7 +27,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { SourceBadge } from "@/components/source-badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
-import { getDashboardStats, getInvoices } from "@/lib/queries/invoices";
+import {
+  getDashboardStats,
+  getInvoiceSourceCount,
+  getRecentInvoices,
+} from "@/lib/queries/invoices";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type { DashboardStats, Invoice } from "@/types/database";
@@ -279,17 +283,12 @@ function QuickActionsCard({ emailCount }: { emailCount: number }) {
 // ---------------------------------------------------------------------------
 
 export default async function DashboardPage() {
-  const [stats, { data: recentInvoices }] = await Promise.all([
+  const [stats, recentInvoices] = await Promise.all([
     getDashboardStats(),
-    getInvoices({ perPage: 5 }),
+    getRecentInvoices(5),
   ]);
 
-  // Count email-sourced invoices from the recent batch stats
-  // (the full email count comes from filtering invoices by source)
-  const { count: emailCount } = await getInvoices({
-    source: "email",
-    perPage: 1,
-  });
+  const emailCount = await getInvoiceSourceCount("email");
 
   return (
     <div className="flex flex-col gap-6">
