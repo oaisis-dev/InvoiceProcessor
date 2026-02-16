@@ -23,9 +23,6 @@ interface InvoiceActionsBarProps {
  */
 const APPROVABLE_STATUSES: InvoiceStatus[] = [
   "ready_for_review",
-  "processing",
-  "uploaded",
-  "queued",
 ];
 
 /**
@@ -76,6 +73,7 @@ export function InvoiceActionsBar({
   const handleExport = useCallback(async () => {
     setIsExporting(true);
     try {
+      const isReExport = invoice.status === "exported";
       const blob = await exportInvoice(invoice.id);
       // Trigger browser download
       const url = URL.createObjectURL(blob);
@@ -86,8 +84,13 @@ export function InvoiceActionsBar({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      toast.success("Invoice exported successfully");
+      toast.success(
+        isReExport
+          ? "Invoice re-exported successfully"
+          : "Invoice exported successfully"
+      );
       onExport();
+      router.refresh();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to export invoice";
@@ -95,7 +98,7 @@ export function InvoiceActionsBar({
     } finally {
       setIsExporting(false);
     }
-  }, [invoice.id, invoice.invoice_number, onExport]);
+  }, [invoice.id, invoice.invoice_number, invoice.status, onExport, router]);
 
   const handleRejectConfirm = useCallback(async () => {
     setIsRejecting(true);

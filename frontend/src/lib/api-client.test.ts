@@ -243,18 +243,21 @@ describe("updateInvoice", () => {
 // ---------------------------------------------------------------------------
 
 describe("updateOrgSettings", () => {
-  it("sends PUT to /api/settings/organization", async () => {
-    const org = { id: "org_001", name: "New Name" };
-    mockFetch.mockResolvedValue(jsonResponse(org));
+  it("sends PUT to /api/settings", async () => {
+    const payload = {
+      organization: { id: "org_001", name: "New Name" },
+      locations: [],
+    };
+    mockFetch.mockResolvedValue(jsonResponse(payload));
 
     const result = await updateOrgSettings({ name: "New Name" });
 
-    expect(mockFetch).toHaveBeenCalledWith("/api/settings/organization", {
+    expect(mockFetch).toHaveBeenCalledWith("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "New Name" }),
     });
-    expect(result).toEqual(org);
+    expect(result).toEqual(payload);
   });
 });
 

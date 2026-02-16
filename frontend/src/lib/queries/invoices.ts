@@ -1,16 +1,112 @@
 import { createServerClient } from "@/lib/supabase/server";
+import type { DashboardStats as CanonicalDashboardStats } from "@/types/contracts";
 import type {
   Invoice,
   InvoiceWithLineItems,
   InvoiceLineItem,
   InvoiceFilters,
-  DashboardStats,
+  DashboardStats as UiDashboardStats,
   DuplicateGroupMember,
-  InvoiceStatus,
+  InvoiceSource,
 } from "@/types/database";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 25;
+
+type InvoiceCountQuery = {
+  eq: (column: string, value: string) => InvoiceCountQuery;
+  gte: (column: string, value: string) => InvoiceCountQuery;
+};
+
+/**
+ * Count invoices using index-friendly head/count queries.
+ * Org scoping is handled by Supabase RLS policies.
+ */
+async function countInvoices(
+  applyFilters?: (query: InvoiceCountQuery) => InvoiceCountQuery
+): Promise<number> {
+  const supabase = await createServerClient();
+  const baseQuery = supabase
+    .from("invoices")
+    .select("id", { head: true, count: "exact" });
+  const query = applyFilters
+    ? applyFilters(baseQuery as unknown as InvoiceCountQuery)
+    : (baseQuery as unknown as InvoiceCountQuery);
+
+  const { count, error } = await (query as unknown as typeof baseQuery);
+  if (error) {
+    throw new Error(`Failed to count invoices: ${error.message}`);
+  }
+
+  return count ?? 0;
+}
+
+/**
+ * Canonical dashboard stats (OpenAPI field names).
+ */
+export async function getCanonicalDashboardStats(): Promise<CanonicalDashboardStats> {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayStartISO = todayStart.toISOString();
+
+  const [
+    totalInvoices,
+    pendingReview,
+    approved,
+    failed,
+    processing,
+    queued,
+    uploaded,
+    cancelled,
+    exported,
+    processedToday,
+  ] = await Promise.all([
+    countInvoices(),
+    countInvoices((query) => query.eq("status", "ready_for_review")),
+    countInvoices((query) => query.eq("status", "approved")),
+    countInvoices((query) => query.eq("status", "failed")),
+    countInvoices((query) => query.eq("status", "processing")),
+    countInvoices((query) => query.eq("status", "queued")),
+    countInvoices((query) => query.eq("status", "uploaded")),
+    countInvoices((query) => query.eq("status", "cancelled")),
+    countInvoices((query) => query.eq("status", "exported")),
+    countInvoices((query) => query.gte("uploaded_at", todayStartISO)),
+  ]);
+
+  return {
+    total_invoices: totalInvoices,
+    processed_today: processedToday,
+    pending_review: pendingReview,
+    approved,
+    failed,
+    processing,
+    queued,
+    uploaded,
+    cancelled,
+    exported,
+    total_amount: null,
+    avg_processing_time_minutes: null,
+  };
+}
+
+/**
+ * Compatibility mapper for current dashboard cards.
+ */
+export function mapCanonicalDashboardStatsToUi(
+  stats: CanonicalDashboardStats,
+  suspectedDuplicates: number
+): UiDashboardStats {
+  return {
+    total: stats.total_invoices,
+    pending: stats.pending_review + stats.processing + stats.uploaded,
+    approved: stats.approved,
+    failed: stats.failed,
+    queued: stats.queued,
+    exported: stats.exported,
+    processed_today: stats.processed_today,
+    suspected_duplicates: suspectedDuplicates,
+  };
+}
 
 /**
  * Fetch a paginated, filterable list of invoices for the current org.
@@ -166,56 +262,41 @@ export async function getInvoiceById(
 }
 
 /**
- * Aggregate invoice counts by status for the dashboard stats.
- * Uses a single query with conditional counting.
+ * Fetch a dedicated recent invoices slice for the dashboard table.
  */
-export async function getDashboardStats(): Promise<DashboardStats> {
+export async function getRecentInvoices(limit = 5): Promise<Invoice[]> {
   const supabase = await createServerClient();
+  const safeLimit = Math.max(1, Math.min(limit, 50));
 
-  // Fetch all invoices with just the status column (lightweight)
   const { data, error } = await supabase
     .from("invoices")
-    .select("status, uploaded_at, duplicate_status");
+    .select("*")
+    .order("uploaded_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(safeLimit);
 
   if (error) {
-    throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
+    throw new Error(`Failed to fetch recent invoices: ${error.message}`);
   }
 
-  const rows = (data ?? []) as Pick<
-    Invoice,
-    "status" | "uploaded_at" | "duplicate_status"
-  >[];
+  return (data ?? []) as Invoice[];
+}
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todayISO = todayStart.toISOString();
+/**
+ * Count invoices by source for dashboard summary cards.
+ */
+export async function getInvoiceSourceCount(source: InvoiceSource): Promise<number> {
+  return countInvoices((query) => query.eq("source", source));
+}
 
-  const stats: DashboardStats = {
-    total: rows.length,
-    pending: 0,
-    approved: 0,
-    failed: 0,
-    queued: 0,
-    exported: 0,
-    processed_today: 0,
-    suspected_duplicates: 0,
-  };
+/**
+ * Aggregate dashboard stats using canonical contract fields + UI mapping.
+ */
+export async function getDashboardStats(): Promise<UiDashboardStats> {
+  const [canonicalStats, suspectedDuplicates] = await Promise.all([
+    getCanonicalDashboardStats(),
+    countInvoices((query) => query.eq("duplicate_status", "suspected")),
+  ]);
 
-  const pendingStatuses: InvoiceStatus[] = [
-    "uploaded",
-    "processing",
-    "ready_for_review",
-  ];
-
-  for (const row of rows) {
-    if (pendingStatuses.includes(row.status)) stats.pending++;
-    if (row.status === "approved") stats.approved++;
-    if (row.status === "failed") stats.failed++;
-    if (row.status === "queued") stats.queued++;
-    if (row.status === "exported") stats.exported++;
-    if (row.uploaded_at >= todayISO) stats.processed_today++;
-    if (row.duplicate_status === "suspected") stats.suspected_duplicates++;
-  }
-
-  return stats;
+  return mapCanonicalDashboardStatsToUi(canonicalStats, suspectedDuplicates);
 }
