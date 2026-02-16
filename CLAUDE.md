@@ -16,21 +16,25 @@ Reference: `docs/PRD.md`.
 
 ## Architecture Summary
 
-- Backend: FastAPI app that starts a scheduler. Pipeline runs every 5 minutes.
-- Pipeline stages: mail -> file handling -> OCR (Vision) -> LLM extraction (Gemini) -> validation -> classification -> account mapping -> Excel output -> DB storage -> optional API send.
-- Frontend: Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, processing history.
+- **Workers**: FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → account mapping; results stored in Supabase. Email intake is a separate Cloud Run Job (cron) that polls IMAP, uploads PDFs to GCS, inserts DB rows, and publishes to Pub/Sub.
+- **Frontend**: Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, processing history. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
 
-Key backend files:
-- `backend/app.py`: FastAPI entry point and scheduler start.
-- `backend/scheduler/jobs.py`: pipeline orchestration.
-- `backend/services/processor.py`: per-invoice processing.
-- `backend/AI_Processing/gv.py`, `backend/AI_Processing/gemini.py`: OCR + LLM.
-- `backend/File_Handling/file_handling.py`: Excel output.
-- `backend/db/*.py`: persistence.
+Key workers files:
+- `workers/src/main.py`: FastAPI entry point; POST /process (Pub/Sub push), GET /health.
+- `workers/src/pipeline/orchestrator.py`: pipeline orchestration.
+- `workers/src/pipeline/steps/*.py`: rotate_pdf, ocr, extract, duplicate_check, validate, classify.
+- `workers/src/adapters/google_vision_ocr.py`, `workers/src/adapters/gemini_llm.py`: OCR + LLM.
+- `workers/src/adapters/gcs_storage.py`: GCS file storage.
+- `workers/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job, vendor_rule, email_ingestion).
+- `workers/src/email_intake.py`: standalone script for Cloud Run Job (cron).
 
 Key frontend folders:
 - `frontend/src/app/`: App Router pages.
+- `frontend/src/app/api/`: Next.js API routes (invoices, vendor-rules, settings, webhooks).
 - `frontend/src/components/`: shared UI, shadcn/ui components.
+
+Shared:
+- `db/migrations/`: SQL migrations for Supabase (run in order; see `db/README.md`).
 
 ## MVP Scope (v1)
 
@@ -50,12 +54,12 @@ Use these statuses consistently across API, UI, and DB fields.
 
 ## Commands (Reference)
 
-Backend (from `backend/pyproject.toml` and CI):
-- Lint: `ruff check .`
-- Type check: `mypy --ignore-missing-imports services/ api/ db/`
+Workers (from `workers/` and `.github/workflows/ci.yml`); **working directory: `workers/`**:
+- Lint: `ruff check src/ tests/`
+- Type check: `mypy src/`
 - Tests: `python -m pytest tests/ -v --tb=short`
 
-Frontend (from `frontend/package.json` and CI):
+Frontend (from `frontend/package.json` and CI); **working directory: `frontend/`**:
 - Dev: `npm run dev`
 - Lint: `npm run lint`
 - Type check: `npx tsc --noEmit`
@@ -63,10 +67,10 @@ Frontend (from `frontend/package.json` and CI):
 
 ## Style and Conventions
 
-Python:
-- Ruff configured for E/F/I/W, line length 120, E501 ignored.
-- mypy ignore_missing_imports = true.
-- Tests live in `backend/tests/` and follow pytest naming.
+Python (workers):
+- Ruff: line length 100 (`workers/pyproject.toml`), select E/F/I/W/UP.
+- mypy: `ignore_missing_imports = true`.
+- Tests live in `workers/tests/` and follow pytest naming.
 - Prefer explicit, module-qualified imports where it prevents namespace confusion.
 - Use `logging` for non-test output.
 
@@ -76,26 +80,24 @@ TypeScript/React:
 - Path alias `@/*` maps to `src/*`.
 - shadcn/ui config: style `new-york`, base color `neutral`, CSS variables enabled.
 
-## API Endpoints (Backend)
+## API Endpoints
 
-Existing endpoints (see `backend/api/routes/`):
-- `POST /api/invoices/upload`
-- `GET /api/invoices`
-- `GET /api/invoices/{id}`
-- `PUT /api/invoices/{id}`
-- `POST /api/invoices/{id}/approve`
-- `POST /api/invoices/{id}/export`
-- `GET /api/invoices/{id}/status`
-- `GET /api/dashboard/stats`
-- `GET /api/processing-history`
-- `GET /api/health`
+**Workers (FastAPI on Cloud Run)**:
+- `POST /process`: Pub/Sub push (one invoice per request); used by frontend upload flow and email intake.
+- `GET /health`: health check for Cloud Run.
 
-Follow FastAPI patterns: validate inputs and raise `HTTPException` for bad requests.
+**Frontend (Next.js API routes)** — see `frontend/src/app/api/`:
+- Invoices: upload, get/update by id, approve, export, retry, pdf, duplicate check/resolve.
+- Vendor rules: list, get/update by id.
+- Settings: get/update.
+- Webhooks: Clerk.
+
+Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` for bad requests.
 
 ## Data and Storage
 
-- Current backend storage uses MongoDB collections for invoice metadata and line items.
-- PRD target architecture specifies PostgreSQL (JSONB) for future work.
+- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, vendor rules, email ingestions. Migrations in `db/migrations/`; apply in order (see `db/README.md`).
+- **GCS** for stored PDFs (upload and email intake).
 - Do not change persistence layer without explicit request; align with existing code.
 
 ## Guardrails
@@ -110,11 +112,11 @@ Follow FastAPI patterns: validate inputs and raise `HTTPException` for bad reque
 - Keep function call signatures and call sites in sync.
 - Avoid unqualified function calls that depend on namespace leaks.
 - Add type hints/docstrings when return types are easy to misunderstand.
-- Run the main pipeline flow after changes to processor or scheduler.
+- Run the pipeline (or relevant tests) after changes to orchestrator or steps.
 
 ## When You Add Tests
 
-- Use pytest under `backend/tests/`.
+- Use pytest under `workers/tests/`.
 - Keep tests aligned with real import paths and actual code.
 
 ## If You Need Product Detail
