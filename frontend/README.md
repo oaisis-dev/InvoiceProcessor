@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Invoice Intelligence Frontend
 
-## Getting Started
+Next.js App Router frontend for the end-to-end invoice workflow: upload, status tracking, review/correction, approval, and export.
 
-First, run the development server:
+## Requirements
+
+- Node.js 22+
+- npm 10+
+
+## Environment Variables
+
+Create `frontend/.env.local` with the following values:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Clerk auth
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
+CLERK_SECRET_KEY=
+CLERK_WEBHOOK_SECRET=
+
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+
+# Backend/API base (optional; defaults to http://localhost:8000)
+NEXT_PUBLIC_API_URL=http://localhost:8000
+
+# GCP integrations used by upload routes
+GCP_PROJECT_ID=
+GCS_BUCKET_NAME=
+PUBSUB_TOPIC=
+# Optional: local credential file path for Google SDK
+GOOGLE_APPLICATION_CREDENTIALS=
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local Development
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+From `frontend/`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm ci
+npm run dev
+```
 
-## Learn More
+App runs at `http://localhost:3000`.
 
-To learn more about Next.js, take a look at the following resources:
+## Quality Gates
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+From `frontend/`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-## Deploy on Vercel
+## Workflow Behavior
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Upload + Status Progression
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Upload accepts PDF files only (`<=10MB` each, max `20` valid files per batch).
+- `POST /api/invoices/upload` returns:
+  - compatibility fields: `uploaded`, `invoiceIds`
+  - deterministic per-file `results[]` (`queued` or `failed` with reason)
+- UI renders per-file progress cards immediately from `results[]`.
+- For queued files with `invoiceId`, UI polls `GET /api/invoices/{id}/status` every 2 seconds.
+- Polling stops per file on terminal status or on polling failure/timeout with an inline fallback message.
+
+### Review + Correction Persistence
+
+- Invoice review page is side-by-side: PDF viewer + editable metadata/line-items.
+- Metadata edits and line-item edits are staged in one shared draft.
+- Save lifecycle is visible in UI:
+  - `Unsaved changes`
+  - `Saving changes...`
+  - `All changes saved`
+  - `Save failed`
+- `Save Changes` sends metadata + full `line_items` in one `PUT /api/invoices/{id}` request.
+- Approve/export/reject/retry actions remain available in the review action bar.
