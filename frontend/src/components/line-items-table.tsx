@@ -18,15 +18,13 @@ import {
   GlassCardHeader,
   GlassCardContent,
 } from "@/components/ui/glass-card";
-import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/format";
 import type { InvoiceLineItem } from "@/types/database";
 
 interface LineItemsTableProps {
   invoiceId: string;
   lineItems: InvoiceLineItem[];
-  dirtyRowIds: Set<string>;
-  onUpdate: (items: InvoiceLineItem[]) => void;
+  onChange: (items: InvoiceLineItem[]) => void;
 }
 
 type EditableLineItemField =
@@ -64,10 +62,8 @@ function getCellRawValue(
 }
 
 function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineItem {
-  const now = new Date().toISOString();
-
   return {
-    id: `new-${crypto.randomUUID()}`,
+    id: `new-${Date.now()}-${sortOrder}`,
     invoice_id: invoiceId,
     sort_order: sortOrder,
     quantity: null,
@@ -81,17 +77,12 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     account: null,
     sub_account: null,
     extra: {},
-    created_at: now,
-    updated_at: now,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
   };
 }
 
-export function LineItemsTable({
-  invoiceId,
-  lineItems,
-  dirtyRowIds,
-  onUpdate,
-}: LineItemsTableProps) {
+export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTableProps) {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editValue, setEditValue] = useState<string>("");
 
@@ -113,26 +104,18 @@ export function LineItemsTable({
 
     const updatedItem = { ...item };
 
-    if (
-      field === "quantity"
-      || field === "unit_price"
-      || field === "extended_price"
-      || field === "account"
-    ) {
+    if (field === "quantity" || field === "unit_price" || field === "extended_price" || field === "account") {
       const parsed = editValue ? parseFloat(editValue) : null;
       (updatedItem as Record<string, unknown>)[field] = parsed;
     } else {
       (updatedItem as Record<string, unknown>)[field] = editValue || null;
     }
 
-    const updated = lineItems.map((it, index) =>
-      index === rowIndex ? updatedItem : it
-    );
-
-    onUpdate(updated);
+    const updated = lineItems.map((it, i) => (i === rowIndex ? updatedItem : it));
+    onChange(updated);
     setEditingCell(null);
     setEditValue("");
-  }, [editValue, editingCell, lineItems, onUpdate]);
+  }, [editingCell, editValue, lineItems, onChange]);
 
   const cancelEdit = useCallback(() => {
     setEditingCell(null);
@@ -148,60 +131,38 @@ export function LineItemsTable({
         cancelEdit();
       }
     },
-    [cancelEdit, commitEdit]
+    [commitEdit, cancelEdit]
   );
 
   const addRow = useCallback(() => {
-    const maxSort = lineItems.reduce(
-      (max, item) => Math.max(max, item.sort_order),
-      0
-    );
+    const maxSort = lineItems.reduce((max, it) => Math.max(max, it.sort_order), 0);
     const newItem = createEmptyLineItem(invoiceId, maxSort + 1);
-    onUpdate([...lineItems, newItem]);
-  }, [invoiceId, lineItems, onUpdate]);
+    onChange([...lineItems, newItem]);
+  }, [invoiceId, lineItems, onChange]);
 
   const deleteRow = useCallback(
     (rowIndex: number) => {
-      const updated = lineItems.filter((_, index) => index !== rowIndex);
-      const renumbered = updated.map((item, index) => ({
-        ...item,
-        sort_order: index + 1,
+      const updated = lineItems.filter((_, i) => i !== rowIndex);
+      // Recompute sort_order
+      const renumbered = updated.map((it, i) => ({
+        ...it,
+        sort_order: i + 1,
       }));
-      onUpdate(renumbered);
+      onChange(renumbered);
     },
-    [lineItems, onUpdate]
+    [lineItems, onChange]
   );
 
-  const computedTotal = useMemo(
-    () => lineItems.reduce((sum, item) => sum + (item.extended_price ?? 0), 0),
-    [lineItems]
-  );
+  const computedTotal = useMemo(() => lineItems.reduce(
+    (sum, item) => sum + (item.extended_price ?? 0),
+    0
+  ), [lineItems]);
 
-  const columns: {
-    field: EditableLineItemField;
-    label: string;
-    align: "left" | "right";
-    width: string;
-  }[] = [
+  const columns: { field: EditableLineItemField; label: string; align: "left" | "right"; width: string }[] = [
     { field: "quantity", label: "Qty", align: "right", width: "w-16" },
-    {
-      field: "description",
-      label: "Description",
-      align: "left",
-      width: "min-w-[180px]",
-    },
-    {
-      field: "unit_price",
-      label: "Unit Price",
-      align: "right",
-      width: "w-24",
-    },
-    {
-      field: "extended_price",
-      label: "Ext. Price",
-      align: "right",
-      width: "w-24",
-    },
+    { field: "description", label: "Description", align: "left", width: "min-w-[180px]" },
+    { field: "unit_price", label: "Unit Price", align: "right", width: "w-24" },
+    { field: "extended_price", label: "Ext. Price", align: "right", width: "w-24" },
     { field: "category", label: "Category", align: "left", width: "w-28" },
     { field: "account", label: "Account", align: "right", width: "w-20" },
   ];
@@ -215,11 +176,6 @@ export function LineItemsTable({
             <span className="ml-2 text-sm font-normal text-muted-foreground">
               ({lineItems.length})
             </span>
-            {dirtyRowIds.size > 0 && (
-              <span className="ml-2 text-xs font-medium text-amber-700">
-                {dirtyRowIds.size} unsaved row{dirtyRowIds.size === 1 ? "" : "s"}
-              </span>
-            )}
           </h3>
           <Button variant="outline" size="sm" onClick={addRow}>
             <Plus className="size-4" />
@@ -237,107 +193,86 @@ export function LineItemsTable({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12">#</TableHead>
-                {columns.map((column) => (
+                <TableHead className="w-10">#</TableHead>
+                {columns.map((col) => (
                   <TableHead
-                    key={column.field}
-                    className={cn(
-                      column.width,
-                      column.align === "right" && "text-right"
-                    )}
+                    key={col.field}
+                    className={`${col.width} ${col.align === "right" ? "text-right" : ""}`}
                   >
-                    {column.label}
+                    {col.label}
                   </TableHead>
                 ))}
                 <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {lineItems.map((item, rowIndex) => {
-                const isDirtyRow = dirtyRowIds.has(item.id);
+              {lineItems.map((item, rowIndex) => (
+                <TableRow key={item.id}>
+                  <TableCell className="text-muted-foreground">
+                    {item.sort_order}
+                  </TableCell>
+                  {columns.map((col) => {
+                    const isEditing =
+                      editingCell?.rowIndex === rowIndex &&
+                      editingCell?.field === col.field;
 
-                return (
-                  <TableRow key={item.id} className={cn(isDirtyRow && "bg-amber-50/50")}> 
-                    <TableCell className="text-muted-foreground">
-                      <div className="flex items-center gap-1.5">
-                        <span>{item.sort_order}</span>
-                        {isDirtyRow && (
-                          <span
-                            className="inline-flex h-2 w-2 rounded-full bg-amber-500"
-                            aria-label="Unsaved row"
-                            title="Unsaved row"
-                          />
-                        )}
-                      </div>
-                    </TableCell>
-                    {columns.map((column) => {
-                      const isEditing =
-                        editingCell?.rowIndex === rowIndex
-                        && editingCell.field === column.field;
-
-                      return (
-                        <TableCell
-                          key={column.field}
-                          className={cn(
-                            column.width,
-                            column.align === "right" && "text-right",
-                            "cursor-pointer"
-                          )}
-                          onClick={() => {
-                            if (!isEditing) {
-                              startEditing(rowIndex, column.field);
-                            }
-                          }}
-                        >
-                          {isEditing ? (
-                            <Input
-                              type={
-                                column.field === "quantity"
-                                || column.field === "unit_price"
-                                || column.field === "extended_price"
-                                || column.field === "account"
-                                  ? "number"
-                                  : "text"
-                              }
-                              step={
-                                column.field === "unit_price"
-                                || column.field === "extended_price"
-                                  ? "0.01"
-                                  : column.field === "quantity"
-                                    ? "0.001"
-                                    : undefined
-                              }
-                              value={editValue}
-                              onChange={(e) => setEditValue(e.target.value)}
-                              onBlur={commitEdit}
-                              onKeyDown={handleCellKeyDown}
-                              className="h-7 text-xs"
-                              autoFocus
-                            />
-                          ) : (
-                            <span className="text-sm">
-                              {getCellDisplayValue(item, column.field) || (
-                                <span className="text-muted-foreground/50">--</span>
-                              )}
-                            </span>
-                          )}
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => deleteRow(rowIndex)}
-                        aria-label={`Delete row ${item.sort_order}`}
-                        className="text-muted-foreground hover:text-destructive"
+                    return (
+                      <TableCell
+                        key={col.field}
+                        className={`${col.width} ${col.align === "right" ? "text-right" : ""} cursor-pointer`}
+                        onClick={() => {
+                          if (!isEditing) {
+                            startEditing(rowIndex, col.field);
+                          }
+                        }}
                       >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+                        {isEditing ? (
+                          <Input
+                            type={
+                              col.field === "quantity" ||
+                              col.field === "unit_price" ||
+                              col.field === "extended_price" ||
+                              col.field === "account"
+                                ? "number"
+                                : "text"
+                            }
+                            step={
+                              col.field === "unit_price" || col.field === "extended_price"
+                                ? "0.01"
+                                : col.field === "quantity"
+                                  ? "0.001"
+                                  : undefined
+                            }
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            onBlur={commitEdit}
+                            onKeyDown={handleCellKeyDown}
+                            className="h-7 text-xs"
+                            autoFocus
+                          />
+                        ) : (
+                          <span className="text-sm">
+                            {getCellDisplayValue(item, col.field) || (
+                              <span className="text-muted-foreground/50">--</span>
+                            )}
+                          </span>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => deleteRow(rowIndex)}
+                      aria-label={`Delete row ${item.sort_order}`}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
             <TableFooter>
               <TableRow>

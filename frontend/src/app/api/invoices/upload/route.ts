@@ -8,11 +8,10 @@ const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 type UploadResultItem = {
-  id: string | null;
-  file_id: string | null;
-  filename: string;
+  fileName: string;
+  invoiceId?: string;
   status: "queued" | "failed";
-  reason: string | null;
+  error?: string;
 };
 
 export async function POST(request: NextRequest) {
@@ -63,68 +62,38 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const fileIds = formData.getAll("file_ids").map((entry) => String(entry));
-
-  type ValidFileEntry = {
-    file: File;
-    fileId: string | null;
-  };
-
-  // ---------- Validate all files -----------
-  const validFiles: ValidFileEntry[] = [];
-  const results: UploadResultItem[] = [];
-  const errors: string[] = [];
-
-  for (let index = 0; index < files.length; index++) {
-    const entry = files[index];
-    const fileId = fileIds[index] ?? null;
-
+  // ---------- Validate all files upfront -----------
+  const validFiles: File[] = [];
+  for (const entry of files) {
     if (!(entry instanceof File)) {
-      const reason = "Each entry in 'files' must be a file";
-      results.push({
-        id: null,
-        file_id: fileId,
-        filename: `file-${index + 1}`,
-        status: "failed",
-        reason,
-      });
-      errors.push(reason);
-      continue;
+      return NextResponse.json(
+        { error: "Each entry in 'files' must be a file" },
+        { status: 400 }
+      );
     }
 
     if (entry.type !== "application/pdf") {
-      const reason = `File "${entry.name}" is not a PDF`;
-      results.push({
-        id: null,
-        file_id: fileId,
-        filename: entry.name,
-        status: "failed",
-        reason,
-      });
-      errors.push(reason);
-      continue;
+      return NextResponse.json(
+        { error: `File "${entry.name}" is not a PDF` },
+        { status: 400 }
+      );
     }
 
     if (entry.size > MAX_FILE_SIZE) {
-      const reason = `File "${entry.name}" exceeds the 10 MB size limit`;
-      results.push({
-        id: null,
-        file_id: fileId,
-        filename: entry.name,
-        status: "failed",
-        reason,
-      });
-      errors.push(reason);
-      continue;
+      return NextResponse.json(
+        { error: `File "${entry.name}" exceeds the 10 MB size limit` },
+        { status: 400 }
+      );
     }
 
-    validFiles.push({ file: entry, fileId });
+    validFiles.push(entry);
   }
 
-  // ---------- Process each valid file -----------
+  // ---------- Process each file -----------
   const createdIds: string[] = [];
+  const results: UploadResultItem[] = [];
 
-  for (const { file, fileId } of validFiles) {
+  for (const file of validFiles) {
     // 1. Generate UUID upfront (matches email intake pattern)
     const invoiceId = crypto.randomUUID();
     const storedPath = `invoices/${invoiceId}/${file.name}`;
@@ -134,14 +103,10 @@ export async function POST(request: NextRequest) {
     try {
       await uploadToGcs(storedPath, fileBuffer, "application/pdf");
     } catch (err) {
-      const reason = `Failed to upload "${file.name}": ${err instanceof Error ? err.message : String(err)}`;
-      errors.push(reason);
       results.push({
-        id: null,
-        file_id: fileId,
-        filename: file.name,
+        fileName: file.name,
         status: "failed",
-        reason,
+        error: `Failed to upload: ${err instanceof Error ? err.message : String(err)}`,
       });
       continue;
     }
@@ -162,14 +127,10 @@ export async function POST(request: NextRequest) {
       });
 
     if (insertError) {
-      const reason = `Failed to create record for "${file.name}": ${insertError.message}`;
-      errors.push(reason);
       results.push({
-        id: null,
-        file_id: fileId,
-        filename: file.name,
+        fileName: file.name,
         status: "failed",
-        reason,
+        error: `Failed to create invoice: ${insertError.message}`,
       });
       continue;
     }
@@ -183,14 +144,15 @@ export async function POST(request: NextRequest) {
     });
 
     if (jobError) {
-      const reason = `Failed to create processing job for "${file.name}": ${jobError.message}`;
-      errors.push(reason);
+      await supabase
+        .from("invoices")
+        .update({ status: "uploaded", error_message: `Failed to queue job: ${jobError.message}` })
+        .eq("id", invoiceId);
       results.push({
-        id: null,
-        file_id: fileId,
-        filename: file.name,
+        fileName: file.name,
+        invoiceId,
         status: "failed",
-        reason,
+        error: `Failed to create processing job: ${jobError.message}`,
       });
       continue;
     }
@@ -209,37 +171,36 @@ export async function POST(request: NextRequest) {
         .from("invoices")
         .update({ status: "uploaded" })
         .eq("id", invoiceId);
-      const reason = `Failed to queue "${file.name}" for processing: ${err instanceof Error ? err.message : String(err)}`;
-      errors.push(reason);
       results.push({
-        id: invoiceId,
-        file_id: fileId,
-        filename: file.name,
+        fileName: file.name,
+        invoiceId,
         status: "failed",
-        reason,
+        error: `Failed to publish processing event: ${err instanceof Error ? err.message : String(err)}`,
       });
       continue;
     }
 
-    results.push({
-      id: invoiceId,
-      file_id: fileId,
-      filename: file.name,
-      status: "queued",
-      reason: null,
-    });
     createdIds.push(invoiceId);
+    results.push({
+      fileName: file.name,
+      invoiceId,
+      status: "queued",
+    });
+  }
+
+  if (createdIds.length === 0) {
+    return NextResponse.json(
+      { error: "All uploads failed", results },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json(
     {
       uploaded: createdIds.length,
       invoiceIds: createdIds,
-      accepted: createdIds.length,
-      rejected: results.length - createdIds.length,
       results,
-      ...(errors.length > 0 ? { partial_errors: errors } : {}),
     },
-    { status: createdIds.length > 0 ? 201 : 200 }
+    { status: 201 }
   );
 }

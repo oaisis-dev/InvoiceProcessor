@@ -1,61 +1,80 @@
-# InvoiceProcessor Frontend
+# Invoice Intelligence Frontend
 
-Next.js App Router frontend for Invoice Intelligence. This UI handles upload + live processing status, invoice list filtering, and invoice review/correction workflows.
+Next.js App Router frontend for the end-to-end invoice workflow: upload, status tracking, review/correction, approval, and export.
+
+## Requirements
+
+- Node.js 22+
+- npm 10+
+
+## Environment Variables
+
+Create `frontend/.env.local` with the following values:
+
+```bash
+# Clerk auth
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
+CLERK_SECRET_KEY=
+CLERK_WEBHOOK_SECRET=
+
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+
+# Backend/API base (optional; defaults to http://localhost:8000)
+NEXT_PUBLIC_API_URL=http://localhost:8000
+
+# GCP integrations used by upload routes
+GCP_PROJECT_ID=
+GCS_BUCKET_NAME=
+PUBSUB_TOPIC=
+# Optional: local credential file path for Google SDK
+GOOGLE_APPLICATION_CREDENTIALS=
+```
 
 ## Local Development
+
+From `frontend/`:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-App runs at [http://localhost:3000](http://localhost:3000).
+App runs at `http://localhost:3000`.
 
-## Core User Workflows
+## Quality Gates
 
-### 1) Upload + Progress Tracking
-
-- Upload supports PDF files only, max 20 files per batch, max 10 MB per file.
-- The upload UI keeps per-file cards visible after submit (including mixed outcomes).
-- `POST /api/invoices/upload` response supports:
-  - Compatibility: `uploaded`, `invoiceIds`
-  - Per-file outcomes: `results[]` with `id`, `file_id`, `filename`, `status`, `reason`
-- Accepted files are polled through `GET /api/invoices/{id}/status` every 2s.
-- Polling stops on terminal status (`ready_for_review`, `failed`, `cancelled`, `approved`, `exported`), timeout, or repeated polling failure.
-- `ready_for_review` cards provide direct navigation to `/invoices/{id}`.
-
-### 2) All Invoices Filters
-
-`/invoices` supports URL-driven filters and pagination:
-
-- `status` (all 8 canonical statuses)
-- `search`
-- `vendor`
-- `source`
-- `duplicateStatus`
-- `dateFrom`
-- `dateTo`
-- `page`
-- `limit`
-
-Status labels and variants are centralized in `src/lib/invoice-status.ts` and shared between list + detail views.
-
-### 3) Invoice Review + Save UX
-
-- Review page uses a draft model with baseline snapshot + editable draft.
-- Inline metadata + line-item edits mark the page as dirty with visible unsaved indicators.
-- Save lifecycle is explicit: `idle`, `dirty`, `saving`, `saved`, `error`.
-- Save persists metadata and `line_items` in one request:
-  - `PUT /api/invoices/{id}` with a full `line_items` replacement payload.
-- Save success/error states are rendered inline in the review page (not only toasts).
-
-## Verification Commands
+From `frontend/`:
 
 ```bash
 npm test
 npm run lint
-rm -rf .next && npx tsc --noEmit
-rm -rf .next && npm run build
+npx tsc --noEmit
+npm run build
 ```
 
-If full-suite test timing is noisy on your machine, keep `npm test` as the primary gate (the repository uses a 15s Vitest timeout to reduce parallel-run flakes).
+## Workflow Behavior
+
+### Upload + Status Progression
+
+- Upload accepts PDF files only (`<=10MB` each, max `20` valid files per batch).
+- `POST /api/invoices/upload` returns:
+  - compatibility fields: `uploaded`, `invoiceIds`
+  - deterministic per-file `results[]` (`queued` or `failed` with reason)
+- UI renders per-file progress cards immediately from `results[]`.
+- For queued files with `invoiceId`, UI polls `GET /api/invoices/{id}/status` every 2 seconds.
+- Polling stops per file on terminal status or on polling failure/timeout with an inline fallback message.
+
+### Review + Correction Persistence
+
+- Invoice review page is side-by-side: PDF viewer + editable metadata/line-items.
+- Metadata edits and line-item edits are staged in one shared draft.
+- Save lifecycle is visible in UI:
+  - `Unsaved changes`
+  - `Saving changes...`
+  - `All changes saved`
+  - `Save failed`
+- `Save Changes` sends metadata + full `line_items` in one `PUT /api/invoices/{id}` request.
+- Approve/export/reject/retry actions remain available in the review action bar.

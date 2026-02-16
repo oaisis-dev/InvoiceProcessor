@@ -2,9 +2,9 @@ import type {
   Invoice,
   InvoiceLineItem,
   InvoiceStatus,
+  ProcessingStage,
   Location,
   Organization,
-  ProcessingStage,
   VendorRule,
 } from "@/types/database";
 
@@ -54,19 +54,23 @@ export type UploadResult = {
 };
 
 export type UploadResultItem = {
+  fileName?: string;
+  filename?: string;
+  invoiceId?: string | null;
   id?: string | null;
   file_id?: string | null;
-  filename: string;
-  status: InvoiceStatus;
+  status: InvoiceStatus | "queued" | "failed";
+  error?: string;
   reason?: string | null;
 };
 
-export type InvoiceStatusResult = {
+export type InvoiceStatusPayload = {
   id: string;
   status: InvoiceStatus;
-  processing_stage: ProcessingStage | null;
   progress: number | null;
+  processing_stage: ProcessingStage | null;
   error_message: string | null;
+  updated_at?: string;
 };
 
 /**
@@ -77,12 +81,12 @@ export async function uploadInvoices(
   fileIds?: string[]
 ): Promise<UploadResult> {
   const formData = new FormData();
-  files.forEach((file, index) => {
+  for (const [index, file] of files.entries()) {
     formData.append("files", file);
     if (fileIds?.[index]) {
       formData.append("file_ids", fileIds[index]);
     }
-  });
+  }
 
   const res = await fetch("/api/invoices/upload", {
     method: "POST",
@@ -94,15 +98,13 @@ export async function uploadInvoices(
 }
 
 /**
- * Fetch status details for an invoice, used for upload polling.
+ * Fetch current status/progress for an invoice.
  */
-export async function getInvoiceStatus(
-  id: string
-): Promise<InvoiceStatusResult> {
+export async function getInvoiceStatus(id: string): Promise<InvoiceStatusPayload> {
   const res = await fetch(`/api/invoices/${id}/status`, {
     method: "GET",
   });
-  return handleResponse<InvoiceStatusResult>(res);
+  return handleResponse<InvoiceStatusPayload>(res);
 }
 
 /**
@@ -150,13 +152,9 @@ export async function retryInvoice(id: string): Promise<void> {
 /**
  * Update invoice metadata (user corrections during review).
  */
-export type UpdateInvoicePayload = Partial<Invoice> & {
-  line_items?: Partial<InvoiceLineItem>[];
-};
-
 export async function updateInvoice(
   id: string,
-  data: UpdateInvoicePayload
+  data: Partial<Invoice> & { line_items?: Partial<InvoiceLineItem>[] }
 ): Promise<Invoice> {
   const res = await fetch(`/api/invoices/${id}`, {
     method: "PUT",
