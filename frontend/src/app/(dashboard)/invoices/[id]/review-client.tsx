@@ -22,13 +22,6 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
 
-  // Sync server data into local state when updated_at changes (after
-  // router.refresh()). React docs recommend this pattern over useEffect
-  // for adjusting state based on prop changes during render.
-  if (invoice.updated_at !== initialInvoice.updated_at) {
-    setInvoice(initialInvoice);
-  }
-
   const handleMetadataSave = useCallback(
     (updated: Invoice) => {
       setInvoice((prev) => ({ ...prev, ...updated }));
@@ -96,8 +89,8 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     []
   );
 
-  // No-op: router.refresh() in the actions bar triggers a server re-render,
-  // and the useEffect above syncs the new data (including duplicate_group) into state.
+  // No-op: router.refresh() in the actions bar causes the parent Server
+  // Component to remount this client component with fresh props.
   const handleDuplicateCheck = useCallback(() => {}, []);
 
   const totalMismatch = useMemo(() => {

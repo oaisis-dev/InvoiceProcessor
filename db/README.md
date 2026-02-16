@@ -20,6 +20,7 @@ Or paste each file's contents into the **Supabase Dashboard > SQL Editor** and e
 Run the `.down.sql` files in **reverse order**:
 
 ```bash
+psql "$DATABASE_URL" -f db/migrations/0008_dashboard_stats_rpc.down.sql
 psql "$DATABASE_URL" -f db/migrations/0007_dashboard_history_query_indexes.down.sql
 psql "$DATABASE_URL" -f db/migrations/0006_add_duplicate_detection.down.sql
 psql "$DATABASE_URL" -f db/migrations/0004_rebrand_to_oaisis.down.sql
@@ -37,11 +38,12 @@ psql "$DATABASE_URL" -f db/migrations/0004_rebrand_to_oaisis.down.sql
 | 0005 | `fix_processing_stage_constraint` | Fix `processing_stage` CHECK constraint to include `rotate_pdf`. |
 | 0006 | `add_duplicate_detection` | Duplicate detection: `duplicate_status`, `duplicate_of`, `duplicate_group_id` columns, lookup indexes, advisory lock functions, `duplicate_check` processing stage. |
 | 0007 | `dashboard_history_query_indexes` | Additive indexes for dashboard stats/recent invoices and deterministic processing-history pagination/filter paths. |
+| 0008 | `dashboard_stats_rpc` | Adds `get_dashboard_stats_aggregate()` RPC to return dashboard counters in a single org-scoped query. |
 
 ## Query Assumptions (Dashboard + History)
 
 - Dashboard and processing-history reads rely on Supabase RLS for org scoping; query helpers do not inject explicit `org_id` filters in application code.
-- Dashboard stats use count-only (`head: true`, `count: exact`) queries instead of full-row scans.
+- Dashboard stats use `get_dashboard_stats_aggregate()` RPC for single-roundtrip org-scoped aggregates.
 - Recent invoices query uses deterministic ordering: `uploaded_at DESC, id DESC`.
 - Processing history query uses deterministic ordering: `created_at DESC, id DESC`.
 - Indexes in migration `0007` support these exact read paths.

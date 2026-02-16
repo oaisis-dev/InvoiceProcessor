@@ -90,7 +90,11 @@ export default async function InvoiceReviewPage({
       </div>
 
       {/* Client-side interactive content */}
-      <InvoiceReviewClient invoice={invoice} pdfUrl={pdfUrl} />
+      <InvoiceReviewClient
+        key={invoice.updated_at}
+        invoice={invoice}
+        pdfUrl={pdfUrl}
+      />
     </div>
   );
 }

@@ -15,6 +15,7 @@ const mockStats: DashboardStats = {
   exported: 9,
   processed_today: 23,
   suspected_duplicates: 0,
+  email_invoices: 2,
 };
 
 const mockInvoices: Invoice[] = [
@@ -79,24 +80,20 @@ const mockInvoices: Invoice[] = [
 vi.mock("@/lib/queries/invoices", () => ({
   getDashboardStats: vi.fn(),
   getRecentInvoices: vi.fn(),
-  getInvoiceSourceCount: vi.fn(),
 }));
 
 import {
   getDashboardStats,
-  getInvoiceSourceCount,
   getRecentInvoices,
 } from "@/lib/queries/invoices";
 import DashboardPage from "./page";
 
 const mockedGetStats = vi.mocked(getDashboardStats);
 const mockedGetRecentInvoices = vi.mocked(getRecentInvoices);
-const mockedGetInvoiceSourceCount = vi.mocked(getInvoiceSourceCount);
 
 function setupMocks() {
   mockedGetStats.mockResolvedValue(mockStats);
   mockedGetRecentInvoices.mockResolvedValue(mockInvoices);
-  mockedGetInvoiceSourceCount.mockResolvedValue(2);
 }
 
 beforeEach(() => {
@@ -224,19 +221,12 @@ describe("DashboardPage", () => {
       expect(mockedGetRecentInvoices).toHaveBeenCalledWith(5);
     });
 
-    it("calls getInvoiceSourceCount for email count", async () => {
-      setupMocks();
-      await DashboardPage();
-
-      expect(mockedGetInvoiceSourceCount).toHaveBeenCalledWith("email");
-    });
   });
 
   describe("empty state", () => {
     it("renders empty state when no invoices", async () => {
       mockedGetStats.mockResolvedValue(mockStats);
       mockedGetRecentInvoices.mockResolvedValue([]);
-      mockedGetInvoiceSourceCount.mockResolvedValue(0);
       const Component = await DashboardPage();
       render(Component);
 
