@@ -121,8 +121,8 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     []
   );
 
-  // No-op: router.refresh() in the actions bar triggers a server re-render,
-  // and the useEffect above syncs the new data (including duplicate_group) into state.
+  // No-op: router.refresh() in the actions bar causes the parent Server
+  // Component to remount this client component with fresh props.
   const handleDuplicateCheck = useCallback(() => {}, []);
 
   const totalMismatch = useMemo(() => {

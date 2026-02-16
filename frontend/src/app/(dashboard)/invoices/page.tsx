@@ -90,9 +90,9 @@ export default async function InvoicesPage({
     <div className="flex flex-col gap-6">
       {/* Page header */}
       <div>
-        <h2 className="text-2xl font-semibold leading-8 tracking-wide text-foreground">
+        <h1 className="text-2xl font-semibold leading-8 tracking-wide text-foreground">
           All Invoices
-        </h2>
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           View and manage all invoices across your organization
         </p>
@@ -153,7 +153,6 @@ export default async function InvoicesPage({
                       <Link
                         href={`/invoices/${invoice.id}`}
                         className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
-                        tabIndex={-1}
                       >
                         {invoice.invoice_number ?? invoice.original_filename}
                       </Link>

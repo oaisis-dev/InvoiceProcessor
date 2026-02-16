@@ -463,7 +463,7 @@ export function UploadSection() {
               {uploadState === "uploading" ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Uploading...
+                  Uploading…
                 </>
               ) : (
                 <>

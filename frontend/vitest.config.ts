@@ -9,6 +9,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
     css: true,
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     testTimeout: 15_000,
   },
   resolve: {

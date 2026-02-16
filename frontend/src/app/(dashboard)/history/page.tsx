@@ -92,7 +92,6 @@ function HistoryRow({ job }: { job: ProcessingJobWithInvoice }) {
         <Link
           href={`/invoices/${job.invoice_id}`}
           className="hover:underline"
-          tabIndex={-1}
         >
           {job.invoice.invoice_number ?? job.invoice_id.slice(0, 8)}
         </Link>
