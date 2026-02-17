@@ -86,10 +86,11 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
 
     const el = containerRef.current;
 
-    // Check if canvas already exists (e.g. fast cache hit)
+    // If canvas already exists (e.g. fast cache hit), mark ready on next frame
+    // to avoid synchronous setState inside an effect body (react-hooks/set-state-in-effect).
     if (el.querySelector("canvas")) {
-      setIsReady(true);
-      return;
+      const raf = requestAnimationFrame(() => setIsReady(true));
+      return () => cancelAnimationFrame(raf);
     }
 
     const observer = new MutationObserver(() => {
