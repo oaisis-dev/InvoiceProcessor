@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { SettingsForm } from "./settings-form";
 import type { Organization } from "@/types/database";
@@ -65,23 +66,31 @@ describe("SettingsForm", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows per-location destination fields when mode is per_location", () => {
+  it("shows per-location destination fields when mode is per_location", async () => {
+    const user = userEvent.setup();
     render(<SettingsForm org={mockOrg} locations={mockLocations} />);
 
-    fireEvent.change(screen.getByLabelText("Routing Mode"), {
-      target: { value: "per_location" },
-    });
+    await user.click(screen.getByLabelText("Routing Mode"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "Per-location with fallback",
+      })
+    );
 
     expect(screen.getByLabelText("Downtown")).toBeInTheDocument();
     expect(screen.getByLabelText("Airport")).toBeInTheDocument();
   });
 
   it("saves routing payload to API", async () => {
+    const user = userEvent.setup();
     render(<SettingsForm org={mockOrg} locations={mockLocations} />);
 
-    fireEvent.change(screen.getByLabelText("Routing Mode"), {
-      target: { value: "per_location" },
-    });
+    await user.click(screen.getByLabelText("Routing Mode"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "Per-location with fallback",
+      })
+    );
     fireEvent.change(screen.getByLabelText("Organization Default Destination"), {
       target: { value: "gsheets://org-default" },
     });
@@ -124,4 +133,3 @@ describe("SettingsForm", () => {
     });
   });
 });
-

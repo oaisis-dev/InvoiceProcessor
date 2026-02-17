@@ -4,6 +4,14 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatStatusLabel, INVOICE_STATUSES } from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 
@@ -91,7 +99,7 @@ function SearchInput({
         className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
-      <input
+      <Input
         type="text"
         name="invoice_search"
         autoComplete="off"
@@ -101,7 +109,7 @@ function SearchInput({
         value={value}
         onChange={handleChange}
         disabled={disabled}
-        className="h-9 w-full rounded-md border border-input bg-transparent py-1 pl-10 pr-8 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        className="h-9 w-full py-1 pl-10 pr-8 text-sm text-foreground"
         aria-label="Search invoices"
       />
       {value && (
@@ -144,6 +152,17 @@ export function InvoiceFilters() {
   const currentDateFrom = searchParams.get("dateFrom") ?? "";
   const currentDateTo = searchParams.get("dateTo") ?? "";
   const urlSearch = searchParams.get("search") ?? "";
+  const normalizedStatus = STATUS_OPTIONS.some((opt) => opt.value === currentStatus)
+    ? currentStatus
+    : "all";
+  const normalizedSource = SOURCE_OPTIONS.some((opt) => opt.value === currentSource)
+    ? currentSource
+    : "all";
+  const normalizedDuplicateStatus = DUPLICATE_OPTIONS.some(
+    (opt) => opt.value === currentDuplicateStatus
+  )
+    ? currentDuplicateStatus
+    : "all";
 
   /** Build a new URL with updated params and navigate. */
   const updateParams = useCallback(
@@ -171,22 +190,22 @@ export function InvoiceFilters() {
   );
 
   const handleStatusChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
-      updateParams({ status: e.target.value });
+    (value: string) => {
+      updateParams({ status: value });
     },
     [updateParams]
   );
 
   const handleSourceChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
-      updateParams({ source: e.target.value });
+    (value: string) => {
+      updateParams({ source: value });
     },
     [updateParams]
   );
 
   const handleDuplicateChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
-      updateParams({ duplicateStatus: e.target.value });
+    (value: string) => {
+      updateParams({ duplicateStatus: value });
     },
     [updateParams]
   );
@@ -229,77 +248,86 @@ export function InvoiceFilters() {
         disabled={isPending}
       />
 
-      <input
+      <Input
         type="text"
         value={currentVendor}
         onChange={handleVendorChange}
         disabled={isPending}
         placeholder="Filter vendor..."
         aria-label="Filter by vendor"
-        className="h-9 min-w-[180px] rounded-md border border-input bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        className="h-9 min-w-[180px] px-3 text-sm text-foreground"
       />
 
       {/* Status filter */}
-      <select
-        name="invoice_status"
-        value={currentStatus}
-        onChange={handleStatusChange}
-        aria-label="Filter by status"
-        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-      >
-        {STATUS_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+      <Select value={normalizedStatus} onValueChange={handleStatusChange}>
+        <SelectTrigger
+          aria-label="Filter by status"
+          className="h-9 min-w-[170px]"
+        >
+          <SelectValue placeholder="All Statuses" />
+        </SelectTrigger>
+        <SelectContent>
+          {STATUS_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       {/* Source filter */}
-      <select
-        name="invoice_source"
-        value={currentSource}
-        onChange={handleSourceChange}
-        aria-label="Filter by source"
-        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-      >
-        {SOURCE_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+      <Select value={normalizedSource} onValueChange={handleSourceChange}>
+        <SelectTrigger
+          aria-label="Filter by source"
+          className="h-9 min-w-[140px]"
+        >
+          <SelectValue placeholder="All Sources" />
+        </SelectTrigger>
+        <SelectContent>
+          {SOURCE_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       {/* Duplicate status filter */}
-      <select
-        name="invoice_duplicate_status"
-        value={currentDuplicateStatus}
-        onChange={handleDuplicateChange}
-        aria-label="Filter by duplicate status"
-        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+      <Select
+        value={normalizedDuplicateStatus}
+        onValueChange={handleDuplicateChange}
       >
-        {DUPLICATE_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          aria-label="Filter by duplicate status"
+          className="h-9 min-w-[170px]"
+        >
+          <SelectValue placeholder="All Duplicates" />
+        </SelectTrigger>
+        <SelectContent>
+          {DUPLICATE_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-      <input
+      <Input
         type="date"
         value={currentDateFrom}
         onChange={handleDateFromChange}
         disabled={isPending}
         aria-label="Filter from invoice date"
-        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        className="h-9 px-3 text-sm text-foreground"
       />
 
-      <input
+      <Input
         type="date"
         value={currentDateTo}
         onChange={handleDateToChange}
         disabled={isPending}
         aria-label="Filter to invoice date"
-        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        className="h-9 px-3 text-sm text-foreground"
       />
     </div>
   );

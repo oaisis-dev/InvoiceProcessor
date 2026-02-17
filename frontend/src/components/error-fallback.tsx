@@ -34,10 +34,10 @@ export function ErrorFallback({
         >
           <TriangleAlert className="size-6 text-error" />
         </div>
-        <h2 className="text-base font-semibold text-foreground">
+        <h2 className="text-base font-semibold text-foreground text-balance">
           Something went wrong
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground text-pretty">
           {showDigest
             ? "An unexpected error occurred. Please try again."
             : "We ran into a problem loading this page. Please try again or return to the dashboard."}

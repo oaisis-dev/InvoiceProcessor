@@ -22,16 +22,10 @@ describe("SettingsNav", () => {
   });
 
   it("renders Lucide icons for each nav item", () => {
-    render(<SettingsNav />);
+    const { container } = render(<SettingsNav />);
 
-    // Each nav item should have an SVG icon
-    const navItems = screen.getAllByRole("link");
-    expect(navItems).toHaveLength(4);
-
-    navItems.forEach((item) => {
-      const svg = item.querySelector("svg");
-      expect(svg).toBeInTheDocument();
-    });
+    const icons = container.querySelectorAll("svg");
+    expect(icons).toHaveLength(4);
   });
 
   it("highlights the active nav item based on pathname", () => {
@@ -56,8 +50,8 @@ describe("SettingsNav", () => {
     expect(generalLink).toHaveAttribute("data-active", "false");
   });
 
-  it("has correct href attributes", () => {
-    render(<SettingsNav />);
+  it("has correct href attributes for enabled nav items", () => {
+    const { container } = render(<SettingsNav />);
 
     expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute(
       "href",
@@ -66,13 +60,29 @@ describe("SettingsNav", () => {
     expect(
       screen.getByRole("link", { name: /vendor rules/i })
     ).toHaveAttribute("href", "/settings/vendor-rules");
-    expect(
-      screen.getByRole("link", { name: /notifications/i })
-    ).toHaveAttribute("href", "/settings/notifications");
-    expect(screen.getByRole("link", { name: /security/i })).toHaveAttribute(
-      "href",
-      "/settings/security"
+    expect(screen.queryByRole("link", { name: /notifications/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /security/i })).toBeNull();
+
+    const disabledItems = container.querySelectorAll("[aria-disabled='true']");
+    expect(disabledItems).toHaveLength(2);
+  });
+
+  it("shows disabled state and tooltip triggers for coming-soon items", () => {
+    const { container } = render(<SettingsNav />);
+
+    expect(screen.getByText("Notifications")).toHaveAttribute(
+      "aria-disabled",
+      "true"
     );
+    expect(screen.getByText("Security")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+
+    const tooltipTriggers = container.querySelectorAll(
+      "[data-slot='tooltip-trigger']"
+    );
+    expect(tooltipTriggers).toHaveLength(2);
   });
 
   it("applies glass card styling to the nav container", () => {
