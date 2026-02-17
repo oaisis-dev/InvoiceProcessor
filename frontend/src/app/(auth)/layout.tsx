@@ -1,3 +1,5 @@
+import { PageTransition } from "@/components/ui/page-transition";
+
 export default function AuthLayout({
   children,
 }: {
@@ -22,7 +24,9 @@ export default function AuthLayout({
         className="absolute bottom-[56px] right-[56px] size-[432px] rounded-full bg-[var(--primary-05)] opacity-46 blur-[64px]"
       />
       {/* Centered content */}
-      <div className="relative z-10">{children}</div>
+      <div className="relative z-10">
+        <PageTransition>{children}</PageTransition>
+      </div>
     </main>
   );
 }
