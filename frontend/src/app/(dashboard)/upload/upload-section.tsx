@@ -41,12 +41,13 @@ interface QueuedFile {
 }
 
 type UploadState = "idle" | "uploading" | "error";
+type TrackedUploadStatus = InvoiceStatus | "skipped_duplicate";
 
 type TrackedUpload = {
   id: string;
   fileName: string;
   invoiceId?: string;
-  status: InvoiceStatus;
+  status: TrackedUploadStatus;
   progress: number;
   error?: string;
 };
@@ -72,7 +73,7 @@ function validateFile(file: File): string | null {
   return null;
 }
 
-function getDefaultProgress(status: InvoiceStatus): number {
+function getDefaultProgress(status: TrackedUploadStatus): number {
   switch (status) {
     case "uploaded":
       return 5;
@@ -86,13 +87,14 @@ function getDefaultProgress(status: InvoiceStatus): number {
       return 100;
     case "failed":
     case "cancelled":
+    case "skipped_duplicate":
       return 100;
     default:
       return 0;
   }
 }
 
-function resolveProgress(status: InvoiceStatus, progress?: number | null): number {
+function resolveProgress(status: TrackedUploadStatus, progress?: number | null): number {
   if (typeof progress === "number" && progress >= 0 && progress <= 100) {
     return progress;
   }
@@ -122,7 +124,11 @@ export function UploadSection() {
   const activeUploads = useMemo(
     () =>
       trackedUploads.filter(
-        (item) => !!item.invoiceId && !isTerminalStatus(item.status) && !item.error
+        (item) =>
+          !!item.invoiceId &&
+          item.status !== "skipped_duplicate" &&
+          !isTerminalStatus(item.status) &&
+          !item.error
       ),
     [trackedUploads]
   );
@@ -250,8 +256,16 @@ export function UploadSection() {
       );
 
       const failedCount = nextTracked.filter((item) => item.status === "failed").length;
+      const skippedCount = nextTracked.filter(
+        (item) => item.status === "skipped_duplicate"
+      ).length;
       if (failedCount > 0) {
         toast.error(`${failedCount} file${failedCount === 1 ? "" : "s"} failed to queue.`);
+      }
+      if (skippedCount > 0) {
+        toast.warning(
+          `${skippedCount} duplicate file${skippedCount === 1 ? "" : "s"} skipped.`
+        );
       }
     } catch (err) {
       setUploadState("error");

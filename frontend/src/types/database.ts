@@ -68,6 +68,8 @@ export type Location = {
   name: string;
   address: string | null;
   is_active: boolean;
+  intake_email?: string | null;
+  intake_enabled?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -77,6 +79,8 @@ export type User = {
   org_id: string;
   location_id: string | null;
   external_id: string;
+  clerk_dev_id?: string | null;
+  clerk_prod_id?: string | null;
   email: string;
   display_name: string | null;
   role: UserRole;
@@ -98,6 +102,7 @@ export type Invoice = {
   total_amount: number | null;
   original_filename: string;
   stored_path: string;
+  file_hash?: string | null;
   metadata: Record<string, unknown>;
   raw_text: string | null;
   confidence_scores: Record<string, unknown> | null;
@@ -176,6 +181,7 @@ export type AuditLog = {
 export type EmailIngestion = {
   id: string;
   org_id: string;
+  location_id?: string | null;
   message_id: string;
   from_email: string;
   subject: string;
@@ -226,6 +232,24 @@ export type InvoiceWithLineItems = Invoice & {
 
 export type ProcessingJobWithInvoice = ProcessingJob & {
   invoice: Pick<Invoice, "vendor_name" | "invoice_number" | "source">;
+};
+
+export type AuditActorSummary = {
+  id: string;
+  email: string | null;
+  display_name: string | null;
+};
+
+export type AuditChangePayload = Record<string, unknown> | null;
+
+export type InvoiceHistoryEntry = {
+  id: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  changes: AuditChangePayload;
+  created_at: string;
+  actor: AuditActorSummary | null;
 };
 
 export type EmailAttachmentWithInvoice = EmailAttachment & {

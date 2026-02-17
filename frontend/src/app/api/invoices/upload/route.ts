@@ -1,40 +1,33 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
+import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  assertLocationAccess,
+  forbiddenResponse,
+  requireAuthContext,
+} from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 import { uploadToGcs } from "@/lib/gcp/storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const DEDUPE_WINDOW_HOURS = 72;
 
 type UploadResultItem = {
   fileName: string;
+  fileId?: string;
   invoiceId?: string;
-  status: "queued" | "failed";
+  status: "queued" | "failed" | "skipped_duplicate";
+  duplicateOf?: string;
   error?: string;
 };
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
-
-  const supabase = await createServerClient();
-
-  // ---------- Look up internal user & org -----------
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("id, org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (userError || !user) {
-    return NextResponse.json(
-      { error: "User not found in database" },
-      { status: 403 }
-    );
-  }
+  const { context } = authResult;
 
   // ---------- Parse multipart form data -----------
   let formData: FormData;
@@ -89,22 +82,98 @@ export async function POST(request: NextRequest) {
     validFiles.push(entry);
   }
 
+  const requestLocationId = formData.get("location_id");
+  const targetLocationId =
+    typeof requestLocationId === "string" && requestLocationId.trim()
+      ? requestLocationId.trim()
+      : context.locationId;
+
+  if (!targetLocationId) {
+    return forbiddenResponse(
+      "LOCATION_SCOPE_REQUIRED",
+      "A location_id is required for invoice uploads."
+    );
+  }
+
+  const locationError = assertLocationAccess(context, targetLocationId);
+  if (locationError) {
+    return locationError;
+  }
+
+  const fileIds = formData
+    .getAll("file_ids")
+    .filter((entry): entry is string => typeof entry === "string");
+  const dedupeCutoff = new Date(
+    Date.now() - DEDUPE_WINDOW_HOURS * 60 * 60 * 1000
+  ).toISOString();
+
   // ---------- Process each file -----------
   const createdIds: string[] = [];
   const results: UploadResultItem[] = [];
 
-  for (const file of validFiles) {
+  for (const [index, file] of validFiles.entries()) {
+    const clientFileId = fileIds[index];
+
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    const fileHash = createHash("sha256").update(fileBuffer).digest("hex");
+
+    const { data: duplicateRows, error: duplicateLookupError } =
+      await context.supabase
+        .from("invoices")
+        .select("id")
+        .eq("org_id", context.orgId)
+        .eq("location_id", targetLocationId)
+        .eq("file_hash", fileHash)
+        .gte("uploaded_at", dedupeCutoff)
+        .order("uploaded_at", { ascending: false })
+        .limit(1);
+
+    if (duplicateLookupError) {
+      results.push({
+        fileName: file.name,
+        fileId: clientFileId,
+        status: "failed",
+        error: `Failed duplicate lookup: ${duplicateLookupError.message}`,
+      });
+      continue;
+    }
+
+    const duplicateOf = duplicateRows?.[0]?.id as string | undefined;
+    if (duplicateOf) {
+      results.push({
+        fileName: file.name,
+        fileId: clientFileId,
+        status: "skipped_duplicate",
+        duplicateOf,
+      });
+
+      await writeAuditLog({
+        context,
+        action: "invoice_upload_skipped_duplicate",
+        resourceType: "invoice",
+        resourceId: duplicateOf,
+        changes: {
+          file_name: file.name,
+          duplicate_of: duplicateOf,
+          location_id: targetLocationId,
+          file_hash: fileHash,
+          source: "web_upload",
+        },
+      });
+      continue;
+    }
+
     // 1. Generate UUID upfront (matches email intake pattern)
     const invoiceId = crypto.randomUUID();
     const storedPath = `invoices/${invoiceId}/${file.name}`;
 
     // 2. Upload PDF to GCS
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
     try {
       await uploadToGcs(storedPath, fileBuffer, "application/pdf");
     } catch (err) {
       results.push({
         fileName: file.name,
+        fileId: clientFileId,
         status: "failed",
         error: `Failed to upload: ${err instanceof Error ? err.message : String(err)}`,
       });
@@ -112,16 +181,18 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Insert invoice record with pre-generated UUID
-    const { error: insertError } = await supabase
+    const { error: insertError } = await context.supabase
       .from("invoices")
       .insert({
         id: invoiceId,
-        org_id: user.org_id,
+        org_id: context.orgId,
+        location_id: targetLocationId,
         status: "queued",
         source: "web_upload",
         original_filename: file.name,
         stored_path: storedPath,
-        uploaded_by: user.id,
+        uploaded_by: context.appUserId,
+        file_hash: fileHash,
         metadata: {},
         progress: 0,
       });
@@ -129,6 +200,7 @@ export async function POST(request: NextRequest) {
     if (insertError) {
       results.push({
         fileName: file.name,
+        fileId: clientFileId,
         status: "failed",
         error: `Failed to create invoice: ${insertError.message}`,
       });
@@ -136,20 +208,23 @@ export async function POST(request: NextRequest) {
     }
 
     // 4. Create processing_jobs record
-    const { error: jobError } = await supabase.from("processing_jobs").insert({
+    const { error: jobError } = await context.supabase
+      .from("processing_jobs")
+      .insert({
       invoice_id: invoiceId,
       attempt: 1,
       status: "pending",
       metadata: {},
-    });
+      });
 
     if (jobError) {
-      await supabase
+      await context.supabase
         .from("invoices")
         .update({ status: "uploaded", error_message: `Failed to queue job: ${jobError.message}` })
         .eq("id", invoiceId);
       results.push({
         fileName: file.name,
+        fileId: clientFileId,
         invoiceId,
         status: "failed",
         error: `Failed to create processing job: ${jobError.message}`,
@@ -161,18 +236,19 @@ export async function POST(request: NextRequest) {
     try {
       await publishInvoiceProcessing({
         invoice_id: invoiceId,
-        org_id: user.org_id,
+        org_id: context.orgId,
         attempt: 1,
         source: "web_upload",
       });
     } catch (err) {
       // Revert status so UI shows it wasn't queued
-      await supabase
+      await context.supabase
         .from("invoices")
         .update({ status: "uploaded" })
         .eq("id", invoiceId);
       results.push({
         fileName: file.name,
+        fileId: clientFileId,
         invoiceId,
         status: "failed",
         error: `Failed to publish processing event: ${err instanceof Error ? err.message : String(err)}`,
@@ -180,27 +256,52 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
+    await writeAuditLog({
+      context,
+      action: "invoice_uploaded",
+      resourceType: "invoice",
+      resourceId: invoiceId,
+      changes: {
+        file_name: file.name,
+        location_id: targetLocationId,
+        file_hash: fileHash,
+        source: "web_upload",
+      },
+    });
+
     createdIds.push(invoiceId);
     results.push({
       fileName: file.name,
+      fileId: clientFileId,
       invoiceId,
       status: "queued",
     });
   }
 
-  if (createdIds.length === 0) {
+  const skippedCount = results.filter(
+    (result) => result.status === "skipped_duplicate"
+  ).length;
+  const failedCount = results.filter(
+    (result) => result.status === "failed"
+  ).length;
+
+  if (createdIds.length === 0 && skippedCount === 0) {
     return NextResponse.json(
       { error: "All uploads failed", results },
       { status: 500 }
     );
   }
 
+  const responseStatus = createdIds.length > 0 ? 201 : 200;
+
   return NextResponse.json(
     {
       uploaded: createdIds.length,
+      skipped_duplicates: skippedCount,
+      failed: failedCount,
       invoiceIds: createdIds,
       results,
     },
-    { status: 201 }
+    { status: responseStatus }
   );
 }

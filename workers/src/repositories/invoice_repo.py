@@ -123,6 +123,8 @@ class InvoiceRepository:
         stored_path: str,
         source: str,
         status: str = InvoiceStatus.queued.value,
+        location_id: str | None = None,
+        file_hash: str | None = None,
     ) -> None:
         """Insert a new invoice row (used by email intake)."""
         now = datetime.now(UTC).isoformat()
@@ -135,8 +137,35 @@ class InvoiceRepository:
             "status": status,
             "uploaded_at": now,
         }
+        if location_id is not None:
+            data["location_id"] = location_id
+        if file_hash is not None:
+            data["file_hash"] = file_hash
         self._db.client.table(TABLE).insert(data).execute()
         logger.info("Inserted invoice %s (source=%s)", invoice_id, source)
+
+    def find_recent_by_file_hash(
+        self,
+        org_id: str,
+        location_id: str,
+        file_hash: str,
+        uploaded_after: str,
+    ) -> str | None:
+        query = (
+            self._db.client.table(TABLE)
+            .select("id")
+            .eq("org_id", org_id)
+            .eq("location_id", location_id)
+            .eq("file_hash", file_hash)
+            .gte("uploaded_at", uploaded_after)
+            .order("uploaded_at", desc=True)
+            .limit(1)
+        )
+        response = query.execute()
+        rows: list[dict[str, Any]] = response.data or []  # type: ignore[assignment]
+        if not rows:
+            return None
+        return rows[0].get("id")
 
     # ---- Duplicate detection methods ----------------------------------------
 
@@ -229,6 +258,7 @@ class InvoiceRepository:
             source=row["source"],
             original_filename=row["original_filename"],
             stored_path=row["stored_path"],
+            file_hash=row.get("file_hash"),
             location_id=row.get("location_id"),
             processing_stage=row.get("processing_stage"),
             vendor_name=row.get("vendor_name"),

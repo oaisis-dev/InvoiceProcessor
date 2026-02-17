@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
+import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
 /**
  * Compute a stable lock key from the composite business key.
@@ -41,39 +41,34 @@ export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
   const { id } = await params;
-  const supabase = await createServerClient();
-
-  // ---------- Look up internal user -----------
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("id, org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (userError || !user) {
-    return NextResponse.json(
-      { error: "User not found in database" },
-      { status: 403 }
-    );
-  }
+  const supabase = context.supabase;
 
   // ---------- Fetch invoice (RLS scoped) -----------
   const { data: invoice, error: fetchError } = await supabase
     .from("invoices")
     .select(
-      "id, org_id, vendor_name, invoice_number, status, duplicate_status, duplicate_group_id, uploaded_at"
+      "id, org_id, location_id, vendor_name, invoice_number, status, duplicate_status, duplicate_group_id, uploaded_at"
     )
     .eq("id", id)
     .single();
 
   if (fetchError || !invoice) {
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+  }
+
+  const locationError = assertLocationAccess(
+    context,
+    (invoice.location_id as string | null) ?? null
+  );
+  if (locationError) {
+    return locationError;
   }
 
   if (!invoice.vendor_name || !invoice.invoice_number) {
@@ -121,13 +116,13 @@ export async function POST(
         .eq("id", id);
 
       // Audit log
-      await adminSupabase.from("audit_logs").insert({
-        org_id: user.org_id,
-        user_id: user.id,
-        action: "duplicate_check_manual",
-        resource_type: "invoice",
-        resource_id: id,
+      await writeAuditLog({
+        context,
+        action: "invoice_corrected",
+        resourceType: "invoice",
+        resourceId: id,
         changes: {
+          correction_type: "duplicate_check_manual",
           previous_duplicate_status: invoice.duplicate_status,
           result: "none",
           match_count: 0,
@@ -187,13 +182,13 @@ export async function POST(
     }
 
     // Audit log
-    await adminSupabase.from("audit_logs").insert({
-      org_id: user.org_id,
-      user_id: user.id,
-      action: "duplicate_check_manual",
-      resource_type: "invoice",
-      resource_id: id,
+    await writeAuditLog({
+      context,
+      action: "invoice_corrected",
+      resourceType: "invoice",
+      resourceId: id,
       changes: {
+        correction_type: "duplicate_check_manual",
         previous_duplicate_status: invoice.duplicate_status,
         result: "suspected",
         match_count: matchList.length,

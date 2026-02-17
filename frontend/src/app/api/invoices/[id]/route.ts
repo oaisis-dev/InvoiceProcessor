@@ -1,24 +1,27 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  assertLocationAccess,
+  assertRole,
+  requireAuthContext,
+} from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
-/** Statuses that allow manual edits. */
+/** Statuses that allow manual field edits. */
 const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
   const { id } = await params;
-  const supabase = await createServerClient();
+  const supabase = context.supabase;
 
-  // ---------- Parse body -----------
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -26,10 +29,9 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  // ---------- Fetch current invoice (RLS scoped) -----------
   const { data: existing, error: fetchError } = await supabase
     .from("invoices")
-    .select("id, status, org_id")
+    .select("id, status, location_id")
     .eq("id", id)
     .single();
 
@@ -37,7 +39,37 @@ export async function PUT(
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  if (!EDITABLE_STATUSES.has(existing.status)) {
+  const locationError = assertLocationAccess(
+    context,
+    (existing.location_id as string | null) ?? null
+  );
+  if (locationError) {
+    return locationError;
+  }
+
+  const shouldCancelInvoice = body.status === "cancelled";
+  if (body.status !== undefined && !shouldCancelInvoice) {
+    return NextResponse.json(
+      {
+        error:
+          'Only status transition supported by this route is "cancelled".',
+      },
+      { status: 400 }
+    );
+  }
+
+  if (shouldCancelInvoice) {
+    const roleError = assertRole(context, ["admin", "manager"]);
+    if (roleError) {
+      return roleError;
+    }
+    if (existing.status === "cancelled") {
+      return NextResponse.json(
+        { error: "Invoice is already cancelled" },
+        { status: 400 }
+      );
+    }
+  } else if (!EDITABLE_STATUSES.has(existing.status)) {
     return NextResponse.json(
       {
         error: `Invoice cannot be edited in status "${existing.status}". Allowed: ${[...EDITABLE_STATUSES].join(", ")}`,
@@ -46,7 +78,6 @@ export async function PUT(
     );
   }
 
-  // ---------- Build update payload (whitelist allowed fields) -----------
   const allowedFields = [
     "vendor_name",
     "invoice_number",
@@ -61,14 +92,21 @@ export async function PUT(
     }
   }
 
-  if (Object.keys(updates).length === 0 && !("line_items" in body)) {
+  if (shouldCancelInvoice) {
+    updates.status = "cancelled";
+    if (typeof body.rejection_note === "string") {
+      updates.rejection_note = body.rejection_note.trim();
+    }
+  }
+
+  const lineItemsProvided = "line_items" in body && Array.isArray(body.line_items);
+  if (Object.keys(updates).length === 0 && !lineItemsProvided) {
     return NextResponse.json(
       { error: "No valid fields to update" },
       { status: 400 }
     );
   }
 
-  // ---------- Update invoice -----------
   if (Object.keys(updates).length > 0) {
     const { error: updateError } = await supabase
       .from("invoices")
@@ -83,10 +121,7 @@ export async function PUT(
     }
   }
 
-  // ---------- Handle line items -----------
-  if ("line_items" in body && Array.isArray(body.line_items)) {
-    // Replace all line items for this invoice
-    // Delete existing then insert new ones
+  if (lineItemsProvided) {
     const { error: deleteError } = await supabase
       .from("invoice_line_items")
       .delete()
@@ -131,30 +166,19 @@ export async function PUT(
     }
   }
 
-  // ---------- Audit log (admin client to bypass RLS) -----------
-  const adminSupabase = createAdminClient();
+  await writeAuditLog({
+    context,
+    action: "invoice_corrected",
+    resourceType: "invoice",
+    resourceId: id,
+    changes: {
+      previous_status: existing.status,
+      new_status: shouldCancelInvoice ? "cancelled" : existing.status,
+      updated_fields: Object.keys(updates),
+      line_items_replaced: lineItemsProvided,
+    },
+  });
 
-  const { data: user } = await supabase
-    .from("users")
-    .select("id, org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (user) {
-    await adminSupabase.from("audit_logs").insert({
-      org_id: user.org_id,
-      user_id: user.id,
-      action: "invoice_updated",
-      resource_type: "invoice",
-      resource_id: id,
-      changes: {
-        updated_fields: Object.keys(updates),
-        line_items_replaced: "line_items" in body,
-      },
-    });
-  }
-
-  // ---------- Return updated invoice -----------
   const { data: updated, error: refetchError } = await supabase
     .from("invoices")
     .select("*")

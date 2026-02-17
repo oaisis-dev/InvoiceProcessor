@@ -1,20 +1,24 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { assertRole, requireAuthContext } from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
+  }
+  const { context } = authResult;
+
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    return roleError;
   }
 
   const { id } = await params;
-  const supabase = await createServerClient();
 
-  // ---------- Parse body -----------
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -22,10 +26,9 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  // ---------- Verify rule exists (RLS ensures org scoping) -----------
-  const { data: existing, error: fetchError } = await supabase
+  const { data: existing, error: fetchError } = await context.supabase
     .from("vendor_rules")
-    .select("id")
+    .select("id, vendor_name, is_active")
     .eq("id", id)
     .single();
 
@@ -36,7 +39,6 @@ export async function PUT(
     );
   }
 
-  // ---------- Build update payload (whitelist allowed fields) -----------
   const allowedFields = [
     "vendor_name",
     "is_active",
@@ -59,8 +61,7 @@ export async function PUT(
     );
   }
 
-  // ---------- Update -----------
-  const { data: updated, error: updateError } = await supabase
+  const { data: updated, error: updateError } = await context.supabase
     .from("vendor_rules")
     .update(updates)
     .eq("id", id)
@@ -74,25 +75,39 @@ export async function PUT(
     );
   }
 
+  await writeAuditLog({
+    context,
+    action: "vendor_rule_updated",
+    resourceType: "vendor_rule",
+    resourceId: id,
+    changes: {
+      previous_vendor_name: existing.vendor_name,
+      updated_fields: Object.keys(updates),
+    },
+  });
+
   return NextResponse.json(updated);
 }
 
 export async function DELETE(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
+  }
+  const { context } = authResult;
+
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    return roleError;
   }
 
   const { id } = await params;
-  const supabase = await createServerClient();
-
-  // ---------- Verify rule exists (RLS ensures org scoping) -----------
-  const { data: existing, error: fetchError } = await supabase
+  const { data: existing, error: fetchError } = await context.supabase
     .from("vendor_rules")
-    .select("id")
+    .select("id, vendor_name")
     .eq("id", id)
     .single();
 
@@ -103,8 +118,7 @@ export async function DELETE(
     );
   }
 
-  // ---------- Delete -----------
-  const { error: deleteError } = await supabase
+  const { error: deleteError } = await context.supabase
     .from("vendor_rules")
     .delete()
     .eq("id", id);
@@ -115,6 +129,16 @@ export async function DELETE(
       { status: 500 }
     );
   }
+
+  await writeAuditLog({
+    context,
+    action: "vendor_rule_deleted",
+    resourceType: "vendor_rule",
+    resourceId: id,
+    changes: {
+      vendor_name: existing.vendor_name,
+    },
+  });
 
   return NextResponse.json({ success: true }, { status: 200 });
 }
