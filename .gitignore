@@ -49,6 +49,7 @@ frontend/.env*.local
 *.swo
 *~
 .claude/
+.ralphy/
 
 # ==============================
 # OS

@@ -3,6 +3,71 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from pydantic import BaseModel, Field
+
+# ---------------------------------------------------------------------------
+# Pydantic schemas for Gemini structured output
+# ---------------------------------------------------------------------------
+
+
+class LineItemSchema(BaseModel):
+    """Schema for a single invoice line item — keys match DB column names."""
+
+    quantity: float | None = Field(None, description="Ordered/delivered quantity")
+    pack: float | None = Field(None, description="Pack count")
+    size: str | None = Field(None, description="Size value")
+    unit: str | None = Field(None, description="Unit of measure (LB, OZ, CS, EA, GAL)")
+    description: str | None = Field(None, description="Product description")
+    item_code: str | None = Field(None, description="Vendor product/item code")
+    unit_price: float | None = Field(None, description="Price per unit")
+    extended_price: float | None = Field(None, description="Total line price")
+
+
+class InvoiceInfoSchema(BaseModel):
+    number: str | None = None
+    date: str | None = None
+    due_date: str | None = None
+    purchase_order: str | None = None
+    subtotal: str | None = None
+    misc_charges: str | None = None
+    tax: str | None = None
+    total: str | None = None
+    terms: str | None = None
+    manifest_number: str | None = None
+    delivery_type: str | None = None
+    driver: str | None = None
+
+
+class VendorInfoSchema(BaseModel):
+    name: str | None = None
+    id: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    additional_info: str | None = None
+    remit_to: str | None = None
+
+
+class CustomerInfoSchema(BaseModel):
+    name: str | None = None
+    id: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    additional_info: str | None = None
+
+
+class InvoiceExtractionSchema(BaseModel):
+    """Top-level schema passed to Gemini via response_schema."""
+
+    invoice_information: InvoiceInfoSchema
+    vendor_information: VendorInfoSchema
+    customer_information: CustomerInfoSchema
+    line_items: list[LineItemSchema]
+
+
+# ---------------------------------------------------------------------------
+# Existing dataclass contract (unchanged — used by pipeline steps)
+# ---------------------------------------------------------------------------
+
 
 @dataclass
 class ExtractionResult:

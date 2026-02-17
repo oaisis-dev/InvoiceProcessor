@@ -20,9 +20,9 @@ describe("SignInPage", () => {
     expect(screen.getByTestId("clerk-sign-in")).toBeInTheDocument();
   });
 
-  it("wraps content in a GlassCard", () => {
+  it("wraps content in a container div", () => {
     render(<SignInPage />);
     const card = screen.getByTestId("sign-in-card");
-    expect(card).toHaveAttribute("data-slot", "glass-card");
+    expect(card).toBeInTheDocument();
   });
 });

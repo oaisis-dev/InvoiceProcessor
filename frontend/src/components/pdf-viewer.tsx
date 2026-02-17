@@ -2,14 +2,21 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Loader2,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-// Dynamic imports with SSR disabled — required for react-pdf
-// Configure worker inline during the import to avoid race conditions
-const ReactPdfModule = dynamic(
+// Dynamic imports with SSR disabled — required for react-pdf.
+// No per-component loading fallbacks here; we use a single overlay approach instead.
+const Document = dynamic(
   () =>
     import("react-pdf").then((m) => {
       m.pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -20,7 +27,6 @@ const ReactPdfModule = dynamic(
     }),
   { ssr: false }
 );
-const Document = ReactPdfModule;
 
 const Page = dynamic(
   () => import("react-pdf").then((m) => m.Page),
@@ -32,13 +38,9 @@ interface PdfViewerProps {
   className?: string;
 }
 
-function PdfLoadingSkeleton() {
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <Skeleton className="aspect-[8.5/11] w-full max-w-[600px] rounded-lg" />
-    </div>
-  );
-}
+const ZOOM_STEP = 0.25;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 3;
 
 function PdfPlaceholder() {
   return (
@@ -55,9 +57,12 @@ function PdfPlaceholder() {
 export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasError, setHasError] = useState<boolean>(false);
   const [containerWidth, setContainerWidth] = useState<number>(0);
+  const [rotation, setRotation] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1);
+  // Single loading flag — stays false until a <canvas> is actually painted in the container.
+  const [isReady, setIsReady] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Measure container width for responsive rendering
@@ -67,7 +72,6 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
 
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        // Subtract border/padding (2px border each side)
         setContainerWidth(Math.floor(entry.contentRect.width));
       }
     });
@@ -75,18 +79,41 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
     return () => observer.disconnect();
   }, []);
 
+  // Watch for the <canvas> element that react-pdf injects when the page is rendered.
+  // This is more reliable than onRenderSuccess through the next/dynamic wrapper.
+  useEffect(() => {
+    if (isReady || !containerRef.current) return;
+
+    const el = containerRef.current;
+
+    // If canvas already exists (e.g. fast cache hit), mark ready on next frame
+    // to avoid synchronous setState inside an effect body (react-hooks/set-state-in-effect).
+    if (el.querySelector("canvas")) {
+      const raf = requestAnimationFrame(() => setIsReady(true));
+      return () => cancelAnimationFrame(raf);
+    }
+
+    const observer = new MutationObserver(() => {
+      if (el.querySelector("canvas")) {
+        setIsReady(true);
+        observer.disconnect();
+      }
+    });
+
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [isReady]);
+
   const onDocumentLoadSuccess = useCallback(
     ({ numPages: total }: { numPages: number }) => {
       setNumPages(total);
       setCurrentPage(1);
-      setIsLoading(false);
       setHasError(false);
     },
     []
   );
 
   const onDocumentLoadError = useCallback(() => {
-    setIsLoading(false);
     setHasError(true);
   }, []);
 
@@ -97,6 +124,18 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   const goToNextPage = useCallback(() => {
     setCurrentPage((prev) => Math.min(numPages, prev + 1));
   }, [numPages]);
+
+  const handleRotate = useCallback(() => {
+    setRotation((prev) => (prev + 90) % 360);
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setZoom((prev) => Math.min(ZOOM_MAX, prev + ZOOM_STEP));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoom((prev) => Math.max(ZOOM_MIN, prev - ZOOM_STEP));
+  }, []);
 
   if (!fileUrl) {
     return (
@@ -122,31 +161,46 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
         <>
           <div
             ref={containerRef}
-            className="relative overflow-hidden rounded-lg border border-border bg-white"
+            className="relative overflow-auto rounded-lg border border-border bg-white"
           >
-            {isLoading && <PdfLoadingSkeleton />}
+            {/* Loading overlay — sits on the white card until the page renders */}
+            {!isReady && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-white">
+                <div className="flex flex-col items-center gap-3">
+                  <Loader2 className="size-8 animate-spin text-muted-foreground/60" />
+                  <p className="text-sm font-medium text-muted-foreground/60">
+                    Loading PDF...
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Invisible until ready — react-pdf renders underneath the overlay */}
             <Document
               file={fileUrl}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
-              loading={<PdfLoadingSkeleton />}
               className="flex justify-center"
             >
               {containerWidth > 0 && (
                 <Page
                   pageNumber={currentPage}
-                  width={containerWidth}
+                  width={containerWidth * zoom}
+                  rotate={rotation}
                   renderAnnotationLayer={false}
                   renderTextLayer={false}
-                  loading={<PdfLoadingSkeleton />}
                 />
               )}
             </Document>
+
+            {/* Give the container a minimum height while loading so the overlay is visible */}
+            {!isReady && <div className="aspect-[8.5/11] w-full" />}
           </div>
 
-          {/* Page navigation */}
+          {/* Controls toolbar */}
           {numPages > 0 && (
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex items-center justify-center gap-1">
+              {/* Page navigation */}
               <Button
                 variant="outline"
                 size="icon-sm"
@@ -156,7 +210,7 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
               >
                 <ChevronLeft className="size-4" />
               </Button>
-              <span className="text-sm text-muted-foreground tabular-nums">
+              <span className="min-w-[5.5rem] text-center text-sm text-muted-foreground tabular-nums">
                 Page {currentPage} of {numPages}
               </span>
               <Button
@@ -167,6 +221,45 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
                 aria-label="Next page"
               >
                 <ChevronRight className="size-4" />
+              </Button>
+
+              {/* Divider */}
+              <div className="mx-2 h-5 w-px bg-border" />
+
+              {/* Zoom controls */}
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={handleZoomOut}
+                disabled={zoom <= ZOOM_MIN}
+                aria-label="Zoom out"
+              >
+                <ZoomOut className="size-4" />
+              </Button>
+              <span className="min-w-[3rem] text-center text-sm text-muted-foreground tabular-nums">
+                {Math.round(zoom * 100)}%
+              </span>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={handleZoomIn}
+                disabled={zoom >= ZOOM_MAX}
+                aria-label="Zoom in"
+              >
+                <ZoomIn className="size-4" />
+              </Button>
+
+              {/* Divider */}
+              <div className="mx-2 h-5 w-px bg-border" />
+
+              {/* Rotate */}
+              <Button
+                variant="outline"
+                size="icon-sm"
+                onClick={handleRotate}
+                aria-label="Rotate 90 degrees"
+              >
+                <RotateCw className="size-4" />
               </Button>
             </div>
           )}

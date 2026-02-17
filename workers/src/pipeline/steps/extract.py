@@ -14,6 +14,33 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+# LLMs may return variant key names; normalise to DB column names.
+_FIELD_ALIASES: dict[str, str] = {
+    "qty": "quantity",
+    "code": "item_code",
+    "product_code": "item_code",
+    "price": "unit_price",
+}
+
+
+def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
+    """Remap known LLM aliases and coerce quantity to a number."""
+    item: dict[str, Any] = {}
+    for key, value in raw.items():
+        canonical = _FIELD_ALIASES.get(key, key)
+        item[canonical] = value
+
+    # Ensure quantity is numeric (LLMs sometimes return strings like "2" or "2x")
+    q = item.get("quantity")
+    if q is not None and not isinstance(q, (int, float)):
+        try:
+            item["quantity"] = float(str(q).replace(",", "").rstrip("xX"))
+        except (ValueError, TypeError):
+            logger.warning("Could not parse quantity value: %s", q)
+            item["quantity"] = None
+
+    return item
+
 # Common date formats the LLM might return
 _DATE_FORMATS = [
     "%d - %b - %Y",   # 05 - Feb - 2025
@@ -95,10 +122,11 @@ class ExtractStep:
             total_amount=total_amount,
         )
 
-        # Persist line items
+        # Persist line items (normalise LLM key names first)
         if result.line_items:
             items_with_order = []
-            for i, item in enumerate(result.line_items):
+            for i, raw_item in enumerate(result.line_items):
+                item = _normalise_line_item(raw_item)
                 item["sort_order"] = i + 1
                 items_with_order.append(item)
             self._line_item_repo.bulk_upsert(invoice.id, items_with_order)

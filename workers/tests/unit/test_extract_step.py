@@ -6,7 +6,7 @@ import pytest
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import ExtractionError
 from src.domain.models import InvoiceRecord
-from src.pipeline.steps.extract import ExtractStep
+from src.pipeline.steps.extract import ExtractStep, _normalise_line_item
 from src.ports.llm import ExtractionResult
 
 
@@ -156,3 +156,64 @@ class TestExtractStep:
         assert updated.vendor_name == "Acme Corp"
         assert updated.invoice_number == "INV-123"
         assert "Invoice Information" in updated.metadata
+
+
+class TestNormaliseLineItem:
+    """Tests for _normalise_line_item alias mapping and type coercion."""
+
+    def test_maps_qty_to_quantity(self) -> None:
+        raw = {"qty": 5, "description": "Chicken Wings"}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] == 5
+        assert "qty" not in result
+
+    def test_maps_code_to_item_code(self) -> None:
+        raw = {"code": "A001", "description": "Widget"}
+        result = _normalise_line_item(raw)
+        assert result["item_code"] == "A001"
+        assert "code" not in result
+
+    def test_maps_product_code_to_item_code(self) -> None:
+        raw = {"product_code": "B002", "description": "Gadget"}
+        result = _normalise_line_item(raw)
+        assert result["item_code"] == "B002"
+
+    def test_maps_price_to_unit_price(self) -> None:
+        raw = {"price": 12.50, "description": "Widget"}
+        result = _normalise_line_item(raw)
+        assert result["unit_price"] == 12.50
+
+    def test_coerces_string_quantity_to_float(self) -> None:
+        raw = {"quantity": "3"}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] == 3.0
+
+    def test_coerces_quantity_with_x_suffix(self) -> None:
+        raw = {"quantity": "2x"}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] == 2.0
+
+    def test_coerces_quantity_with_commas(self) -> None:
+        raw = {"quantity": "1,000"}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] == 1000.0
+
+    def test_unparseable_quantity_becomes_none(self) -> None:
+        raw = {"quantity": "N/A"}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] is None
+
+    def test_numeric_quantity_passes_through(self) -> None:
+        raw = {"quantity": 7.5}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] == 7.5
+
+    def test_none_quantity_stays_none(self) -> None:
+        raw = {"quantity": None}
+        result = _normalise_line_item(raw)
+        assert result["quantity"] is None
+
+    def test_canonical_keys_pass_through_unchanged(self) -> None:
+        raw = {"quantity": 2, "item_code": "X1", "description": "Test"}
+        result = _normalise_line_item(raw)
+        assert result == raw
