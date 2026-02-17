@@ -56,8 +56,6 @@ Extraction rules:
 Raw invoice text follows:
 """
 
-# Pre-compute the JSON schema dict once at import time.
-_EXTRACTION_SCHEMA = InvoiceExtractionSchema.model_json_schema()
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
 Your task is to assign each product description into one of the \
@@ -239,7 +237,7 @@ class GeminiLlmExtractor:
             prompt,
             generation_config=GenerationConfig(
                 response_mime_type="application/json",
-                response_schema=_EXTRACTION_SCHEMA,
+                response_schema=InvoiceExtractionSchema,
             ),
         )
         result: str = response.text
