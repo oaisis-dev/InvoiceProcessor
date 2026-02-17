@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ProcessingJobStatus } from "@/types/database";
 
 export function StatusFilter({
@@ -27,40 +28,34 @@ export function StatusFilter({
         params.delete("status");
       }
       const qs = params.toString();
-      router.push(qs ? `/history?${qs}` : "/history");
+      router.push(qs ? `/history?${qs}` : "/history", { scroll: false });
     },
     [router, searchParams]
   );
 
   return (
-    <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => handleSelect(null)}
-        aria-pressed={currentStatus === null}
-        className={`inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-sm)] px-3 text-[14px] font-medium tracking-[-0.15px] transition-colors ${
-          currentStatus === null
-            ? "bg-primary text-white shadow-[var(--shadow-button)]"
-            : "border border-border-input bg-bg-page text-text-primary hover:bg-primary-05"
-        }`}
-      >
+    <ToggleGroup
+      type="single"
+      value={currentStatus ?? "all"}
+      onValueChange={(value) => {
+        if (!value) return;
+        handleSelect(value === "all" ? null : (value as ProcessingJobStatus));
+      }}
+      aria-label="Filter by status"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <ToggleGroupItem value="all" aria-label="All statuses">
         All
-      </button>
+      </ToggleGroupItem>
       {statuses.map((status) => (
-        <button
+        <ToggleGroupItem
           key={status}
-          type="button"
-          onClick={() => handleSelect(status)}
-          aria-pressed={currentStatus === status}
-          className={`inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-sm)] px-3 text-[14px] font-medium tracking-[-0.15px] transition-colors ${
-            currentStatus === status
-              ? "bg-primary text-white shadow-[var(--shadow-button)]"
-              : "border border-border-input bg-bg-page text-text-primary hover:bg-primary-05"
-          }`}
+          value={status}
+          aria-label={labels[status]}
         >
           {labels[status]}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
