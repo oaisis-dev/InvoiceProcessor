@@ -1,9 +1,8 @@
 import { SignUp } from "@clerk/nextjs";
-import { GlassCard } from "@/components/ui/glass-card";
 
 export default function SignUpPage() {
   return (
-    <GlassCard className="flex w-[560px] flex-col items-center gap-10 px-[41px] py-[41px]">
+    <div className="flex w-[875px] flex-col items-center px-4 py-4">
       <SignUp
         appearance={{
           elements: {
@@ -27,6 +26,6 @@ export default function SignUpPage() {
           },
         }}
       />
-    </GlassCard>
+    </div>
   );
 }

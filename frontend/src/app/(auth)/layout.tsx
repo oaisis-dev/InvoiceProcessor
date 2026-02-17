@@ -1,6 +1,5 @@
 "use client";
 
-import { PageTransition } from "@/components/ui/page-transition";
 import { LucideTableProperties } from "lucide-react";
 import { useEffect } from "react";
 
@@ -44,7 +43,7 @@ export default function AuthLayout({
           </span>
         </div>
 
-        <PageTransition>{children}</PageTransition>
+        {children}
       </div>
     </main>
   );
