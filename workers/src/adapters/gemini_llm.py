@@ -15,6 +15,7 @@ Key changes from the original:
 from __future__ import annotations
 
 import asyncio
+import copy
 from typing import Any
 
 import google.generativeai as genai
@@ -56,6 +57,60 @@ Extraction rules:
 Raw invoice text follows:
 """
 
+
+_GEMINI_UNSUPPORTED_KEYS = {"$defs", "default", "title", "additionalProperties"}
+
+
+def _make_gemini_schema(model_class: type[Any]) -> dict[str, Any]:
+    """Build a Gemini-compatible JSON schema from a Pydantic model.
+
+    Pydantic's ``model_json_schema()`` emits ``$defs``/``$ref`` for nested
+    models and ``default`` for optional fields — neither is supported by
+    the Gemini API.  This helper resolves all ``$ref`` pointers, strips
+    unsupported keys, and converts ``anyOf`` nullables to ``nullable: true``.
+    """
+    raw = model_class.model_json_schema()
+    defs = raw.pop("$defs", {})
+
+    def _resolve(node: dict[str, Any]) -> dict[str, Any]:
+        # Resolve $ref
+        if "$ref" in node:
+            ref_path = node["$ref"]  # e.g. "#/$defs/LineItemSchema"
+            ref_name = ref_path.rsplit("/", 1)[-1]
+            node = copy.deepcopy(defs[ref_name])
+
+        # Handle anyOf with null (Pydantic nullable pattern)
+        if "anyOf" in node:
+            non_null = [s for s in node["anyOf"] if s != {"type": "null"}]
+            if len(non_null) == 1:
+                resolved = _resolve(non_null[0])
+                resolved["nullable"] = True
+                for k in _GEMINI_UNSUPPORTED_KEYS:
+                    node.pop(k, None)
+                node.pop("anyOf", None)
+                node.update(resolved)
+                return node
+
+        # Recurse into properties
+        if "properties" in node:
+            node["properties"] = {
+                k: _resolve(v) for k, v in node["properties"].items()
+            }
+
+        # Recurse into array items
+        if "items" in node:
+            node["items"] = _resolve(node["items"])
+
+        # Strip unsupported keys
+        for k in _GEMINI_UNSUPPORTED_KEYS:
+            node.pop(k, None)
+
+        return node
+
+    return _resolve(raw)
+
+
+_EXTRACTION_SCHEMA = _make_gemini_schema(InvoiceExtractionSchema)
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
 Your task is to assign each product description into one of the \
@@ -237,7 +292,7 @@ class GeminiLlmExtractor:
             prompt,
             generation_config=GenerationConfig(
                 response_mime_type="application/json",
-                response_schema=InvoiceExtractionSchema,
+                response_schema=_EXTRACTION_SCHEMA,
             ),
         )
         result: str = response.text
