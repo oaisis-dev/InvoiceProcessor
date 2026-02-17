@@ -4,6 +4,7 @@ const clerkDomains = [
   "https://*.clerk.accounts.dev",
   "https://*.clerk.accounts.com",
   "https://clerk.openoaisis.com",
+  "https://accounts.openoaisis.com",
   "https://challenges.cloudflare.com",
 ].join(" ");
 
