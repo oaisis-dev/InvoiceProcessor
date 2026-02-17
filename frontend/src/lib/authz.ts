@@ -62,11 +62,6 @@ export async function requireAuthContext(): Promise<AuthResult> {
     )
     .maybeSingle();
 
-  // DEBUG: remove after fixing auth issue
-  console.log("[authz] clerkUserId:", userId);
-  console.log("[authz] appUser:", JSON.stringify(appUser));
-  console.log("[authz] appUserError:", JSON.stringify(appUserError));
-
   if (appUserError) {
     return {
       context: null,

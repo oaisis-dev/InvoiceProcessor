@@ -55,10 +55,14 @@ resource "google_cloud_run_v2_service" "frontend" {
         name  = "HOSTNAME"
         value = "0.0.0.0"
       }
-      # Clerk middleware reads this server-side via process.env at runtime
+      # Clerk middleware reads these server-side via process.env at runtime
       env {
         name  = "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
         value = var.clerk_publishable_key
+      }
+      env {
+        name  = "NEXT_PUBLIC_CLERK_DOMAIN"
+        value = var.clerk_domain
       }
 
       # Secrets from Secret Manager
@@ -72,10 +76,19 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "CLERK_WEBHOOK_SIGNING_SECRET"
+        name = "CLERK_WEBHOOK_SECRET_PROD"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret"].secret_id
+            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret-prod"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "CLERK_WEBHOOK_SIGNING_SECRET_DEV"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret-dev"].secret_id
             version = "latest"
           }
         }

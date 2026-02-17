@@ -79,15 +79,28 @@ variable "clerk_secret_key" {
   sensitive   = true
 }
 
-variable "clerk_webhook_secret" {
-  description = "Clerk webhook signing secret"
+variable "clerk_webhook_secret_prod" {
+  description = "Clerk webhook signing secret (production Clerk instance)"
   type        = string
   sensitive   = true
+}
+
+variable "clerk_webhook_secret_dev" {
+  description = "Clerk webhook signing secret (development Clerk instance)"
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "clerk_publishable_key" {
   description = "Clerk publishable key (NEXT_PUBLIC, not sensitive — embedded in client JS)"
   type        = string
+}
+
+variable "clerk_domain" {
+  description = "Clerk production domain (e.g. clerk.openoaisis.com)"
+  type        = string
+  default     = ""
 }
 
 variable "supabase_anon_key" {
