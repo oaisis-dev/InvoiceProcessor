@@ -5,6 +5,17 @@ import { useRouter } from "next/navigation";
 import { CheckCircle, Download, XCircle, RotateCcw, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { approveInvoice, checkDuplicate, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
 
@@ -224,41 +235,34 @@ export function InvoiceActionsBar({
       </Button>
 
       {/* Reject with confirmation */}
-      {!showRejectConfirm ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setShowRejectConfirm(true)}
-          disabled={isCancelled || invoice.status === "approved"}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
-          <XCircle className="size-4" />
-          Reject
-        </Button>
-      ) : (
-        <div className="flex items-center gap-1.5 rounded-md border border-destructive/20 bg-destructive/5 px-2 py-1">
-          <span className="text-xs text-destructive">Reject this invoice?</span>
-          <Button
-            variant="destructive"
-            size="xs"
-            onClick={handleRejectConfirm}
-            disabled={isRejecting}
-          >
-            {isRejecting ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              "Yes"
-            )}
-          </Button>
+      <AlertDialog open={showRejectConfirm} onOpenChange={setShowRejectConfirm}>
+        <AlertDialogTrigger asChild>
           <Button
             variant="ghost"
-            size="xs"
-            onClick={() => setShowRejectConfirm(false)}
+            size="sm"
+            disabled={isCancelled || invoice.status === "approved"}
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            No
+            <XCircle className="size-4" />
+            Reject
           </Button>
-        </div>
-      )}
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject this invoice?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will mark the invoice as cancelled. You can still reprocess it later if needed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isRejecting}>Keep Invoice</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRejectConfirm} disabled={isRejecting}>
+              {isRejecting ? <Loader2 className="size-4 animate-spin" /> : null}
+              {isRejecting ? "Rejecting…" : "Reject Invoice"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

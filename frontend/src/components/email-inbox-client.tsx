@@ -9,6 +9,8 @@ import { Pagination } from "@/components/pagination";
 import { EmailIngestionRow } from "@/components/email-ingestion-row";
 import { useEmailIngestions } from "@/hooks/use-email-ingestions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type {
   EmailIngestionWithAttachments,
   EmailIngestionStatus,
@@ -142,33 +144,32 @@ export function EmailInboxClient({
       {/* Filter bar */}
       <GlassCard className="p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div
-            role="group"
+          <ToggleGroup
+            type="single"
+            value={activeStatus}
+            onValueChange={(value) => {
+              if (!value) return;
+              handleStatusChange(value);
+            }}
             aria-label="Filter by status"
             className="flex flex-wrap items-center gap-2"
           >
             {STATUS_OPTIONS.map((option) => (
-              <button
+              <ToggleGroupItem
                 key={option.value}
-                type="button"
-                aria-pressed={activeStatus === option.value}
-                onClick={() => handleStatusChange(option.value)}
-                className={`inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-sm)] px-3 text-[14px] font-medium tracking-[-0.15px] transition-colors ${
-                  activeStatus === option.value
-                    ? "bg-primary text-white shadow-[var(--shadow-button)]"
-                    : "border border-border-input bg-bg-page text-text-primary hover:bg-primary-05"
-                }`}
+                value={option.value}
+                aria-label={option.label}
               >
                 {option.label}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
           <form onSubmit={handleSearchSubmit} className="relative max-w-xs flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-secondary"
               aria-hidden="true"
             />
-            <input
+            <Input
               type="text"
               name="email_inbox_search"
               autoComplete="off"
@@ -178,7 +179,7 @@ export function EmailInboxClient({
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
               aria-label="Search emails by sender or subject"
-              className="h-9 w-full rounded-[var(--radius-sm)] border border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary outline-none transition-colors focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30"
+              className="h-9 w-full border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary focus-visible:border-primary focus-visible:ring-primary/30"
             />
           </form>
         </div>

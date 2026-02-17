@@ -8,6 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { updateOrgSettings } from "@/lib/api-client";
 import {
   parseOrgSettings,
@@ -206,18 +213,23 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
               htmlFor="export-format"
               description="Format used when exporting approved invoices"
             >
-              <select
-                id="export-format"
-                name="default_export_format"
+              <Select
                 value={exportFormat}
-                onChange={(e) =>
-                  setExportFormat(e.target.value as "xlsx" | "csv")
+                onValueChange={(value: "xlsx" | "csv") =>
+                  setExportFormat(value)
                 }
-                className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:border-[var(--primary)] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20"
               >
-                <option value="xlsx">Excel (.xlsx)</option>
-                <option value="csv">CSV (.csv)</option>
-              </select>
+                <SelectTrigger
+                  id="export-format"
+                  className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white text-[var(--text-primary)]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="xlsx">Excel (.xlsx)</SelectItem>
+                  <SelectItem value="csv">CSV (.csv)</SelectItem>
+                </SelectContent>
+              </Select>
             </Field>
             <Field
               label="Auto-Approve Threshold (%)"
@@ -253,18 +265,23 @@ export function SettingsForm({ org, locations }: SettingsFormProps) {
             htmlFor="routing-mode"
             description="Choose whether exports use one destination for all locations or per-location overrides"
           >
-            <select
-              id="routing-mode"
-              name="routing_mode"
+            <Select
               value={routingMode}
-              onChange={(e) =>
-                setRoutingMode(e.target.value as "org_wide" | "per_location")
+              onValueChange={(value: "org_wide" | "per_location") =>
+                setRoutingMode(value)
               }
-              className="h-9 rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-sm text-[var(--text-primary)] outline-none focus-visible:border-[var(--primary)] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20"
             >
-              <option value="org_wide">Organization-wide default</option>
-              <option value="per_location">Per-location with fallback</option>
-            </select>
+              <SelectTrigger
+                id="routing-mode"
+                className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white text-[var(--text-primary)]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="org_wide">Organization-wide default</SelectItem>
+                <SelectItem value="per_location">Per-location with fallback</SelectItem>
+              </SelectContent>
+            </Select>
           </Field>
 
           <Field
