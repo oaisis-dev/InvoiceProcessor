@@ -20,11 +20,18 @@ class TestEmailIngestionRepository:
             db.client.table.return_value
             .select.return_value
             .eq.return_value
+            .eq.return_value
+            .eq.return_value
             .maybe_single.return_value
             .execute.return_value
         ) = response
 
-        assert repo.message_id_exists("<test@example.com>") is True
+        assert (
+            repo.message_id_exists(
+                "org-001", "loc-001", "<test@example.com>"
+            )
+            is True
+        )
 
     def test_message_id_exists_returns_false_when_not_found(self) -> None:
         repo, db = _make_repo()
@@ -34,11 +41,18 @@ class TestEmailIngestionRepository:
             db.client.table.return_value
             .select.return_value
             .eq.return_value
+            .eq.return_value
+            .eq.return_value
             .maybe_single.return_value
             .execute.return_value
         ) = response
 
-        assert repo.message_id_exists("<test@example.com>") is False
+        assert (
+            repo.message_id_exists(
+                "org-001", "loc-001", "<test@example.com>"
+            )
+            is False
+        )
 
     def test_create_ingestion_inserts_row(self) -> None:
         repo, db = _make_repo()
@@ -46,6 +60,7 @@ class TestEmailIngestionRepository:
         result = repo.create_ingestion(
             ingestion_id="ing-001",
             org_id="org-001",
+            location_id="loc-001",
             message_id="<test@example.com>",
             from_email="vendor@example.com",
             subject="Invoice Upload",
@@ -57,6 +72,7 @@ class TestEmailIngestionRepository:
         insert_data = db.client.table.return_value.insert.call_args[0][0]
         assert insert_data["id"] == "ing-001"
         assert insert_data["org_id"] == "org-001"
+        assert insert_data["location_id"] == "loc-001"
         assert insert_data["message_id"] == "<test@example.com>"
         assert insert_data["status"] == EmailIngestionStatus.received.value
         assert insert_data["attachment_count"] == 2

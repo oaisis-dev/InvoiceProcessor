@@ -1,29 +1,35 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { downloadFromGcs } from "@/lib/gcp/storage";
+import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
   const { id } = await params;
-  const supabase = await createServerClient();
 
-  // RLS-scoped query ensures user can only access their org's invoices
-  const { data: invoice, error } = await supabase
+  const { data: invoice, error } = await context.supabase
     .from("invoices")
-    .select("stored_path")
+    .select("stored_path, location_id")
     .eq("id", id)
     .single();
 
   if (error || !invoice?.stored_path) {
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+  }
+
+  const locationError = assertLocationAccess(
+    context,
+    (invoice.location_id as string | null) ?? null
+  );
+  if (locationError) {
+    return locationError;
   }
 
   try {

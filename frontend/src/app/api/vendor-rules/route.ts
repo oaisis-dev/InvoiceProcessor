@@ -1,17 +1,15 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { assertRole, requireAuthContext } from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
-  const supabase = await createServerClient();
-
-  // RLS ensures org scoping automatically
-  const { data: rules, error } = await supabase
+  const { data: rules, error } = await context.supabase
     .from("vendor_rules")
     .select("*")
     .order("created_at", { ascending: false });
@@ -27,14 +25,17 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
+  }
+  const { context } = authResult;
+
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    return roleError;
   }
 
-  const supabase = await createServerClient();
-
-  // ---------- Parse body -----------
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -42,7 +43,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  // ---------- Validate required fields -----------
   const vendorName = body.vendor_name;
   const category = body.category;
 
@@ -60,32 +60,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // ---------- Look up internal user -----------
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("id, org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (userError || !user) {
-    return NextResponse.json(
-      { error: "User not found in database" },
-      { status: 403 }
-    );
-  }
-
-  // ---------- Build insert payload -----------
   const insertPayload: Record<string, unknown> = {
-    org_id: user.org_id,
-    vendor_name: (vendorName as string).trim(),
+    org_id: context.orgId,
+    vendor_name: vendorName.trim(),
     is_active: body.is_active !== undefined ? Boolean(body.is_active) : true,
     field_mappings: body.field_mappings ?? {},
-    category_overrides: body.category_overrides ?? { default: (category as string).trim() },
+    category_overrides: body.category_overrides ?? { default: category.trim() },
     approved_emails: Array.isArray(body.approved_emails) ? body.approved_emails : [],
   };
 
-  // ---------- Insert -----------
-  const { data: rule, error: insertError } = await supabase
+  const { data: rule, error: insertError } = await context.supabase
     .from("vendor_rules")
     .insert(insertPayload)
     .select("*")
@@ -97,6 +81,17 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+
+  await writeAuditLog({
+    context,
+    action: "vendor_rule_created",
+    resourceType: "vendor_rule",
+    resourceId: rule.id as string,
+    changes: {
+      vendor_name: rule.vendor_name,
+      is_active: rule.is_active,
+    },
+  });
 
   return NextResponse.json(rule, { status: 201 });
 }

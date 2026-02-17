@@ -1,114 +1,115 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
 
-vi.mock("@clerk/nextjs/server", () => ({
-  auth: vi.fn(),
+vi.mock("@/lib/authz", () => ({
+  requireAuthContext: vi.fn(),
+  assertRole: vi.fn(),
+  assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServerClient: vi.fn(),
+vi.mock("@/lib/audit-log", () => ({
+  writeAuditLog: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: vi.fn(),
-}));
-
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  assertLocationAccess,
+  assertRole,
+  requireAuthContext,
+} from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 import { POST } from "./route";
 
+const mockedRequireAuthContext = vi.mocked(requireAuthContext);
+const mockedAssertRole = vi.mocked(assertRole);
+const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
+
 type QueryResult = {
-  data?: unknown;
-  error?: { message: string } | null;
+  data: unknown;
+  error: { message: string } | null;
 };
 
-function createQueryBuilder(result: QueryResult, onUpdate?: (payload: Record<string, unknown>) => void) {
+function createInvoicesBuilder(results: QueryResult[]) {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
-
-  builder.select = vi.fn().mockReturnValue(builder);
-  builder.eq = vi.fn().mockReturnValue(builder);
-  builder.update = vi.fn((payload: Record<string, unknown>) => {
-    onUpdate?.(payload);
-    return builder;
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.single = vi.fn(async () => {
+    const next = results.shift();
+    if (!next) {
+      throw new Error("Unexpected invoices.single() call");
+    }
+    return next;
   });
-  builder.single = vi
-    .fn()
-    .mockResolvedValue({ data: result.data ?? null, error: result.error ?? null });
-  builder.then = vi.fn((resolve: (value: QueryResult) => void) =>
-    resolve({ data: result.data ?? null, error: result.error ?? null })
-  );
-
+  builder.update = vi.fn(() => builder);
   return builder;
 }
 
-function createSupabaseWithSteps(steps: Array<{ table: string; result: QueryResult }>) {
-  let invoiceUpdate: Record<string, unknown> | null = null;
-  const from = vi.fn((table: string) => {
-    const step = steps.shift();
-    if (!step) throw new Error(`Unexpected query on table: ${table}`);
-    if (step.table !== table) {
-      throw new Error(`Expected table ${step.table} but received ${table}`);
-    }
-
-    return createQueryBuilder(step.result, table === "invoices" ? (payload) => {
-      invoiceUpdate = payload;
-    } : undefined);
-  });
-
-  return {
-    client: { from },
-    getInvoiceUpdate: () => invoiceUpdate,
-  };
-}
-
-const mockedAuth = vi.mocked(auth);
-const mockedCreateServerClient = vi.mocked(createServerClient);
-const mockedCreateAdminClient = vi.mocked(createAdminClient);
-
 beforeEach(() => {
   vi.clearAllMocks();
-  mockedAuth.mockResolvedValue({ userId: "clerk_user_1" } as never);
+  mockedAssertRole.mockReturnValue(null);
+  mockedAssertLocationAccess.mockReturnValue(null);
 });
 
 describe("POST /api/invoices/[id]/approve", () => {
-  it("approves invoices in ready_for_review", async () => {
-    const { client, getInvoiceUpdate } = createSupabaseWithSteps([
-      { table: "users", result: { data: { id: "user-1", org_id: "org-1" } } },
-      { table: "invoices", result: { data: { id: "inv-1", status: "ready_for_review" } } },
-      { table: "invoices", result: { data: { id: "inv-1", status: "approved" }, error: null } },
+  it("approves invoice and records canonical audit event", async () => {
+    const invoicesBuilder = createInvoicesBuilder([
+      {
+        data: { id: "inv-1", status: "ready_for_review", location_id: "loc-1" },
+        error: null,
+      },
+      {
+        data: { id: "inv-1", status: "approved" },
+        error: null,
+      },
     ]);
 
-    mockedCreateServerClient.mockResolvedValue(client as never);
-    mockedCreateAdminClient.mockReturnValue({
-      from: vi.fn(() => ({
-        insert: vi.fn().mockResolvedValue({ error: null }),
-      })),
-    } as never);
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        clerkUserId: "clerk-1",
+        appUserId: "user-1",
+        orgId: "org-1",
+        role: "manager",
+        locationId: "loc-1",
+        supabase: {
+          from: vi.fn((table: string) => {
+            if (table !== "invoices") {
+              throw new Error(`Unexpected table: ${table}`);
+            }
+            return invoicesBuilder;
+          }),
+        },
+      } as never,
+      error: null,
+    });
 
     const response = await POST(new Request("http://localhost") as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
 
     expect(response.status).toBe(200);
-    expect(getInvoiceUpdate()).toMatchObject({ status: "approved" });
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "invoice_approved",
+        resourceId: "inv-1",
+      })
+    );
   });
 
-  it("rejects non-review statuses and does not reference legacy needs_manual_review", async () => {
-    const { client } = createSupabaseWithSteps([
-      { table: "users", result: { data: { id: "user-1", org_id: "org-1" } } },
-      { table: "invoices", result: { data: { id: "inv-1", status: "processing" } } },
-    ]);
-
-    mockedCreateServerClient.mockResolvedValue(client as never);
-    mockedCreateAdminClient.mockReturnValue({ from: vi.fn() } as never);
+  it("returns role guard response when non-manager/admin attempts approve", async () => {
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        role: "staff",
+      } as never,
+      error: null,
+    });
+    mockedAssertRole.mockReturnValue(
+      NextResponse.json({ error: { code: "FORBIDDEN_ROLE" } }, { status: 403 })
+    );
 
     const response = await POST(new Request("http://localhost") as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
 
-    expect(response.status).toBe(400);
-    const body = await response.json();
-    expect(body.error).toContain("ready_for_review");
-    expect(body.error).not.toContain("needs_manual_review");
+    expect(response.status).toBe(403);
   });
 });

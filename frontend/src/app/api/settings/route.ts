@@ -1,37 +1,16 @@
-import { auth } from "@clerk/nextjs/server";
 import {
   parseOrgSettings,
   validateExportRouting,
 } from "@/lib/settings/export-routing";
-import { createServerClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { assertRole, type AuthContext, requireAuthContext } from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
-async function getOrgContext(userId: string) {
-  const supabase = await createServerClient();
-
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (userError || !user) {
-    return {
-      error: NextResponse.json(
-        { error: { message: "User not found in database" } },
-        { status: 403 }
-      ),
-      supabase,
-      user: null,
-      organization: null,
-      locations: [],
-    };
-  }
-
-  const { data: organization, error: orgError } = await supabase
+async function getOrgContext(context: AuthContext) {
+  const { data: organization, error: orgError } = await context.supabase
     .from("organizations")
     .select("id, name, slug, logo_url, settings, created_at, updated_at")
-    .eq("id", user.org_id)
+    .eq("id", context.orgId)
     .single();
 
   if (orgError || !organization) {
@@ -40,17 +19,15 @@ async function getOrgContext(userId: string) {
         { error: { message: "Organization not found" } },
         { status: 404 }
       ),
-      supabase,
-      user,
       organization: null,
       locations: [],
     };
   }
 
-  const { data: locations, error: locationsError } = await supabase
+  const { data: locations, error: locationsError } = await context.supabase
     .from("locations")
     .select("id, name, is_active")
-    .eq("org_id", user.org_id)
+    .eq("org_id", context.orgId)
     .order("name", { ascending: true });
 
   if (locationsError) {
@@ -63,8 +40,6 @@ async function getOrgContext(userId: string) {
         },
         { status: 500 }
       ),
-      supabase,
-      user,
       organization: null,
       locations: [],
     };
@@ -72,8 +47,6 @@ async function getOrgContext(userId: string) {
 
   return {
     error: null,
-    supabase,
-    user,
     organization,
     locations: (locations ?? []) as Array<{
       id: string;
@@ -95,35 +68,35 @@ function normalizeOrganizationSettings(
 }
 
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json(
-      { error: { message: "Unauthorized" } },
-      { status: 401 }
-    );
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
-  const context = await getOrgContext(userId);
-  if (context.error) {
-    return context.error;
+  const orgContext = await getOrgContext(context);
+  if (orgContext.error) {
+    return orgContext.error;
   }
 
   return NextResponse.json({
-    organization: normalizeOrganizationSettings(context.organization),
-    locations: context.locations,
+    organization: normalizeOrganizationSettings(orgContext.organization),
+    locations: orgContext.locations,
   });
 }
 
 export async function PUT(request: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json(
-      { error: { message: "Unauthorized" } },
-      { status: 401 }
-    );
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
+  }
+  const { context } = authResult;
+
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    return roleError;
   }
 
-  // ---------- Parse body -----------
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -134,9 +107,9 @@ export async function PUT(request: NextRequest) {
     );
   }
 
-  const context = await getOrgContext(userId);
-  if (context.error) {
-    return context.error;
+  const orgContext = await getOrgContext(context);
+  if (orgContext.error) {
+    return orgContext.error;
   }
 
   const updates: Record<string, unknown> = {};
@@ -173,7 +146,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const existingSettings = (context.organization.settings ?? {}) as Record<
+    const existingSettings = (orgContext.organization.settings ?? {}) as Record<
       string,
       unknown
     >;
@@ -185,7 +158,7 @@ export async function PUT(request: NextRequest) {
 
     const validation = validateExportRouting(
       parsedSettings.export_routing,
-      context.locations.map((location) => location.id)
+      orgContext.locations.map((location) => location.id)
     );
     if (!validation.valid) {
       return NextResponse.json(
@@ -212,11 +185,10 @@ export async function PUT(request: NextRequest) {
     );
   }
 
-  // ---------- Update organization -----------
   const { data: updated, error: updateError } = await context.supabase
     .from("organizations")
     .update(updates)
-    .eq("id", context.user.org_id)
+    .eq("id", context.orgId)
     .select("id, name, slug, logo_url, settings, created_at, updated_at")
     .single();
 
@@ -231,10 +203,25 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  await writeAuditLog({
+    context,
+    action: "settings_updated",
+    resourceType: "organization",
+    resourceId: context.orgId,
+    changes: {
+      updated_fields: Object.keys(updates),
+      updated_name: updates.name ?? null,
+      updated_settings_keys:
+        typeof updates.settings === "object" && updates.settings
+          ? Object.keys(updates.settings as Record<string, unknown>)
+          : [],
+    },
+  });
+
   return NextResponse.json({
     organization: normalizeOrganizationSettings(
       updated as unknown as Record<string, unknown>
     ),
-    locations: context.locations,
+    locations: orgContext.locations,
   });
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { InvoiceReviewClient } from "./review-client";
+import { InvoiceHistoryTimeline } from "@/components/invoice-history-timeline";
 
 export default async function InvoiceReviewPage({
   params,
@@ -71,6 +72,7 @@ export default async function InvoiceReviewPage({
         invoice={invoice}
         pdfUrl={pdfUrl}
       />
+      <InvoiceHistoryTimeline invoiceId={invoice.id} />
     </div>
   );
 }

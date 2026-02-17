@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     email_subject_filter: str = "Invoice Upload"
     email_lookback_days: int = 3
     email_intake_org_id: str = ""
+    email_intake_location_id: str = ""
+    email_intake_dedupe_window_hours: int = 72
 
     # Worker config
     invoice_test_mode: bool = False

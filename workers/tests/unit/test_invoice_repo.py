@@ -21,6 +21,7 @@ def _sample_row() -> dict:
         "source": "web_upload",
         "original_filename": "test.pdf",
         "stored_path": "invoices/inv-001/test.pdf",
+        "file_hash": "abc123",
         "location_id": None,
         "processing_stage": None,
         "vendor_name": "Sysco",
@@ -36,6 +37,24 @@ def _sample_row() -> dict:
 
 
 class TestInvoiceRepository:
+    def test_insert_includes_location_and_file_hash(self) -> None:
+        db = _make_db_mock()
+        repo = InvoiceRepository(db)
+
+        repo.insert(
+            invoice_id="inv-001",
+            org_id="org-001",
+            original_filename="invoice.pdf",
+            stored_path="invoices/inv-001/invoice.pdf",
+            source="email",
+            location_id="loc-001",
+            file_hash="deadbeef",
+        )
+
+        insert_payload = db.client.table.return_value.insert.call_args[0][0]
+        assert insert_payload["location_id"] == "loc-001"
+        assert insert_payload["file_hash"] == "deadbeef"
+
     def test_get_by_id_found(self) -> None:
         db = _make_db_mock()
         row = _sample_row()
@@ -141,6 +160,25 @@ class TestInvoiceRepository:
         assert record.duplicate_status == "unchecked"
         assert record.duplicate_of is None
         assert record.duplicate_group_id is None
+
+    def test_find_recent_by_file_hash_returns_latest_match(self) -> None:
+        db = _make_db_mock()
+        query = (
+            db.client.table.return_value.select.return_value.eq.return_value
+            .eq.return_value.eq.return_value.gte.return_value.order.return_value
+            .limit.return_value
+        )
+        query.execute.return_value.data = [{"id": "inv-existing"}]
+
+        repo = InvoiceRepository(db)
+        match = repo.find_recent_by_file_hash(
+            org_id="org-1",
+            location_id="loc-1",
+            file_hash="abc",
+            uploaded_after="2026-01-01T00:00:00+00:00",
+        )
+
+        assert match == "inv-existing"
 
     def test_find_duplicates_calls_supabase(self) -> None:
         db = _make_db_mock()

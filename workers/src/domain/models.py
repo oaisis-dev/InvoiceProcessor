@@ -13,6 +13,7 @@ class InvoiceRecord:
     source: str
     original_filename: str
     stored_path: str
+    file_hash: str | None = None
     location_id: str | None = None
     processing_stage: str | None = None
     vendor_name: str | None = None
@@ -67,6 +68,7 @@ class ProcessingJob:
 class EmailIngestion:
     id: str
     org_id: str
+    location_id: str | None
     message_id: str
     from_email: str
     subject: str
