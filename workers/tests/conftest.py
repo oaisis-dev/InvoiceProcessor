@@ -41,11 +41,13 @@ class StubLlmExtractor:
             customer_info={"name": "Test Customer", "address": "456 Sample Ave"},
             line_items=[
                 {
-                    "qty": "1",
+                    "quantity": 1,
                     "size": "1",
                     "unit": "EA",
                     "description": "Test Item",
-                    "extended_price": "0.00",
+                    "item_code": "TEST-001",
+                    "unit_price": 0.00,
+                    "extended_price": 0.00,
                 }
             ],
             raw_response="{}",
