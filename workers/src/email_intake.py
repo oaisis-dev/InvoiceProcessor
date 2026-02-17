@@ -15,7 +15,9 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.imap_email import ImapEmailClient
@@ -43,6 +45,8 @@ class EmailIntakeWorker:
         invoice_repo: InvoiceRepository,
         email_repo: EmailIngestionRepository,
         org_id: str,
+        location_id: str,
+        dedupe_window_hours: int = 72,
         gcs_bucket_prefix: str = "invoices",
     ) -> None:
         self._email_client = email_client
@@ -51,12 +55,16 @@ class EmailIntakeWorker:
         self._invoice_repo = invoice_repo
         self._email_repo = email_repo
         self._org_id = org_id
+        self._location_id = location_id
+        self._dedupe_window_hours = dedupe_window_hours
         self._gcs_prefix = gcs_bucket_prefix
 
     async def run(self, subject_filter: str, lookback_days: int) -> int:
         """Execute one polling cycle. Returns count of invoices queued."""
         logger.info(
-            "Starting email intake (filter=%r, lookback=%d days)",
+            "Starting email intake (org=%s location=%s filter=%r, lookback=%d days)",
+            self._org_id,
+            self._location_id,
             subject_filter,
             lookback_days,
         )
@@ -78,7 +86,9 @@ class EmailIntakeWorker:
 
     async def _process_email(self, email_msg: InvoiceEmail) -> int:
         """Process a single email. Returns count of invoices queued from it."""
-        if self._email_repo.message_id_exists(email_msg.message_id):
+        if self._email_repo.message_id_exists(
+            self._org_id, self._location_id, email_msg.message_id
+        ):
             logger.info(
                 "Skipping duplicate email (message_id=%s)", email_msg.message_id
             )
@@ -88,6 +98,7 @@ class EmailIntakeWorker:
         self._email_repo.create_ingestion(
             ingestion_id=ingestion_id,
             org_id=self._org_id,
+            location_id=self._location_id,
             message_id=email_msg.message_id,
             from_email=email_msg.from_email,
             subject=email_msg.subject,
@@ -111,6 +122,34 @@ class EmailIntakeWorker:
                 )
 
                 try:
+                    file_hash = hashlib.sha256(attachment.content).hexdigest()
+                    uploaded_after = (
+                        datetime.now(UTC)
+                        - timedelta(hours=self._dedupe_window_hours)
+                    ).isoformat()
+                    duplicate_invoice_id = self._invoice_repo.find_recent_by_file_hash(
+                        org_id=self._org_id,
+                        location_id=self._location_id,
+                        file_hash=file_hash,
+                        uploaded_after=uploaded_after,
+                    )
+
+                    if duplicate_invoice_id:
+                        logger.info(
+                            "Skipping duplicate attachment %s (matches invoice=%s)",
+                            attachment.filename,
+                            duplicate_invoice_id,
+                        )
+                        self._email_repo.update_attachment_status(
+                            attachment_id=attachment_id,
+                            status=EmailAttachmentStatus.skipped,
+                            error_message=(
+                                "Skipped duplicate upload by file hash "
+                                f"(existing invoice {duplicate_invoice_id})"
+                            ),
+                        )
+                        continue
+
                     # Upload PDF to GCS
                     await self._storage.upload(
                         stored_path, attachment.content, "application/pdf"
@@ -124,6 +163,8 @@ class EmailIntakeWorker:
                         stored_path=stored_path,
                         source=Source.email.value,
                         status=InvoiceStatus.queued.value,
+                        location_id=self._location_id,
+                        file_hash=file_hash,
                     )
 
                     # Publish processing message
@@ -182,6 +223,33 @@ class EmailIntakeWorker:
         return queued_count
 
 
+def _validate_location_scope(
+    db: SupabaseClientManager, org_id: str, location_id: str
+) -> None:
+    location_query = (
+        db.client.table("locations")
+        .select("id, org_id, is_active, intake_enabled")
+        .eq("id", location_id)
+        .eq("org_id", org_id)
+        .maybe_single()
+        .execute()
+    )
+
+    row = location_query.data if location_query else None
+    if not row:
+        raise ValueError(
+            f"Invalid email intake scope. location_id={location_id} is not in org_id={org_id}"
+        )
+    if row.get("is_active") is not True:
+        raise ValueError(
+            f"Email intake location is inactive. location_id={location_id}"
+        )
+    if row.get("intake_enabled") is not True:
+        raise ValueError(
+            f"Email intake disabled for location_id={location_id}"
+        )
+
+
 def _build_worker(settings: object) -> EmailIntakeWorker:
     """Wire up all dependencies and return the configured worker."""
     from src.config import Settings
@@ -189,6 +257,12 @@ def _build_worker(settings: object) -> EmailIntakeWorker:
     s: Settings = settings  # type: ignore[assignment]
 
     db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+
+    if not s.email_intake_org_id or not s.email_intake_location_id:
+        raise ValueError(
+            "email_intake_org_id and email_intake_location_id are required."
+        )
+    _validate_location_scope(db, s.email_intake_org_id, s.email_intake_location_id)
 
     email_client = ImapEmailClient(
         imap_server=s.imap_server,
@@ -209,6 +283,8 @@ def _build_worker(settings: object) -> EmailIntakeWorker:
         invoice_repo=invoice_repo,
         email_repo=email_repo,
         org_id=s.email_intake_org_id,
+        location_id=s.email_intake_location_id,
+        dedupe_window_hours=s.email_intake_dedupe_window_hours,
     )
 
 

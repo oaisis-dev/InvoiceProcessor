@@ -55,7 +55,9 @@ def publisher() -> MagicMock:
 
 @pytest.fixture
 def invoice_repo() -> MagicMock:
-    return MagicMock()
+    repo = MagicMock()
+    repo.find_recent_by_file_hash = MagicMock(return_value=None)
+    return repo
 
 
 @pytest.fixture
@@ -82,6 +84,7 @@ def worker(
         invoice_repo=invoice_repo,
         email_repo=email_repo,
         org_id="org-001",
+        location_id="loc-001",
     )
 
 
@@ -122,6 +125,8 @@ class TestEmailIntakeWorker:
         call_kwargs = invoice_repo.insert.call_args[1]
         assert call_kwargs["source"] == Source.email.value
         assert call_kwargs["status"] == "queued"
+        assert call_kwargs["location_id"] == "loc-001"
+        assert call_kwargs["file_hash"] is not None
         # Pub/Sub message published
         publisher.publish.assert_called_once()
         msg = publisher.publish.call_args[0][0]
@@ -131,6 +136,7 @@ class TestEmailIntakeWorker:
         email_client.mark_as_read.assert_called_once_with("1")
         # Ingestion marked completed — use the actual generated UUID
         actual_ingestion_id = email_repo.create_ingestion.call_args[1]["ingestion_id"]
+        assert email_repo.create_ingestion.call_args[1]["location_id"] == "loc-001"
         email_repo.update_status.assert_called_once_with(
             actual_ingestion_id,
             EmailIngestionStatus.completed,
@@ -170,8 +176,34 @@ class TestEmailIntakeWorker:
         count = await worker.run("Invoice Upload", 3)
 
         assert count == 0
+        email_repo.message_id_exists.assert_called_once_with(
+            "org-001", "loc-001", "<test@example.com>"
+        )
         storage.upload.assert_not_called()
         email_repo.create_ingestion.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_duplicate_attachment_hash_is_skipped(
+        self,
+        worker: EmailIntakeWorker,
+        email_client: MagicMock,
+        invoice_repo: MagicMock,
+        publisher: MagicMock,
+        storage: MagicMock,
+        email_repo: MagicMock,
+    ) -> None:
+        invoice_repo.find_recent_by_file_hash.return_value = "inv-existing"
+        email_client.fetch_invoice_emails.return_value = [_make_email()]
+
+        count = await worker.run("Invoice Upload", 3)
+
+        assert count == 0
+        storage.upload.assert_not_called()
+        publisher.publish.assert_not_called()
+        invoice_repo.insert.assert_not_called()
+        email_repo.update_attachment_status.assert_called_once()
+        update_kwargs = email_repo.update_attachment_status.call_args[1]
+        assert update_kwargs["status"] == EmailAttachmentStatus.skipped
 
     @pytest.mark.asyncio
     async def test_upload_failure_marks_attachment_failed(

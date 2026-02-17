@@ -23,11 +23,13 @@ class EmailIngestionRepository:
     def __init__(self, db: SupabaseClientManager) -> None:
         self._db = db
 
-    def message_id_exists(self, message_id: str) -> bool:
+    def message_id_exists(self, org_id: str, location_id: str, message_id: str) -> bool:
         """Check if an email with this Message-ID has already been ingested."""
         response = (
             self._db.client.table(INGESTION_TABLE)
             .select("id")
+            .eq("org_id", org_id)
+            .eq("location_id", location_id)
             .eq("message_id", message_id)
             .maybe_single()
             .execute()
@@ -38,6 +40,7 @@ class EmailIngestionRepository:
         self,
         ingestion_id: str,
         org_id: str,
+        location_id: str,
         message_id: str,
         from_email: str,
         subject: str,
@@ -48,6 +51,7 @@ class EmailIngestionRepository:
         data: dict[str, Any] = {
             "id": ingestion_id,
             "org_id": org_id,
+            "location_id": location_id,
             "message_id": message_id,
             "from_email": from_email,
             "subject": subject,
