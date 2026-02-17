@@ -23,15 +23,18 @@ export function useSupabaseClient(): SupabaseClient {
       {
         global: {
           fetch: async (url, options = {}) => {
-            const clerkToken = await session?.getToken({
-              template: "supabase",
-            });
-
+            let clerkToken: string | null = null;
+            if (session) {
+              try {
+                clerkToken = await session.getToken({ template: "supabase" });
+              } catch {
+                clerkToken = await session.getToken();
+              }
+            }
             const headers = new Headers(options.headers);
             if (clerkToken) {
               headers.set("Authorization", `Bearer ${clerkToken}`);
             }
-
             return fetch(url, { ...options, headers });
           },
         },
