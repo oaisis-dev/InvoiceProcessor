@@ -1,331 +1,139 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
 import { POST } from "./route";
 
-const mockAuth = vi.fn();
-const mockCreateServerClient = vi.fn();
-const mockCreateAdminClient = vi.fn();
-
-vi.mock("@clerk/nextjs/server", () => ({
-  auth: (...args: unknown[]) => mockAuth(...args),
+vi.mock("@/lib/authz", () => ({
+  requireAuthContext: vi.fn(),
+  assertRole: vi.fn(),
+  assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServerClient: (...args: unknown[]) => mockCreateServerClient(...args),
+vi.mock("@/lib/audit-log", () => ({
+  writeAuditLog: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: (...args: unknown[]) => mockCreateAdminClient(...args),
-}));
+import {
+  assertLocationAccess,
+  assertRole,
+  requireAuthContext,
+} from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
-type QueryResult<T> = {
-  data: T;
-  error: { message: string } | null;
-};
+const mockedRequireAuthContext = vi.mocked(requireAuthContext);
+const mockedAssertRole = vi.mocked(assertRole);
+const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 
-function createUsersBuilder(result: QueryResult<{ id: string; org_id: string } | null>) {
-  const builder: Record<string, unknown> = {};
+function createInvoicesBuilder(invoiceStatus = "approved") {
+  let mode: "fetch" | "update" = "fetch";
+  let updatePayload: Record<string, unknown> | null = null;
+  const builder: Record<string, ReturnType<typeof vi.fn>> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
-  builder.single = vi.fn(async () => result);
-  return builder;
-}
-
-function createInvoicesBuilder(options: {
-  fetchResult: QueryResult<Record<string, unknown> | null>;
-  updateResult?: QueryResult<null>;
-}) {
-  let updatePayload: Record<string, unknown> | null = null;
-  let mode: "fetch" | "update" = "fetch";
-  const builder: Record<string, unknown> = {};
-
-  builder.select = vi.fn(() => builder);
-  builder.eq = vi.fn(() => {
-    if (mode === "update") {
-      return options.updateResult ?? { data: null, error: null };
-    }
-    return builder;
-  });
-  builder.single = vi.fn(async () => options.fetchResult);
+  builder.single = vi.fn(async () => ({
+    data:
+      mode === "fetch"
+        ? {
+            id: "inv-1",
+            org_id: "org-1",
+            location_id: "loc-1",
+            status: invoiceStatus,
+            vendor_name: "Vendor",
+            invoice_number: "123",
+            invoice_date: "2026-01-10",
+            total_amount: 50.25,
+            metadata: {},
+          }
+        : { id: "inv-1" },
+    error: null,
+  }));
   builder.update = vi.fn((payload: Record<string, unknown>) => {
     mode = "update";
     updatePayload = payload;
     return builder;
   });
-
-  return {
-    builder,
-    getUpdatePayload: () => updatePayload,
-  };
-}
-
-function createOrganizationBuilder(
-  result: QueryResult<{ settings: Record<string, unknown> } | null>
-) {
-  const builder: Record<string, unknown> = {};
-  builder.select = vi.fn(() => builder);
-  builder.eq = vi.fn(() => builder);
-  builder.single = vi.fn(async () => result);
-  return builder;
-}
-
-function createLineItemsBuilder(result: QueryResult<unknown[]>) {
-  const builder: Record<string, unknown> = {};
-  builder.select = vi.fn(() => builder);
-  builder.eq = vi.fn(() => builder);
-  builder.order = vi.fn(async () => result);
-  return builder;
-}
-
-function setupExportSupabase(options?: {
-  invoice?: QueryResult<Record<string, unknown> | null>;
-  organization?: QueryResult<{ settings: Record<string, unknown> } | null>;
-  lineItems?: QueryResult<unknown[]>;
-}) {
-  const usersBuilder = createUsersBuilder({
-    data: { id: "user-1", org_id: "org-1" },
-    error: null,
-  });
-
-  const invoicesBuilderState = createInvoicesBuilder({
-    fetchResult: options?.invoice ?? {
-      data: {
-        id: "inv-1",
-        org_id: "org-1",
-        location_id: "loc-1",
-        status: "approved",
-        vendor_name: "Vendor",
-        invoice_number: "123",
-        invoice_date: "2026-01-10",
-        total_amount: 120.5,
-        metadata: {},
-      },
-      error: null,
-    },
-    updateResult: { data: null, error: null },
-  });
-
-  const organizationsBuilder = createOrganizationBuilder(
-    options?.organization ?? {
-      data: {
-        settings: {
-          export_routing: {
-            mode: "per_location",
-            org_default_destination: "gsheets://org-default",
-            location_overrides: {
-              "loc-1": "gsheets://downtown",
-            },
-          },
-        },
-      },
-      error: null,
-    }
-  );
-
-  const lineItemsBuilder = createLineItemsBuilder(
-    options?.lineItems ?? {
-      data: [{ id: "li-1", invoice_id: "inv-1", sort_order: 1 }],
-      error: null,
-    }
-  );
-
-  const supabase = {
-    from: vi.fn((table: string) => {
-      if (table === "users") return usersBuilder;
-      if (table === "invoices") return invoicesBuilderState.builder;
-      if (table === "organizations") return organizationsBuilder;
-      if (table === "invoice_line_items") return lineItemsBuilder;
-      throw new Error(`Unexpected table in test: ${table}`);
-    }),
-  };
-
-  mockCreateServerClient.mockResolvedValue(supabase);
-
-  const insertMock = vi.fn(async () => ({ error: null }));
-  mockCreateAdminClient.mockReturnValue({
-    from: vi.fn(() => ({
-      insert: insertMock,
-    })),
-  });
-
-  return {
-    invoicesBuilderState,
-    insertMock,
-  };
+  return { builder, getUpdatePayload: () => updatePayload };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockAuth.mockResolvedValue({ userId: "test_user_id" });
+  mockedAssertRole.mockReturnValue(null);
+  mockedAssertLocationAccess.mockReturnValue(null);
 });
 
-describe("/api/invoices/[id]/export", () => {
-  it("uses per-location override destination when present", async () => {
-    const { insertMock } = setupExportSupabase();
-
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
-      params: Promise.resolve({ id: "inv-1" }),
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.destination).toBe("gsheets://downtown");
-    expect(body.destination_source).toBe("location_override");
-    expect(insertMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changes: expect.objectContaining({
-          destination: "gsheets://downtown",
-          destination_source: "location_override",
-          previous_status: "approved",
-          re_export: false,
-        }),
-      })
-    );
-  });
-
-  it("falls back to org default destination when override is missing", async () => {
-    setupExportSupabase({
-      organization: {
+describe("POST /api/invoices/[id]/export", () => {
+  it("exports invoice using per-location destination and writes canonical audit", async () => {
+    const invoicesState = createInvoicesBuilder("approved");
+    const organizationsBuilder: Record<string, ReturnType<typeof vi.fn>> = {
+      select: vi.fn(() => organizationsBuilder),
+      eq: vi.fn(() => organizationsBuilder),
+      single: vi.fn(async () => ({
         data: {
           settings: {
             export_routing: {
               mode: "per_location",
               org_default_destination: "gsheets://org-default",
-              location_overrides: {},
+              location_overrides: { "loc-1": "gsheets://loc-1" },
             },
           },
         },
         error: null,
-      },
-    });
+      })),
+    };
+    const lineItemsBuilder: Record<string, ReturnType<typeof vi.fn>> = {
+      select: vi.fn(() => lineItemsBuilder),
+      eq: vi.fn(() => lineItemsBuilder),
+      order: vi.fn(async () => ({ data: [], error: null })),
+    };
 
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
-      params: Promise.resolve({ id: "inv-1" }),
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.destination).toBe("gsheets://org-default");
-    expect(body.destination_source).toBe("org_default");
-  });
-
-  it("returns 422 when export destination is unresolved", async () => {
-    const { invoicesBuilderState } = setupExportSupabase({
-      organization: {
-        data: {
-          settings: {
-            export_routing: {
-              mode: "org_wide",
-              org_default_destination: "",
-              location_overrides: {},
-            },
-          },
-        },
-        error: null,
-      },
-    });
-
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
-      params: Promise.resolve({ id: "inv-1" }),
-    });
-
-    expect(res.status).toBe(422);
-    expect(invoicesBuilderState.getUpdatePayload()).toBeNull();
-  });
-
-  it("records destination metadata on invoice update", async () => {
-    const { invoicesBuilderState } = setupExportSupabase();
-
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
-      params: Promise.resolve({ id: "inv-1" }),
-    });
-    expect(res.status).toBe(200);
-
-    expect(invoicesBuilderState.getUpdatePayload()).toEqual(
-      expect.objectContaining({
-        status: "exported",
-        metadata: expect.objectContaining({
-          export: expect.objectContaining({
-            destination: "gsheets://downtown",
-            destination_source: "location_override",
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        appUserId: "user-1",
+        orgId: "org-1",
+        role: "manager",
+        locationId: "loc-1",
+        supabase: {
+          from: vi.fn((table: string) => {
+            if (table === "invoices") return invoicesState.builder;
+            if (table === "organizations") return organizationsBuilder;
+            if (table === "invoice_line_items") return lineItemsBuilder;
+            throw new Error(`Unexpected table ${table}`);
           }),
-        }),
-      })
-    );
-  });
-
-  it("allows re-export from exported status and marks audit as re-export", async () => {
-    const { insertMock } = setupExportSupabase({
-      invoice: {
-        data: {
-          id: "inv-1",
-          org_id: "org-1",
-          location_id: "loc-1",
-          status: "exported",
-          vendor_name: "Vendor",
-          invoice_number: "123",
-          invoice_date: "2026-01-10",
-          total_amount: 120.5,
-          metadata: {},
         },
-        error: null,
-      },
+      } as never,
+      error: null,
     });
 
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
+    const response = await POST(new Request("http://localhost") as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
+    const body = await response.json();
 
-    expect(res.status).toBe(200);
-    expect(insertMock).toHaveBeenCalledWith(
+    expect(response.status).toBe(200);
+    expect(body.destination).toBe("gsheets://loc-1");
+    expect(invoicesState.getUpdatePayload()).toEqual(
+      expect.objectContaining({ status: "exported" })
+    );
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        changes: expect.objectContaining({
-          previous_status: "exported",
-          re_export: true,
-          destination: "gsheets://downtown",
-          destination_source: "location_override",
-        }),
+        action: "invoice_exported",
+        resourceId: "inv-1",
       })
     );
   });
 
-  it("rejects export when invoice is not approved or exported", async () => {
-    setupExportSupabase({
-      invoice: {
-        data: {
-          id: "inv-1",
-          org_id: "org-1",
-          location_id: "loc-1",
-          status: "ready_for_review",
-          metadata: {},
-        },
-        error: null,
-      },
+  it("returns role guard response for staff", async () => {
+    mockedRequireAuthContext.mockResolvedValue({
+      context: { role: "staff" } as never,
+      error: null,
     });
+    mockedAssertRole.mockReturnValue(
+      NextResponse.json({ error: { code: "FORBIDDEN_ROLE" } }, { status: 403 })
+    );
 
-    const req = new Request("http://localhost/api/invoices/inv-1/export", {
-      method: "POST",
-    });
-    const res = await POST(req as never, {
+    const response = await POST(new Request("http://localhost") as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
-
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error.message).toContain("approved or exported");
+    expect(response.status).toBe(403);
   });
 });

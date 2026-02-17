@@ -48,6 +48,8 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export type UploadResult = {
   uploaded: number;
+  skipped_duplicates?: number;
+  failed?: number;
   invoiceIds: string[];
   results?: UploadResultItem[];
   partial_errors?: string[];
@@ -56,10 +58,12 @@ export type UploadResult = {
 export type UploadResultItem = {
   fileName?: string;
   filename?: string;
+  fileId?: string;
+  duplicateOf?: string;
   invoiceId?: string | null;
   id?: string | null;
   file_id?: string | null;
-  status: InvoiceStatus | "queued" | "failed";
+  status: InvoiceStatus | "queued" | "failed" | "skipped_duplicate";
   error?: string;
   reason?: string | null;
 };

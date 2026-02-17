@@ -1,43 +1,33 @@
-import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import {
   parseOrgSettings,
   resolveExportDestination,
 } from "@/lib/settings/export-routing";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  assertLocationAccess,
+  assertRole,
+  requireAuthContext,
+} from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json(
-      { error: { message: "Unauthorized" } },
-      { status: 401 }
-    );
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
   }
+  const { context } = authResult;
 
   const { id } = await params;
-  const supabase = await createServerClient();
-
-  // ---------- Look up internal user -----------
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("id, org_id")
-    .eq("external_id", userId)
-    .single();
-
-  if (userError || !user) {
-    return NextResponse.json(
-      { error: { message: "User not found in database" } },
-      { status: 403 }
-    );
+  const roleError = assertRole(context, ["admin", "manager"]);
+  if (roleError) {
+    return roleError;
   }
 
   // ---------- Fetch invoice + line items (RLS scoped) -----------
-  const { data: invoice, error: fetchError } = await supabase
+  const { data: invoice, error: fetchError } = await context.supabase
     .from("invoices")
     .select("*")
     .eq("id", id)
@@ -48,6 +38,14 @@ export async function POST(
       { error: { message: "Invoice not found" } },
       { status: 404 }
     );
+  }
+
+  const locationError = assertLocationAccess(
+    context,
+    (invoice.location_id as string | null) ?? null
+  );
+  if (locationError) {
+    return locationError;
   }
 
   const isReExport = invoice.status === "exported";
@@ -64,7 +62,7 @@ export async function POST(
     );
   }
 
-  const { data: organization, error: organizationError } = await supabase
+  const { data: organization, error: organizationError } = await context.supabase
     .from("organizations")
     .select("settings")
     .eq("id", invoice.org_id)
@@ -100,7 +98,7 @@ export async function POST(
     );
   }
 
-  const { data: lineItems, error: lineItemsError } = await supabase
+  const { data: lineItems, error: lineItemsError } = await context.supabase
     .from("invoice_line_items")
     .select("*")
     .eq("invoice_id", id)
@@ -129,7 +127,7 @@ export async function POST(
     exported_at: now,
   };
 
-  const { error: updateError } = await supabase
+  const { error: updateError } = await context.supabase
     .from("invoices")
     .update({
       status: "exported",
@@ -149,14 +147,11 @@ export async function POST(
     );
   }
 
-  // ---------- Audit log -----------
-  const adminSupabase = createAdminClient();
-  await adminSupabase.from("audit_logs").insert({
-    org_id: user.org_id,
-    user_id: user.id,
-    action: "exported",
-    resource_type: "invoice",
-    resource_id: id,
+  await writeAuditLog({
+    context,
+    action: "invoice_exported",
+    resourceType: "invoice",
+    resourceId: id,
     changes: {
       exported_at: now,
       previous_status: invoice.status,

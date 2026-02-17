@@ -3,7 +3,7 @@ import type { User } from "@/types/database";
 
 /**
  * Resolve the current Clerk user to the application user record.
- * The Supabase JWT contains the Clerk subject (external_id); RLS on `users`
+ * The Supabase JWT contains the Clerk subject; RLS on `users`
  * is scoped to the matching org. We simply fetch the first active row.
  */
 export async function getCurrentUser(): Promise<User | null> {

@@ -15,7 +15,10 @@ Create `frontend/.env.local` with the following values:
 # Clerk auth
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
-CLERK_WEBHOOK_SECRET=
+# Production webhook secret (current MVP)
+CLERK_WEBHOOK_SECRET_PROD=
+# Legacy fallback (optional during transition)
+CLERK_WEBHOOK_SIGNING_SECRET=
 
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=

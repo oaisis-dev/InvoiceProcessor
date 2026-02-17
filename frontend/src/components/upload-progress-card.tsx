@@ -14,7 +14,7 @@ import type { InvoiceStatus } from "@/types/database";
 
 export interface UploadProgressCardProps {
   filename: string;
-  status: InvoiceStatus | "uploading";
+  status: InvoiceStatus | "uploading" | "skipped_duplicate";
   /** Progress percentage 0-100 */
   progress: number;
   error?: string;
@@ -24,7 +24,9 @@ export interface UploadProgressCardProps {
 
 type VisualState = "uploading" | "processing" | "completed" | "failed";
 
-function mapStatusToVisual(status: InvoiceStatus | "uploading"): VisualState {
+function mapStatusToVisual(
+  status: InvoiceStatus | "uploading" | "skipped_duplicate"
+): VisualState {
   switch (status) {
     case "uploading":
     case "uploaded":
@@ -35,6 +37,7 @@ function mapStatusToVisual(status: InvoiceStatus | "uploading"): VisualState {
     case "ready_for_review":
     case "approved":
     case "exported":
+    case "skipped_duplicate":
       return "completed";
     case "failed":
     case "cancelled":
@@ -90,6 +93,8 @@ export function UploadProgressCard({
     statusLabel
     ?? (status === "uploading"
       ? "Uploading"
+      : status === "skipped_duplicate"
+        ? "Skipped Duplicate"
       : visualState === "completed"
         ? "Completed"
         : formatStatusLabel(status));
