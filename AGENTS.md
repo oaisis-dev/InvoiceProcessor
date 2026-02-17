@@ -141,3 +141,5 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - When asked for a more comprehensive approach, explicitly review relevant skills and call out which ones are being applied before proceeding.
 - When introducing a new DB RPC dependency in frontend runtime paths, always provide a graceful fallback (or explicit migration guard) so pages do not crash before migrations reach production/schema cache.
 - For epic closure tasks, reconcile against implemented behavior and contracts in code/tests/docs before changing Linear state; child-issue status alone is not sufficient evidence.
+- For Clerk dual-environment setups, never overload `users.external_id` as the only identity key; always support environment-specific IDs (`dev`/`prod`) and auth lookup fallback across all configured identity columns.
+- Before marking a deployment-ready auth/permissions issue complete, verify pre-provisioned users and location assignments exist for the target environment (invite-only users without `public.users` membership or missing `location_id` must be resolved first).
