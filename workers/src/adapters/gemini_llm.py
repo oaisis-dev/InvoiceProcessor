@@ -9,6 +9,7 @@ Key changes from the original:
 - Uses google-generativeai SDK configured with API key from Settings
 - Supports INVOICE_TEST_MODE for deterministic stubs
 - Returns structured ExtractionResult instead of raw dict
+- Uses Gemini structured output (response_schema) for reliable field names
 """
 
 from __future__ import annotations
@@ -17,9 +18,10 @@ import asyncio
 from typing import Any
 
 import google.generativeai as genai
+from google.generativeai.types import GenerationConfig
 
 from src.domain.exceptions import ExtractionError, ProviderError
-from src.ports.llm import ExtractionResult
+from src.ports.llm import ExtractionResult, InvoiceExtractionSchema
 from src.utils.json_parsing import parse_llm_output
 from src.utils.logging import get_logger
 
@@ -36,41 +38,26 @@ def _ensure_genai_configured(api_key: str) -> None:
         genai.configure(api_key=api_key)
         _genai_configured = True
 
-EXTRACTION_PROMPT = """You are an intelligent invoice data segregator. \
-Your task is to read the raw text and extract the key invoice metadata \
-and line items, then output structured JSON.
 
-Output a JSON object with these keys:
+# ---------------------------------------------------------------------------
+# Extraction prompt — field names/types are enforced by the response_schema,
+# so the prompt focuses on domain rules and extraction guidance.
+# ---------------------------------------------------------------------------
+EXTRACTION_PROMPT = """\
+You are an intelligent invoice data segregator. \
+Read the raw text and extract the key invoice metadata and line items.
 
-"Invoice Information":
-  - number, date, due_date, purchase_order, subtotal
-  - misc_charges (includes all other charges visible in the invoice)
-  - tax, total, terms, manifest_number, delivery_type, driver
-
-"Vendor Information":
-  - name, id, address, phone, additional_info, remit_to
-
-"Customer Information":
-  - name, id, address, phone, additional_info
-
-"line_items": an array of objects, each with EXACTLY these keys:
-  - quantity (number — the ordered/delivered quantity; always extract this)
-  - pack (number)
-  - size (number)
-  - unit (string — e.g. LB, OZ, CS, EA, GAL)
-  - description (string)
-  - item_code (string — the vendor product/item code)
-  - unit_price (number)
-  - extended_price (number)
-
-IMPORTANT line_items rules:
-- Always use the exact key names above (e.g. "quantity" not "qty", "item_code" not "code").
-- quantity must be a number, not a string. If the invoice shows "2x" or "2 CS", extract 2.
-- If a line item has "T/WT =" then replace size value with the T/WT value.
+Extraction rules:
+- quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
+- If a line item has "T/WT =" then replace size with the T/WT value.
+- misc_charges includes all charges not captured by subtotal or tax.
 
 Raw invoice text follows:
 """
+
+# Pre-compute the JSON schema dict once at import time.
+_EXTRACTION_SCHEMA = InvoiceExtractionSchema.model_json_schema()
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
 Your task is to assign each product description into one of the \
@@ -206,21 +193,55 @@ class GeminiLlmExtractor:
             logger.error("Gemini extraction failed: %s", exc)
             raise ProviderError(f"Gemini extraction failed: {exc}") from exc
 
+        try:
+            parsed = InvoiceExtractionSchema.model_validate_json(response_text)
+        except Exception:
+            logger.warning("Structured parse failed; falling back to json5 parser")
+            return self._fallback_parse(response_text)
+
+        return ExtractionResult(
+            invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
+            vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
+            customer_info=parsed.customer_information.model_dump(exclude_none=True),
+            line_items=[item.model_dump(exclude_none=True) for item in parsed.line_items],
+            raw_response=response_text,
+        )
+
+    @staticmethod
+    def _fallback_parse(response_text: str) -> ExtractionResult:
+        """Fall back to lenient json5 parsing if Pydantic validation fails."""
         parsed = parse_llm_output(response_text)
         if not parsed:
             raise ExtractionError("Gemini returned empty or unparseable extraction result")
 
+        # Handle both old-style ("Invoice Information") and new-style ("invoice_information") keys
+        invoice_info = parsed.get("Invoice Information") or parsed.get(
+            "invoice_information", {}
+        )
+        vendor_info = parsed.get("Vendor Information") or parsed.get(
+            "vendor_information", {}
+        )
+        customer_info = parsed.get("Customer Information") or parsed.get(
+            "customer_information", {}
+        )
+
         return ExtractionResult(
-            invoice_info=parsed.get("Invoice Information", {}),
-            vendor_info=parsed.get("Vendor Information", {}),
-            customer_info=parsed.get("Customer Information", {}),
+            invoice_info=invoice_info,
+            vendor_info=vendor_info,
+            customer_info=customer_info,
             line_items=parsed.get("line_items", []),
             raw_response=response_text,
         )
 
     def _generate(self, prompt: str) -> str:
         model = genai.GenerativeModel(self._model_name)
-        response = model.generate_content(prompt)
+        response = model.generate_content(
+            prompt,
+            generation_config=GenerationConfig(
+                response_mime_type="application/json",
+                response_schema=_EXTRACTION_SCHEMA,
+            ),
+        )
         result: str = response.text
         return result
 
