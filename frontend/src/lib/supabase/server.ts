@@ -6,7 +6,12 @@ import { cache } from "react";
 
 const getSupabaseToken = cache(async () => {
   const { getToken } = await auth();
-  return getToken({ template: "supabase" });
+  try {
+    return await getToken({ template: "supabase" });
+  } catch (err) {
+    // Fallback: use default JWT if "supabase" template is not configured in Clerk
+    return getToken();
+  }
 });
 
 /**

@@ -68,6 +68,13 @@ class TestStubFunctions:
         assert "name" in result.customer_info
         assert len(result.line_items) >= 1
 
+    def test_stub_extraction_line_item_uses_canonical_keys(self) -> None:
+        result = _stub_extraction()
+        item = result.line_items[0]
+        assert "quantity" in item, "Stub should use 'quantity', not 'qty'"
+        assert "item_code" in item, "Stub should use 'item_code', not 'code'"
+        assert isinstance(item["quantity"], (int, float))
+
     def test_stub_classification_with_codes(self) -> None:
         items = [{"item_code": "X1"}, {"item_code": "X2"}]
         result = _stub_classification(items)

@@ -61,7 +61,7 @@ describe("VendorRulesClient accessibility", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete US Foods" }));
 
-    const dialog = await screen.findByRole("dialog", {
+    const dialog = await screen.findByRole("alertdialog", {
       name: "Delete Vendor Rule",
     });
     expect(dialog).toBeInTheDocument();

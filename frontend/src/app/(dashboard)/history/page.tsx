@@ -25,6 +25,7 @@ import type {
 } from "@/types/database";
 import { HistoryPagination } from "./pagination-client";
 import { StatusFilter } from "./status-filter-client";
+import { SectionReveal } from "@/components/ui/section-reveal";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -162,25 +163,27 @@ export default async function ProcessingHistoryPage({
   return (
     <div className="flex flex-col gap-6">
       {/* Page heading */}
-      <div>
+      <SectionReveal>
         <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
           Processing History
         </h1>
-        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
+        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary text-pretty">
           View processing job history across all invoices
         </p>
-      </div>
+      </SectionReveal>
 
       {/* Filter bar */}
-      <GlassCard className="p-[25px]">
-        <div className="flex items-center gap-4">
-          <StatusFilter
-            currentStatus={status ?? null}
-            statuses={VALID_STATUSES}
-            labels={JOB_STATUS_LABELS}
-          />
-        </div>
-      </GlassCard>
+      <SectionReveal delay={0.03}>
+        <GlassCard className="p-[25px]">
+          <div className="flex items-center gap-4">
+            <StatusFilter
+              currentStatus={status ?? null}
+              statuses={VALID_STATUSES}
+              labels={JOB_STATUS_LABELS}
+            />
+          </div>
+        </GlassCard>
+      </SectionReveal>
 
       {/* Data table */}
       {jobs.length === 0 ? (
@@ -199,7 +202,8 @@ export default async function ProcessingHistoryPage({
           }
         />
       ) : (
-        <GlassCard>
+        <SectionReveal delay={0.05}>
+          <GlassCard>
           <GlassCardHeader>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -247,14 +251,17 @@ export default async function ProcessingHistoryPage({
               </TableBody>
             </Table>
           </GlassCardContent>
-        </GlassCard>
+          </GlassCard>
+        </SectionReveal>
       )}
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex justify-center">
-          <HistoryPagination currentPage={page} totalPages={totalPages} />
-        </div>
+        <SectionReveal delay={0.06}>
+          <div className="flex justify-center">
+            <HistoryPagination currentPage={page} totalPages={totalPages} />
+          </div>
+        </SectionReveal>
       )}
     </div>
   );

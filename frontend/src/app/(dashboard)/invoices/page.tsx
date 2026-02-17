@@ -26,6 +26,7 @@ import {
   statusToVariant,
 } from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import { SectionReveal } from "@/components/ui/section-reveal";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -89,21 +90,23 @@ export default async function InvoicesPage({
   return (
     <div className="flex flex-col gap-6">
       {/* Page header */}
-      <div>
+      <SectionReveal>
         <h1 className="text-2xl font-semibold leading-8 tracking-wide text-foreground">
           All Invoices
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground text-pretty">
           View and manage all invoices across your organization
         </p>
-      </div>
+      </SectionReveal>
 
       {/* Filter bar */}
-      <GlassCard>
-        <GlassCardContent className="px-6 py-4">
-          <InvoiceFilters />
-        </GlassCardContent>
-      </GlassCard>
+      <SectionReveal delay={0.03}>
+        <GlassCard>
+          <GlassCardContent className="px-6 py-4">
+            <InvoiceFilters />
+          </GlassCardContent>
+        </GlassCard>
+      </SectionReveal>
 
       {/* Invoice table or empty state */}
       {invoices.length === 0 ? (
@@ -114,7 +117,8 @@ export default async function InvoicesPage({
           action={{ label: "Upload Invoices", href: "/upload" }}
         />
       ) : (
-        <GlassCard>
+        <SectionReveal delay={0.05}>
+          <GlassCard>
           <div className="p-6">
             <Table>
               <TableHeader>
@@ -214,7 +218,8 @@ export default async function InvoicesPage({
               totalPages={totalPages}
             />
           </div>
-        </GlassCard>
+          </GlassCard>
+        </SectionReveal>
       )}
     </div>
   );

@@ -19,13 +19,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Table,
   TableBody,
@@ -493,31 +495,25 @@ function DeleteConfirmation({
   isDeleting: boolean;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Delete Vendor Rule</DialogTitle>
-          <DialogDescription>
+    <AlertDialog open={open} onOpenChange={(next: boolean) => !next && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete Vendor Rule</AlertDialogTitle>
+          <AlertDialogDescription>
             Are you sure you want to delete the rule for{" "}
             <span className="font-medium text-[var(--text-primary)]">
               {vendorName}
             </span>
             ? This action cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            disabled={isDeleting}
-            className="h-9 px-4"
-          >
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onCancel} disabled={isDeleting}>
             Cancel
-          </Button>
-          <Button
+          </AlertDialogCancel>
+          <AlertDialogAction
             onClick={onConfirm}
             disabled={isDeleting}
-            className="h-9 px-4 bg-[var(--error)] text-white hover:bg-[var(--error)]/90"
           >
             {isDeleting ? (
               <Loader2 className="size-4 animate-spin" />
@@ -525,10 +521,10 @@ function DeleteConfirmation({
               <Trash2 className="size-4" />
             )}
             {isDeleting ? "Deleting…" : "Delete Rule"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
