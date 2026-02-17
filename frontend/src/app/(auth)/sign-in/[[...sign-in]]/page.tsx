@@ -1,11 +1,10 @@
 import { SignIn } from "@clerk/nextjs";
-import { GlassCard } from "@/components/ui/glass-card";
 
 export default function SignInPage() {
   return (
-    <GlassCard
+    <div
       data-testid="sign-in-card"
-      className="flex w-[560px] flex-col items-center gap-10 px-[41px] py-[41px]"
+      className="flex w-[875px] flex-col items-center px-4 py-4"
     >
       <SignIn
         appearance={{
@@ -30,6 +29,6 @@ export default function SignInPage() {
           },
         }}
       />
-    </GlassCard>
+    </div>
   );
 }
