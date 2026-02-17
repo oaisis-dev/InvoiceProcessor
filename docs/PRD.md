@@ -1801,7 +1801,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 5. **Design-partner intake data** — Need concrete invoice volumes and dominant vendor formats for Fox Restaurant Group and Twin Peaks to size throughput and tuning work.
 
 #### User Experience & Permissions
-6. **Role permission matrix (final detail)** — Confirmed: location users are location-scoped, no cross-location visibility, vendor rules are admin-managed. Still open: explicit approve/delete rights split between Location Admin vs Back-Office Staff.
+6. **Role permission matrix (MVP simplification)** — MVP is intentionally single-store and single-user (`admin`) per organization. Manager/staff role split and multi-location boundaries are deferred to post-MVP.
 
 #### Edge Cases
 7. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
@@ -1845,6 +1845,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Rate limits | Max 20 invoices per upload batch. ~100-500 pages per org per day. Rate limiting enforced per org. | 2026-02-03 |
 | Service outage handling | If Vision/Gemini is unavailable, queue invoices with "pending - service unavailable" status and auto-retry when service recovers. | 2026-02-03 |
 | Authentication provider (MVP) | Supabase Auth. Native RLS, Google + Microsoft OAuth, no extra vendor. Clerk, WorkOS, and Better Auth documented in §3.4 as post-MVP alternatives for richer UI or enterprise SSO. | 2026-02-06 |
+| Authentication runtime baseline (deployment) | Clerk + invite-only provisioning into `public.users`. Accounts are activated only after explicit org/location assignment; unprovisioned users receive `ACCESS_NOT_PROVISIONED`. | 2026-02-17 |
 | API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
 | Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
 | Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
@@ -1854,6 +1855,8 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Corporate spreadsheet structure | Export target uses tabs: one tab per restaurant location, final consolidation tab for company-wide P&L overview. Data accumulates over time (typically weekly). | 2026-02-07 |
 | Dashboard spreadsheet editing | Embedded spreadsheet view in dashboard for inline data manipulation is a **V2 feature**. MVP uses the existing side-by-side review view with field-level editing. | 2026-02-07 |
 | Email polling duplicates | Email polling process needs handling for duplicates and non-invoice emails. Filtering by subject keywords and approved vendor emails; duplicate detection by invoice number + vendor + date. | 2026-02-07 |
+| Location inbox operating model (MVP) | One inbox per location and one Cloud Run intake job per location. Manual uploads remain enabled, with pre-queue file-hash dedupe on `org_id + location_id` to reduce OCR/LLM duplicate costs. | 2026-02-17 |
+| Audit trail drill-down status | Finalized implementation: `GET /api/invoices/{id}/history` and invoice detail timeline UI now expose chronological invoice-level audit history. | 2026-02-17 |
 | Item distribution in export | A single invoice containing multiple items (e.g., chicken, shrimp, tequila) has its data distributed to relevant category fields/sections in the spreadsheet (e.g., poultry, seafood, liquor). | 2026-02-07 |
 | Prior pipeline assessment | Previous demo system (shown to Twin Peaks) was not robust enough for scalable enterprise. Current rebuild addresses this. Existing pipeline code to be evaluated and adapted, not used as-is. | 2026-02-07 |
 
