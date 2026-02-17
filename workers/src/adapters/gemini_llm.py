@@ -36,42 +36,41 @@ def _ensure_genai_configured(api_key: str) -> None:
         genai.configure(api_key=api_key)
         _genai_configured = True
 
-EXTRACTION_PROMPT = """you are an intelligent invoice data segregator, \
-your task is to read the raw text and extract the key invoice metadata \
-and find the line items and ouput in structured json format. \
-Output should contain a json of following data -
-        Invoice Information
-        -    number
-        -    date
-        -    due_date
-        -    purchase_order
-        -    subtotal
-        -    misc_charges(includes all other charges visible in the invoice)
-        -    tax
-        -    total
-        -    terms
-        -    manifest_number
-        -    delivery_type
-        -    driver
-        Vendor Information
-        -    name
-        -    id
-        -    address
-        -    phone
-        -    additional_info
-        -    remit_to
-        Customer Information
-        -    name
-        -    id
-        -    address
-        -    phone
-        -    additional_info
-        line_items
-        - qty(number),pack(number),size(number),unit(LB,OZ etc.),\
-description(alphanumeric),code(alphanumeric),\
-unit_price(float),extended_price(float).
-        NOTE: if a line item has "T/WT =" then replace size value with the value of T/WT value.
-        """
+EXTRACTION_PROMPT = """You are an intelligent invoice data segregator. \
+Your task is to read the raw text and extract the key invoice metadata \
+and line items, then output structured JSON.
+
+Output a JSON object with these keys:
+
+"Invoice Information":
+  - number, date, due_date, purchase_order, subtotal
+  - misc_charges (includes all other charges visible in the invoice)
+  - tax, total, terms, manifest_number, delivery_type, driver
+
+"Vendor Information":
+  - name, id, address, phone, additional_info, remit_to
+
+"Customer Information":
+  - name, id, address, phone, additional_info
+
+"line_items": an array of objects, each with EXACTLY these keys:
+  - quantity (number — the ordered/delivered quantity; always extract this)
+  - pack (number)
+  - size (number)
+  - unit (string — e.g. LB, OZ, CS, EA, GAL)
+  - description (string)
+  - item_code (string — the vendor product/item code)
+  - unit_price (number)
+  - extended_price (number)
+
+IMPORTANT line_items rules:
+- Always use the exact key names above (e.g. "quantity" not "qty", "item_code" not "code").
+- quantity must be a number, not a string. If the invoice shows "2x" or "2 CS", extract 2.
+- If a line item has "T/WT =" then replace size value with the T/WT value.
+- If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
+
+Raw invoice text follows:
+"""
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
 Your task is to assign each product description into one of the \
@@ -164,11 +163,13 @@ def _stub_extraction() -> ExtractionResult:
         customer_info={"name": "Test Customer", "address": "456 Sample Ave"},
         line_items=[
             {
-                "qty": "1",
+                "quantity": 1,
                 "size": "1",
                 "unit": "EA",
                 "description": "Test Item",
-                "extended_price": "0.00",
+                "item_code": "TEST-001",
+                "unit_price": 0.00,
+                "extended_price": 0.00,
             }
         ],
         raw_response="{}",
