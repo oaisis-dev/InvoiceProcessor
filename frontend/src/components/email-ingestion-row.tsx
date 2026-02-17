@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
-  ChevronDown,
   ChevronRight,
   FileText,
   ExternalLink,
@@ -103,6 +103,7 @@ function AttachmentRow({
 export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
   const [expanded, setExpanded] = useState(false);
   const hasAttachments = email.email_attachments.length > 0;
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <GlassCard className="overflow-hidden transition-shadow hover:shadow-[0px_10px_20px_0px_rgba(0,0,0,0.12),0px_4px_8px_0px_rgba(0,0,0,0.08)]">
@@ -162,13 +163,14 @@ export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
 
         {/* Chevron */}
         {hasAttachments && (
-          <span className="shrink-0 text-text-secondary" aria-hidden="true">
-            {expanded ? (
-              <ChevronDown className="size-5" />
-            ) : (
-              <ChevronRight className="size-5" />
-            )}
-          </span>
+          <motion.span
+            className="shrink-0 text-text-secondary"
+            aria-hidden="true"
+            animate={shouldReduceMotion ? undefined : { rotate: expanded ? 90 : 0 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+          >
+            <ChevronRight className="size-5" />
+          </motion.span>
         )}
       </button>
 
@@ -181,35 +183,35 @@ export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
       )}
 
       {/* Expandable attachments panel */}
-      <div
-        id={`email-attachments-${email.id}`}
-        className="grid transition-[grid-template-rows] duration-200 ease-in-out"
-        style={{
-          gridTemplateRows: expanded ? "1fr" : "0fr",
-        }}
-      >
-        <div className="overflow-hidden">
-          {hasAttachments && (
-            <div className="border-t border-border-input bg-white/40">
-              {/* Error message (shown inside expanded area too) */}
-              {email.status === "failed" && email.error_message && (
-                <div className="flex items-center gap-2 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
-                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                  {email.error_message}
-                </div>
-              )}
+      <AnimatePresence initial={false}>
+        {expanded && hasAttachments ? (
+          <motion.div
+            id={`email-attachments-${email.id}`}
+            key="attachments"
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+            animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="border-t border-border-input bg-white/40"
+          >
+            {/* Error message (shown inside expanded area too) */}
+            {email.status === "failed" && email.error_message && (
+              <div className="flex items-center gap-2 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
+                <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                {email.error_message}
+              </div>
+            )}
 
-              {email.email_attachments.map((attachment, index) => (
-                <AttachmentRow
-                  key={attachment.id}
-                  attachment={attachment}
-                  isLast={index === email.email_attachments.length - 1}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+            {email.email_attachments.map((attachment, index) => (
+              <AttachmentRow
+                key={attachment.id}
+                attachment={attachment}
+                isLast={index === email.email_attachments.length - 1}
+              />
+            ))}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </GlassCard>
   );
 }

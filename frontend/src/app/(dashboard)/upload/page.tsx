@@ -9,6 +9,7 @@ import { getEmailIngestions } from "@/lib/queries/email-inbox";
 import { EmailIngestionStatus } from "@/components/email-ingestion-status";
 import { formatRelativeTime } from "@/lib/format";
 import { UploadSection } from "./upload-section";
+import { SectionReveal } from "@/components/ui/section-reveal";
 
 // ---------------------------------------------------------------------------
 // Email Ingestion Section (Server Component)
@@ -124,22 +125,26 @@ function EmailIngestionSkeleton() {
 export default function UploadPage() {
   return (
     <div className="flex flex-col gap-8">
-      <div>
+      <SectionReveal>
         <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
           Upload Invoices
         </h1>
-        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
+        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary text-pretty">
           Upload PDF invoices for AI-powered processing and extraction
         </p>
-      </div>
+      </SectionReveal>
 
       {/* Upload section (Client Component) */}
-      <UploadSection />
+      <SectionReveal delay={0.03}>
+        <UploadSection />
+      </SectionReveal>
 
       {/* Email ingestion section (Server Component with suspense) */}
-      <Suspense fallback={<EmailIngestionSkeleton />}>
-        <EmailIngestionSection />
-      </Suspense>
+      <SectionReveal delay={0.05}>
+        <Suspense fallback={<EmailIngestionSkeleton />}>
+          <EmailIngestionSection />
+        </Suspense>
+      </SectionReveal>
     </div>
   );
 }

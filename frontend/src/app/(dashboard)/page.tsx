@@ -34,6 +34,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type { DashboardStats, Invoice } from "@/types/database";
+import { SectionReveal } from "@/components/ui/section-reveal";
 
 // ---------------------------------------------------------------------------
 // Stat cards
@@ -289,21 +290,24 @@ export default async function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Page heading */}
-      <div>
+      <SectionReveal>
         <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
           Dashboard
         </h1>
-        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
+        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary text-pretty">
           Overview of your invoice processing pipeline
         </p>
-      </div>
+      </SectionReveal>
 
       {/* Stat cards */}
-      <StatsGrid stats={stats} />
+      <SectionReveal delay={0.03}>
+        <StatsGrid stats={stats} />
+      </SectionReveal>
 
       {/* Duplicate alert — shown only when there are suspected duplicates */}
       {stats.suspected_duplicates > 0 && (
-        <GlassCard className="border-amber-200 bg-amber-50/50 p-[25px]">
+        <SectionReveal delay={0.05}>
+          <GlassCard className="border-amber-200 bg-amber-50/50 p-[25px]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-[12px] bg-amber-100">
@@ -331,14 +335,19 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </div>
-        </GlassCard>
+          </GlassCard>
+        </SectionReveal>
       )}
 
       {/* Quick actions + email summary */}
-      <QuickActionsCard emailCount={stats.email_invoices} />
+      <SectionReveal delay={0.06}>
+        <QuickActionsCard emailCount={stats.email_invoices} />
+      </SectionReveal>
 
       {/* Recent invoices table */}
-      <RecentInvoicesTable invoices={recentInvoices} />
+      <SectionReveal delay={0.08}>
+        <RecentInvoicesTable invoices={recentInvoices} />
+      </SectionReveal>
     </div>
   );
 }
