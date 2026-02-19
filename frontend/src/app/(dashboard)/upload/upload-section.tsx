@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Upload, FileText, X, AlertCircle, Loader2 } from "lucide-react";
+import { Upload, FileText, X, AlertCircle, Loader2, Info } from "lucide-react";
 import { toast } from "sonner";
 import {
   GlassCard,
@@ -133,16 +133,16 @@ export function UploadSection() {
     [trackedUploads]
   );
 
-  /** Add files from a FileList (drag-drop or browse). */
-  const addFiles = useCallback((fileList: FileList | null) => {
-    if (!fileList) return;
+  /** Add files (already snapshot as a plain array). */
+  const addFiles = useCallback((files: File[]) => {
+    if (files.length === 0) return;
 
     setQueuedFiles((prev) => {
       const currentValidCount = prev.filter((f) => f.error === null).length;
       let added = 0;
       const newEntries: QueuedFile[] = [];
 
-      for (const file of Array.from(fileList)) {
+      for (const file of files) {
         const validationError = validateFile(file);
 
         // Check max files limit for valid files only
@@ -188,16 +188,24 @@ export function UploadSection() {
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.stopPropagation();
+      // Snapshot files before any state updates — the browser may clean up
+      // dataTransfer after the handler returns, and React 18 batching can
+      // defer the updater inside addFiles past that point.
+      const files = Array.from(e.dataTransfer.files);
       setIsDragging(false);
-      addFiles(e.dataTransfer.files);
+      addFiles(files);
     },
     [addFiles]
   );
 
   const handleFileInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      addFiles(e.target.files);
+      // Snapshot files before clearing the input value. FileList is a live
+      // reference — clearing the input empties it, and React 18 batching
+      // may defer the setQueuedFiles updater past that point.
+      const files = Array.from(e.target.files ?? []);
       e.target.value = "";
+      addFiles(files);
     },
     [addFiles]
   );
@@ -313,7 +321,10 @@ export function UploadSection() {
             updates.set(invoiceId, {
               status: payload.status,
               progress: resolveProgress(payload.status, payload.progress),
-              error: payload.error_message ?? undefined,
+              error:
+                payload.status === "failed"
+                  ? "Processing failed. Open invoice for details."
+                  : undefined,
             });
           } catch {
             const failures = (pollFailureCountsRef.current[invoiceId] ?? 0) + 1;
@@ -499,6 +510,15 @@ export function UploadSection() {
                 Clear
               </Button>
             </div>
+            {activeUploads.length > 0 && (
+              <div className="flex items-start gap-2 rounded-lg bg-primary/5 px-3 py-2">
+                <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <p className="text-xs text-muted-foreground">
+                  Processing happens in the background. You can start a new upload or
+                  navigate to other pages while your invoices are being processed.
+                </p>
+              </div>
+            )}
 
             {trackedUploads.map((item) => (
               <div key={item.id} className="space-y-1">

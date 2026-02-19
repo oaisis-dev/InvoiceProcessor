@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, Download, XCircle, RotateCcw, Loader2, Search } from "lucide-react";
+import { CheckCircle, Download, XCircle, RotateCcw, Loader2, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { approveInvoice, checkDuplicate, exportInvoice, retryInvoice } from "@/lib/api-client";
+import { approveInvoice, checkDuplicate, deleteInvoice, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
 
 interface InvoiceActionsBarProps {
@@ -26,6 +26,7 @@ interface InvoiceActionsBarProps {
   onReject: () => void;
   onRetry?: () => void;
   onCheckDuplicate?: () => void;
+  onDelete?: () => void;
 }
 
 
@@ -51,6 +52,7 @@ export function InvoiceActionsBar({
   onReject,
   onRetry,
   onCheckDuplicate,
+  onDelete,
 }: InvoiceActionsBarProps) {
   const router = useRouter();
   const [isApproving, setIsApproving] = useState(false);
@@ -58,7 +60,9 @@ export function InvoiceActionsBar({
   const [isRejecting, setIsRejecting] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const canApprove = APPROVABLE_STATUSES.includes(invoice.status);
   const canExport = EXPORTABLE_STATUSES.includes(invoice.status);
@@ -170,6 +174,23 @@ export function InvoiceActionsBar({
     }
   }, [invoice.id, onCheckDuplicate, router]);
 
+  const handleDeleteConfirm = useCallback(async () => {
+    setIsDeleting(true);
+    try {
+      await deleteInvoice(invoice.id);
+      toast.success("Invoice deleted");
+      onDelete?.();
+      setShowDeleteConfirm(false);
+      router.push("/invoices");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to delete invoice";
+      toast.error(message);
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [invoice.id, onDelete, router]);
+
   return (
     <div className="flex items-center gap-2">
       {/* Check Duplicates */}
@@ -259,6 +280,37 @@ export function InvoiceActionsBar({
             <AlertDialogAction onClick={handleRejectConfirm} disabled={isRejecting}>
               {isRejecting ? <Loader2 className="size-4 animate-spin" /> : null}
               {isRejecting ? "Rejecting…" : "Reject Invoice"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete with confirmation */}
+      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <AlertDialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isDeleting}
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+            Delete
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Permanently delete this invoice?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the invoice, all extracted data, and
+              the uploaded PDF. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Keep Invoice</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteConfirm} disabled={isDeleting}>
+              {isDeleting ? <Loader2 className="size-4 animate-spin" /> : null}
+              {isDeleting ? "Deleting…" : "Delete Invoice"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

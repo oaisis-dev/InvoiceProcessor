@@ -93,6 +93,10 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     router.push("/invoices");
   }, [router]);
 
+  const handleDelete = useCallback(() => {
+    router.push("/invoices");
+  }, [router]);
+
   const handleRetry = useCallback(() => {
     setInvoice((prev) => ({
       ...prev,
@@ -156,6 +160,7 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
           onReject={handleReject}
           onRetry={handleRetry}
           onCheckDuplicate={handleDuplicateCheck}
+          onDelete={handleDelete}
         />
       </div>
 

@@ -5,6 +5,8 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { deleteFromGcs } from "@/lib/gcp/storage";
 
 /** Statuses that allow manual field edits. */
 const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
@@ -193,4 +195,76 @@ export async function PUT(
   }
 
   return NextResponse.json(updated);
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    return authResult.error;
+  }
+  const { context } = authResult;
+
+  const roleError = assertRole(context, ["admin", "manager"]);
+  if (roleError) {
+    return roleError;
+  }
+
+  const { id } = await params;
+
+  // Fetch invoice (uses RLS-scoped client for SELECT)
+  const { data: existing, error: fetchError } = await context.supabase
+    .from("invoices")
+    .select("id, status, location_id, vendor_name, invoice_number, original_filename, stored_path")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !existing) {
+    return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+  }
+
+  const locationError = assertLocationAccess(
+    context,
+    (existing.location_id as string | null) ?? null
+  );
+  if (locationError) {
+    return locationError;
+  }
+
+  // Audit BEFORE delete so we have a record regardless of outcome
+  await writeAuditLog({
+    context,
+    action: "invoice_deleted",
+    resourceType: "invoice",
+    resourceId: id,
+    changes: {
+      status: existing.status,
+      vendor_name: existing.vendor_name,
+      invoice_number: existing.invoice_number,
+      original_filename: existing.original_filename,
+    },
+  });
+
+  // Delete PDF from GCS (ignore if already missing)
+  if (existing.stored_path) {
+    await deleteFromGcs(existing.stored_path as string);
+  }
+
+  // Delete invoice record (admin client bypasses RLS; CASCADE handles children)
+  const adminSupabase = createAdminClient();
+  const { error: deleteError } = await adminSupabase
+    .from("invoices")
+    .delete()
+    .eq("id", id);
+
+  if (deleteError) {
+    return NextResponse.json(
+      { error: `Failed to delete invoice: ${deleteError.message}` },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ success: true });
 }

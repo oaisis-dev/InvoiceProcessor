@@ -238,27 +238,45 @@ class GeminiLlmExtractor:
             logger.info("Test mode: returning stub extraction")
             return _stub_extraction()
 
-        try:
-            response_text = await asyncio.to_thread(
-                self._generate, EXTRACTION_PROMPT + raw_text
+        prompt = EXTRACTION_PROMPT + raw_text
+        max_attempts = 2
+        last_exc: Exception | None = None
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response_text = await asyncio.to_thread(self._generate, prompt)
+            except Exception as exc:
+                logger.error("Gemini extraction failed: %s", exc)
+                raise ProviderError(f"Gemini extraction failed: {exc}") from exc
+
+            try:
+                parsed = InvoiceExtractionSchema.model_validate_json(response_text)
+            except Exception as exc:
+                last_exc = exc
+                if attempt < max_attempts:
+                    logger.warning(
+                        "Structured parse failed on attempt %d (%s); retrying",
+                        attempt,
+                        exc,
+                    )
+                    continue
+                logger.warning(
+                    "Structured parse failed on attempt %d (%s); falling back to json5 parser",
+                    attempt,
+                    exc,
+                )
+                return self._fallback_parse(response_text)
+
+            return ExtractionResult(
+                invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
+                vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
+                customer_info=parsed.customer_information.model_dump(exclude_none=True),
+                line_items=[item.model_dump(exclude_none=True) for item in parsed.line_items],
+                raw_response=response_text,
             )
-        except Exception as exc:
-            logger.error("Gemini extraction failed: %s", exc)
-            raise ProviderError(f"Gemini extraction failed: {exc}") from exc
 
-        try:
-            parsed = InvoiceExtractionSchema.model_validate_json(response_text)
-        except Exception:
-            logger.warning("Structured parse failed; falling back to json5 parser")
-            return self._fallback_parse(response_text)
-
-        return ExtractionResult(
-            invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
-            vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
-            customer_info=parsed.customer_information.model_dump(exclude_none=True),
-            line_items=[item.model_dump(exclude_none=True) for item in parsed.line_items],
-            raw_response=response_text,
-        )
+        # Should never reach here, but satisfy type checker
+        raise ExtractionError(f"Extraction failed after {max_attempts} attempts: {last_exc}")
 
     @staticmethod
     def _fallback_parse(response_text: str) -> ExtractionResult:
@@ -291,6 +309,7 @@ class GeminiLlmExtractor:
         response = model.generate_content(
             prompt,
             generation_config=GenerationConfig(
+                temperature=0,
                 response_mime_type="application/json",
                 response_schema=_EXTRACTION_SCHEMA,
             ),
@@ -339,6 +358,9 @@ class GeminiLlmClassifier:
 
     def _generate(self, prompt: str) -> str:
         model = genai.GenerativeModel(self._model_name)
-        response = model.generate_content(prompt)
+        response = model.generate_content(
+            prompt,
+            generation_config=GenerationConfig(temperature=0),
+        )
         result: str = response.text
         return result

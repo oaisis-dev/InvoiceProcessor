@@ -35,3 +35,11 @@ export async function downloadFromGcs(storedPath: string): Promise<Buffer> {
   const [contents] = await file.download();
   return contents;
 }
+
+/**
+ * Delete a file from GCS. Silently succeeds if the file does not exist.
+ */
+export async function deleteFromGcs(storedPath: string): Promise<void> {
+  const file = getBucket().file(storedPath);
+  await file.delete({ ignoreNotFound: true });
+}
