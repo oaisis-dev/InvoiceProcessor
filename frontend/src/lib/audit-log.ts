@@ -11,7 +11,8 @@ export type AuditAction =
   | "vendor_rule_created"
   | "vendor_rule_updated"
   | "vendor_rule_deleted"
-  | "location_backfill_applied";
+  | "location_backfill_applied"
+  | "invoice_deleted";
 
 type WriteAuditLogInput = {
   context: AuthContext;

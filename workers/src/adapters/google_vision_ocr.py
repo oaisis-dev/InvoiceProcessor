@@ -29,7 +29,7 @@ logger = get_logger(__name__)
 class GoogleVisionOcrProvider:
     """Google Cloud Vision OCR with grid-based text layout reconstruction."""
 
-    def __init__(self, row_tolerance: int = 10, col_tolerance: int = 25) -> None:
+    def __init__(self, row_tolerance: int = 15, col_tolerance: int = 25) -> None:
         self._row_tolerance = row_tolerance
         self._col_tolerance = col_tolerance
         self._client: vision.ImageAnnotatorClient | None = None
@@ -123,13 +123,17 @@ class GoogleVisionOcrProvider:
         # Sort by y-coordinate first
         words.sort(key=lambda w: w[1])
 
-        # Group into rows by y-proximity
+        # Group into rows by y-proximity (running-average anchor)
         rows: list[dict[str, Any]] = []
         for x, y, text, _ in words:
             placed = False
             for row in rows:
                 if abs(row["y"] - y) <= self._row_tolerance:
                     row["words"].append((x, text))
+                    # Update anchor to running average so the row
+                    # "follows" the true centre of its members
+                    n = len(row["words"])
+                    row["y"] = (row["y"] * (n - 1) + y) / n
                     placed = True
                     break
             if not placed:

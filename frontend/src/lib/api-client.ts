@@ -154,6 +154,16 @@ export async function retryInvoice(id: string): Promise<void> {
 }
 
 /**
+ * Permanently delete an invoice and its associated data.
+ */
+export async function deleteInvoice(id: string): Promise<void> {
+  const res = await fetch(`/api/invoices/${id}`, {
+    method: "DELETE",
+  });
+  await handleResponse<void>(res);
+}
+
+/**
  * Update invoice metadata (user corrections during review).
  */
 export async function updateInvoice(
