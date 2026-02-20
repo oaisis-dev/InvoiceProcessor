@@ -193,15 +193,19 @@ class TestPipelineResilience:
         """Invoice with too many past attempts → set failed, don't process."""
         invoice_repo, job_repo = _make_repos()
         job_repo.count_attempts.return_value = 5  # equals max_attempts
+        job_repo.get_last_error.return_value = "OCR provider timeout"
 
         pipeline = InvoicePipeline([], invoice_repo, job_repo, max_attempts=5)
         await pipeline.process("inv-001", "org-001")
 
-        # Should set status to failed
+        # Should set status to failed with last error detail
         invoice_repo.update_status.assert_called_once_with(
             "inv-001",
             InvoiceStatus.failed,
-            error_message="Exceeded maximum processing attempts (5)",
+            error_message=(
+                "Exceeded maximum processing attempts (5). "
+                "Last error: OCR provider timeout"
+            ),
         )
         # Should NOT acquire lock or process
         job_repo.acquire_lock.assert_not_called()

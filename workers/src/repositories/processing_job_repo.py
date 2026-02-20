@@ -82,14 +82,39 @@ class ProcessingJobRepository:
         return count
 
     def count_attempts(self, invoice_id: str) -> int:
-        """Count total processing attempts for an invoice."""
+        """Count real processing attempts (exclude stale lock releases).
+
+        Uses or_ to handle NULLs: NOT LIKE alone would exclude rows where
+        error_message IS NULL (completed/running jobs).
+        """
         result = (
             self._db.client.table(TABLE)
             .select("id", count="exact")  # type: ignore[arg-type]
             .eq("invoice_id", invoice_id)
+            .or_("error_message.is.null,error_message.not.like.Stale lock released%")
             .execute()
         )
         return result.count or 0
+
+    def get_last_error(self, invoice_id: str) -> str | None:
+        """Get the error message from the most recent real failed job.
+
+        Excludes stale lock releases so the reported error is actionable.
+        """
+        result = (
+            self._db.client.table(TABLE)
+            .select("error_message")
+            .eq("invoice_id", invoice_id)
+            .eq("status", "failed")
+            .not_.like("error_message", "Stale lock released%")  # type: ignore[union-attr]
+            .order("completed_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        rows: list[dict[str, Any]] = result.data or []  # type: ignore[assignment]
+        if not rows:
+            return None
+        return rows[0].get("error_message")
 
     @staticmethod
     def _to_model(row: dict[str, Any]) -> ProcessingJob:
