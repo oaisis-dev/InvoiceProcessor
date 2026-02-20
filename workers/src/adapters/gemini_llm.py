@@ -50,7 +50,8 @@ You are an intelligent invoice data segregator. \
 Read the raw text and extract the key invoice metadata and line items.
 
 Extraction rules:
-- description must always be extracted. Capture the full product name/description for every line item.
+- description must always be extracted. Capture the full product name/description.
+
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
