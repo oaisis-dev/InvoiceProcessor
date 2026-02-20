@@ -63,10 +63,11 @@ export default async function InvoicesPage({
     ? (params.source as InvoiceSource | "all")
     : undefined;
   const search = typeof params.search === "string" ? params.search : undefined;
-  const defaultFrom = new Date(Date.now() - DEFAULT_DATE_RANGE_DAYS * 86_400_000)
+  const now = new Date();
+  const defaultFrom = new Date(now.getTime() - DEFAULT_DATE_RANGE_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
-  const defaultTo = new Date().toISOString().slice(0, 10);
+  const defaultTo = now.toISOString().slice(0, 10);
   const dateFrom = typeof params.dateFrom === "string" ? params.dateFrom : defaultFrom;
   const dateTo = typeof params.dateTo === "string" ? params.dateTo : defaultTo;
   const duplicateStatus = typeof params.duplicateStatus === "string"
