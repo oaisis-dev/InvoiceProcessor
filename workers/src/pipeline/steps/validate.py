@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 
 REQUIRED_INVOICE_FIELDS = ["number", "date", "total"]
 REQUIRED_VENDOR_FIELDS = ["name"]
-REQUIRED_ITEM_FIELDS = ["description", "extended_price"]
+REQUIRED_ITEM_FIELDS = ["description"]
 
 
 class ValidateStep:

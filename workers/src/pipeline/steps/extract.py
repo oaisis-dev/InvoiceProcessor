@@ -129,11 +129,23 @@ class ExtractStep:
         # Persist line items (normalise LLM key names first)
         if result.line_items:
             items_with_order = []
-            for i, raw_item in enumerate(result.line_items):
+            dropped = 0
+            for raw_item in result.line_items:
                 item = _normalise_line_item(raw_item)
-                item["sort_order"] = i + 1
+                desc = item.get("description")
+                if not desc or not str(desc).strip():
+                    dropped += 1
+                    continue
+                item["sort_order"] = len(items_with_order) + 1
                 items_with_order.append(item)
-            self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
+            if dropped:
+                logger.warning(
+                    "Dropped %d line item(s) with blank description for invoice %s",
+                    dropped,
+                    invoice.id,
+                )
+            if items_with_order:
+                self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
 
         # Update in-memory record
         invoice.metadata = metadata

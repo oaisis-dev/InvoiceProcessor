@@ -51,6 +51,8 @@ Read the raw text and extract the key invoice metadata and line items.
 
 Extraction rules:
 - description must always be extracted. Capture the full product name/description.
+- Do NOT emit a line item if there is no product description for it. \
+Skip rows that only have a price or amount with no identifiable product.
 
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
