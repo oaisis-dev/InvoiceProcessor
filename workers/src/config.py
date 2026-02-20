@@ -44,7 +44,6 @@ class Settings(BaseSettings):
     timeout_step: float = 300.0
 
     # Resilience: pipeline limits
-    max_pipeline_attempts: int = 5
     stale_lock_minutes: int = 15
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
