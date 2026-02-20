@@ -5,6 +5,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { computeHasMismatch } from "@/lib/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteFromGcs } from "@/lib/gcp/storage";
 
@@ -124,22 +125,32 @@ export async function PUT(
   }
 
   if (lineItemsProvided) {
-    const { error: deleteError } = await supabase
+    // Fetch existing item IDs so we can diff
+    const { data: existingItems, error: fetchItemsError } = await supabase
       .from("invoice_line_items")
-      .delete()
+      .select("id")
       .eq("invoice_id", id);
 
-    if (deleteError) {
+    if (fetchItemsError) {
       return NextResponse.json(
-        { error: `Failed to update line items: ${deleteError.message}` },
+        { error: `Failed to fetch line items: ${fetchItemsError.message}` },
         { status: 500 }
       );
     }
 
-    const lineItems = (body.line_items as Record<string, unknown>[]).map(
-      (item, index) => ({
+    const existingIds = new Set((existingItems ?? []).map((r) => r.id as string));
+    const incomingItems = body.line_items as Record<string, unknown>[];
+
+    const toInsert: Record<string, unknown>[] = [];
+    const toUpdate: Record<string, unknown>[] = [];
+    const incomingIds = new Set<string>();
+
+    for (let i = 0; i < incomingItems.length; i++) {
+      const item = incomingItems[i]!;
+      const itemId = item.id as string | undefined;
+      const fields = {
         invoice_id: id,
-        sort_order: index,
+        sort_order: i,
         quantity: item.quantity ?? null,
         size: item.size ?? null,
         unit: item.unit ?? null,
@@ -151,13 +162,54 @@ export async function PUT(
         account: item.account ?? null,
         sub_account: item.sub_account ?? null,
         extra: item.extra ?? {},
-      })
-    );
+      };
 
-    if (lineItems.length > 0) {
+      if (itemId && existingIds.has(itemId)) {
+        incomingIds.add(itemId);
+        toUpdate.push({ id: itemId, ...fields });
+      } else {
+        toInsert.push(fields);
+      }
+    }
+
+    // Delete items that were removed by the user
+    const toDeleteIds = [...existingIds].filter((eid) => !incomingIds.has(eid));
+
+    if (toDeleteIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("invoice_line_items")
+        .delete()
+        .in("id", toDeleteIds);
+
+      if (deleteError) {
+        return NextResponse.json(
+          { error: `Failed to delete line items: ${deleteError.message}` },
+          { status: 500 }
+        );
+      }
+    }
+
+    // Update existing items
+    for (const row of toUpdate) {
+      const { id: rowId, ...fields } = row;
+      const { error: updateError } = await supabase
+        .from("invoice_line_items")
+        .update(fields)
+        .eq("id", rowId);
+
+      if (updateError) {
+        return NextResponse.json(
+          { error: `Failed to update line item: ${updateError.message}` },
+          { status: 500 }
+        );
+      }
+    }
+
+    // Insert new items
+    if (toInsert.length > 0) {
       const { error: insertError } = await supabase
         .from("invoice_line_items")
-        .insert(lineItems);
+        .insert(toInsert);
 
       if (insertError) {
         return NextResponse.json(
@@ -183,7 +235,7 @@ export async function PUT(
 
   const { data: updated, error: refetchError } = await supabase
     .from("invoices")
-    .select("*")
+    .select("*, invoice_line_items(*)")
     .eq("id", id)
     .single();
 
@@ -194,7 +246,29 @@ export async function PUT(
     );
   }
 
-  return NextResponse.json(updated);
+  // Recompute mismatch flag from the refetched data
+  const updatedRecord = updated as Record<string, unknown>;
+  const lineItemsArr = (updatedRecord.invoice_line_items ?? []) as {
+    extended_price: number | null;
+  }[];
+  const hasMismatch = computeHasMismatch(
+    updatedRecord.total_amount as number | null,
+    lineItemsArr
+  );
+  if ((updatedRecord.has_total_mismatch as boolean) !== hasMismatch) {
+    await supabase
+      .from("invoices")
+      .update({ has_total_mismatch: hasMismatch })
+      .eq("id", id);
+  }
+
+  // Reshape joined line items to match the expected `line_items` key
+  const { invoice_line_items, ...invoice } = updatedRecord;
+  return NextResponse.json({
+    ...invoice,
+    has_total_mismatch: hasMismatch,
+    line_items: invoice_line_items ?? [],
+  });
 }
 
 export async function DELETE(

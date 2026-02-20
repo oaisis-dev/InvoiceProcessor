@@ -148,7 +148,7 @@ describe("InvoiceActionsBar", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => {
       expect(exportInvoiceMock).toHaveBeenCalledWith("inv-1");
@@ -170,9 +170,9 @@ describe("InvoiceActionsBar", () => {
       />
     );
 
-    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledWith("Invoice re-exported successfully");
@@ -192,7 +192,7 @@ describe("InvoiceActionsBar", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Download" }));
+    await user.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith("Export blocked by external service");

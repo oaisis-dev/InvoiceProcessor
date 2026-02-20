@@ -28,6 +28,24 @@ class Settings(BaseSettings):
     invoice_test_mode: bool = False
     log_level: str = "INFO"
 
+    # Resilience: adapter retry
+    adapter_max_retries: int = 3
+    adapter_retry_min_wait: float = 1.0
+    adapter_retry_max_wait: float = 10.0
+
+    # Resilience: per-call timeouts (seconds)
+    timeout_gemini: float = 90.0
+    timeout_vision_ocr: float = 120.0
+    timeout_gcs: float = 30.0
+    timeout_supabase: float = 30.0
+
+    # Resilience: per-step timeout (seconds)
+    timeout_step: float = 300.0
+
+    # Resilience: pipeline limits
+    max_pipeline_attempts: int = 5
+    stale_lock_minutes: int = 15
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

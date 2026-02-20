@@ -224,10 +224,6 @@ export async function getInvoices(
     query = query.eq("status", filters.status);
   }
 
-  if (filters.vendor) {
-    query = query.ilike("vendor_name", `%${filters.vendor}%`);
-  }
-
   if (filters.search) {
     // Search across vendor name, invoice number, and original filename
     query = query.or(
@@ -260,6 +256,42 @@ export async function getInvoices(
   return {
     data: (data ?? []) as Invoice[],
     count: count ?? 0,
+  };
+}
+
+/**
+ * Fetch invoices that need reviewer attention: suspected duplicates and
+ * total amount mismatches.  Limited to ready_for_review + approved statuses.
+ */
+export async function getReviewRecommendations(): Promise<{
+  duplicates: Invoice[];
+  mismatches: Invoice[];
+}> {
+  const supabase = await createServerClient();
+  const statuses = ["ready_for_review", "approved"];
+  const columns =
+    "id, invoice_number, vendor_name, invoice_date, total_amount, status, duplicate_status, has_total_mismatch, uploaded_at";
+
+  const [dupResult, mismatchResult] = await Promise.all([
+    supabase
+      .from("invoices")
+      .select(columns)
+      .eq("duplicate_status", "suspected")
+      .in("status", statuses)
+      .order("uploaded_at", { ascending: false })
+      .limit(10),
+    supabase
+      .from("invoices")
+      .select(columns)
+      .eq("has_total_mismatch", true)
+      .in("status", statuses)
+      .order("uploaded_at", { ascending: false })
+      .limit(10),
+  ]);
+
+  return {
+    duplicates: (dupResult.data ?? []) as Invoice[],
+    mismatches: (mismatchResult.data ?? []) as Invoice[],
   };
 }
 

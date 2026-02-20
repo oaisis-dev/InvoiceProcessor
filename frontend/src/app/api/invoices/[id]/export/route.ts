@@ -9,6 +9,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
 
 export async function POST(
   _request: NextRequest,
@@ -86,17 +87,7 @@ export async function POST(
     parsedSettings.export_routing,
     invoice.location_id
   );
-  if (!destinationResolution.destination) {
-    return NextResponse.json(
-      {
-        error: {
-          message:
-            "Export destination is not configured. Update Settings > Export Routing.",
-        },
-      },
-      { status: 422 }
-    );
-  }
+  const destination = destinationResolution.destination ?? "download";
 
   const { data: lineItems, error: lineItemsError } = await context.supabase
     .from("invoice_line_items")
@@ -122,7 +113,7 @@ export async function POST(
       ? { ...(invoice.metadata as Record<string, unknown>) }
       : {};
   metadata.export = {
-    destination: destinationResolution.destination,
+    destination,
     destination_source: destinationResolution.source,
     exported_at: now,
   };
@@ -156,25 +147,43 @@ export async function POST(
       exported_at: now,
       previous_status: invoice.status,
       re_export: isReExport,
-      destination: destinationResolution.destination,
+      destination,
       destination_source: destinationResolution.source,
     },
   });
 
-  // ---------- Return export data (JSON for now; FastAPI Excel integration is future) -----------
-  return NextResponse.json({
-    invoice: {
-      id: invoice.id,
-      vendor_name: invoice.vendor_name,
-      invoice_number: invoice.invoice_number,
-      invoice_date: invoice.invoice_date,
-      total_amount: invoice.total_amount,
-      status: "exported",
-      exported_at: now,
-      metadata,
+  // ---------- Generate Excel file -----------
+  const safeNumber = (invoice.invoice_number ?? id).replace(/[^a-zA-Z0-9._-]/g, "_");
+  const filename = `invoice-${safeNumber}.xlsx`;
+  const buffer = await generateInvoiceXlsx(
+    {
+      vendor_name: invoice.vendor_name as string | null,
+      invoice_number: invoice.invoice_number as string | null,
+      invoice_date: invoice.invoice_date as string | null,
+      total_amount: invoice.total_amount as number | null,
     },
-    destination: destinationResolution.destination,
-    destination_source: destinationResolution.source,
-    line_items: lineItems ?? [],
+    (lineItems ?? []).map((item: Record<string, unknown>) => ({
+      sort_order: item.sort_order as number,
+      item_code: (item.item_code as string | null) ?? null,
+      description: (item.description as string | null) ?? null,
+      quantity: (item.quantity as number | null) ?? null,
+      size: (item.size as string | null) ?? null,
+      unit: (item.unit as string | null) ?? null,
+      unit_price: (item.unit_price as number | null) ?? null,
+      extended_price: (item.extended_price as number | null) ?? null,
+      category: (item.category as string | null) ?? null,
+      account: (item.account as number | null) ?? null,
+      sub_account: (item.sub_account as number | null) ?? null,
+    })),
+    destination,
+    now,
+  );
+
+  return new Response(buffer, {
+    headers: {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+    },
   });
 }

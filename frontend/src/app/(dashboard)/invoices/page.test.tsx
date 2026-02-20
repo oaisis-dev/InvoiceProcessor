@@ -4,12 +4,14 @@ import type { Invoice, InvoiceStatus } from "@/types/database";
 
 vi.mock("@/lib/queries/invoices", () => ({
   getInvoices: vi.fn(),
+  getReviewRecommendations: vi.fn(),
 }));
 
-import { getInvoices } from "@/lib/queries/invoices";
+import { getInvoices, getReviewRecommendations } from "@/lib/queries/invoices";
 import InvoicesPage from "./page";
 
 const mockedGetInvoices = vi.mocked(getInvoices);
+const mockedGetReviewRecommendations = vi.mocked(getReviewRecommendations);
 
 function makeInvoice(id: string, status: InvoiceStatus): Invoice {
   return {
@@ -40,6 +42,7 @@ function makeInvoice(id: string, status: InvoiceStatus): Invoice {
     duplicate_status: "none",
     duplicate_of: null,
     duplicate_group_id: null,
+    has_total_mismatch: false,
     created_at: "2026-01-12T10:00:00Z",
     updated_at: "2026-01-12T10:00:00Z",
   };
@@ -47,6 +50,10 @@ function makeInvoice(id: string, status: InvoiceStatus): Invoice {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedGetReviewRecommendations.mockResolvedValue({
+    duplicates: [],
+    mismatches: [],
+  });
 });
 
 describe("InvoicesPage", () => {

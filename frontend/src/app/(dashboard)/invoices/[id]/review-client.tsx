@@ -9,6 +9,7 @@ import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
 import { EmailContextBanner } from "@/components/email-context-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
+import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { updateInvoice } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Save } from "lucide-react";
@@ -70,7 +71,7 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
       setInvoice((prev) => ({
         ...prev,
         ...updated,
-        line_items: prev.line_items,
+        line_items: updated.line_items ?? prev.line_items,
       }));
       setSaveState("saved");
     } catch (err) {
@@ -200,6 +201,11 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
           subject={invoice.email_context.subject}
           receivedAt={invoice.email_context.received_at}
         />
+      )}
+
+      {/* Validation errors banner — shown when pipeline completed with errors */}
+      {invoice.error_message && (
+        <ValidationErrorsBanner errorMessage={invoice.error_message} />
       )}
 
       {/* Total mismatch banner — auto-resolves when totals match */}
