@@ -49,7 +49,7 @@ def _make_repos(invoice: InvoiceRecord | None = None) -> tuple[MagicMock, MagicM
     invoice_repo.get_by_id.return_value = invoice or _make_invoice()
 
     job_repo = MagicMock()
-    job_repo.count_attempts.return_value = 0
+    job_repo.count_failed_attempts.return_value = 0
     job_repo.release_stale_locks.return_value = 0
     job_repo.acquire_lock.return_value = "job-001"
 
@@ -192,7 +192,7 @@ class TestPipelineResilience:
     async def test_max_attempts_exceeded_fails_permanently(self) -> None:
         """Invoice with too many past attempts → set failed, don't process."""
         invoice_repo, job_repo = _make_repos()
-        job_repo.count_attempts.return_value = 5  # equals max_attempts
+        job_repo.count_failed_attempts.return_value = 5  # equals max_attempts
         job_repo.get_last_error.return_value = "OCR provider timeout"
 
         pipeline = InvoicePipeline([], invoice_repo, job_repo, max_attempts=5)
@@ -215,7 +215,7 @@ class TestPipelineResilience:
         """Invoice with attempts below max → processes normally."""
         invoice = _make_invoice()
         invoice_repo, job_repo = _make_repos(invoice)
-        job_repo.count_attempts.return_value = 4  # below max of 5
+        job_repo.count_failed_attempts.return_value = 4  # below max of 5
         step = _make_step()
 
         pipeline = InvoicePipeline([step], invoice_repo, job_repo, max_attempts=5)

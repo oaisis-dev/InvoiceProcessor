@@ -81,17 +81,20 @@ class ProcessingJobRepository:
             )
         return count
 
-    def count_attempts(self, invoice_id: str) -> int:
-        """Count real processing attempts (exclude stale lock releases).
+    def count_failed_attempts(self, invoice_id: str) -> int:
+        """Count real failed attempts (exclude stale lock releases and successes).
 
-        Uses or_ to handle NULLs: NOT LIKE alone would exclude rows where
-        error_message IS NULL (completed/running jobs).
+        Only counts jobs with status='failed' whose error_message is a real
+        processing error, not a stale-lock cleanup.  Completed and running
+        jobs are intentionally excluded so that reprocessing a previously
+        successful invoice does not hit the max-attempts guard.
         """
         result = (
             self._db.client.table(TABLE)
             .select("id", count="exact")  # type: ignore[arg-type]
             .eq("invoice_id", invoice_id)
-            .or_("error_message.is.null,error_message.not.like.Stale lock released%")
+            .eq("status", "failed")
+            .not_.like("error_message", "Stale lock released%")  # type: ignore[union-attr]
             .execute()
         )
         return result.count or 0
