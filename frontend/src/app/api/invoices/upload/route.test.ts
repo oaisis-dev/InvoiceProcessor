@@ -39,6 +39,7 @@ function createInvoicesBuilder(options?: { duplicateId?: string }) {
   const duplicateId = options?.duplicateId ?? null;
   const selectBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
   selectBuilder.eq = vi.fn(() => selectBuilder);
+  selectBuilder.not = vi.fn(() => selectBuilder);
   selectBuilder.gte = vi.fn(() => selectBuilder);
   selectBuilder.order = vi.fn(() => selectBuilder);
   selectBuilder.limit = vi.fn(async () => ({

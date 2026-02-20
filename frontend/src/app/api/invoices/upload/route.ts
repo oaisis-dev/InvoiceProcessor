@@ -124,6 +124,7 @@ export async function POST(request: NextRequest) {
         .eq("org_id", context.orgId)
         .eq("location_id", targetLocationId)
         .eq("file_hash", fileHash)
+        .not("status", "in", "(cancelled,failed)")
         .gte("uploaded_at", dedupeCutoff)
         .order("uploaded_at", { ascending: false })
         .limit(1);

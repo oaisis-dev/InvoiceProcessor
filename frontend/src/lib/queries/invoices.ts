@@ -240,11 +240,15 @@ export async function getInvoices(
   }
 
   if (filters.dateFrom) {
-    query = query.gte("invoice_date", filters.dateFrom);
+    query = query.or(
+      `invoice_date.gte.${filters.dateFrom},invoice_date.is.null`
+    );
   }
 
   if (filters.dateTo) {
-    query = query.lte("invoice_date", filters.dateTo);
+    query = query.or(
+      `invoice_date.lte.${filters.dateTo},invoice_date.is.null`
+    );
   }
 
   const { data, count, error } = await query;

@@ -91,6 +91,52 @@ export const mockFailedInvoice: Invoice = {
   uploaded_at: "2025-06-16T08:00:00Z",
 };
 
+export const mockProcessingInvoice: Invoice = {
+  ...mockInvoice,
+  id: "inv_006",
+  status: "processing",
+  processing_stage: "extraction",
+  vendor_name: null,
+  invoice_number: null,
+  invoice_date: null,
+  total_amount: null,
+  original_filename: "new-delivery.pdf",
+  stored_path: "invoices/org_001/inv_006.pdf",
+  confidence_scores: null,
+  error_message: null,
+  progress: 55,
+  processed_at: null,
+  approved_by: null,
+  approved_at: null,
+  exported_at: null,
+  created_at: "2025-06-17T10:00:00Z",
+  updated_at: "2025-06-17T10:01:00Z",
+  uploaded_at: "2025-06-17T10:00:00Z",
+};
+
+export const mockQueuedInvoice: Invoice = {
+  ...mockInvoice,
+  id: "inv_007",
+  status: "queued",
+  processing_stage: null,
+  vendor_name: null,
+  invoice_number: null,
+  invoice_date: null,
+  total_amount: null,
+  original_filename: "pending-invoice.pdf",
+  stored_path: "invoices/org_001/inv_007.pdf",
+  confidence_scores: null,
+  error_message: null,
+  progress: 0,
+  processed_at: null,
+  approved_by: null,
+  approved_at: null,
+  exported_at: null,
+  created_at: "2025-06-17T10:05:00Z",
+  updated_at: "2025-06-17T10:05:00Z",
+  uploaded_at: "2025-06-17T10:05:00Z",
+};
+
 export const mockEmailInvoice: Invoice = {
   ...mockInvoice,
   id: "inv_004",

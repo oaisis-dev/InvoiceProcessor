@@ -37,6 +37,7 @@ export function DataTable<TData, TValue>({
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
 
+    // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table API is safe here
     const table = useReactTable({
         data,
         columns,

@@ -51,8 +51,6 @@ Read the raw text and extract the key invoice metadata and line items.
 
 Extraction rules:
 - description must always be extracted. Capture the full product name/description.
-- Do NOT emit a line item if there is no product description for it. \
-Skip rows that only have a price or amount with no identifiable product.
 
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
@@ -275,6 +273,12 @@ class GeminiLlmExtractor:
                 with attempt:
                     response_text = await self._call_gemini(prompt)
 
+            logger.debug(
+                "Gemini response length=%d chars (attempt %d)",
+                len(response_text),
+                parse_attempt,
+            )
+
             try:
                 parsed = InvoiceExtractionSchema.model_validate_json(response_text)
             except Exception as exc:
@@ -308,8 +312,18 @@ class GeminiLlmExtractor:
     def _fallback_parse(response_text: str) -> ExtractionResult:
         """Fall back to lenient json5 parsing if Pydantic validation fails."""
         parsed = parse_llm_output(response_text)
-        if not parsed:
-            raise ExtractionError("Gemini returned empty or unparseable extraction result")
+        if not parsed or not isinstance(parsed, dict):
+            logger.error(
+                "Gemini response could not be parsed (type=%s, response_len=%d). "
+                "Raw response (first 1000 chars): %s",
+                type(parsed).__name__,
+                len(response_text),
+                response_text[:1000],
+            )
+            raise ExtractionError(
+                f"Gemini returned empty or unparseable extraction result "
+                f"(response_len={len(response_text)})"
+            )
 
         # Handle both old-style ("Invoice Information") and new-style ("invoice_information") keys
         invoice_info = parsed.get("Invoice Information") or parsed.get(
@@ -336,10 +350,26 @@ class GeminiLlmExtractor:
             prompt,
             generation_config=GenerationConfig(
                 temperature=0,
+                max_output_tokens=8192,
                 response_mime_type="application/json",
                 response_schema=_EXTRACTION_SCHEMA,
             ),
         )
+        # Check for truncation / safety blocks before accessing .text
+        if response.candidates:
+            finish_reason = response.candidates[0].finish_reason
+            # finish_reason 1=STOP (normal), 2=MAX_TOKENS, 3=SAFETY, 4=RECITATION
+            if finish_reason != 1:
+                logger.warning(
+                    "Gemini extraction finish_reason=%s (expected STOP=1); "
+                    "response may be truncated or blocked",
+                    finish_reason,
+                )
+                if finish_reason == 2:
+                    raise ProviderError(
+                        "Gemini extraction truncated (MAX_TOKENS) — "
+                        "invoice may have too many line items for a single call"
+                    )
         result: str = response.text
         return result
 
