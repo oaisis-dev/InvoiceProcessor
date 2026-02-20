@@ -81,44 +81,6 @@ class ProcessingJobRepository:
             )
         return count
 
-    def count_failed_attempts(self, invoice_id: str) -> int:
-        """Count real failed attempts (exclude stale lock releases and successes).
-
-        Only counts jobs with status='failed' whose error_message is a real
-        processing error, not a stale-lock cleanup.  Completed and running
-        jobs are intentionally excluded so that reprocessing a previously
-        successful invoice does not hit the max-attempts guard.
-        """
-        result = (
-            self._db.client.table(TABLE)
-            .select("id", count="exact")  # type: ignore[arg-type]
-            .eq("invoice_id", invoice_id)
-            .eq("status", "failed")
-            .not_.like("error_message", "Stale lock released%")  # type: ignore[union-attr]
-            .execute()
-        )
-        return result.count or 0
-
-    def get_last_error(self, invoice_id: str) -> str | None:
-        """Get the error message from the most recent real failed job.
-
-        Excludes stale lock releases so the reported error is actionable.
-        """
-        result = (
-            self._db.client.table(TABLE)
-            .select("error_message")
-            .eq("invoice_id", invoice_id)
-            .eq("status", "failed")
-            .not_.like("error_message", "Stale lock released%")  # type: ignore[union-attr]
-            .order("completed_at", desc=True)
-            .limit(1)
-            .execute()
-        )
-        rows: list[dict[str, Any]] = result.data or []  # type: ignore[assignment]
-        if not rows:
-            return None
-        return rows[0].get("error_message")
-
     @staticmethod
     def _to_model(row: dict[str, Any]) -> ProcessingJob:
         return ProcessingJob(

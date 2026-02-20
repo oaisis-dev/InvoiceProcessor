@@ -49,7 +49,6 @@ def _make_repos(invoice: InvoiceRecord | None = None) -> tuple[MagicMock, MagicM
     invoice_repo.get_by_id.return_value = invoice or _make_invoice()
 
     job_repo = MagicMock()
-    job_repo.count_failed_attempts.return_value = 0
     job_repo.release_stale_locks.return_value = 0
     job_repo.acquire_lock.return_value = "job-001"
 
@@ -186,43 +185,7 @@ class TestInvoicePipeline:
 
 
 class TestPipelineResilience:
-    """Tests for max attempts, stale locks, and per-step timeout."""
-
-    @pytest.mark.asyncio
-    async def test_max_attempts_exceeded_fails_permanently(self) -> None:
-        """Invoice with too many past attempts → set failed, don't process."""
-        invoice_repo, job_repo = _make_repos()
-        job_repo.count_failed_attempts.return_value = 5  # equals max_attempts
-        job_repo.get_last_error.return_value = "OCR provider timeout"
-
-        pipeline = InvoicePipeline([], invoice_repo, job_repo, max_attempts=5)
-        await pipeline.process("inv-001", "org-001")
-
-        # Should set status to failed with last error detail
-        invoice_repo.update_status.assert_called_once_with(
-            "inv-001",
-            InvoiceStatus.failed,
-            error_message=(
-                "Exceeded maximum processing attempts (5). "
-                "Last error: OCR provider timeout"
-            ),
-        )
-        # Should NOT acquire lock or process
-        job_repo.acquire_lock.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_below_max_attempts_processes_normally(self) -> None:
-        """Invoice with attempts below max → processes normally."""
-        invoice = _make_invoice()
-        invoice_repo, job_repo = _make_repos(invoice)
-        job_repo.count_failed_attempts.return_value = 4  # below max of 5
-        step = _make_step()
-
-        pipeline = InvoicePipeline([step], invoice_repo, job_repo, max_attempts=5)
-        await pipeline.process("inv-001", "org-001")
-
-        step.execute.assert_called_once()
-        job_repo.complete.assert_called_once()
+    """Tests for stale locks and per-step timeout."""
 
     @pytest.mark.asyncio
     async def test_stale_locks_released_before_acquire(self) -> None:

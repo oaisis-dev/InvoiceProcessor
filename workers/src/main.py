@@ -104,7 +104,6 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         steps,
         invoice_repo,
         job_repo,
-        max_attempts=settings.max_pipeline_attempts,
         step_timeout=settings.timeout_step,
         stale_lock_minutes=settings.stale_lock_minutes,
     )
