@@ -50,5 +50,5 @@ async def with_timeout(
     """Wrap an awaitable with asyncio.wait_for, raising ProviderError on timeout."""
     try:
         return await asyncio.wait_for(coro, timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         raise ProviderError(f"{operation_name} timed out after {timeout}s")

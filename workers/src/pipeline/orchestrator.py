@@ -119,7 +119,7 @@ class InvoicePipeline:
                         step.execute(invoice),
                         timeout=self._step_timeout,
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     raise RetryableError(
                         f"Step '{step.stage_name}' timed out after {self._step_timeout}s"
                     )
