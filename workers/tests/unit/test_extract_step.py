@@ -147,6 +147,46 @@ class TestExtractStep:
         line_item_repo.bulk_upsert.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_drops_line_items_with_blank_description(self) -> None:
+        """Gemini sometimes emits a phantom first item with no description."""
+        result = _make_extraction_result(
+            line_items=[
+                {"unit_price": 17.87},  # phantom — no description
+                {"description": "BUTTERMILK BLEND BKNG", "unit_price": 17.87},
+                {"description": "LOL CHEESE AMER W/JAL", "unit_price": 79.18},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+
+        line_item_repo.bulk_upsert.assert_called_once()
+        items = line_item_repo.bulk_upsert.call_args[0][1]
+        assert len(items) == 2
+        assert items[0]["description"] == "BUTTERMILK BLEND BKNG"
+        assert items[0]["sort_order"] == 1
+        assert items[1]["description"] == "LOL CHEESE AMER W/JAL"
+        assert items[1]["sort_order"] == 2
+
+    @pytest.mark.asyncio
+    async def test_skips_upsert_when_all_items_lack_description(self) -> None:
+        result = _make_extraction_result(
+            line_items=[
+                {"unit_price": 10.00},
+                {"description": "", "unit_price": 20.00},
+                {"description": "   ", "unit_price": 30.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+        line_item_repo.bulk_upsert.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_updates_in_memory_record(self) -> None:
         extractor, invoice_repo, line_item_repo = _make_deps()
         step = ExtractStep(extractor, invoice_repo, line_item_repo)
