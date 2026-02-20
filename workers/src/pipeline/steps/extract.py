@@ -128,7 +128,7 @@ class ExtractStep:
 
         # Persist line items (normalise LLM key names first)
         if result.line_items:
-            items_with_order = []
+            items_with_order: list[dict[str, object]] = []
             dropped = 0
             for raw_item in result.line_items:
                 item = _normalise_line_item(raw_item)
