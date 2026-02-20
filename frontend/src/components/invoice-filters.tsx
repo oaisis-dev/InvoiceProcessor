@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { formatStatusLabel, INVOICE_STATUSES } from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -48,7 +49,6 @@ const DUPLICATE_OPTIONS: DuplicateOption[] = [
 ];
 
 const DEBOUNCE_MS = 400;
-const DEFAULT_DATE_RANGE_DAYS = 365;
 
 // ---------------------------------------------------------------------------
 // Debounced text input sub-component

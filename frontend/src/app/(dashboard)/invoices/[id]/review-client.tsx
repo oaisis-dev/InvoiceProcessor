@@ -6,10 +6,13 @@ import { PdfViewer } from "@/components/pdf-viewer";
 import { InvoiceMetadataForm } from "@/components/invoice-metadata-form";
 import { LineItemsTable } from "@/components/line-items-table";
 import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
+import { InvoiceProcessingState } from "@/components/invoice-processing-state";
 import { EmailContextBanner } from "@/components/email-context-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
+import { useInvoicePolling } from "@/hooks/use-invoice-polling";
+import { isNonTerminalStatus } from "@/lib/invoice-status";
 import { updateInvoice } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Save } from "lucide-react";
@@ -27,6 +30,21 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Poll for status updates while invoice is being processed
+  const pollingState = useInvoicePolling(
+    invoice.id,
+    invoice.status,
+    invoice.progress,
+    invoice.processing_stage,
+    invoice.error_message,
+    () => router.refresh()
+  );
+
+  // Show the processing/failed state card instead of review UI when the
+  // invoice hasn't reached a reviewable state yet (or failed before it could).
+  const isProcessing =
+    isNonTerminalStatus(pollingState.status) || pollingState.status === "failed";
 
   const markDirty = useCallback(() => {
     setSaveError(null);
@@ -131,6 +149,39 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
   // Component to remount this client component with fresh props.
   const handleDuplicateCheck = useCallback(() => {}, []);
 
+  // Reactively filter out validation errors that the user has already fixed.
+  // The server error_message is a static semicolon-separated string like
+  // "Missing invoice field: date; Missing vendor field: name". As the user
+  // fills in the missing fields, the corresponding errors disappear.
+  const liveErrorMessage = useMemo(() => {
+    if (!invoice.error_message) return null;
+
+    const errors = invoice.error_message
+      .split(";")
+      .map((e) => e.trim())
+      .filter(Boolean);
+
+    const remaining = errors.filter((error) => {
+      if (error === "Missing invoice field: number") return !invoice.invoice_number;
+      if (error === "Missing invoice field: date") return !invoice.invoice_date;
+      if (error === "Missing invoice field: total") return invoice.total_amount == null;
+      if (error === "Missing vendor field: name") return !invoice.vendor_name;
+
+      // "Line item 1: missing description" — check if the line item now has a description
+      const lineItemMatch = error.match(/^Line item (\d+): missing description$/);
+      if (lineItemMatch) {
+        const idx = parseInt(lineItemMatch[1], 10) - 1; // 1-indexed → 0-indexed
+        const item = invoice.line_items[idx];
+        return !item?.description;
+      }
+
+      // Unknown error format — keep it
+      return true;
+    });
+
+    return remaining.length > 0 ? remaining.join("; ") : null;
+  }, [invoice.error_message, invoice.invoice_number, invoice.invoice_date, invoice.total_amount, invoice.vendor_name, invoice.line_items]);
+
   const totalMismatch = useMemo(() => {
     if (invoice.total_amount == null) return null;
     const prices = invoice.line_items
@@ -166,55 +217,63 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
         />
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-4 py-2">
-        <p className="text-sm text-muted-foreground">
-          {saveStateMessage}
-          {saveState === "error" && saveError ? `: ${saveError}` : ""}
-        </p>
-        <Button
-          size="sm"
-          onClick={handleSave}
-          disabled={saveState !== "dirty" && saveState !== "error"}
-        >
-          {saveState === "saving" ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Save className="size-4" />
+      {/* Save bar — hidden while processing */}
+      {!isProcessing && (
+        <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-4 py-2">
+          <p className="text-sm text-muted-foreground">
+            {saveStateMessage}
+            {saveState === "error" && saveError ? `: ${saveError}` : ""}
+          </p>
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={saveState !== "dirty" && saveState !== "error"}
+          >
+            {saveState === "saving" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Save className="size-4" />
+            )}
+            {saveState === "saving" ? "Saving..." : "Save Changes"}
+          </Button>
+        </div>
+      )}
+
+      {/* Banners — only shown when NOT processing */}
+      {!isProcessing && (
+        <>
+          {/* Duplicate warning banner — only shown for suspected duplicates */}
+          {invoice.duplicate_status === "suspected" && invoice.duplicate_group && (
+            <DuplicateWarningBanner
+              invoiceId={invoice.id}
+              duplicateStatus={invoice.duplicate_status}
+              duplicateGroup={invoice.duplicate_group}
+              onResolved={handleDuplicateResolved}
+            />
           )}
-          {saveState === "saving" ? "Saving..." : "Save Changes"}
-        </Button>
-      </div>
 
-      {/* Duplicate warning banner — only shown for suspected duplicates */}
-      {invoice.duplicate_status === "suspected" && invoice.duplicate_group && (
-        <DuplicateWarningBanner
-          invoiceId={invoice.id}
-          duplicateStatus={invoice.duplicate_status}
-          duplicateGroup={invoice.duplicate_group}
-          onResolved={handleDuplicateResolved}
-        />
-      )}
+          {/* Email context banner — only shown for email-sourced invoices */}
+          {invoice.source === "email" && invoice.email_context && (
+            <EmailContextBanner
+              fromEmail={invoice.email_context.from_email}
+              subject={invoice.email_context.subject}
+              receivedAt={invoice.email_context.received_at}
+            />
+          )}
 
-      {/* Email context banner — only shown for email-sourced invoices */}
-      {invoice.source === "email" && invoice.email_context && (
-        <EmailContextBanner
-          fromEmail={invoice.email_context.from_email}
-          subject={invoice.email_context.subject}
-          receivedAt={invoice.email_context.received_at}
-        />
-      )}
+          {/* Validation errors banner — reactively hides resolved errors */}
+          {liveErrorMessage && (
+            <ValidationErrorsBanner errorMessage={liveErrorMessage} />
+          )}
 
-      {/* Validation errors banner — shown when pipeline completed with errors */}
-      {invoice.error_message && (
-        <ValidationErrorsBanner errorMessage={invoice.error_message} />
-      )}
-
-      {/* Total mismatch banner — auto-resolves when totals match */}
-      {totalMismatch && (
-        <TotalMismatchBanner
-          expectedTotal={totalMismatch.expectedTotal}
-          computedTotal={totalMismatch.computedTotal}
-        />
+          {/* Total mismatch banner — auto-resolves when totals match */}
+          {totalMismatch && (
+            <TotalMismatchBanner
+              expectedTotal={totalMismatch.expectedTotal}
+              computedTotal={totalMismatch.computedTotal}
+            />
+          )}
+        </>
       )}
 
       {/* Side-by-side layout */}
@@ -224,17 +283,29 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
           <PdfViewer fileUrl={pdfUrl} />
         </div>
 
-        {/* Right: metadata + line items, scrollable */}
+        {/* Right: processing state OR metadata + line items */}
         <div className="flex flex-col gap-6">
-          <InvoiceMetadataForm
-            invoice={invoice}
-            onChange={handleMetadataChange}
-          />
-          <LineItemsTable
-            invoiceId={invoice.id}
-            lineItems={invoice.line_items}
-            onChange={handleLineItemsChange}
-          />
+          {isProcessing ? (
+            <InvoiceProcessingState
+              status={pollingState.status}
+              progress={pollingState.progress}
+              processingStage={pollingState.processingStage}
+              errorMessage={pollingState.errorMessage}
+              uploadedAt={invoice.uploaded_at}
+            />
+          ) : (
+            <>
+              <InvoiceMetadataForm
+                invoice={invoice}
+                onChange={handleMetadataChange}
+              />
+              <LineItemsTable
+                invoiceId={invoice.id}
+                lineItems={invoice.line_items}
+                onChange={handleLineItemsChange}
+              />
+            </>
+          )}
         </div>
       </div>
     </>

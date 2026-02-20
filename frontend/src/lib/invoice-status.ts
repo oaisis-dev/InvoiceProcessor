@@ -82,6 +82,33 @@ const statusProgressFallback: Record<InvoiceStatus, number> = {
   exported: 100,
 };
 
+export const PROCESSING_STAGES: ProcessingStage[] = [
+  "rotate_pdf",
+  "ocr",
+  "extraction",
+  "duplicate_check",
+  "validation",
+  "classification",
+];
+
+export const stageLabels: Record<ProcessingStage, string> = {
+  rotate_pdf: "Page Rotation",
+  ocr: "OCR Scanning",
+  extraction: "Data Extraction",
+  duplicate_check: "Duplicate Check",
+  validation: "Validation",
+  classification: "Classification",
+};
+
+export const stageDescriptions: Record<ProcessingStage, string> = {
+  rotate_pdf: "Detecting and correcting page orientation...",
+  ocr: "Scanning document text with OCR...",
+  extraction: "Extracting invoice fields and line items...",
+  duplicate_check: "Checking for duplicate invoices...",
+  validation: "Validating extracted data...",
+  classification: "Classifying line item categories...",
+};
+
 export function resolveStatusProgress(
   status: InvoiceStatus,
   progress?: number | null,

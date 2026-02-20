@@ -8,7 +8,7 @@ const getSupabaseToken = cache(async () => {
   const { getToken } = await auth();
   try {
     return await getToken({ template: "supabase" });
-  } catch (err) {
+  } catch {
     // Fallback: use default JWT if "supabase" template is not configured in Clerk
     return getToken();
   }

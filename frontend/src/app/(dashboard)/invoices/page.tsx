@@ -28,13 +28,13 @@ import {
 } from "@/lib/invoice-status";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 import { SectionReveal } from "@/components/ui/section-reveal";
+import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const DEFAULT_PER_PAGE = 25;
-const DEFAULT_DATE_RANGE_DAYS = 365;
 
 function parseInvoiceStatus(
   value: string | string[] | undefined

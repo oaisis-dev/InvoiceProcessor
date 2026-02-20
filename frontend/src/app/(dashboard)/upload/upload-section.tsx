@@ -12,8 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { UploadProgressCard } from "@/components/upload-progress-card";
 import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
-import type { InvoiceStatus } from "@/types/database";
-import { isTerminalStatus } from "@/lib/invoice-status";
+import type { InvoiceStatus, ProcessingStage } from "@/types/database";
+import { isTerminalStatus, resolveStatusProgress, stageDescriptions } from "@/lib/invoice-status";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -49,6 +49,7 @@ type TrackedUpload = {
   invoiceId?: string;
   status: TrackedUploadStatus;
   progress: number;
+  processingStage?: ProcessingStage | null;
   error?: string;
 };
 
@@ -73,32 +74,13 @@ function validateFile(file: File): string | null {
   return null;
 }
 
-function getDefaultProgress(status: TrackedUploadStatus): number {
-  switch (status) {
-    case "uploaded":
-      return 5;
-    case "queued":
-      return 15;
-    case "processing":
-      return 65;
-    case "ready_for_review":
-    case "approved":
-    case "exported":
-      return 100;
-    case "failed":
-    case "cancelled":
-    case "skipped_duplicate":
-      return 100;
-    default:
-      return 0;
-  }
-}
-
-function resolveProgress(status: TrackedUploadStatus, progress?: number | null): number {
-  if (typeof progress === "number" && progress >= 0 && progress <= 100) {
-    return progress;
-  }
-  return getDefaultProgress(status);
+function resolveProgress(
+  status: TrackedUploadStatus,
+  progress?: number | null,
+  stage?: ProcessingStage | null
+): number {
+  if (status === "skipped_duplicate") return 100;
+  return resolveStatusProgress(status, progress, stage);
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +302,8 @@ export function UploadSection() {
             pollFailureCountsRef.current[invoiceId] = 0;
             updates.set(invoiceId, {
               status: payload.status,
-              progress: resolveProgress(payload.status, payload.progress),
+              progress: resolveProgress(payload.status, payload.progress, payload.processing_stage),
+              processingStage: payload.processing_stage,
               error:
                 payload.status === "failed"
                   ? "Processing failed. Open invoice for details."
@@ -527,6 +510,11 @@ export function UploadSection() {
                   status={item.status}
                   progress={item.progress}
                   error={item.error}
+                  statusLabel={
+                    item.status === "processing" && item.processingStage
+                      ? stageDescriptions[item.processingStage]
+                      : undefined
+                  }
                 />
                 {item.invoiceId && (
                   <Link
