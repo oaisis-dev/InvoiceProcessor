@@ -197,6 +197,32 @@ class TestExtractStep:
         assert updated.invoice_number == "INV-123"
         assert "Invoice Information" in updated.metadata
 
+    @pytest.mark.asyncio
+    async def test_passes_page_texts_to_extractor(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(page_texts=["page 1 text", "page 2 text"])
+
+        await step.execute(invoice)
+
+        extractor.extract_invoice_data.assert_called_once_with(
+            invoice.raw_text,
+            page_texts=["page 1 text", "page 2 text"],
+        )
+
+    @pytest.mark.asyncio
+    async def test_passes_none_page_texts_when_empty(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()  # page_texts defaults to empty list
+
+        await step.execute(invoice)
+
+        extractor.extract_invoice_data.assert_called_once_with(
+            invoice.raw_text,
+            page_texts=None,
+        )
+
 
 class TestNormaliseLineItem:
     """Tests for _normalise_line_item alias mapping and type coercion."""

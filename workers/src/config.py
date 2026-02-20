@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     gcs_bucket_name: str = ""
     pubsub_topic: str = "invoice-processing"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
 
     # Email intake
     email_user: str = ""

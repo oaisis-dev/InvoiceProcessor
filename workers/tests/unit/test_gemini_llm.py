@@ -29,6 +29,22 @@ class TestGeminiLlmExtractorTestMode:
         result = await extractor.extract_invoice_data("text")
         assert result.raw_response == "{}"
 
+    @pytest.mark.asyncio
+    async def test_extract_with_page_texts_returns_stub_in_test_mode(self) -> None:
+        """Batched extraction path also returns stub in test mode."""
+        extractor = GeminiLlmExtractor(api_key="fake", test_mode=True)
+        pages = [f"page {i}" for i in range(10)]
+        result = await extractor.extract_invoice_data("full text", page_texts=pages)
+
+        assert result.invoice_info["number"] == "TEST-001"
+        assert len(result.line_items) == 1
+
+    @pytest.mark.asyncio
+    async def test_client_not_created_in_test_mode(self) -> None:
+        """In test mode, no genai.Client should be created (avoids needing real key)."""
+        extractor = GeminiLlmExtractor(api_key="fake", test_mode=True)
+        assert extractor._client is None
+
 
 class TestGeminiLlmClassifierTestMode:
     """Tests for the Gemini classifier in test mode (no API calls)."""
@@ -58,6 +74,11 @@ class TestGeminiLlmClassifierTestMode:
         ]
         result = await classifier.classify_items(items)
         assert result == {"ITEM-1": "COS-OTHER"}
+
+    @pytest.mark.asyncio
+    async def test_client_not_created_in_test_mode(self) -> None:
+        classifier = GeminiLlmClassifier(api_key="fake", test_mode=True)
+        assert classifier._client is None
 
 
 class TestStubFunctions:
