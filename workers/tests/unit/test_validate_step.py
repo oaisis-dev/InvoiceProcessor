@@ -161,6 +161,7 @@ class TestTotalMismatchCheck:
         invoice_repo.update_metadata.assert_any_call(
             "inv-001", {"recommendations": recs}
         )
+        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", True)
 
     @pytest.mark.asyncio
     async def test_no_mismatch_no_recommendation(self) -> None:
@@ -174,6 +175,7 @@ class TestTotalMismatchCheck:
 
         result = await step.execute(invoice)
         assert result.metadata["recommendations"] == []
+        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", False)
 
     @pytest.mark.asyncio
     async def test_total_amount_null_skips_mismatch_check(self) -> None:
@@ -241,7 +243,8 @@ class TestTotalMismatchCheck:
         with pytest.raises(InvoiceValidationError, match="missing description"):
             await step.execute(invoice)
 
-        # Recommendations should still have been persisted before the raise
+        # Mismatch flag should still have been persisted before the raise
+        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", True)
         invoice_repo.update_metadata.assert_any_call(
             "inv-001",
             {

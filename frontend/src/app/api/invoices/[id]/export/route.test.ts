@@ -107,10 +107,19 @@ describe("POST /api/invoices/[id]/export", () => {
     const response = await POST(new Request("http://localhost") as never, {
       params: Promise.resolve({ id: "inv-1" }),
     });
-    const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.destination).toBe("gsheets://loc-1");
+    expect(response.headers.get("Content-Type")).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    expect(response.headers.get("Content-Disposition")).toContain(
+      "invoice-123.xlsx"
+    );
+
+    // Verify body is a non-empty binary payload
+    const buffer = await response.arrayBuffer();
+    expect(buffer.byteLength).toBeGreaterThan(0);
+
     expect(invoicesState.getUpdatePayload()).toEqual(
       expect.objectContaining({ status: "exported" })
     );

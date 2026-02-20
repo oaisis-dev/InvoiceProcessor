@@ -51,7 +51,11 @@ app = FastAPI(title="Invoice Processing Worker", version="0.1.0", lifespan=lifes
 
 def _build_pipeline(settings: Any) -> InvoicePipeline:
     """Wire up all dependencies and return the configured pipeline."""
-    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+    db = SupabaseClientManager(
+        settings.supabase_url,
+        settings.supabase_service_role_key,
+        timeout=settings.timeout_supabase,
+    )
 
     # Repositories
     invoice_repo = InvoiceRepository(db)
@@ -60,13 +64,27 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     vendor_rule_repo = VendorRuleRepository(db)
 
     # Adapters
-    storage = GcsFileStorage(settings.gcs_bucket_name, settings.gcp_project_id)
-    ocr_provider = GoogleVisionOcrProvider()
+    storage = GcsFileStorage(
+        settings.gcs_bucket_name,
+        settings.gcp_project_id,
+        timeout=settings.timeout_gcs,
+        max_retries=settings.adapter_max_retries,
+    )
+    ocr_provider = GoogleVisionOcrProvider(
+        timeout=settings.timeout_vision_ocr,
+        max_retries=settings.adapter_max_retries,
+    )
     extractor = GeminiLlmExtractor(
-        api_key=settings.gemini_api_key, test_mode=settings.invoice_test_mode
+        api_key=settings.gemini_api_key,
+        test_mode=settings.invoice_test_mode,
+        timeout=settings.timeout_gemini,
+        max_retries=settings.adapter_max_retries,
     )
     classifier = GeminiLlmClassifier(
-        api_key=settings.gemini_api_key, test_mode=settings.invoice_test_mode
+        api_key=settings.gemini_api_key,
+        test_mode=settings.invoice_test_mode,
+        timeout=settings.timeout_gemini,
+        max_retries=settings.adapter_max_retries,
     )
     account_mapper = AccountMapper(vendor_rule_repo)
 
@@ -76,11 +94,18 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         OcrStep(storage, ocr_provider, invoice_repo),
         ExtractStep(extractor, invoice_repo, line_item_repo),
         DuplicateCheckStep(invoice_repo),
-        ValidateStep(invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo, account_mapper),
+        ValidateStep(invoice_repo, line_item_repo),
     ]
 
-    return InvoicePipeline(steps, invoice_repo, job_repo)
+    return InvoicePipeline(
+        steps,
+        invoice_repo,
+        job_repo,
+        max_attempts=settings.max_pipeline_attempts,
+        step_timeout=settings.timeout_step,
+        stale_lock_minutes=settings.stale_lock_minutes,
+    )
 
 
 @app.get("/health")

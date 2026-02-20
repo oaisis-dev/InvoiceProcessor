@@ -66,6 +66,9 @@ class ValidateStep:
             invoice.id, {"recommendations": recommendations}
         )
 
+        has_mismatch = any(r["type"] == "total_mismatch" for r in recommendations)
+        self._invoice_repo.update_has_total_mismatch(invoice.id, has_mismatch)
+
         if errors:
             error_msg = "; ".join(errors)
             logger.warning("Validation failed for invoice %s: %s", invoice.id, error_msg)

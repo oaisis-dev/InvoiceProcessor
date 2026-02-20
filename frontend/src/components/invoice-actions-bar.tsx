@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, Download, XCircle, RotateCcw, Loader2, Search, Trash2 } from "lucide-react";
+import { CheckCircle, FileSpreadsheet, XCircle, RotateCcw, Loader2, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -94,7 +94,8 @@ export function InvoiceActionsBar({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `invoice-${invoice.invoice_number ?? invoice.id}.xlsx`;
+      const safeNumber = (invoice.invoice_number ?? invoice.id).replace(/[^a-zA-Z0-9._-]/g, "_");
+      link.download = `invoice-${safeNumber}.xlsx`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -250,9 +251,9 @@ export function InvoiceActionsBar({
         {isExporting ? (
           <Loader2 className="size-4 animate-spin" />
         ) : (
-          <Download className="size-4" />
+          <FileSpreadsheet className="size-4" />
         )}
-        {isExporting ? "Exporting…" : "Download"}
+        {isExporting ? "Exporting…" : "Export"}
       </Button>
 
       {/* Reject with confirmation */}
