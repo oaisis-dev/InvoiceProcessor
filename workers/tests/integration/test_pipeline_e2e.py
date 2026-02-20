@@ -93,7 +93,7 @@ def mock_repos():
     invoice_repo.set_processed_at.return_value = None
 
     # Job repo defaults
-    job_repo.count_attempts.return_value = 0
+    job_repo.count_failed_attempts.return_value = 0
     job_repo.release_stale_locks.return_value = 0
     job_repo.acquire_lock.return_value = "job-e2e-001"
     job_repo.update_stage.return_value = None

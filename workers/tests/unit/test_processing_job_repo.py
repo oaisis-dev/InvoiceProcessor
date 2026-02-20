@@ -84,27 +84,27 @@ class TestProcessingJobRepository:
 
         assert count == 0
 
-    def test_count_attempts(self) -> None:
+    def test_count_failed_attempts(self) -> None:
         db = _make_db_mock()
-        # Chain: table().select().eq().or_().execute()
-        chain = db.client.table.return_value.select.return_value.eq.return_value
-        chain = chain.or_.return_value
+        # Chain: table().select().eq().eq().not_.like().execute()
+        chain = db.client.table.return_value.select.return_value
+        chain = chain.eq.return_value.eq.return_value.not_.like.return_value
         chain.execute.return_value.count = 3
 
         repo = ProcessingJobRepository(db)
-        count = repo.count_attempts("inv-001")
+        count = repo.count_failed_attempts("inv-001")
 
         assert count == 3
 
-    def test_count_attempts_returns_zero_when_null(self) -> None:
+    def test_count_failed_attempts_returns_zero_when_null(self) -> None:
         db = _make_db_mock()
-        # Chain: table().select().eq().or_().execute()
-        chain = db.client.table.return_value.select.return_value.eq.return_value
-        chain = chain.or_.return_value
+        # Chain: table().select().eq().eq().not_.like().execute()
+        chain = db.client.table.return_value.select.return_value
+        chain = chain.eq.return_value.eq.return_value.not_.like.return_value
         chain.execute.return_value.count = None
 
         repo = ProcessingJobRepository(db)
-        count = repo.count_attempts("inv-001")
+        count = repo.count_failed_attempts("inv-001")
 
         assert count == 0
 

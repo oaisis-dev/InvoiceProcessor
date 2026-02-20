@@ -49,8 +49,8 @@ class InvoicePipeline:
     ) -> None:
         """Process a single invoice through the full pipeline."""
 
-        # 1. Max attempt enforcement (count real DB rows, not Pub/Sub payload)
-        past_attempts = self._job_repo.count_attempts(invoice_id)
+        # 1. Max attempt enforcement (count only real failures, not Pub/Sub payload)
+        past_attempts = self._job_repo.count_failed_attempts(invoice_id)
         if past_attempts >= self._max_attempts:
             last_error = self._job_repo.get_last_error(invoice_id)
             logger.error(
