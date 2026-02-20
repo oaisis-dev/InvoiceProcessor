@@ -30,6 +30,7 @@ def _make_deps() -> tuple[AsyncMock, AsyncMock, MagicMock]:
         raw_text="INVOICE #123\nTotal: $100.00",
         page_count=1,
         confidence=0.95,
+        page_texts=["INVOICE #123\nTotal: $100.00"],
     )
     invoice_repo = MagicMock()
     return storage, ocr_provider, invoice_repo
@@ -71,4 +72,5 @@ class TestOcrStep:
         result = await step.execute(invoice)
 
         assert result.raw_text == "INVOICE #123\nTotal: $100.00"
+        assert result.page_texts == ["INVOICE #123\nTotal: $100.00"]
         assert result.confidence_scores == {"ocr": 0.95}

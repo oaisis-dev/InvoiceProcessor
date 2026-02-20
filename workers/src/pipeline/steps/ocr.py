@@ -36,6 +36,7 @@ class OcrStep:
         self._invoice_repo.store_raw_text(invoice.id, result.raw_text, result.confidence)
 
         invoice.raw_text = result.raw_text
+        invoice.page_texts = result.page_texts
         invoice.confidence_scores = {"ocr": result.confidence}
         logger.info(
             "OCR complete for invoice %s: %d chars, confidence=%.2f",

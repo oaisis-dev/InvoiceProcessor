@@ -28,6 +28,7 @@ class InvoiceRecord:
     uploaded_at: datetime | None = None
     processed_at: datetime | None = None
     pdf_bytes: bytes | None = None  # in-memory PDF for pipeline (not persisted)
+    page_texts: list[str] = field(default_factory=list)  # in-memory, not persisted
     # Duplicate detection
     duplicate_status: str = "unchecked"
     duplicate_of: str | None = None

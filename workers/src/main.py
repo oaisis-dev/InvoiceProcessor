@@ -77,12 +77,14 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     extractor = GeminiLlmExtractor(
         api_key=settings.gemini_api_key,
         test_mode=settings.invoice_test_mode,
+        model_name=settings.gemini_model,
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
     )
     classifier = GeminiLlmClassifier(
         api_key=settings.gemini_api_key,
         test_mode=settings.invoice_test_mode,
+        model_name=settings.gemini_model,
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
     )

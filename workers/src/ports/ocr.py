@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -9,6 +9,7 @@ class OcrResult:
     raw_text: str
     page_count: int
     confidence: float  # 0.0–1.0
+    page_texts: list[str] = field(default_factory=list)  # per-page OCR text
 
 
 class OcrProvider(Protocol):

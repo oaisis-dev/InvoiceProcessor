@@ -108,6 +108,7 @@ class GoogleVisionOcrProvider:
             raw_text=raw_text,
             page_count=page_count,
             confidence=round(avg_confidence, 4),
+            page_texts=structured_output,
         )
 
     def _process_page_grid(

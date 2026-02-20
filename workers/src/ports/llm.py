@@ -64,6 +64,20 @@ class InvoiceExtractionSchema(BaseModel):
     line_items: list[LineItemSchema]
 
 
+class HeaderExtractionSchema(BaseModel):
+    """Header-only schema for pass 1 of batched extraction."""
+
+    invoice_information: InvoiceInfoSchema
+    vendor_information: VendorInfoSchema
+    customer_information: CustomerInfoSchema
+
+
+class PageLineItemsSchema(BaseModel):
+    """Line-items-only schema for pass 2 of batched extraction."""
+
+    line_items: list[LineItemSchema]
+
+
 # ---------------------------------------------------------------------------
 # Existing dataclass contract (unchanged — used by pipeline steps)
 # ---------------------------------------------------------------------------
@@ -79,7 +93,9 @@ class ExtractionResult:
 
 
 class LlmExtractor(Protocol):
-    async def extract_invoice_data(self, raw_text: str) -> ExtractionResult: ...
+    async def extract_invoice_data(
+        self, raw_text: str, page_texts: list[str] | None = None
+    ) -> ExtractionResult: ...
 
 
 class LlmClassifier(Protocol):

@@ -6,44 +6,46 @@ templates for extraction (extract_data) and classification
 
 Key changes from the original:
 - Async interface matching LlmExtractor/LlmClassifier protocols
-- Uses google-generativeai SDK configured with API key from Settings
+- Uses google-genai SDK (v1.x) with native async support
 - Supports INVOICE_TEST_MODE for deterministic stubs
 - Returns structured ExtractionResult instead of raw dict
 - Uses Gemini structured output (response_schema) for reliable field names
+- Page-level batched extraction for very large invoices (>= 8 pages)
+
+Note: google-genai does not ship py.typed / inline stubs as of v1.x,
+so imports use ``# type: ignore[import-untyped]``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import copy
 from typing import Any
 
-import google.generativeai as genai
-from google.generativeai.types import GenerationConfig
+from google import genai  # type: ignore[import-untyped]
+from google.genai import types  # type: ignore[import-untyped]
 
 from src.domain.exceptions import ExtractionError, ProviderError
-from src.ports.llm import ExtractionResult, InvoiceExtractionSchema
+from src.ports.llm import (
+    ExtractionResult,
+    HeaderExtractionSchema,
+    InvoiceExtractionSchema,
+    PageLineItemsSchema,
+)
 from src.utils.json_parsing import parse_llm_output
 from src.utils.logging import get_logger
 from src.utils.retry import adapter_retry, with_timeout
 
 logger = get_logger(__name__)
 
-MODEL_NAME = "models/gemini-2.0-flash"
+DEFAULT_MODEL = "gemini-2.5-flash"
 
-_genai_configured = False
-
-
-def _ensure_genai_configured(api_key: str) -> None:
-    global _genai_configured  # noqa: PLW0603
-    if not _genai_configured:
-        genai.configure(api_key=api_key)
-        _genai_configured = True
-
+# Invoices with >= this many pages use batched (per-page) extraction.
+# With 65K output tokens (~1,000 line items capacity), batching is only
+# needed for very large invoices.
+BATCH_PAGE_THRESHOLD = 8
 
 # ---------------------------------------------------------------------------
-# Extraction prompt — field names/types are enforced by the response_schema,
-# so the prompt focuses on domain rules and extraction guidance.
+# Extraction prompts
 # ---------------------------------------------------------------------------
 EXTRACTION_PROMPT = """\
 You are an intelligent invoice data segregator. \
@@ -60,60 +62,27 @@ Extraction rules:
 Raw invoice text follows:
 """
 
+HEADER_EXTRACTION_PROMPT = """\
+You are an intelligent invoice data segregator. \
+Extract ONLY the invoice header metadata from this text. \
+Do NOT extract line items.
 
-_GEMINI_UNSUPPORTED_KEYS = {"$defs", "default", "title", "additionalProperties"}
+Raw invoice text follows:
+"""
 
+LINE_ITEMS_PROMPT = """\
+You are an intelligent invoice data segregator. \
+Extract ALL line items from this invoice page. \
+Focus only on product/item rows with descriptions and prices.
 
-def _make_gemini_schema(model_class: type[Any]) -> dict[str, Any]:
-    """Build a Gemini-compatible JSON schema from a Pydantic model.
+Extraction rules:
+- description must always be extracted. Capture the full product name/description.
+- quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
+- If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
+- If a line item has "T/WT =" then replace size with the T/WT value.
 
-    Pydantic's ``model_json_schema()`` emits ``$defs``/``$ref`` for nested
-    models and ``default`` for optional fields — neither is supported by
-    the Gemini API.  This helper resolves all ``$ref`` pointers, strips
-    unsupported keys, and converts ``anyOf`` nullables to ``nullable: true``.
-    """
-    raw = model_class.model_json_schema()
-    defs = raw.pop("$defs", {})
-
-    def _resolve(node: dict[str, Any]) -> dict[str, Any]:
-        # Resolve $ref
-        if "$ref" in node:
-            ref_path = node["$ref"]  # e.g. "#/$defs/LineItemSchema"
-            ref_name = ref_path.rsplit("/", 1)[-1]
-            node = copy.deepcopy(defs[ref_name])
-
-        # Handle anyOf with null (Pydantic nullable pattern)
-        if "anyOf" in node:
-            non_null = [s for s in node["anyOf"] if s != {"type": "null"}]
-            if len(non_null) == 1:
-                resolved = _resolve(non_null[0])
-                resolved["nullable"] = True
-                for k in _GEMINI_UNSUPPORTED_KEYS:
-                    node.pop(k, None)
-                node.pop("anyOf", None)
-                node.update(resolved)
-                return node
-
-        # Recurse into properties
-        if "properties" in node:
-            node["properties"] = {
-                k: _resolve(v) for k, v in node["properties"].items()
-            }
-
-        # Recurse into array items
-        if "items" in node:
-            node["items"] = _resolve(node["items"])
-
-        # Strip unsupported keys
-        for k in _GEMINI_UNSUPPORTED_KEYS:
-            node.pop(k, None)
-
-        return node
-
-    return _resolve(raw)
-
-
-_EXTRACTION_SCHEMA = _make_gemini_schema(InvoiceExtractionSchema)
+Raw invoice page text follows:
+"""
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
 Your task is to assign each product description into one of the \
@@ -234,21 +203,32 @@ class GeminiLlmExtractor:
         self,
         api_key: str,
         test_mode: bool = False,
+        model_name: str = DEFAULT_MODEL,
         timeout: float = 90.0,
         max_retries: int = 3,
     ) -> None:
         self._test_mode = test_mode
+        self._model_name = model_name
         self._timeout = timeout
         self._max_retries = max_retries
+        # Skip client creation in test mode (no API calls, no real key needed)
+        self._client: genai.Client | None = None
         if not test_mode:
-            _ensure_genai_configured(api_key)
-        self._model_name = MODEL_NAME
+            self._client = genai.Client(api_key=api_key)
 
-    async def _call_gemini(self, prompt: str) -> str:
-        """Single Gemini API call with timeout. Raises ProviderError on failure."""
+    async def _call_gemini(
+        self,
+        prompt: str,
+        schema: type[Any],
+    ) -> Any:
+        """Single Gemini API call with timeout. Returns the parsed Pydantic model.
+
+        Raises ProviderError on truncation, safety blocks, or API errors.
+        """
+        assert self._client is not None, "Client not available in test mode"
         try:
-            result: str = await with_timeout(
-                asyncio.to_thread(self._generate, prompt),
+            result = await with_timeout(
+                self._generate(prompt, schema),
                 timeout=self._timeout,
                 operation_name="Gemini extraction",
             )
@@ -258,11 +238,77 @@ class GeminiLlmExtractor:
         except Exception as exc:
             raise ProviderError(f"Gemini extraction failed: {exc}") from exc
 
-    async def extract_invoice_data(self, raw_text: str) -> ExtractionResult:
+    async def _generate(self, prompt: str, schema: type[Any]) -> Any:
+        """Native async Gemini call with finish_reason checking."""
+        assert self._client is not None
+        response = await self._client.aio.models.generate_content(
+            model=self._model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0,
+                max_output_tokens=65536,
+                response_mime_type="application/json",
+                response_schema=schema,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+
+        # Check finish_reason BEFORE accessing .parsed/.text — when
+        # finish_reason is MAX_TOKENS, both are None.
+        if response.candidates:
+            finish_reason = response.candidates[0].finish_reason
+            if finish_reason and finish_reason.name != "STOP":
+                logger.warning(
+                    "Gemini finish_reason=%s (expected STOP); "
+                    "response may be truncated or blocked",
+                    finish_reason.name,
+                )
+                if finish_reason.name == "MAX_TOKENS":
+                    raise ProviderError(
+                        "Gemini extraction truncated (MAX_TOKENS) — "
+                        "invoice may have too many line items for a single call"
+                    )
+
+        # Try auto-parsed Pydantic first
+        if response.parsed is not None:
+            return response.parsed
+
+        # Fallback: response.text may have valid JSON even if .parsed failed
+        if response.text:
+            logger.debug(
+                "response.parsed was None but response.text has %d chars; "
+                "attempting manual parse",
+                len(response.text),
+            )
+            return response.text
+
+        raise ProviderError(
+            "Gemini returned empty response (both .parsed and .text are None)"
+        )
+
+    async def extract_invoice_data(
+        self,
+        raw_text: str,
+        page_texts: list[str] | None = None,
+    ) -> ExtractionResult:
         if self._test_mode:
             logger.info("Test mode: returning stub extraction")
             return _stub_extraction()
 
+        # Use batched extraction for large invoices
+        if page_texts and len(page_texts) >= BATCH_PAGE_THRESHOLD:
+            logger.info(
+                "Using batched extraction (%d pages >= threshold %d)",
+                len(page_texts),
+                BATCH_PAGE_THRESHOLD,
+            )
+            return await self._extract_batched(page_texts)
+
+        # Single-shot extraction (handles most invoices with 65K token budget)
+        return await self._extract_single(raw_text)
+
+    async def _extract_single(self, raw_text: str) -> ExtractionResult:
+        """Standard single-shot extraction."""
         prompt = EXTRACTION_PROMPT + raw_text
         max_parse_attempts = 2
         last_exc: Exception | None = None
@@ -271,8 +317,14 @@ class GeminiLlmExtractor:
             # Provider-level retry (tenacity) wraps each Gemini call
             async for attempt in adapter_retry(max_attempts=self._max_retries):
                 with attempt:
-                    response_text = await self._call_gemini(prompt)
+                    result = await self._call_gemini(prompt, InvoiceExtractionSchema)
 
+            # result is either a Pydantic model (auto-parsed) or a raw string
+            if isinstance(result, InvoiceExtractionSchema):
+                return self._schema_to_result(result)
+
+            # Raw string fallback
+            response_text = str(result)
             logger.debug(
                 "Gemini response length=%d chars (attempt %d)",
                 len(response_text),
@@ -291,22 +343,103 @@ class GeminiLlmExtractor:
                     )
                     continue
                 logger.warning(
-                    "Structured parse failed on attempt %d (%s); falling back to json5 parser",
+                    "Structured parse failed on attempt %d (%s); "
+                    "falling back to json5 parser",
                     parse_attempt,
                     exc,
                 )
                 return self._fallback_parse(response_text)
 
-            return ExtractionResult(
-                invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
-                vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
-                customer_info=parsed.customer_information.model_dump(exclude_none=True),
-                line_items=[item.model_dump(exclude_none=True) for item in parsed.line_items],
-                raw_response=response_text,
+            return self._schema_to_result(parsed)
+
+        raise ExtractionError(
+            f"Extraction failed after {max_parse_attempts} attempts: {last_exc}"
+        )
+
+    async def _extract_batched(self, page_texts: list[str]) -> ExtractionResult:
+        """Page-level batched extraction for very large invoices.
+
+        Pass 1: Extract header from first page.
+        Pass 2: Extract line items from each page in parallel.
+        """
+        # Pass 1: header from page 1
+        header_prompt = HEADER_EXTRACTION_PROMPT + page_texts[0]
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                header_result = await self._call_gemini(
+                    header_prompt, HeaderExtractionSchema
+                )
+
+        if isinstance(header_result, HeaderExtractionSchema):
+            header = header_result
+        else:
+            header = HeaderExtractionSchema.model_validate_json(str(header_result))
+
+        # Pass 2: line items from each page in parallel
+        tasks = [self._extract_page_items(page) for page in page_texts]
+        page_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Merge line items, track failures
+        all_items: list[dict[str, Any]] = []
+        failed_pages = 0
+        for i, page_result in enumerate(page_results):
+            if isinstance(page_result, BaseException):
+                logger.warning(
+                    "Page %d line item extraction failed: %s", i + 1, page_result
+                )
+                failed_pages += 1
+                continue
+            all_items.extend(page_result)
+
+        # If more than half the pages failed, raise rather than returning partial data
+        if failed_pages > len(page_texts) // 2:
+            raise ExtractionError(
+                f"Batched extraction failed: {failed_pages}/{len(page_texts)} "
+                f"pages errored"
             )
 
-        # Should never reach here, but satisfy type checker
-        raise ExtractionError(f"Extraction failed after {max_parse_attempts} attempts: {last_exc}")
+        if failed_pages:
+            logger.warning(
+                "Batched extraction: %d/%d pages failed, %d items extracted",
+                failed_pages,
+                len(page_texts),
+                len(all_items),
+            )
+
+        return ExtractionResult(
+            invoice_info=header.invoice_information.model_dump(exclude_none=True),
+            vendor_info=header.vendor_information.model_dump(exclude_none=True),
+            customer_info=header.customer_information.model_dump(exclude_none=True),
+            line_items=all_items,
+            raw_response="[batched]",
+        )
+
+    async def _extract_page_items(self, page_text: str) -> list[dict[str, Any]]:
+        """Extract line items from a single page."""
+        prompt = LINE_ITEMS_PROMPT + page_text
+
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                result = await self._call_gemini(prompt, PageLineItemsSchema)
+
+        if isinstance(result, PageLineItemsSchema):
+            return [item.model_dump(exclude_none=True) for item in result.line_items]
+
+        parsed = PageLineItemsSchema.model_validate_json(str(result))
+        return [item.model_dump(exclude_none=True) for item in parsed.line_items]
+
+    @staticmethod
+    def _schema_to_result(parsed: InvoiceExtractionSchema) -> ExtractionResult:
+        """Convert a validated Pydantic schema to ExtractionResult."""
+        return ExtractionResult(
+            invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
+            vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
+            customer_info=parsed.customer_information.model_dump(exclude_none=True),
+            line_items=[
+                item.model_dump(exclude_none=True) for item in parsed.line_items
+            ],
+            raw_response="[structured]",
+        )
 
     @staticmethod
     def _fallback_parse(response_text: str) -> ExtractionResult:
@@ -325,7 +458,7 @@ class GeminiLlmExtractor:
                 f"(response_len={len(response_text)})"
             )
 
-        # Handle both old-style ("Invoice Information") and new-style ("invoice_information") keys
+        # Handle both old-style ("Invoice Information") and new-style keys
         invoice_info = parsed.get("Invoice Information") or parsed.get(
             "invoice_information", {}
         )
@@ -344,35 +477,6 @@ class GeminiLlmExtractor:
             raw_response=response_text,
         )
 
-    def _generate(self, prompt: str) -> str:
-        model = genai.GenerativeModel(self._model_name)
-        response = model.generate_content(
-            prompt,
-            generation_config=GenerationConfig(
-                temperature=0,
-                max_output_tokens=8192,
-                response_mime_type="application/json",
-                response_schema=_EXTRACTION_SCHEMA,
-            ),
-        )
-        # Check for truncation / safety blocks before accessing .text
-        if response.candidates:
-            finish_reason = response.candidates[0].finish_reason
-            # finish_reason 1=STOP (normal), 2=MAX_TOKENS, 3=SAFETY, 4=RECITATION
-            if finish_reason != 1:
-                logger.warning(
-                    "Gemini extraction finish_reason=%s (expected STOP=1); "
-                    "response may be truncated or blocked",
-                    finish_reason,
-                )
-                if finish_reason == 2:
-                    raise ProviderError(
-                        "Gemini extraction truncated (MAX_TOKENS) — "
-                        "invoice may have too many line items for a single call"
-                    )
-        result: str = response.text
-        return result
-
 
 class GeminiLlmClassifier:
     """Classifies line item descriptions into GL categories using Gemini."""
@@ -381,21 +485,25 @@ class GeminiLlmClassifier:
         self,
         api_key: str,
         test_mode: bool = False,
+        model_name: str = DEFAULT_MODEL,
         timeout: float = 90.0,
         max_retries: int = 3,
     ) -> None:
         self._test_mode = test_mode
+        self._model_name = model_name
         self._timeout = timeout
         self._max_retries = max_retries
+        # Skip client creation in test mode
+        self._client: genai.Client | None = None
         if not test_mode:
-            _ensure_genai_configured(api_key)
-        self._model_name = MODEL_NAME
+            self._client = genai.Client(api_key=api_key)
 
     async def _call_gemini(self, prompt: str) -> str:
         """Single Gemini API call with timeout. Raises ProviderError on failure."""
+        assert self._client is not None, "Client not available in test mode"
         try:
             result: str = await with_timeout(
-                asyncio.to_thread(self._generate, prompt),
+                self._generate(prompt),
                 timeout=self._timeout,
                 operation_name="Gemini classification",
             )
@@ -404,6 +512,21 @@ class GeminiLlmClassifier:
             raise
         except Exception as exc:
             raise ProviderError(f"Gemini classification failed: {exc}") from exc
+
+    async def _generate(self, prompt: str) -> str:
+        """Native async Gemini call for classification (plain JSON, no schema)."""
+        assert self._client is not None
+        response = await self._client.aio.models.generate_content(
+            model=self._model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+        if response.text:
+            return response.text
+        raise ProviderError("Gemini classification returned empty response")
 
     async def classify_items(
         self, items: list[dict[str, Any]]
@@ -431,12 +554,3 @@ class GeminiLlmClassifier:
             return {}
 
         return {str(k): str(v) for k, v in parsed.items()}
-
-    def _generate(self, prompt: str) -> str:
-        model = genai.GenerativeModel(self._model_name)
-        response = model.generate_content(
-            prompt,
-            generation_config=GenerationConfig(temperature=0),
-        )
-        result: str = response.text
-        return result

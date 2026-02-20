@@ -95,7 +95,9 @@ class ExtractStep:
         if not invoice.raw_text:
             raise ExtractionError("No raw text available for extraction")
 
-        result = await self._extractor.extract_invoice_data(invoice.raw_text)
+        result = await self._extractor.extract_invoice_data(
+            invoice.raw_text, page_texts=invoice.page_texts or None
+        )
 
         # Build metadata
         metadata: dict[str, Any] = {
