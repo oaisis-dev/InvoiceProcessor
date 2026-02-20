@@ -18,7 +18,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ClickableTableRow } from "@/components/ui/clickable-table-row";
-import { getInvoices } from "@/lib/queries/invoices";
+import { ReviewRecommendations } from "@/components/review-recommendations";
+import { getInvoices, getReviewRecommendations } from "@/lib/queries/invoices";
 import { formatCurrency, formatDate, formatRelativeTime } from "@/lib/format";
 import {
   formatStatusLabel,
@@ -33,6 +34,7 @@ import { SectionReveal } from "@/components/ui/section-reveal";
 // ---------------------------------------------------------------------------
 
 const DEFAULT_PER_PAGE = 25;
+const DEFAULT_DATE_RANGE_DAYS = 365;
 
 function parseInvoiceStatus(
   value: string | string[] | undefined
@@ -61,9 +63,12 @@ export default async function InvoicesPage({
     ? (params.source as InvoiceSource | "all")
     : undefined;
   const search = typeof params.search === "string" ? params.search : undefined;
-  const vendor = typeof params.vendor === "string" ? params.vendor : undefined;
-  const dateFrom = typeof params.dateFrom === "string" ? params.dateFrom : undefined;
-  const dateTo = typeof params.dateTo === "string" ? params.dateTo : undefined;
+  const defaultFrom = new Date(Date.now() - DEFAULT_DATE_RANGE_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const defaultTo = new Date().toISOString().slice(0, 10);
+  const dateFrom = typeof params.dateFrom === "string" ? params.dateFrom : defaultFrom;
+  const dateTo = typeof params.dateTo === "string" ? params.dateTo : defaultTo;
   const duplicateStatus = typeof params.duplicateStatus === "string"
     ? (params.duplicateStatus as DuplicateStatus)
     : undefined;
@@ -72,18 +77,20 @@ export default async function InvoicesPage({
     ? Math.max(1, Math.min(100, parseInt(params.limit, 10) || DEFAULT_PER_PAGE))
     : DEFAULT_PER_PAGE;
 
-  // Fetch invoices from the database
-  const { data: invoices, count } = await getInvoices({
-    status,
-    source,
-    search,
-    vendor,
-    dateFrom,
-    dateTo,
-    duplicateStatus,
-    page,
-    perPage,
-  });
+  // Fetch invoices and review recommendations in parallel
+  const [{ data: invoices, count }, recommendations] = await Promise.all([
+    getInvoices({
+      status,
+      source,
+      search,
+      dateFrom,
+      dateTo,
+      duplicateStatus,
+      page,
+      perPage,
+    }),
+    getReviewRecommendations(),
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(count / perPage));
 
@@ -107,6 +114,17 @@ export default async function InvoicesPage({
           </GlassCardContent>
         </GlassCard>
       </SectionReveal>
+
+      {/* Review recommendations */}
+      {(recommendations.duplicates.length > 0 ||
+        recommendations.mismatches.length > 0) && (
+        <SectionReveal delay={0.04}>
+          <ReviewRecommendations
+            duplicates={recommendations.duplicates}
+            mismatches={recommendations.mismatches}
+          />
+        </SectionReveal>
+      )}
 
       {/* Invoice table or empty state */}
       {invoices.length === 0 ? (
@@ -182,6 +200,15 @@ export default async function InvoicesPage({
                           >
                             <AlertTriangle className="size-3" aria-hidden="true" />
                             Dup
+                          </span>
+                        )}
+                        {invoice.has_total_mismatch && (
+                          <span
+                            className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800"
+                            title="Total amount mismatch"
+                          >
+                            <AlertTriangle className="size-3" aria-hidden="true" />
+                            Mismatch
                           </span>
                         )}
                       </div>

@@ -25,6 +25,7 @@ from src.domain.exceptions import ExtractionError, ProviderError
 from src.ports.llm import ExtractionResult, InvoiceExtractionSchema
 from src.utils.json_parsing import parse_llm_output
 from src.utils.logging import get_logger
+from src.utils.retry import adapter_retry, with_timeout
 
 logger = get_logger(__name__)
 
@@ -49,6 +50,7 @@ You are an intelligent invoice data segregator. \
 Read the raw text and extract the key invoice metadata and line items.
 
 Extraction rules:
+- description must always be extracted. Capture the full product name/description for every line item.
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
@@ -227,11 +229,33 @@ def _stub_classification(items: list[dict[str, Any]]) -> dict[str, str]:
 class GeminiLlmExtractor:
     """Extracts structured invoice data from OCR text using Gemini."""
 
-    def __init__(self, api_key: str, test_mode: bool = False) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        test_mode: bool = False,
+        timeout: float = 90.0,
+        max_retries: int = 3,
+    ) -> None:
         self._test_mode = test_mode
+        self._timeout = timeout
+        self._max_retries = max_retries
         if not test_mode:
             _ensure_genai_configured(api_key)
         self._model_name = MODEL_NAME
+
+    async def _call_gemini(self, prompt: str) -> str:
+        """Single Gemini API call with timeout. Raises ProviderError on failure."""
+        try:
+            result: str = await with_timeout(
+                asyncio.to_thread(self._generate, prompt),
+                timeout=self._timeout,
+                operation_name="Gemini extraction",
+            )
+            return result
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(f"Gemini extraction failed: {exc}") from exc
 
     async def extract_invoice_data(self, raw_text: str) -> ExtractionResult:
         if self._test_mode:
@@ -239,30 +263,29 @@ class GeminiLlmExtractor:
             return _stub_extraction()
 
         prompt = EXTRACTION_PROMPT + raw_text
-        max_attempts = 2
+        max_parse_attempts = 2
         last_exc: Exception | None = None
 
-        for attempt in range(1, max_attempts + 1):
-            try:
-                response_text = await asyncio.to_thread(self._generate, prompt)
-            except Exception as exc:
-                logger.error("Gemini extraction failed: %s", exc)
-                raise ProviderError(f"Gemini extraction failed: {exc}") from exc
+        for parse_attempt in range(1, max_parse_attempts + 1):
+            # Provider-level retry (tenacity) wraps each Gemini call
+            async for attempt in adapter_retry(max_attempts=self._max_retries):
+                with attempt:
+                    response_text = await self._call_gemini(prompt)
 
             try:
                 parsed = InvoiceExtractionSchema.model_validate_json(response_text)
             except Exception as exc:
                 last_exc = exc
-                if attempt < max_attempts:
+                if parse_attempt < max_parse_attempts:
                     logger.warning(
                         "Structured parse failed on attempt %d (%s); retrying",
-                        attempt,
+                        parse_attempt,
                         exc,
                     )
                     continue
                 logger.warning(
                     "Structured parse failed on attempt %d (%s); falling back to json5 parser",
-                    attempt,
+                    parse_attempt,
                     exc,
                 )
                 return self._fallback_parse(response_text)
@@ -276,7 +299,7 @@ class GeminiLlmExtractor:
             )
 
         # Should never reach here, but satisfy type checker
-        raise ExtractionError(f"Extraction failed after {max_attempts} attempts: {last_exc}")
+        raise ExtractionError(f"Extraction failed after {max_parse_attempts} attempts: {last_exc}")
 
     @staticmethod
     def _fallback_parse(response_text: str) -> ExtractionResult:
@@ -321,11 +344,33 @@ class GeminiLlmExtractor:
 class GeminiLlmClassifier:
     """Classifies line item descriptions into GL categories using Gemini."""
 
-    def __init__(self, api_key: str, test_mode: bool = False) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        test_mode: bool = False,
+        timeout: float = 90.0,
+        max_retries: int = 3,
+    ) -> None:
         self._test_mode = test_mode
+        self._timeout = timeout
+        self._max_retries = max_retries
         if not test_mode:
             _ensure_genai_configured(api_key)
         self._model_name = MODEL_NAME
+
+    async def _call_gemini(self, prompt: str) -> str:
+        """Single Gemini API call with timeout. Raises ProviderError on failure."""
+        try:
+            result: str = await with_timeout(
+                asyncio.to_thread(self._generate, prompt),
+                timeout=self._timeout,
+                operation_name="Gemini classification",
+            )
+            return result
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(f"Gemini classification failed: {exc}") from exc
 
     async def classify_items(
         self, items: list[dict[str, Any]]
@@ -343,11 +388,9 @@ class GeminiLlmClassifier:
         )
         prompt = CLASSIFICATION_PROMPT.format(desc_block=desc_block)
 
-        try:
-            response_text = await asyncio.to_thread(self._generate, prompt)
-        except Exception as exc:
-            logger.error("Gemini classification failed: %s", exc)
-            raise ProviderError(f"Gemini classification failed: {exc}") from exc
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                response_text = await self._call_gemini(prompt)
 
         parsed = parse_llm_output(response_text)
         if not isinstance(parsed, dict):

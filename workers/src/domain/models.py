@@ -32,6 +32,8 @@ class InvoiceRecord:
     duplicate_status: str = "unchecked"
     duplicate_of: str | None = None
     duplicate_group_id: str | None = None
+    # Total mismatch flag
+    has_total_mismatch: bool = False
 
 
 @dataclass

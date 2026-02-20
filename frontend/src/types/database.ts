@@ -118,6 +118,7 @@ export type Invoice = {
   duplicate_status: DuplicateStatus;
   duplicate_of: string | null;
   duplicate_group_id: string | null;
+  has_total_mismatch: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -278,7 +279,6 @@ export type DashboardStats = {
 
 export type InvoiceFilters = {
   status?: InvoiceStatus;
-  vendor?: string;
   search?: string;
   source?: InvoiceSource | "all";
   duplicateStatus?: DuplicateStatus;

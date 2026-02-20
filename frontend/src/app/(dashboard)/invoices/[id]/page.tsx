@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/back-button";
 import { formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { InvoiceReviewClient } from "./review-client";
@@ -35,11 +34,7 @@ export default async function InvoiceReviewPage({
       {/* Header: back button, title, status, actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon-sm" asChild>
-            <Link href="/invoices" aria-label="Back to invoices">
-              <ArrowLeft className="size-4" />
-            </Link>
-          </Button>
+          <BackButton />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-semibold text-foreground">

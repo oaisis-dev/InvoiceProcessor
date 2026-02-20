@@ -167,6 +167,12 @@ class InvoiceRepository:
             return None
         return rows[0].get("id")
 
+    def update_has_total_mismatch(self, invoice_id: str, has_mismatch: bool) -> None:
+        self._db.client.table(TABLE).update(
+            {"has_total_mismatch": has_mismatch}
+        ).eq("id", invoice_id).execute()
+        logger.info("Invoice %s has_total_mismatch → %s", invoice_id, has_mismatch)
+
     # ---- Duplicate detection methods ----------------------------------------
 
     def find_duplicates(
@@ -275,4 +281,5 @@ class InvoiceRepository:
             duplicate_status=row.get("duplicate_status", "unchecked"),
             duplicate_of=row.get("duplicate_of"),
             duplicate_group_id=row.get("duplicate_group_id"),
+            has_total_mismatch=bool(row.get("has_total_mismatch", False)),
         )
