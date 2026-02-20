@@ -235,7 +235,7 @@ def _validate_location_scope(
         .execute()
     )
 
-    row = location_query.data if location_query else None
+    row: dict[str, object] | None = location_query.data if location_query else None  # type: ignore[assignment]
     if not row:
         raise ValueError(
             f"Invalid email intake scope. location_id={location_id} is not in org_id={org_id}"
