@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from src.domain.models import ProcessingJob
@@ -52,6 +52,44 @@ class ProcessingJobRepository:
             }
         ).eq("id", job_id).execute()
         logger.info("Job %s failed: %s", job_id, error_message)
+
+    def release_stale_locks(self, invoice_id: str, stale_minutes: int = 15) -> int:
+        """Mark 'running' jobs as 'failed' if started more than stale_minutes ago.
+
+        Called by the orchestrator before acquiring a lock. Returns count released.
+        """
+        cutoff = (datetime.now(UTC) - timedelta(minutes=stale_minutes)).isoformat()
+        result = (
+            self._db.client.table(TABLE)
+            .update({
+                "status": "failed",
+                "error_message": f"Stale lock released (running > {stale_minutes}min)",
+                "completed_at": datetime.now(UTC).isoformat(),
+            })
+            .eq("invoice_id", invoice_id)
+            .eq("status", "running")
+            .lt("started_at", cutoff)
+            .execute()
+        )
+        count = len(result.data) if result.data else 0
+        if count > 0:
+            logger.warning(
+                "Released %d stale lock(s) for invoice %s (older than %dmin)",
+                count,
+                invoice_id,
+                stale_minutes,
+            )
+        return count
+
+    def count_attempts(self, invoice_id: str) -> int:
+        """Count total processing attempts for an invoice."""
+        result = (
+            self._db.client.table(TABLE)
+            .select("id", count="exact")  # type: ignore[arg-type]
+            .eq("invoice_id", invoice_id)
+            .execute()
+        )
+        return result.count or 0
 
     @staticmethod
     def _to_model(row: dict[str, Any]) -> ProcessingJob:

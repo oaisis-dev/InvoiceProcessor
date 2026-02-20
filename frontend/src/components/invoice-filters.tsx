@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Search, X, RotateCcw, FileSpreadsheet, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { exportByCategory } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,23 +48,32 @@ const DUPLICATE_OPTIONS: DuplicateOption[] = [
 ];
 
 const DEBOUNCE_MS = 400;
+const DEFAULT_DATE_RANGE_DAYS = 365;
 
 // ---------------------------------------------------------------------------
-// Search input sub-component
+// Debounced text input sub-component
 // ---------------------------------------------------------------------------
 
 /**
- * Debounced search input. Uses a `key` prop (the URL search value) to reset
+ * Debounced text input. Uses a `key` prop (the URL value) to reset
  * local state when the URL changes externally, avoiding setState-in-effect.
  */
-function SearchInput({
+function DebouncedInput({
   defaultValue,
-  onSearch,
+  onCommit,
   disabled,
+  placeholder,
+  ariaLabel,
+  icon,
+  className,
 }: {
   defaultValue: string;
-  onSearch: (value: string) => void;
+  onCommit: (value: string) => void;
   disabled: boolean;
+  placeholder: string;
+  ariaLabel: string;
+  icon?: React.ReactNode;
+  className?: string;
 }) {
   const [value, setValue] = useState(defaultValue);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,17 +85,17 @@ function SearchInput({
 
       if (debounceRef.current) clearTimeout(debounceRef.current);
       debounceRef.current = setTimeout(() => {
-        onSearch(next);
+        onCommit(next);
       }, DEBOUNCE_MS);
     },
-    [onSearch]
+    [onCommit]
   );
 
   const handleClear = useCallback(() => {
     setValue("");
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    onSearch("");
-  }, [onSearch]);
+    onCommit("");
+  }, [onCommit]);
 
   // Cleanup debounce on unmount
   useEffect(() => {
@@ -94,36 +105,37 @@ function SearchInput({
   }, []);
 
   return (
-    <div className="relative min-w-[200px] flex-1">
-      <Search
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <Input
-        type="text"
-        name="invoice_search"
-        autoComplete="off"
-        inputMode="search"
-        spellCheck={false}
-        placeholder="Search invoices…"
-        value={value}
-        onChange={handleChange}
-        disabled={disabled}
-        className="h-9 w-full py-1 pl-10 pr-8 text-sm text-foreground"
-        aria-label="Search invoices"
-      />
-      {value && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2"
-          onClick={handleClear}
-          aria-label="Clear search"
-        >
-          <X className="size-3.5" />
-        </Button>
-      )}
+    <div className={className}>
+      <div className="relative">
+        {icon && (
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+            {icon}
+          </span>
+        )}
+        <Input
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={placeholder}
+          value={value}
+          onChange={handleChange}
+          disabled={disabled}
+          className={`h-9 w-full py-1 text-sm text-foreground ${icon ? "pl-9 pr-8" : "px-3 pr-8"}`}
+          aria-label={ariaLabel}
+        />
+        {value && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2"
+            onClick={handleClear}
+            aria-label={`Clear ${ariaLabel.toLowerCase()}`}
+          >
+            <X className="size-3.5" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -148,9 +160,12 @@ export function InvoiceFilters() {
   const currentDuplicateStatus = (searchParams.get("duplicateStatus") ?? "all") as
     | DuplicateStatus
     | "all";
-  const currentVendor = searchParams.get("vendor") ?? "";
-  const currentDateFrom = searchParams.get("dateFrom") ?? "";
-  const currentDateTo = searchParams.get("dateTo") ?? "";
+  const defaultFrom = new Date(Date.now() - DEFAULT_DATE_RANGE_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const defaultTo = new Date().toISOString().slice(0, 10);
+  const currentDateFrom = searchParams.get("dateFrom") ?? defaultFrom;
+  const currentDateTo = searchParams.get("dateTo") ?? defaultTo;
   const urlSearch = searchParams.get("search") ?? "";
   const normalizedStatus = STATUS_OPTIONS.some((opt) => opt.value === currentStatus)
     ? currentStatus
@@ -163,6 +178,14 @@ export function InvoiceFilters() {
   )
     ? currentDuplicateStatus
     : "all";
+
+  const hasActiveFilters =
+    normalizedStatus !== "all" ||
+    normalizedSource !== "all" ||
+    normalizedDuplicateStatus !== "all" ||
+    currentDateFrom !== "" ||
+    currentDateTo !== "" ||
+    urlSearch !== "";
 
   /** Build a new URL with updated params and navigate. */
   const updateParams = useCallback(
@@ -217,13 +240,6 @@ export function InvoiceFilters() {
     [updateParams]
   );
 
-  const handleVendorChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      updateParams({ vendor: e.target.value });
-    },
-    [updateParams]
-  );
-
   const handleDateFromChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       updateParams({ dateFrom: e.target.value });
@@ -238,31 +254,75 @@ export function InvoiceFilters() {
     [updateParams]
   );
 
+  const handleClearAll = useCallback(() => {
+    startTransition(() => {
+      router.push(pathname, { scroll: false });
+    });
+  }, [pathname, router, startTransition]);
+
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportByCategory = useCallback(async () => {
+    setIsExporting(true);
+    try {
+      const filters: Record<string, string> = {};
+      if (normalizedStatus !== "all") filters.status = normalizedStatus;
+      if (urlSearch) filters.search = urlSearch;
+      if (normalizedSource !== "all") filters.source = normalizedSource;
+      if (normalizedDuplicateStatus !== "all")
+        filters.duplicateStatus = normalizedDuplicateStatus;
+      if (currentDateFrom) filters.dateFrom = currentDateFrom;
+      if (currentDateTo) filters.dateTo = currentDateTo;
+
+      const blob = await exportByCategory(filters);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const date = new Date().toISOString().slice(0, 10);
+      link.download = `invoice-items-by-category-${date}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success("Category export downloaded");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to export by category";
+      toast.error(message);
+    } finally {
+      setIsExporting(false);
+    }
+  }, [
+    normalizedStatus,
+    urlSearch,
+    normalizedSource,
+    normalizedDuplicateStatus,
+    currentDateFrom,
+    currentDateTo,
+  ]);
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {/* Search input -- key resets local state when URL changes externally */}
-      <SearchInput
-        key={urlSearch}
+    <div className="flex items-center gap-2.5">
+      {/* Search */}
+      <DebouncedInput
+        key={`search-${urlSearch}`}
         defaultValue={urlSearch}
-        onSearch={handleSearch}
+        onCommit={handleSearch}
         disabled={isPending}
+        placeholder="Search…"
+        ariaLabel="Search invoices"
+        icon={<Search className="size-4" aria-hidden="true" />}
+        className="w-[180px]"
       />
 
-      <Input
-        type="text"
-        value={currentVendor}
-        onChange={handleVendorChange}
-        disabled={isPending}
-        placeholder="Filter vendor..."
-        aria-label="Filter by vendor"
-        className="h-9 min-w-[180px] px-3 text-sm text-foreground"
-      />
+      {/* Divider */}
+      <div className="h-5 w-px shrink-0 bg-border" />
 
-      {/* Status filter */}
+      {/* Status */}
       <Select value={normalizedStatus} onValueChange={handleStatusChange}>
         <SelectTrigger
           aria-label="Filter by status"
-          className="h-9 min-w-[170px]"
+          className="h-9 w-[145px]"
         >
           <SelectValue placeholder="All Statuses" />
         </SelectTrigger>
@@ -275,11 +335,11 @@ export function InvoiceFilters() {
         </SelectContent>
       </Select>
 
-      {/* Source filter */}
+      {/* Source */}
       <Select value={normalizedSource} onValueChange={handleSourceChange}>
         <SelectTrigger
           aria-label="Filter by source"
-          className="h-9 min-w-[140px]"
+          className="h-9 w-[130px]"
         >
           <SelectValue placeholder="All Sources" />
         </SelectTrigger>
@@ -292,14 +352,14 @@ export function InvoiceFilters() {
         </SelectContent>
       </Select>
 
-      {/* Duplicate status filter */}
+      {/* Duplicate status */}
       <Select
         value={normalizedDuplicateStatus}
         onValueChange={handleDuplicateChange}
       >
         <SelectTrigger
           aria-label="Filter by duplicate status"
-          className="h-9 min-w-[170px]"
+          className="h-9 w-[145px]"
         >
           <SelectValue placeholder="All Duplicates" />
         </SelectTrigger>
@@ -312,23 +372,64 @@ export function InvoiceFilters() {
         </SelectContent>
       </Select>
 
-      <Input
-        type="date"
-        value={currentDateFrom}
-        onChange={handleDateFromChange}
-        disabled={isPending}
-        aria-label="Filter from invoice date"
-        className="h-9 px-3 text-sm text-foreground"
-      />
+      {/* Divider */}
+      <div className="h-5 w-px shrink-0 bg-border" />
 
-      <Input
-        type="date"
-        value={currentDateTo}
-        onChange={handleDateToChange}
-        disabled={isPending}
-        aria-label="Filter to invoice date"
-        className="h-9 px-3 text-sm text-foreground"
-      />
+      {/* Date range */}
+      <div className="flex items-center gap-1.5">
+        <Input
+          id="filter-date-from"
+          type="date"
+          value={currentDateFrom}
+          onChange={handleDateFromChange}
+          disabled={isPending}
+          aria-label="From date"
+          className="h-9 w-[135px] px-2 text-sm text-foreground"
+        />
+        <span className="text-xs text-muted-foreground">–</span>
+        <Input
+          id="filter-date-to"
+          type="date"
+          value={currentDateTo}
+          onChange={handleDateToChange}
+          disabled={isPending}
+          aria-label="To date"
+          className="h-9 w-[135px] px-2 text-sm text-foreground"
+        />
+      </div>
+
+      {/* Clear filters + Export by Category */}
+      <div className="ml-auto flex items-center gap-2">
+        {hasActiveFilters && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={handleClearAll}
+            disabled={isPending}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            aria-label="Clear all filters"
+          >
+            <RotateCcw className="size-3.5" />
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleExportByCategory}
+          disabled={isExporting}
+          className="shrink-0"
+          aria-label="Export by category"
+        >
+          {isExporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="size-4" />
+          )}
+          {isExporting ? "Exporting…" : "Export"}
+        </Button>
+      </div>
     </div>
   );
 }

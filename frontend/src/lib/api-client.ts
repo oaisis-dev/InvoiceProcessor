@@ -179,6 +179,37 @@ export async function updateInvoice(
 }
 
 /**
+ * Export all invoice line items grouped by category. Returns a Blob (Excel file).
+ */
+export async function exportByCategory(filters: {
+  status?: string;
+  search?: string;
+  source?: string;
+  duplicateStatus?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<Blob> {
+  const res = await fetch("/api/invoices/export-by-category", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(filters),
+  });
+
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      const body = await res.json();
+      message = body?.error?.message ?? body?.error ?? body?.detail ?? message;
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(message, res.status);
+  }
+
+  return res.blob();
+}
+
+/**
  * Run an on-demand duplicate check for an invoice.
  */
 export async function checkDuplicate(

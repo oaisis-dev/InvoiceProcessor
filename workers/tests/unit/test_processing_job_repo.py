@@ -60,3 +60,46 @@ class TestProcessingJobRepository:
         assert call_data["status"] == "failed"
         assert call_data["error_message"] == "OCR provider timeout"
         assert "completed_at" in call_data
+
+    def test_release_stale_locks_returns_count(self) -> None:
+        db = _make_db_mock()
+        # Chain: table().update().eq().eq().lt().execute()
+        chain = db.client.table.return_value.update.return_value
+        chain = chain.eq.return_value.eq.return_value.lt.return_value
+        chain.execute.return_value.data = [{"id": "job-stale-1"}]
+
+        repo = ProcessingJobRepository(db)
+        count = repo.release_stale_locks("inv-001", stale_minutes=15)
+
+        assert count == 1
+
+    def test_release_stale_locks_returns_zero_when_none(self) -> None:
+        db = _make_db_mock()
+        chain = db.client.table.return_value.update.return_value
+        chain = chain.eq.return_value.eq.return_value.lt.return_value
+        chain.execute.return_value.data = []
+
+        repo = ProcessingJobRepository(db)
+        count = repo.release_stale_locks("inv-001", stale_minutes=15)
+
+        assert count == 0
+
+    def test_count_attempts(self) -> None:
+        db = _make_db_mock()
+        chain = db.client.table.return_value.select.return_value.eq.return_value
+        chain.execute.return_value.count = 3
+
+        repo = ProcessingJobRepository(db)
+        count = repo.count_attempts("inv-001")
+
+        assert count == 3
+
+    def test_count_attempts_returns_zero_when_null(self) -> None:
+        db = _make_db_mock()
+        chain = db.client.table.return_value.select.return_value.eq.return_value
+        chain.execute.return_value.count = None
+
+        repo = ProcessingJobRepository(db)
+        count = repo.count_attempts("inv-001")
+
+        assert count == 0

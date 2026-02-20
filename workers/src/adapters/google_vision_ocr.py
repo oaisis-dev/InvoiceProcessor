@@ -22,6 +22,7 @@ from google.cloud import vision
 from src.domain.exceptions import ProviderError
 from src.ports.ocr import OcrResult
 from src.utils.logging import get_logger
+from src.utils.retry import adapter_retry, with_timeout
 
 logger = get_logger(__name__)
 
@@ -29,9 +30,17 @@ logger = get_logger(__name__)
 class GoogleVisionOcrProvider:
     """Google Cloud Vision OCR with grid-based text layout reconstruction."""
 
-    def __init__(self, row_tolerance: int = 15, col_tolerance: int = 25) -> None:
+    def __init__(
+        self,
+        row_tolerance: int = 15,
+        col_tolerance: int = 25,
+        timeout: float = 120.0,
+        max_retries: int = 3,
+    ) -> None:
         self._row_tolerance = row_tolerance
         self._col_tolerance = col_tolerance
+        self._timeout = timeout
+        self._max_retries = max_retries
         self._client: vision.ImageAnnotatorClient | None = None
 
     def _get_client(self) -> vision.ImageAnnotatorClient:
@@ -41,13 +50,21 @@ class GoogleVisionOcrProvider:
 
     async def extract_text(self, pdf_bytes: bytes) -> OcrResult:
         """Extract structured text from a PDF using Vision API with grid grouping."""
-        try:
-            return await asyncio.to_thread(self._extract_sync, pdf_bytes)
-        except ProviderError:
-            raise
-        except Exception as exc:
-            logger.error("Vision OCR failed: %s", exc)
-            raise ProviderError(f"Vision OCR failed: {exc}") from exc
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                try:
+                    result: OcrResult = await with_timeout(
+                        asyncio.to_thread(self._extract_sync, pdf_bytes),
+                        timeout=self._timeout,
+                        operation_name="Vision OCR",
+                    )
+                    return result
+                except ProviderError:
+                    raise
+                except Exception as exc:
+                    logger.error("Vision OCR failed: %s", exc)
+                    raise ProviderError(f"Vision OCR failed: {exc}") from exc
+        raise ProviderError("Vision OCR failed after retries")  # unreachable
 
     def _extract_sync(self, pdf_bytes: bytes) -> OcrResult:
         client = self._get_client()

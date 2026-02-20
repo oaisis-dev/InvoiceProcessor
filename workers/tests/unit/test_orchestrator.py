@@ -49,6 +49,8 @@ def _make_repos(invoice: InvoiceRecord | None = None) -> tuple[MagicMock, MagicM
     invoice_repo.get_by_id.return_value = invoice or _make_invoice()
 
     job_repo = MagicMock()
+    job_repo.count_attempts.return_value = 0
+    job_repo.release_stale_locks.return_value = 0
     job_repo.acquire_lock.return_value = "job-001"
 
     return invoice_repo, job_repo
@@ -181,3 +183,80 @@ class TestInvoicePipeline:
 
         with pytest.raises(RetryableError, match="DB also failed"):
             await pipeline.process("inv-001", "org-001")
+
+
+class TestPipelineResilience:
+    """Tests for max attempts, stale locks, and per-step timeout."""
+
+    @pytest.mark.asyncio
+    async def test_max_attempts_exceeded_fails_permanently(self) -> None:
+        """Invoice with too many past attempts → set failed, don't process."""
+        invoice_repo, job_repo = _make_repos()
+        job_repo.count_attempts.return_value = 5  # equals max_attempts
+
+        pipeline = InvoicePipeline([], invoice_repo, job_repo, max_attempts=5)
+        await pipeline.process("inv-001", "org-001")
+
+        # Should set status to failed
+        invoice_repo.update_status.assert_called_once_with(
+            "inv-001",
+            InvoiceStatus.failed,
+            error_message="Exceeded maximum processing attempts (5)",
+        )
+        # Should NOT acquire lock or process
+        job_repo.acquire_lock.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_below_max_attempts_processes_normally(self) -> None:
+        """Invoice with attempts below max → processes normally."""
+        invoice = _make_invoice()
+        invoice_repo, job_repo = _make_repos(invoice)
+        job_repo.count_attempts.return_value = 4  # below max of 5
+        step = _make_step()
+
+        pipeline = InvoicePipeline([step], invoice_repo, job_repo, max_attempts=5)
+        await pipeline.process("inv-001", "org-001")
+
+        step.execute.assert_called_once()
+        job_repo.complete.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_stale_locks_released_before_acquire(self) -> None:
+        """Orchestrator releases stale locks before attempting to acquire."""
+        invoice = _make_invoice()
+        invoice_repo, job_repo = _make_repos(invoice)
+        step = _make_step()
+
+        pipeline = InvoicePipeline(
+            [step], invoice_repo, job_repo, stale_lock_minutes=10
+        )
+        await pipeline.process("inv-001", "org-001")
+
+        # release_stale_locks should be called before acquire_lock
+        job_repo.release_stale_locks.assert_called_once_with("inv-001", 10)
+        job_repo.acquire_lock.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_step_timeout_raises_retryable(self) -> None:
+        """Step exceeding timeout → RetryableError."""
+        import asyncio
+
+        invoice = _make_invoice()
+        invoice_repo, job_repo = _make_repos(invoice)
+
+        # Create a step that takes too long
+        async def slow_execute(inv: InvoiceRecord) -> InvoiceRecord:
+            await asyncio.sleep(10)
+            return inv
+
+        step = _make_step()
+        step.execute = slow_execute  # type: ignore[assignment]
+
+        pipeline = InvoicePipeline(
+            [step], invoice_repo, job_repo, step_timeout=0.05
+        )
+
+        with pytest.raises(RetryableError, match="timed out"):
+            await pipeline.process("inv-001", "org-001")
+
+        job_repo.fail.assert_called_once()

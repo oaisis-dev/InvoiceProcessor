@@ -20,6 +20,10 @@ _FIELD_ALIASES: dict[str, str] = {
     "code": "item_code",
     "product_code": "item_code",
     "price": "unit_price",
+    "product_name": "description",
+    "item_name": "description",
+    "item_description": "description",
+    "product_description": "description",
 }
 
 
