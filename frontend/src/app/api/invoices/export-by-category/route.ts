@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
 
   const filename = `invoice-items-by-category-${now}.xlsx`;
 
-  return new Response(buffer, {
+  return new Response(buffer as unknown as BodyInit, {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

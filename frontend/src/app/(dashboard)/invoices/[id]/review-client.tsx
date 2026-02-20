@@ -68,10 +68,11 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
 
     try {
       const updated = await updateInvoice(invoice.id, payload);
+      const updatedWithItems = updated as Invoice & { line_items?: InvoiceLineItem[] };
       setInvoice((prev) => ({
         ...prev,
         ...updated,
-        line_items: updated.line_items ?? prev.line_items,
+        line_items: updatedWithItems.line_items ?? prev.line_items,
       }));
       setSaveState("saved");
     } catch (err) {
