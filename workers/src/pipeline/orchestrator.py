@@ -52,16 +52,23 @@ class InvoicePipeline:
         # 1. Max attempt enforcement (count real DB rows, not Pub/Sub payload)
         past_attempts = self._job_repo.count_attempts(invoice_id)
         if past_attempts >= self._max_attempts:
+            last_error = self._job_repo.get_last_error(invoice_id)
             logger.error(
-                "Invoice %s exceeded max attempts (%d/%d), failing permanently",
+                "Invoice %s exceeded max attempts (%d/%d), failing permanently. "
+                "Last error: %s",
                 invoice_id,
                 past_attempts,
                 self._max_attempts,
+                last_error or "unknown",
+            )
+            error_msg = (
+                f"Exceeded maximum processing attempts ({self._max_attempts}). "
+                f"Last error: {last_error or 'unknown'}"
             )
             self._invoice_repo.update_status(
                 invoice_id,
                 InvoiceStatus.failed,
-                error_message=f"Exceeded maximum processing attempts ({self._max_attempts})",
+                error_message=error_msg,
             )
             return
 

@@ -86,7 +86,9 @@ class TestProcessingJobRepository:
 
     def test_count_attempts(self) -> None:
         db = _make_db_mock()
+        # Chain: table().select().eq().or_().execute()
         chain = db.client.table.return_value.select.return_value.eq.return_value
+        chain = chain.or_.return_value
         chain.execute.return_value.count = 3
 
         repo = ProcessingJobRepository(db)
@@ -96,10 +98,38 @@ class TestProcessingJobRepository:
 
     def test_count_attempts_returns_zero_when_null(self) -> None:
         db = _make_db_mock()
+        # Chain: table().select().eq().or_().execute()
         chain = db.client.table.return_value.select.return_value.eq.return_value
+        chain = chain.or_.return_value
         chain.execute.return_value.count = None
 
         repo = ProcessingJobRepository(db)
         count = repo.count_attempts("inv-001")
 
         assert count == 0
+
+    def test_get_last_error(self) -> None:
+        db = _make_db_mock()
+        # Chain: table().select().eq().eq().not_.like().order().limit().execute()
+        chain = db.client.table.return_value.select.return_value
+        chain = chain.eq.return_value.eq.return_value.not_.like.return_value
+        chain = chain.order.return_value.limit.return_value
+        chain.execute.return_value.data = [{"error_message": "OCR timeout"}]
+
+        repo = ProcessingJobRepository(db)
+        error = repo.get_last_error("inv-001")
+
+        assert error == "OCR timeout"
+
+    def test_get_last_error_returns_none_when_no_failures(self) -> None:
+        db = _make_db_mock()
+        # Chain: table().select().eq().eq().not_.like().order().limit().execute()
+        chain = db.client.table.return_value.select.return_value
+        chain = chain.eq.return_value.eq.return_value.not_.like.return_value
+        chain = chain.order.return_value.limit.return_value
+        chain.execute.return_value.data = []
+
+        repo = ProcessingJobRepository(db)
+        error = repo.get_last_error("inv-001")
+
+        assert error is None
