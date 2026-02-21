@@ -32,6 +32,7 @@ type EditableLineItemField =
   | "description"
   | "unit_price"
   | "extended_price"
+  | "tax_amount"
   | "category"
   | "account";
 
@@ -46,7 +47,7 @@ function getCellDisplayValue(
 ): string {
   const value = item[field];
   if (value == null) return "";
-  if (field === "unit_price" || field === "extended_price") {
+  if (field === "unit_price" || field === "extended_price" || field === "tax_amount") {
     return formatCurrency(value as number);
   }
   return String(value);
@@ -73,6 +74,7 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     item_code: null,
     unit_price: null,
     extended_price: null,
+    tax_amount: null,
     category: null,
     account: null,
     sub_account: null,
@@ -104,7 +106,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
 
     const updatedItem = { ...item };
 
-    if (field === "quantity" || field === "unit_price" || field === "extended_price" || field === "account") {
+    if (field === "quantity" || field === "unit_price" || field === "extended_price" || field === "tax_amount" || field === "account") {
       const parsed = editValue ? parseFloat(editValue) : null;
       (updatedItem as Record<string, unknown>)[field] = parsed;
     } else {
@@ -163,6 +165,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
     { field: "description", label: "Description", align: "left", width: "min-w-[180px]" },
     { field: "unit_price", label: "Unit Price", align: "right", width: "w-24" },
     { field: "extended_price", label: "Ext. Price", align: "right", width: "w-24" },
+    { field: "tax_amount", label: "Tax", align: "right", width: "w-20" },
     { field: "category", label: "Category", align: "left", width: "w-28" },
     { field: "account", label: "Account", align: "right", width: "w-20" },
   ];
@@ -232,12 +235,13 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
                               col.field === "quantity" ||
                               col.field === "unit_price" ||
                               col.field === "extended_price" ||
+                              col.field === "tax_amount" ||
                               col.field === "account"
                                 ? "number"
                                 : "text"
                             }
                             step={
-                              col.field === "unit_price" || col.field === "extended_price"
+                              col.field === "unit_price" || col.field === "extended_price" || col.field === "tax_amount"
                                 ? "0.01"
                                 : col.field === "quantity"
                                   ? "0.001"
@@ -282,7 +286,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
                 <TableCell className="text-right font-semibold">
                   {formatCurrency(computedTotal)}
                 </TableCell>
-                <TableCell colSpan={3} />
+                <TableCell colSpan={4} />
               </TableRow>
             </TableFooter>
           </Table>
