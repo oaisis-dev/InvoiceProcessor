@@ -63,6 +63,7 @@ class ClassifyStep:
                 "item_code": item.item_code,
                 "unit_price": item.unit_price,
                 "extended_price": item.extended_price,
+                "tax_amount": item.tax_amount,
                 "category": category,
             })
 
