@@ -23,17 +23,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # Point publisher at the emulator
 os.environ["PUBSUB_EMULATOR_HOST"] = "localhost:8085"
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv()
 
-import asyncio
+import asyncio  # noqa: E402
+from datetime import UTC  # noqa: E402
 
-from src.adapters.gcs_storage import GcsFileStorage
-from src.adapters.pubsub_publisher import PubSubPublisher
-from src.config import get_settings
-from src.domain.events import PubSubMessage
-from src.repositories.base import SupabaseClientManager
+from src.adapters.gcs_storage import GcsFileStorage  # noqa: E402
+from src.adapters.pubsub_publisher import PubSubPublisher  # noqa: E402
+from src.config import get_settings  # noqa: E402
+from src.domain.events import PubSubMessage  # noqa: E402
+from src.repositories.base import SupabaseClientManager  # noqa: E402
 
 
 async def main() -> None:
@@ -69,7 +70,7 @@ async def main() -> None:
     # 2. Create invoice row in Supabase (real)
     print("\n[2/4] Creating invoice row in Supabase...")
     db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     db.client.table("invoices").insert(
         {
@@ -79,7 +80,7 @@ async def main() -> None:
             "stored_path": stored_path,
             "source": "web_upload",
             "status": "queued",
-            "uploaded_at": datetime.now(timezone.utc).isoformat(),
+            "uploaded_at": datetime.now(UTC).isoformat(),
         }
     ).execute()
     print(f"  OK -> invoice {invoice_id} status=queued")
@@ -103,7 +104,10 @@ async def main() -> None:
         time.sleep(2)
         result = (
             db.client.table("invoices")
-            .select("status, vendor_name, invoice_number, total_amount, progress, error_message, processing_stage")
+            .select(
+                "status, vendor_name, invoice_number, total_amount,"
+                " progress, error_message, processing_stage"
+            )
             .eq("id", invoice_id)
             .single()
             .execute()
@@ -128,7 +132,9 @@ async def main() -> None:
         print("SUCCESS!")
         print(f"  Vendor:         {inv.get('vendor_name', 'N/A')}")
         print(f"  Invoice #:      {inv.get('invoice_number', 'N/A')}")
-        print(f"  Total:          ${inv['total_amount']:,.2f}" if inv.get("total_amount") else "  Total:          N/A")
+        total = inv.get("total_amount")
+        total_str = f"${total:,.2f}" if total else "N/A"
+        print(f"  Total:          {total_str}")
         print(f"  Progress:       {inv.get('progress', 0)}%")
 
         items_result = (

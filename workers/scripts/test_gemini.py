@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.adapters.gemini_llm import GeminiLlmExtractor, GeminiLlmClassifier
+from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor  # noqa: E402
+from src.config import get_settings  # noqa: E402
 
 
 async def main() -> None:
