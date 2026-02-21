@@ -58,6 +58,10 @@ Extraction rules:
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
 - misc_charges includes all charges not captured by subtotal or tax.
+- tax_amount: extract per-line-item tax. It may appear as (a) a column within the line \
+item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
+case (b), associate it with the preceding item. Do NOT create separate line items for \
+tax-only rows.
 
 Raw invoice text follows:
 """
@@ -80,6 +84,10 @@ Extraction rules:
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
+- tax_amount: extract per-line-item tax. It may appear as (a) a column within the line \
+item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
+case (b), associate it with the preceding item. Do NOT create separate line items for \
+tax-only rows.
 
 Raw invoice page text follows:
 """
@@ -182,6 +190,7 @@ def _stub_extraction() -> ExtractionResult:
                 "item_code": "TEST-001",
                 "unit_price": 0.00,
                 "extended_price": 0.00,
+                "tax_amount": None,
             }
         ],
         raw_response="{}",

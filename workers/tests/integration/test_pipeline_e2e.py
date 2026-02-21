@@ -57,6 +57,7 @@ def _make_line_item(
     extended_price: float = 0.00,
     category: str | None = None,
     item_code: str | None = None,
+    tax_amount: float | None = None,
 ) -> LineItem:
     return LineItem(
         id=f"li-{sort_order}",
@@ -69,6 +70,7 @@ def _make_line_item(
         item_code=item_code,
         unit_price=0.00,
         extended_price=extended_price,
+        tax_amount=tax_amount,
         category=category,
     )
 

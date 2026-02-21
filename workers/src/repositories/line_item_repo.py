@@ -60,6 +60,7 @@ class LineItemRepository:
             item_code=row.get("item_code"),
             unit_price=float(row["unit_price"]) if row.get("unit_price") else None,
             extended_price=float(row["extended_price"]) if row.get("extended_price") else None,
+            tax_amount=float(row["tax_amount"]) if row.get("tax_amount") else None,
             category=row.get("category"),
             account=row.get("account"),
             sub_account=row.get("sub_account"),

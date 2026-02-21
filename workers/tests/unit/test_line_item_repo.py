@@ -70,6 +70,7 @@ class TestLineItemRepository:
                 "item_code": "A001",
                 "unit_price": "12.50",
                 "extended_price": "25.00",
+                "tax_amount": "2.06",
                 "category": "COS-FOOD",
                 "account": 5000,
                 "sub_account": 10,
@@ -83,6 +84,7 @@ class TestLineItemRepository:
         assert len(items) == 1
         assert items[0].description == "Test Item"
         assert items[0].quantity == 2.5
+        assert items[0].tax_amount == 2.06
         assert items[0].category == "COS-FOOD"
 
     def test_get_by_invoice_id_empty(self) -> None:

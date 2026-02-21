@@ -283,3 +283,33 @@ class TestNormaliseLineItem:
         raw = {"quantity": 2, "item_code": "X1", "description": "Test"}
         result = _normalise_line_item(raw)
         assert result == raw
+
+    def test_coerces_string_tax_amount_to_float(self) -> None:
+        raw = {"description": "Service", "tax_amount": "6.73"}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] == 6.73
+
+    def test_coerces_tax_amount_with_dollar_sign(self) -> None:
+        raw = {"description": "Service", "tax_amount": "$10.31"}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] == 10.31
+
+    def test_coerces_tax_amount_with_commas(self) -> None:
+        raw = {"description": "Service", "tax_amount": "1,234.56"}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] == 1234.56
+
+    def test_unparseable_tax_amount_becomes_none(self) -> None:
+        raw = {"description": "Service", "tax_amount": "N/A"}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] is None
+
+    def test_numeric_tax_amount_passes_through(self) -> None:
+        raw = {"description": "Service", "tax_amount": 4.13}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] == 4.13
+
+    def test_none_tax_amount_stays_none(self) -> None:
+        raw = {"description": "Service", "tax_amount": None}
+        result = _normalise_line_item(raw)
+        assert result["tax_amount"] is None

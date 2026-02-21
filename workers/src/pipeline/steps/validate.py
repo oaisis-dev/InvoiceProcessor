@@ -83,7 +83,7 @@ class ValidateStep:
     def _check_total_mismatch(
         invoice: InvoiceRecord, line_items: list[LineItem]
     ) -> list[dict[str, Any]]:
-        """Compare invoice total_amount against sum of line item extended_prices.
+        """Compare invoice total_amount against sum of line item extended_prices + tax.
 
         Returns a list of recommendation dicts (empty if no mismatch).
         """
@@ -92,16 +92,34 @@ class ValidateStep:
         if not line_items:
             return []
 
-        prices = [
-            item.extended_price
-            for item in line_items
-            if item.extended_price is not None
+        priced_items = [
+            item for item in line_items if item.extended_price is not None
         ]
-        if not prices:
+        if not priced_items:
             return []
 
         expected = round(invoice.total_amount, 2)
-        computed = round(sum(prices), 2)
+        line_total = sum(
+            (item.extended_price or 0) + (item.tax_amount or 0)
+            for item in priced_items
+        )
+        computed = round(line_total, 2)
+
+        # Fallback: if no per-line tax was extracted, try header-level tax
+        if computed != expected:
+            has_line_tax = any(item.tax_amount is not None for item in priced_items)
+            if not has_line_tax:
+                header_tax_str = (
+                    invoice.metadata.get("Invoice Information", {}).get("tax")
+                )
+                if header_tax_str:
+                    try:
+                        header_tax = float(
+                            str(header_tax_str).replace(",", "").replace("$", "")
+                        )
+                        computed = round(computed + header_tax, 2)
+                    except (ValueError, TypeError):
+                        pass
 
         if expected == computed:
             return []

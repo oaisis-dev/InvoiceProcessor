@@ -278,3 +278,73 @@ class TestTotalMismatchCheck:
         assert recs[0]["expected_total"] == 100.00
         assert recs[0]["computed_total"] == 80.00
         assert result.metadata["validated"] is True
+
+    @pytest.mark.asyncio
+    async def test_no_mismatch_when_per_line_tax_covers_gap(self) -> None:
+        """Per-line tax_amount is included in computed total."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=81.54, tax_amount=6.73),
+            _make_line_item(id="li-2", description="B", extended_price=125.00, tax_amount=10.31),
+            _make_line_item(id="li-3", description="C", extended_price=50.00, tax_amount=4.13),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=277.71)
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_header_tax_fallback_resolves_mismatch(self) -> None:
+        """When no per-line tax exists, header-level tax is used as fallback."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=80.00),
+            _make_line_item(id="li-2", description="B", extended_price=20.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=110.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-123",
+                    "date": "2025-01-01",
+                    "total": "110.00",
+                    "tax": "10.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_header_tax_fallback_skipped_when_per_line_tax_exists(self) -> None:
+        """Header-level tax is NOT added when per-line tax is already present."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=80.00, tax_amount=5.00),
+            _make_line_item(id="li-2", description="B", extended_price=20.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=115.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-123",
+                    "date": "2025-01-01",
+                    "total": "115.00",
+                    "tax": "10.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        assert len(recs) == 1
+        assert recs[0]["computed_total"] == 105.00

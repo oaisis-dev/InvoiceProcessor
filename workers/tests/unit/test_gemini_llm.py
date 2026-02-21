@@ -96,6 +96,11 @@ class TestStubFunctions:
         assert "item_code" in item, "Stub should use 'item_code', not 'code'"
         assert isinstance(item["quantity"], (int, float))
 
+    def test_stub_extraction_line_item_has_tax_amount(self) -> None:
+        result = _stub_extraction()
+        item = result.line_items[0]
+        assert "tax_amount" in item
+
     def test_stub_classification_with_codes(self) -> None:
         items = [{"item_code": "X1"}, {"item_code": "X2"}]
         result = _stub_classification(items)
