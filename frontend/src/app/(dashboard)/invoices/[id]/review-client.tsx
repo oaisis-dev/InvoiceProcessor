@@ -184,11 +184,11 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
 
   const totalMismatch = useMemo(() => {
     if (invoice.total_amount == null) return null;
-    const prices = invoice.line_items
-      .map((item) => item.extended_price)
-      .filter((p): p is number => p != null);
-    if (prices.length === 0) return null;
-    const computed = Math.round(prices.reduce((s, p) => s + p, 0) * 100) / 100;
+    const pricedItems = invoice.line_items.filter((item) => item.extended_price != null);
+    if (pricedItems.length === 0) return null;
+    const computed = Math.round(
+      pricedItems.reduce((s, item) => s + (item.extended_price ?? 0) + (item.tax_amount ?? 0), 0) * 100
+    ) / 100;
     const expected = Math.round(invoice.total_amount * 100) / 100;
     if (expected === computed) return null;
     return { expectedTotal: expected, computedTotal: computed };
