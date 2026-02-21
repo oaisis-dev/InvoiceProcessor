@@ -139,14 +139,6 @@ class ExtractStep:
 
         # Persist line items (normalise LLM key names first)
         if result.line_items:
-            for i, raw in enumerate(result.line_items[:5]):
-                logger.info(
-                    "LLM line item %d: desc=%s, ext_price=%s, tax_amount=%s",
-                    i + 1,
-                    raw.get("description", "")[:40],
-                    raw.get("extended_price"),
-                    raw.get("tax_amount"),
-                )
             items_with_order: list[dict[str, object]] = []
             dropped = 0
             for raw_item in result.line_items:

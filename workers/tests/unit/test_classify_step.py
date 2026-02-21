@@ -138,3 +138,16 @@ class TestClassifyStep:
 
         persisted = line_item_repo.bulk_upsert.call_args[0][1]
         assert persisted[0]["category"] == "COS-MEAT"
+
+    @pytest.mark.asyncio
+    async def test_preserves_tax_amount(self) -> None:
+        """tax_amount must survive the classify step's bulk_upsert."""
+        item = _make_line_item(tax_amount=6.73)
+        classifier, line_item_repo, account_mapper = _make_deps(line_items=[item])
+        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+
+        persisted = line_item_repo.bulk_upsert.call_args[0][1]
+        assert persisted[0]["tax_amount"] == 6.73

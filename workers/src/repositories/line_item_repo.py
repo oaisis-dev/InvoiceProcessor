@@ -17,13 +17,6 @@ class LineItemRepository:
 
     def bulk_upsert(self, invoice_id: str, items: list[dict[str, Any]]) -> int:
         """Atomic delete+insert via RPC (single transaction in Postgres)."""
-        if items:
-            sample = items[0]
-            logger.info(
-                "bulk_upsert payload keys: %s, tax_amount=%s",
-                list(sample.keys()),
-                sample.get("tax_amount"),
-            )
         result = self._db.client.rpc(
             "upsert_line_items",
             {"p_invoice_id": invoice_id, "p_items": items},  # Pass as list, not json.dumps
