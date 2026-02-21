@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   assertRole,
@@ -260,6 +261,8 @@ export async function PUT(
       .from("invoices")
       .update({ has_total_mismatch: hasMismatch })
       .eq("id", id);
+    // Purge cached invoices list so the mismatch badge reflects the new state
+    revalidatePath("/invoices");
   }
 
   // Reshape joined line items to match the expected `line_items` key

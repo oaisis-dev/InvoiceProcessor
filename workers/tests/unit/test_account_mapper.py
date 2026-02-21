@@ -57,3 +57,32 @@ class TestAccountMapper:
         assert result[0]["account"] == 5100
         assert result[1]["account"] is None
         assert result[1]["sub_account"] is None
+
+    def test_item_without_category_gets_null_accounts(self) -> None:
+        mapping = {"COS-SEAFOOD": {"account": 5100, "sub_account": 10}}
+        mapper = _make_mapper(mapping)
+        items = [{"description": "Mystery Item", "category": None}]
+
+        result = mapper.apply_mapping(items, "org-001", "Sysco")
+
+        assert result[0]["account"] is None
+        assert result[0]["sub_account"] is None
+
+    def test_item_missing_category_key_gets_null_accounts(self) -> None:
+        mapping = {"COS-SEAFOOD": {"account": 5100, "sub_account": 10}}
+        mapper = _make_mapper(mapping)
+        items = [{"description": "No category key"}]
+
+        result = mapper.apply_mapping(items, "org-001", "Sysco")
+
+        assert result[0]["account"] is None
+        assert result[0]["sub_account"] is None
+
+    def test_passes_correct_args_to_repo(self) -> None:
+        repo = MagicMock()
+        repo.get_account_mapping.return_value = {}
+        mapper = AccountMapper(repo)
+
+        mapper.apply_mapping([], "org-abc", "Acme Corp")
+
+        repo.get_account_mapping.assert_called_once_with("org-abc", "Acme Corp")

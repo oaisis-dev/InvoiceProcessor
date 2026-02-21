@@ -21,6 +21,7 @@ class LineItemSchema(BaseModel):
     item_code: str | None = Field(None, description="Vendor product/item code")
     unit_price: float | None = Field(None, description="Price per unit")
     extended_price: float | None = Field(None, description="Total line price")
+    tax_amount: float | None = Field(None, description="Sales tax for this line item")
 
 
 class InvoiceInfoSchema(BaseModel):

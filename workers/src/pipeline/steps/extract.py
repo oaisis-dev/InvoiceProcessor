@@ -43,6 +43,15 @@ def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
             logger.warning("Could not parse quantity value: %s", q)
             item["quantity"] = None
 
+    # Ensure tax_amount is numeric (LLMs may return "$6.73" or "6.73")
+    t = item.get("tax_amount")
+    if t is not None and not isinstance(t, (int, float)):
+        try:
+            item["tax_amount"] = float(str(t).replace(",", "").replace("$", ""))
+        except (ValueError, TypeError):
+            logger.warning("Could not parse tax_amount value: %s", t)
+            item["tax_amount"] = None
+
     return item
 
 # Common date formats the LLM might return

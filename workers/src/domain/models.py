@@ -49,6 +49,7 @@ class LineItem:
     item_code: str | None = None
     unit_price: float | None = None
     extended_price: float | None = None
+    tax_amount: float | None = None
     category: str | None = None
     account: int | None = None
     sub_account: int | None = None
