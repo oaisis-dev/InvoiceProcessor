@@ -156,7 +156,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
   );
 
   const computedTotal = useMemo(() => lineItems.reduce(
-    (sum, item) => sum + (item.extended_price ?? 0),
+    (sum, item) => sum + (item.extended_price ?? 0) + (item.tax_amount ?? 0),
     0
   ), [lineItems]);
 
@@ -280,13 +280,13 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={4} className="text-right font-semibold">
+                <TableCell colSpan={5} className="text-right font-semibold">
                   Total
                 </TableCell>
                 <TableCell className="text-right font-semibold">
                   {formatCurrency(computedTotal)}
                 </TableCell>
-                <TableCell colSpan={4} />
+                <TableCell colSpan={3} />
               </TableRow>
             </TableFooter>
           </Table>
