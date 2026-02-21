@@ -159,6 +159,7 @@ export async function PUT(
         item_code: item.item_code ?? null,
         unit_price: item.unit_price ?? null,
         extended_price: item.extended_price ?? null,
+        tax_amount: item.tax_amount ?? null,
         category: item.category ?? null,
         account: item.account ?? null,
         sub_account: item.sub_account ?? null,
@@ -251,6 +252,7 @@ export async function PUT(
   const updatedRecord = updated as Record<string, unknown>;
   const lineItemsArr = (updatedRecord.invoice_line_items ?? []) as {
     extended_price: number | null;
+    tax_amount: number | null;
   }[];
   const hasMismatch = computeHasMismatch(
     updatedRecord.total_amount as number | null,

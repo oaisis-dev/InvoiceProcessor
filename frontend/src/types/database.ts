@@ -134,6 +134,7 @@ export type InvoiceLineItem = {
   item_code: string | null;
   unit_price: number | null;
   extended_price: number | null;
+  tax_amount: number | null;
   category: string | null;
   account: number | null;
   sub_account: number | null;
