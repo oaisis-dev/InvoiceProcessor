@@ -6,9 +6,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.adapters.gcs_storage import GcsFileStorage
-from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
+from src.adapters.gcs_storage import GcsFileStorage  # noqa: E402
+from src.adapters.google_vision_ocr import GoogleVisionOcrProvider  # noqa: E402
+from src.config import get_settings  # noqa: E402
 
 
 async def main() -> None:

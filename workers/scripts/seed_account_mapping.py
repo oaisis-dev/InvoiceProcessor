@@ -16,11 +16,9 @@ CSV format expected:
 """
 
 import csv
-import json
 import sys
 
 from dotenv import load_dotenv
-
 from src.config import get_settings
 from src.repositories.base import SupabaseClientManager
 

@@ -10,9 +10,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.adapters.pubsub_publisher import PubSubPublisher
-from src.domain.events import PubSubMessage
+from src.adapters.pubsub_publisher import PubSubPublisher  # noqa: E402
+from src.config import get_settings  # noqa: E402
+from src.domain.events import PubSubMessage  # noqa: E402
 
 
 async def main() -> None:

@@ -15,14 +15,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.adapters.gcs_storage import GcsFileStorage
-from src.adapters.pubsub_publisher import PubSubPublisher
-from src.email_intake import EmailIntakeWorker
-from src.ports.email_client import EmailAttachment, InvoiceEmail
-from src.repositories.base import SupabaseClientManager
-from src.repositories.email_ingestion_repo import EmailIngestionRepository
-from src.repositories.invoice_repo import InvoiceRepository
+from src.adapters.gcs_storage import GcsFileStorage  # noqa: E402
+from src.adapters.pubsub_publisher import PubSubPublisher  # noqa: E402
+from src.config import get_settings  # noqa: E402
+from src.email_intake import EmailIntakeWorker  # noqa: E402
+from src.ports.email_client import EmailAttachment, InvoiceEmail  # noqa: E402
+from src.repositories.base import SupabaseClientManager  # noqa: E402
+from src.repositories.email_ingestion_repo import EmailIngestionRepository  # noqa: E402
+from src.repositories.invoice_repo import InvoiceRepository  # noqa: E402
 
 
 async def main() -> None:

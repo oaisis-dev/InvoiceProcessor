@@ -4,8 +4,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.repositories.base import SupabaseClientManager
+from src.config import get_settings  # noqa: E402
+from src.repositories.base import SupabaseClientManager  # noqa: E402
 
 s = get_settings()
 db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
@@ -42,7 +42,13 @@ else:
     print(f"Created invoice: {INVOICE_ID}")
 
 # 3. Verify
-inv = db.client.table("invoices").select("id, status, progress, original_filename").eq("id", INVOICE_ID).single().execute()
+inv = (
+    db.client.table("invoices")
+    .select("id, status, progress, original_filename")
+    .eq("id", INVOICE_ID)
+    .single()
+    .execute()
+)
 print(f"\nInvoice state: {inv.data}")
 print("\nTest data ready! Use these IDs:")
 print(f"  ORG_ID:     {ORG_ID}")

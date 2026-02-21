@@ -12,22 +12,22 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.adapters.gcs_storage import GcsFileStorage
-from src.adapters.gemini_llm import GeminiLlmExtractor, GeminiLlmClassifier
-from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
-from src.repositories.base import SupabaseClientManager
-from src.repositories.invoice_repo import InvoiceRepository
-from src.repositories.line_item_repo import LineItemRepository
-from src.repositories.processing_job_repo import ProcessingJobRepository
-from src.repositories.vendor_rule_repo import VendorRuleRepository
-from src.vendors.account_mapping import AccountMapper
-from src.pipeline.orchestrator import InvoicePipeline
-from src.pipeline.steps.rotate_pdf import RotatePdfStep
-from src.pipeline.steps.ocr import OcrStep
-from src.pipeline.steps.extract import ExtractStep
-from src.pipeline.steps.validate import ValidateStep
-from src.pipeline.steps.classify import ClassifyStep
+from src.adapters.gcs_storage import GcsFileStorage  # noqa: E402
+from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor  # noqa: E402
+from src.adapters.google_vision_ocr import GoogleVisionOcrProvider  # noqa: E402
+from src.config import get_settings  # noqa: E402
+from src.pipeline.orchestrator import InvoicePipeline  # noqa: E402
+from src.pipeline.steps.classify import ClassifyStep  # noqa: E402
+from src.pipeline.steps.extract import ExtractStep  # noqa: E402
+from src.pipeline.steps.ocr import OcrStep  # noqa: E402
+from src.pipeline.steps.rotate_pdf import RotatePdfStep  # noqa: E402
+from src.pipeline.steps.validate import ValidateStep  # noqa: E402
+from src.repositories.base import SupabaseClientManager  # noqa: E402
+from src.repositories.invoice_repo import InvoiceRepository  # noqa: E402
+from src.repositories.line_item_repo import LineItemRepository  # noqa: E402
+from src.repositories.processing_job_repo import ProcessingJobRepository  # noqa: E402
+from src.repositories.vendor_rule_repo import VendorRuleRepository  # noqa: E402
+from src.vendors.account_mapping import AccountMapper  # noqa: E402
 
 
 async def main() -> None:
@@ -92,7 +92,7 @@ async def main() -> None:
     print("OK Upload complete")
 
     # Update invoice record with the new file
-    print(f"\n[2/6] Updating invoice record in Supabase")
+    print("\n[2/6] Updating invoice record in Supabase")
     db.client.table("invoices").update({
         "status": "queued",
         "stored_path": stored_path,
@@ -111,11 +111,11 @@ async def main() -> None:
     print("OK Pipeline complete")
 
     # Fetch and display results
-    print(f"\n[4/6] Fetching results from Supabase")
+    print("\n[4/6] Fetching results from Supabase")
     inv = db.client.table("invoices").select("*").eq("id", INVOICE_ID).single().execute()
     invoice_data = inv.data
 
-    print(f"\n[5/6] Invoice Summary")
+    print("\n[5/6] Invoice Summary")
     print(f"  Status: {invoice_data['status']}")
     print(f"  Progress: {invoice_data['progress']}%")
     print(f"  Vendor: {invoice_data.get('vendor_name', 'N/A')}")

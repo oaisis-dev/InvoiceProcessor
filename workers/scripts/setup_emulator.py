@@ -24,14 +24,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 EMULATOR_HOST = os.environ.get("PUBSUB_EMULATOR_HOST", "localhost:8085")
 os.environ["PUBSUB_EMULATOR_HOST"] = EMULATOR_HOST
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv()
 
-from google.cloud import pubsub_v1  # type: ignore[attr-defined]
-from google.api_core.exceptions import AlreadyExists
-
-from src.config import get_settings
+from google.api_core.exceptions import AlreadyExists  # noqa: E402
+from google.cloud import pubsub_v1  # type: ignore[attr-defined]  # noqa: E402
+from src.config import get_settings  # noqa: E402
 
 
 def main() -> None:

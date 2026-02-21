@@ -4,8 +4,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from src.config import get_settings
-from src.repositories.base import SupabaseClientManager
+from src.config import get_settings  # noqa: E402
+from src.repositories.base import SupabaseClientManager  # noqa: E402
 
 s = get_settings()
 print(f"URL: {s.supabase_url}")
@@ -37,11 +37,14 @@ except Exception as e:
 # Test 4: Check RPC functions
 print("\n--- RPC functions ---")
 try:
-    db.client.rpc("acquire_processing_lock", {"p_invoice_id": "00000000-0000-0000-0000-000000000000"}).execute()
+    db.client.rpc(
+        "acquire_processing_lock",
+        {"p_invoice_id": "00000000-0000-0000-0000-000000000000"},
+    ).execute()
     print("acquire_processing_lock: EXISTS")
 except Exception as e:
     if "not found" in str(e).lower() or "does not exist" in str(e).lower():
-        print(f"acquire_processing_lock: MISSING")
+        print("acquire_processing_lock: MISSING")
     else:
         print(f"acquire_processing_lock: EXISTS (returned error: {e})")
 
