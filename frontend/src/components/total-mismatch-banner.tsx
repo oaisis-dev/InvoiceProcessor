@@ -33,7 +33,7 @@ export function TotalMismatchBanner({
           <p className="mt-1 text-xs text-amber-700">
             Invoice total is{" "}
             <span className="font-semibold">{formatCurrency(expectedTotal)}</span>{" "}
-            but line items sum to{" "}
+            but computed total is{" "}
             <span className="font-semibold">{formatCurrency(computedTotal)}</span>.
             Difference:{" "}
             <span className="font-semibold">{formatCurrency(difference)}</span>.

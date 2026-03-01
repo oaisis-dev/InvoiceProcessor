@@ -19,12 +19,14 @@ import {
   GlassCardContent,
 } from "@/components/ui/glass-card";
 import { formatCurrency } from "@/lib/format";
+import type { InvoiceCharges } from "@/lib/mismatch";
 import type { InvoiceLineItem } from "@/types/database";
 
 interface LineItemsTableProps {
   invoiceId: string;
   lineItems: InvoiceLineItem[];
   onChange: (items: InvoiceLineItem[]) => void;
+  charges?: InvoiceCharges;
 }
 
 type EditableLineItemField =
@@ -84,7 +86,7 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
   };
 }
 
-export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTableProps) {
+export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: LineItemsTableProps) {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editValue, setEditValue] = useState<string>("");
 
@@ -155,10 +157,27 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
     [lineItems, onChange]
   );
 
-  const computedTotal = useMemo(() => lineItems.reduce(
-    (sum, item) => sum + (item.extended_price ?? 0) + (item.tax_amount ?? 0),
-    0
-  ), [lineItems]);
+  const lineSubtotal = useMemo(
+    () => lineItems.reduce((s, item) => s + (item.extended_price ?? 0), 0),
+    [lineItems]
+  );
+  const lineTax = useMemo(
+    () => lineItems.reduce((s, item) => s + (item.tax_amount ?? 0), 0),
+    [lineItems]
+  );
+  const hasLineTax = useMemo(
+    () => lineItems.some((item) => item.tax_amount != null),
+    [lineItems]
+  );
+
+  const c = charges ?? { tax: 0, freight: 0, shipping: 0, discount: 0 };
+  const tax = hasLineTax ? lineTax : c.tax;
+  const computedTotal = Math.round(
+    (lineSubtotal + tax + c.freight + c.shipping - c.discount) * 100
+  ) / 100;
+
+  const hasExtraCharges =
+    c.freight > 0 || c.shipping > 0 || c.discount > 0 || (!hasLineTax && c.tax > 0);
 
   const columns: { field: EditableLineItemField; label: string; align: "left" | "right"; width: string }[] = [
     { field: "quantity", label: "Qty", align: "right", width: "w-16" },
@@ -279,6 +298,63 @@ export function LineItemsTable({ invoiceId, lineItems, onChange }: LineItemsTabl
               ))}
             </TableBody>
             <TableFooter>
+              {hasExtraCharges && (
+                <>
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-right text-xs text-muted-foreground">
+                      Subtotal
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-muted-foreground">
+                      {formatCurrency(lineSubtotal + (hasLineTax ? lineTax : 0))}
+                    </TableCell>
+                    <TableCell colSpan={3} />
+                  </TableRow>
+                  {!hasLineTax && c.tax > 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-right text-xs text-muted-foreground">
+                        Tax
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground">
+                        {formatCurrency(c.tax)}
+                      </TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  )}
+                  {c.freight > 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-right text-xs text-muted-foreground">
+                        Freight
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground">
+                        {formatCurrency(c.freight)}
+                      </TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  )}
+                  {c.shipping > 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-right text-xs text-muted-foreground">
+                        Shipping
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground">
+                        {formatCurrency(c.shipping)}
+                      </TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  )}
+                  {c.discount > 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-right text-xs text-muted-foreground">
+                        Discount
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground">
+                        {formatCurrency(-c.discount)}
+                      </TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  )}
+                </>
+              )}
               <TableRow>
                 <TableCell colSpan={5} className="text-right font-semibold">
                   Total
