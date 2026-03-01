@@ -10,7 +10,6 @@ import { toast } from "sonner";
 export interface NonInvoiceBannerProps {
   invoiceId: string;
   documentType: string;
-  confidence: number;
   onOverride?: () => void;
   className?: string;
 }
@@ -18,7 +17,6 @@ export interface NonInvoiceBannerProps {
 export function NonInvoiceBanner({
   invoiceId,
   documentType,
-  confidence,
   onOverride,
   className,
 }: NonInvoiceBannerProps) {
@@ -59,10 +57,9 @@ export function NonInvoiceBanner({
         <div className="flex-1">
           <p className="font-medium">This document doesn&apos;t appear to be an invoice</p>
           <p className="mt-1 text-xs text-orange-700">
-            This document was detected as a <strong>{typeLabel}</strong>{" "}
-            (confidence: {Math.round((1 - confidence) * 100)}%). If this is actually
-            an invoice, you can override this detection and manually enter the
-            invoice data.
+            This document was detected as a <strong>{typeLabel}</strong>.
+            If this is actually an invoice, you can override this detection and
+            manually enter the invoice data.
           </p>
           <div className="mt-3 flex gap-2">
             <Button

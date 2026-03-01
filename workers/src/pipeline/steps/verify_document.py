@@ -55,14 +55,18 @@ class VerifyDocumentStep:
         metadata_updates: dict[str, Any] = {"document_verified": True}
 
         if is_non_invoice:
-            doc_type = invoice.metadata.get("document_type", "unknown")
+            doc_type = str(invoice.metadata.get("document_type", "unknown")).lower()
             confidence = float(invoice.metadata.get("is_invoice_confidence", 0.0))
-            type_label = doc_type.replace("_", " ")
+            type_label = (
+                "a non-invoice document"
+                if doc_type in ("other", "unknown")
+                else f"a {doc_type.replace('_', ' ')}"
+            )
             recommendation: dict[str, Any] = {
                 "type": "non_invoice_detected",
                 "message": (
-                    f"This document appears to be a {type_label}, "
-                    f"not an invoice (confidence: {confidence:.0%}). "
+                    f"This document appears to be {type_label}, "
+                    f"not an invoice. "
                     f"You can override this and manually enter the data."
                 ),
                 "document_type": doc_type,
