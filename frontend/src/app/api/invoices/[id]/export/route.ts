@@ -10,6 +10,7 @@ import {
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
 import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
+import { parseInvoiceCharges } from "@/lib/mismatch";
 
 export async function POST(
   _request: NextRequest,
@@ -155,6 +156,9 @@ export async function POST(
   // ---------- Generate Excel file -----------
   const safeNumber = (invoice.invoice_number ?? id).replace(/[^a-zA-Z0-9._-]/g, "_");
   const filename = `invoice-${safeNumber}.xlsx`;
+  const charges = parseInvoiceCharges(
+    (invoice.metadata ?? {}) as Record<string, unknown>,
+  );
   const buffer = await generateInvoiceXlsx(
     {
       vendor_name: invoice.vendor_name as string | null,
@@ -171,12 +175,14 @@ export async function POST(
       unit: (item.unit as string | null) ?? null,
       unit_price: (item.unit_price as number | null) ?? null,
       extended_price: (item.extended_price as number | null) ?? null,
+      tax_amount: (item.tax_amount as number | null) ?? null,
       category: (item.category as string | null) ?? null,
       account: (item.account as number | null) ?? null,
       sub_account: (item.sub_account as number | null) ?? null,
     })),
     destination,
     now,
+    charges,
   );
 
   return new Response(buffer as unknown as BodyInit, {

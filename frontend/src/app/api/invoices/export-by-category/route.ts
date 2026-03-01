@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     const { data: items, error: itemsError } = await context.supabase
       .from("invoice_line_items")
       .select(
-        "invoice_id, item_code, description, quantity, size, unit, unit_price, extended_price, category, account, sub_account",
+        "invoice_id, item_code, description, quantity, size, unit, unit_price, extended_price, tax_amount, category, account, sub_account",
       )
       .in("invoice_id", batch)
       .order("sort_order", { ascending: true });
@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
           unit: (r.unit as string | null) ?? null,
           unit_price: (r.unit_price as number | null) ?? null,
           extended_price: (r.extended_price as number | null) ?? null,
+          tax_amount: (r.tax_amount as number | null) ?? null,
           category: (r.category as string | null) ?? null,
           account: (r.account as number | null) ?? null,
           sub_account: (r.sub_account as number | null) ?? null,
