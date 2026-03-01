@@ -14,6 +14,7 @@ import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus } from "@/lib/invoice-status";
+import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Save } from "lucide-react";
@@ -183,17 +184,15 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     return remaining.length > 0 ? remaining.join("; ") : null;
   }, [invoice.error_message, invoice.invoice_number, invoice.invoice_date, invoice.total_amount, invoice.vendor_name, invoice.line_items]);
 
-  const totalMismatch = useMemo(() => {
-    if (invoice.total_amount == null) return null;
-    const pricedItems = invoice.line_items.filter((item) => item.extended_price != null);
-    if (pricedItems.length === 0) return null;
-    const computed = Math.round(
-      pricedItems.reduce((s, item) => s + (item.extended_price ?? 0) + (item.tax_amount ?? 0), 0) * 100
-    ) / 100;
-    const expected = Math.round(invoice.total_amount * 100) / 100;
-    if (expected === computed) return null;
-    return { expectedTotal: expected, computedTotal: computed };
-  }, [invoice.total_amount, invoice.line_items]);
+  const invoiceCharges = useMemo(
+    () => parseInvoiceCharges(invoice.metadata),
+    [invoice.metadata]
+  );
+
+  const totalMismatch = useMemo(
+    () => computeMismatchDetails(invoice.total_amount, invoice.line_items, invoiceCharges),
+    [invoice.total_amount, invoice.line_items, invoiceCharges]
+  );
 
   const saveStateMessage = useMemo(() => {
     if (saveState === "dirty") return "Unsaved changes";
@@ -325,6 +324,7 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
                 invoiceId={invoice.id}
                 lineItems={invoice.line_items}
                 onChange={handleLineItemsChange}
+                charges={invoiceCharges}
               />
             </>
           )}

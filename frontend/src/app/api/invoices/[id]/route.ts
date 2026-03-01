@@ -6,7 +6,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
-import { computeHasMismatch } from "@/lib/mismatch";
+import { computeHasMismatch, parseInvoiceCharges } from "@/lib/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteFromGcs } from "@/lib/gcp/storage";
 
@@ -271,9 +271,13 @@ export async function PUT(
     extended_price: number | null;
     tax_amount: number | null;
   }[];
+  const charges = parseInvoiceCharges(
+    updatedRecord.metadata as Record<string, unknown>
+  );
   const hasMismatch = computeHasMismatch(
     updatedRecord.total_amount as number | null,
-    lineItemsArr
+    lineItemsArr,
+    charges
   );
   if ((updatedRecord.has_total_mismatch as boolean) !== hasMismatch) {
     await supabase
