@@ -20,6 +20,7 @@ export interface CategoryExportLineItem {
   unit: string | null;
   unit_price: number | null;
   extended_price: number | null;
+  tax_amount: number | null;
   category: string | null;
   account: number | null;
   sub_account: number | null;
@@ -35,11 +36,14 @@ export interface CategoryExportFilters {
 }
 
 // ---------------------------------------------------------------------------
-// Style constants (shared with generate-xlsx.ts pattern)
+// Style constants
 // ---------------------------------------------------------------------------
 
 const CURRENCY_FORMAT = "$#,##0.00";
+const DATE_FORMAT = "YYYY-MM-DD";
+const QTY_FORMAT = "#,##0";
 const BOLD: Partial<ExcelJS.Font> = { bold: true };
+const RIGHT_ALIGN: Partial<ExcelJS.Alignment> = { horizontal: "right" };
 const HEADER_FILL: ExcelJS.FillPattern = {
   type: "pattern",
   pattern: "solid",
@@ -71,13 +75,33 @@ const COLUMNS = [
   "Unit",
   "Unit Price",
   "Ext Price",
+  "Tax",
   "Account",
   "Sub Acct",
 ];
 
+/** Indices (1-based) of right-aligned columns. */
+const NUMERIC_COLS = [6, 9, 10, 11, 12, 13]; // Qty, UnitPrice, ExtPrice, Tax, Account, SubAcct
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Convert a "YYYY-MM-DD" date string to a JS Date for ExcelJS.
+ * Uses local date constructor to avoid timezone off-by-one issues.
+ */
+function parseDate(dateStr: string | null): Date | null {
+  if (!dateStr) return null;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return null;
+  const year = parseInt(parts[0]!, 10);
+  const month = parseInt(parts[1]!, 10) - 1;
+  const day = parseInt(parts[2]!, 10);
+  const d = new Date(year, month, day);
+  if (isNaN(d.getTime())) return null;
+  return d;
+}
 
 function buildFilterSummary(filters: CategoryExportFilters): string {
   const parts: string[] = [];
@@ -164,20 +188,24 @@ export async function generateCategoryXlsx(
     });
   }
 
-  // --- Title row ---
+  // --- Title row (row 1) ---
   const titleRow = sheet.addRow(["Invoice Items"]);
   titleRow.getCell(1).font = { bold: true, size: 16 };
 
-  // --- Subtitle row ---
+  // --- Subtitle row (row 2) ---
   const subtitle = `${buildFilterSummary(filters)} | Generated: ${generatedAt}`;
   const subtitleRow = sheet.addRow([subtitle]);
   subtitleRow.getCell(1).font = { size: 10, color: { argb: "6B7280" } };
 
-  // --- Empty separator ---
+  // --- Empty separator (row 3) ---
   sheet.addRow([]);
+
+  // Freeze title/subtitle/separator so they stay visible while scrolling
+  sheet.views = [{ state: "frozen" as const, ySplit: 3, xSplit: 0 }];
 
   // --- Category groups ---
   let grandTotal = 0;
+  let grandTax = 0;
 
   for (const category of sortedCategories) {
     const items = grouped.get(category)!;
@@ -188,8 +216,8 @@ export async function generateCategoryXlsx(
     catRow.getCell(1).font = { bold: true, size: 11 };
     catRow.getCell(1).fill = CATEGORY_FILL;
     // Apply fill across all columns
-    for (let c = 2; c <= COLUMNS.length; c++) {
-      catRow.getCell(c).fill = CATEGORY_FILL;
+    for (let ci = 2; ci <= COLUMNS.length; ci++) {
+      catRow.getCell(ci).fill = CATEGORY_FILL;
     }
 
     // Column headers
@@ -199,15 +227,20 @@ export async function generateCategoryXlsx(
       cell.fill = HEADER_FILL;
       cell.border = THIN_BORDER;
     });
+    for (const colIdx of NUMERIC_COLS) {
+      headerRow.getCell(colIdx).alignment = RIGHT_ALIGN;
+    }
 
     // Data rows
     let categoryTotal = 0;
+    let categoryTax = 0;
     for (const item of items) {
       const inv = invoiceMap.get(item.invoice_id);
+      const dateValue = parseDate(inv?.invoice_date ?? null);
       const row = sheet.addRow([
         inv?.invoice_number ?? "",
         inv?.vendor_name ?? "",
-        inv?.invoice_date ?? "",
+        dateValue ?? "",
         item.item_code ?? "",
         item.description ?? "",
         item.quantity,
@@ -215,41 +248,55 @@ export async function generateCategoryXlsx(
         item.unit ?? "",
         item.unit_price,
         item.extended_price,
+        item.tax_amount,
         item.account,
         item.sub_account,
       ]);
 
-      // Currency formatting
-      row.getCell(9).numFmt = CURRENCY_FORMAT; // Unit Price
+      // Date format
+      if (dateValue) row.getCell(3).numFmt = DATE_FORMAT;
+
+      // Number formats
+      row.getCell(6).numFmt = QTY_FORMAT;       // Qty
+      row.getCell(9).numFmt = CURRENCY_FORMAT;  // Unit Price
       row.getCell(10).numFmt = CURRENCY_FORMAT; // Ext Price
+      row.getCell(11).numFmt = CURRENCY_FORMAT; // Tax
+
+      // Right-align numeric columns
+      for (const colIdx of NUMERIC_COLS) {
+        row.getCell(colIdx).alignment = RIGHT_ALIGN;
+      }
 
       if (item.extended_price != null) {
         categoryTotal += item.extended_price;
       }
+      if (item.tax_amount != null) {
+        categoryTax += item.tax_amount;
+      }
     }
 
-    // Subtotal row
+    // Subtotal row (13 columns)
     const subtotalRow = sheet.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
+      "", "", "", "", "", "", "", "",
       "Subtotal",
       Math.round(categoryTotal * 100) / 100,
-      "",
-      "",
+      Math.round(categoryTax * 100) / 100,
+      "", "",
     ]);
     subtotalRow.getCell(9).font = BOLD;
+    subtotalRow.getCell(9).alignment = RIGHT_ALIGN;
     subtotalRow.getCell(10).font = BOLD;
     subtotalRow.getCell(10).numFmt = CURRENCY_FORMAT;
+    subtotalRow.getCell(10).alignment = RIGHT_ALIGN;
+    subtotalRow.getCell(11).font = BOLD;
+    subtotalRow.getCell(11).numFmt = CURRENCY_FORMAT;
+    subtotalRow.getCell(11).alignment = RIGHT_ALIGN;
     subtotalRow.getCell(9).border = SUBTOTAL_BORDER;
     subtotalRow.getCell(10).border = SUBTOTAL_BORDER;
+    subtotalRow.getCell(11).border = SUBTOTAL_BORDER;
 
     grandTotal += categoryTotal;
+    grandTax += categoryTax;
 
     // Empty separator between categories
     sheet.addRow([]);
@@ -257,31 +304,34 @@ export async function generateCategoryXlsx(
 
   // --- Grand total row ---
   const grandTotalRounded = Math.round(grandTotal * 100) / 100;
+  const grandTaxRounded = Math.round(grandTax * 100) / 100;
   const grandRow = sheet.addRow([
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
+    "", "", "", "", "", "", "", "",
     "GRAND TOTAL",
     grandTotalRounded,
-    "",
-    "",
+    grandTaxRounded,
+    "", "",
   ]);
   grandRow.getCell(9).font = { bold: true, size: 12 };
+  grandRow.getCell(9).alignment = RIGHT_ALIGN;
   grandRow.getCell(10).font = { bold: true, size: 12 };
   grandRow.getCell(10).numFmt = CURRENCY_FORMAT;
+  grandRow.getCell(10).alignment = RIGHT_ALIGN;
+  grandRow.getCell(11).font = { bold: true, size: 12 };
+  grandRow.getCell(11).numFmt = CURRENCY_FORMAT;
+  grandRow.getCell(11).alignment = RIGHT_ALIGN;
   grandRow.getCell(9).border = GRAND_TOTAL_BORDER;
   grandRow.getCell(10).border = GRAND_TOTAL_BORDER;
+  grandRow.getCell(11).border = GRAND_TOTAL_BORDER;
 
   // --- Auto-width columns ---
   sheet.columns.forEach((col) => {
     let maxLen = 10;
     col.eachCell?.({ includeEmpty: false }, (cell) => {
-      const len = String(cell.value ?? "").length;
+      // Date objects stringify to very long locale strings; use format length instead
+      const len = cell.value instanceof Date
+        ? (cell.numFmt ?? DATE_FORMAT).length
+        : String(cell.value ?? "").length;
       if (len > maxLen) maxLen = len;
     });
     col.width = Math.min(maxLen + 2, 40);
