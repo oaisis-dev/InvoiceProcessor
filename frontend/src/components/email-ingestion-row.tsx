@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -14,6 +14,8 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { EmailStatusBadge } from "@/components/email-status-badge";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TechnicalDetails } from "@/components/ui/technical-details";
+import { translateError } from "@/lib/translate-error";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import type {
   EmailIngestionWithAttachments,
@@ -44,6 +46,13 @@ function AttachmentRow({
 }) {
   const statusCfg = attachmentStatusConfig[attachment.status];
   const hasInvoice = attachment.invoice_id !== null && attachment.invoice !== null;
+  const translatedError = useMemo(
+    () =>
+      attachment.status === "failed" && attachment.error_message
+        ? translateError(attachment.error_message)
+        : null,
+    [attachment.status, attachment.error_message]
+  );
 
   return (
     <div
@@ -90,10 +99,10 @@ function AttachmentRow({
       </div>
 
       {/* Error message for failed attachments */}
-      {attachment.status === "failed" && attachment.error_message && (
+      {translatedError && (
         <div className="ml-auto flex items-center gap-1.5 text-[12px] text-error">
           <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">{attachment.error_message}</span>
+          <span className="truncate">{translatedError.userMessage}</span>
         </div>
       )}
     </div>
@@ -104,6 +113,13 @@ export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
   const [expanded, setExpanded] = useState(false);
   const hasAttachments = email.email_attachments.length > 0;
   const shouldReduceMotion = useReducedMotion();
+  const translatedEmailError = useMemo(
+    () =>
+      email.status === "failed" && email.error_message
+        ? translateError(email.error_message)
+        : null,
+    [email.status, email.error_message]
+  );
 
   return (
     <GlassCard className="overflow-hidden transition-shadow hover:shadow-[0px_10px_20px_0px_rgba(0,0,0,0.12),0px_4px_8px_0px_rgba(0,0,0,0.08)]">
@@ -175,10 +191,16 @@ export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
       </button>
 
       {/* Error message for the email itself */}
-      {email.status === "failed" && email.error_message && !expanded && (
-        <div className="flex items-center gap-2 border-t border-error/20 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
-          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-          {email.error_message}
+      {translatedEmailError && !expanded && (
+        <div className="border-t border-error/20 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            <span>{translatedEmailError.userMessage}</span>
+          </div>
+          <p className="mt-0.5 pl-6 text-[12px] text-error/80">{translatedEmailError.action}</p>
+          <div className="pl-6">
+            <TechnicalDetails detail={translatedEmailError.technicalDetail} />
+          </div>
         </div>
       )}
 
@@ -195,10 +217,16 @@ export function EmailIngestionRow({ email }: EmailIngestionRowProps) {
             className="border-t border-border-input bg-white/40"
           >
             {/* Error message (shown inside expanded area too) */}
-            {email.status === "failed" && email.error_message && (
-              <div className="flex items-center gap-2 bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
-                <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                {email.error_message}
+            {translatedEmailError && (
+              <div className="bg-error-10/50 px-5 py-2.5 text-[13px] text-error">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{translatedEmailError.userMessage}</span>
+                </div>
+                <p className="mt-0.5 pl-6 text-[12px] text-error/80">{translatedEmailError.action}</p>
+                <div className="pl-6">
+                  <TechnicalDetails detail={translatedEmailError.technicalDetail} />
+                </div>
               </div>
             )}
 
