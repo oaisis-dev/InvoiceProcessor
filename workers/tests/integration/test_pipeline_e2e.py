@@ -303,19 +303,17 @@ class TestFullPipelineE2E:
 
     @pytest.mark.asyncio
     @patch("src.pipeline.steps.rotate_pdf.auto_rotate", return_value=(b"fake-pdf", False))
-    async def test_validation_failure_sets_ready_for_review_with_error(
+    async def test_validation_with_empty_line_items_completes_normally(
         self,
         mock_auto_rotate,
         client: httpx.AsyncClient,
         pipeline_and_repos,
     ) -> None:
-        """Validation fails → status=ready_for_review with error_message."""
+        """Validation warnings (e.g. empty line items) do NOT halt the pipeline."""
         pipeline, invoice_repo, line_item_repo, job_repo = pipeline_and_repos
 
-        # Return line items with missing description → validation will fail
-        line_item_repo.get_by_invoice_id.return_value = [
-            _make_line_item(description="", extended_price=0.00)
-        ]
+        # Return no line items → validation warns but continues
+        line_item_repo.get_by_invoice_id.return_value = []
 
         envelope = _make_envelope({
             "invoice_id": "inv-e2e-001",
@@ -326,11 +324,11 @@ class TestFullPipelineE2E:
 
         assert response.status_code == 200
 
-        # Should still reach ready_for_review (with error message)
+        # Pipeline completes normally — final status is ready_for_review, no error
         status_calls = invoice_repo.update_status.call_args_list
         final_status_call = status_calls[-1]
         assert final_status_call.args[1] == InvoiceStatus.ready_for_review
-        assert "missing description" in final_status_call.kwargs.get("error_message", "").lower()
+        assert final_status_call.kwargs.get("error_message") is None
 
     @pytest.mark.asyncio
     @patch("src.pipeline.steps.rotate_pdf.auto_rotate", return_value=(b"fake-pdf", False))

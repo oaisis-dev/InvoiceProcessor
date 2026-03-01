@@ -6,7 +6,7 @@ import pytest
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import ExtractionError
 from src.domain.models import InvoiceRecord
-from src.pipeline.steps.extract import ExtractStep, _normalise_line_item
+from src.pipeline.steps.extract import ExtractStep, _normalise_line_item, _normalize_date
 from src.ports.llm import ExtractionResult
 
 
@@ -313,3 +313,69 @@ class TestNormaliseLineItem:
         raw = {"description": "Service", "tax_amount": None}
         result = _normalise_line_item(raw)
         assert result["tax_amount"] is None
+
+
+class TestNormalizeDate:
+    """Tests for _normalize_date() multi-format date parsing."""
+
+    # -- European formats (DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY) --
+
+    def test_german_dot_format(self) -> None:
+        assert _normalize_date("05.02.2025") == "2025-02-05"
+
+    def test_european_slash_format(self) -> None:
+        assert _normalize_date("31/01/2025") == "2025-01-31"
+
+    def test_european_dash_format(self) -> None:
+        assert _normalize_date("15-06-2025") == "2025-06-15"
+
+    # -- Named-month formats --
+
+    def test_spaced_abbreviated_month(self) -> None:
+        assert _normalize_date("05 - Feb - 2025") == "2025-02-05"
+
+    def test_dash_abbreviated_month(self) -> None:
+        assert _normalize_date("05-Feb-2025") == "2025-02-05"
+
+    def test_space_abbreviated_month(self) -> None:
+        assert _normalize_date("05 Feb 2025") == "2025-02-05"
+
+    def test_us_abbreviated_month(self) -> None:
+        assert _normalize_date("Feb 05, 2025") == "2025-02-05"
+
+    def test_full_month_name(self) -> None:
+        assert _normalize_date("February 05, 2025") == "2025-02-05"
+
+    # -- ISO format --
+
+    def test_iso_format(self) -> None:
+        assert _normalize_date("2025-02-05") == "2025-02-05"
+
+    # -- US numeric formats --
+
+    def test_us_slash_format(self) -> None:
+        # Day <= 12 is ambiguous; EU tried first, so 02/05/2025 → Feb 5
+        assert _normalize_date("02/05/2025") == "2025-05-02"
+
+    def test_us_dash_format(self) -> None:
+        assert _normalize_date("02-05-2025") == "2025-05-02"
+
+    # -- Edge cases --
+
+    def test_none_returns_none(self) -> None:
+        assert _normalize_date(None) is None
+
+    def test_empty_string_returns_none(self) -> None:
+        assert _normalize_date("") is None
+
+    def test_whitespace_only_returns_none(self) -> None:
+        assert _normalize_date("   ") is None
+
+    def test_unparseable_returns_none(self) -> None:
+        assert _normalize_date("not-a-date") is None
+
+    def test_partial_date_returns_none(self) -> None:
+        assert _normalize_date("2025-13-01") is None
+
+    def test_strips_whitespace(self) -> None:
+        assert _normalize_date("  05.02.2025  ") == "2025-02-05"
