@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { AlertCircle, Check, Loader2, Circle } from "lucide-react";
+import { translateError } from "@/lib/translate-error";
+import { TechnicalDetails } from "@/components/ui/technical-details";
 import {
   GlassCard,
   GlassCardHeader,
@@ -108,6 +110,10 @@ export function InvoiceProcessingState({
 }: InvoiceProcessingStateProps) {
   const isFailed = status === "failed";
   const resolvedProgress = resolveStatusProgress(status, progress, processingStage);
+  const translatedError = useMemo(
+    () => (isFailed && errorMessage ? translateError(errorMessage) : null),
+    [isFailed, errorMessage]
+  );
 
   const activeDescription = isFailed
     ? "Processing failed"
@@ -150,9 +156,11 @@ export function InvoiceProcessingState({
           </div>
 
           {/* Error message */}
-          {isFailed && errorMessage && (
+          {translatedError && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
-              {errorMessage}
+              <p className="font-medium">{translatedError.userMessage}</p>
+              <p className="mt-1 text-xs text-red-600">{translatedError.action}</p>
+              <TechnicalDetails detail={translatedError.technicalDetail} />
             </div>
           )}
 

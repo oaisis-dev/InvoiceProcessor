@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { translateValidationErrors } from "@/lib/translate-error";
 
 export interface ValidationErrorsBannerProps {
   errorMessage: string;
@@ -16,10 +17,10 @@ export function ValidationErrorsBanner({
 }: ValidationErrorsBannerProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const errors = errorMessage
-    .split(";")
-    .map((e) => e.trim())
-    .filter(Boolean);
+  const translatedErrors = useMemo(
+    () => translateValidationErrors(errorMessage),
+    [errorMessage]
+  );
 
   return (
     <div
@@ -40,8 +41,8 @@ export function ValidationErrorsBanner({
         />
         <div className="flex-1">
           <p className="font-medium">
-            Processing completed with {errors.length}{" "}
-            {errors.length === 1 ? "issue" : "issues"}
+            Processing completed with {translatedErrors.length}{" "}
+            {translatedErrors.length === 1 ? "issue" : "issues"}
           </p>
         </div>
         <motion.span
@@ -62,10 +63,13 @@ export function ValidationErrorsBanner({
             transition={{ duration: 0.15 }}
             className="mt-2 space-y-1 overflow-hidden pl-6 text-xs text-red-700"
           >
-            {errors.map((error, idx) => (
-              <li key={idx} className="flex items-start gap-1.5">
-                <span className="mt-1.5 size-1 shrink-0 rounded-full bg-red-400" />
-                {error}
+            {translatedErrors.map((err, idx) => (
+              <li key={idx} className="flex flex-col gap-0.5">
+                <div className="flex items-start gap-1.5">
+                  <span className="mt-1.5 size-1 shrink-0 rounded-full bg-red-400" />
+                  <span>{err.userMessage}</span>
+                </div>
+                <p className="pl-2.5 text-[11px] text-red-500">{err.action}</p>
               </li>
             ))}
           </motion.ul>
