@@ -52,8 +52,10 @@ You are an intelligent invoice data segregator. \
 Read the raw text and extract the key invoice metadata and line items.
 
 Extraction rules:
+- All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
+they appear on the invoice. For example, "05.02.2025" on a German invoice is \
+2025-02-05, and "02/05/2025" on a US invoice is 2025-02-05.
 - description must always be extracted. Capture the full product name/description.
-
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
@@ -70,6 +72,9 @@ HEADER_EXTRACTION_PROMPT = """\
 You are an intelligent invoice data segregator. \
 Extract ONLY the invoice header metadata from this text. \
 Do NOT extract line items.
+
+All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
+they appear on the invoice.
 
 Raw invoice text follows:
 """

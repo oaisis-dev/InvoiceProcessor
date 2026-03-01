@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.domain.exceptions import InvoiceValidationError
 from src.domain.models import InvoiceRecord, LineItem
 from src.repositories.invoice_repo import InvoiceRepository
 from src.repositories.line_item_repo import LineItemRepository
@@ -15,9 +14,11 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-REQUIRED_INVOICE_FIELDS = ["number", "date", "total"]
-REQUIRED_VENDOR_FIELDS = ["name"]
-REQUIRED_ITEM_FIELDS = ["description"]
+# All fields are soft-required: missing values produce warnings (recommendations)
+# but never halt the pipeline.  The invoice always flows through so the user can
+# review whatever was extracted.
+SOFT_REQUIRED_INVOICE_FIELDS = ["number", "date", "total"]
+SOFT_REQUIRED_VENDOR_FIELDS = ["name"]
 
 
 class ValidateStep:
@@ -34,33 +35,36 @@ class ValidateStep:
         return not invoice.metadata.get("validated", False)
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
-        errors: list[str] = []
+        warnings: list[str] = []
 
         invoice_info = invoice.metadata.get("Invoice Information", {})
         vendor_info = invoice.metadata.get("Vendor Information", {})
 
-        # Validate invoice header fields
-        for field in REQUIRED_INVOICE_FIELDS:
+        # Check invoice header fields
+        for field in SOFT_REQUIRED_INVOICE_FIELDS:
             val = invoice_info.get(field)
             if val is None or str(val).strip() == "":
-                errors.append(f"Missing invoice field: {field}")
+                warnings.append(f"Missing invoice field: {field}")
 
-        # Validate vendor fields
-        for field in REQUIRED_VENDOR_FIELDS:
+        # Check vendor fields
+        for field in SOFT_REQUIRED_VENDOR_FIELDS:
             val = vendor_info.get(field)
             if val is None or str(val).strip() == "":
-                errors.append(f"Missing vendor field: {field}")
+                warnings.append(f"Missing vendor field: {field}")
 
-        # Validate line items from DB
+        # Check line items from DB
         line_items = self._line_item_repo.get_by_invoice_id(invoice.id)
-        for idx, item in enumerate(line_items):
-            for field in REQUIRED_ITEM_FIELDS:
-                val = getattr(item, field, None)
-                if val is None or str(val).strip() == "":
-                    errors.append(f"Line item {idx + 1}: missing {field}")
+        if not line_items:
+            warnings.append("No line items extracted")
 
-        # Check total vs line item sum (advisory, not blocking)
+        # Check total vs line item sum (advisory)
         recommendations = self._check_total_mismatch(invoice, line_items)
+
+        # Turn all warnings into recommendations
+        for w in warnings:
+            recommendations.append({"type": "missing_field", "message": w})
+            logger.warning("Validation warning for invoice %s: %s", invoice.id, w)
+
         invoice.metadata["recommendations"] = recommendations
         self._invoice_repo.update_metadata(
             invoice.id, {"recommendations": recommendations}
@@ -68,11 +72,6 @@ class ValidateStep:
 
         has_mismatch = any(r["type"] == "total_mismatch" for r in recommendations)
         self._invoice_repo.update_has_total_mismatch(invoice.id, has_mismatch)
-
-        if errors:
-            error_msg = "; ".join(errors)
-            logger.warning("Validation failed for invoice %s: %s", invoice.id, error_msg)
-            raise InvoiceValidationError(error_msg)
 
         invoice.metadata["validated"] = True
         self._invoice_repo.update_metadata(invoice.id, {"validated": True})

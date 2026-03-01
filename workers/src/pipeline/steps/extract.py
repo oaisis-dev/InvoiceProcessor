@@ -54,23 +54,37 @@ def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
 
     return item
 
-# Common date formats the LLM might return
+# Common date formats the LLM might return.
+# Order matters for ambiguous dates (e.g. "05/02/2025"):
+#   - Named-month formats are tried first (unambiguous)
+#   - ISO is tried before numeric day/month variants
+#   - EU numeric formats come before US so that DD.MM.YYYY (common in
+#     German/European invoices) is not misread as month-first.
 _DATE_FORMATS = [
+    # Named month — unambiguous
     "%d - %b - %Y",   # 05 - Feb - 2025
     "%d-%b-%Y",        # 05-Feb-2025
     "%d %b %Y",        # 05 Feb 2025
     "%b %d, %Y",       # Feb 05, 2025
     "%B %d, %Y",       # February 05, 2025
+    # ISO
+    "%Y-%m-%d",        # 2025-02-05
+    # European numeric (DD first)
+    "%d.%m.%Y",        # 05.02.2025  (German / continental EU)
+    "%d/%m/%Y",        # 05/02/2025
+    "%d-%m-%Y",        # 05-02-2025
+    # US numeric (MM first)
     "%m/%d/%Y",        # 02/05/2025
     "%m-%d-%Y",        # 02-05-2025
-    "%d/%m/%Y",        # 05/02/2025
-    "%Y-%m-%d",        # 2025-02-05 (ISO)
-    "%d-%m-%Y",        # 05-02-2025
 ]
 
 
 def _normalize_date(raw: str | None) -> str | None:
-    """Parse various LLM date formats into YYYY-MM-DD for Postgres."""
+    """Parse various LLM date formats into YYYY-MM-DD for Postgres.
+
+    Returns *None* (not the raw string) when no format matches, so that an
+    unparseable date never violates the DB DATE column constraint.
+    """
     if not raw:
         return None
     cleaned = raw.strip()
@@ -79,8 +93,8 @@ def _normalize_date(raw: str | None) -> str | None:
             return datetime.strptime(cleaned, fmt).strftime("%Y-%m-%d")
         except ValueError:
             continue
-    logger.warning("Could not parse date: %s — storing as-is", cleaned)
-    return cleaned
+    logger.warning("Could not parse date: %s — returning None", cleaned)
+    return None
 
 
 class ExtractStep:

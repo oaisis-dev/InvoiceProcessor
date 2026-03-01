@@ -4,7 +4,6 @@ from unittest.mock import MagicMock
 
 import pytest
 from src.domain.enums import InvoiceStatus, Source
-from src.domain.exceptions import InvoiceValidationError
 from src.domain.models import InvoiceRecord, LineItem
 from src.pipeline.steps.validate import ValidateStep
 
@@ -46,6 +45,11 @@ def _make_repos(line_items: list[LineItem] | None = None) -> tuple[MagicMock, Ma
     return invoice_repo, line_item_repo
 
 
+def _missing_field_messages(recs: list[dict[str, object]]) -> list[str]:
+    """Extract messages from missing_field recommendations."""
+    return [str(r["message"]) for r in recs if r["type"] == "missing_field"]
+
+
 class TestValidateStep:
     @pytest.mark.asyncio
     async def test_should_run_true_when_not_validated(self) -> None:
@@ -77,7 +81,7 @@ class TestValidateStep:
         )
 
     @pytest.mark.asyncio
-    async def test_execute_raises_on_missing_invoice_number(self) -> None:
+    async def test_missing_invoice_number_warns_not_fails(self) -> None:
         invoice_repo, line_item_repo = _make_repos()
         step = ValidateStep(invoice_repo, line_item_repo)
         metadata = {
@@ -86,11 +90,14 @@ class TestValidateStep:
         }
         invoice = _make_invoice(metadata=metadata)
 
-        with pytest.raises(InvoiceValidationError, match="Missing invoice field: number"):
-            await step.execute(invoice)
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        msgs = _missing_field_messages(result.metadata["recommendations"])
+        assert any("number" in m for m in msgs)
 
     @pytest.mark.asyncio
-    async def test_execute_raises_on_missing_vendor_name(self) -> None:
+    async def test_missing_vendor_name_warns_not_fails(self) -> None:
         invoice_repo, line_item_repo = _make_repos()
         step = ValidateStep(invoice_repo, line_item_repo)
         metadata = {
@@ -99,8 +106,11 @@ class TestValidateStep:
         }
         invoice = _make_invoice(metadata=metadata)
 
-        with pytest.raises(InvoiceValidationError, match="Missing vendor field: name"):
-            await step.execute(invoice)
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        msgs = _missing_field_messages(result.metadata["recommendations"])
+        assert any("vendor" in m.lower() for m in msgs)
 
     @pytest.mark.asyncio
     async def test_execute_validates_line_items_from_db(self) -> None:
@@ -115,16 +125,16 @@ class TestValidateStep:
         line_item_repo.get_by_invoice_id.assert_called_once_with("inv-001")
 
     @pytest.mark.asyncio
-    async def test_execute_raises_on_missing_line_item_description(self) -> None:
-        items = [
-            _make_line_item(description=None, extended_price=10.0),
-        ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
+    async def test_empty_line_items_warns_not_fails(self) -> None:
+        invoice_repo, line_item_repo = _make_repos(line_items=[])
         step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice()
 
-        with pytest.raises(InvoiceValidationError, match="Line item 1: missing description"):
-            await step.execute(invoice)
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        msgs = _missing_field_messages(result.metadata["recommendations"])
+        assert any("line items" in m.lower() for m in msgs)
 
     @pytest.mark.asyncio
     async def test_execute_passes_line_item_with_null_extended_price(self) -> None:
@@ -138,6 +148,75 @@ class TestValidateStep:
 
         result = await step.execute(invoice)
         assert result.metadata["validated"] is True
+
+    @pytest.mark.asyncio
+    async def test_multiple_missing_fields_all_warned(self) -> None:
+        """All missing fields appear as recommendations, not just the first."""
+        invoice_repo, line_item_repo = _make_repos()
+        step = ValidateStep(invoice_repo, line_item_repo)
+        metadata: dict[str, object] = {
+            "Invoice Information": {},
+            "Vendor Information": {},
+        }
+        invoice = _make_invoice(metadata=metadata)
+
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        msgs = _missing_field_messages(result.metadata["recommendations"])
+        assert any("number" in m for m in msgs)
+        assert any("date" in m for m in msgs)
+        assert any("total" in m for m in msgs)
+        assert any("vendor" in m.lower() for m in msgs)
+
+
+class TestSoftRequiredDateField:
+    """Date is soft-required: missing date flags a recommendation but does NOT halt."""
+
+    @pytest.mark.asyncio
+    async def test_missing_date_passes_validation_with_warning(self) -> None:
+        invoice_repo, line_item_repo = _make_repos()
+        step = ValidateStep(invoice_repo, line_item_repo)
+        metadata = {
+            "Invoice Information": {"number": "INV-123", "total": "100.00"},
+            "Vendor Information": {"name": "Test Vendor"},
+        }
+        invoice = _make_invoice(metadata=metadata)
+
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        recs = result.metadata["recommendations"]
+        assert any(r["type"] == "missing_field" and "date" in r["message"] for r in recs)
+
+    @pytest.mark.asyncio
+    async def test_empty_date_flags_recommendation(self) -> None:
+        invoice_repo, line_item_repo = _make_repos()
+        step = ValidateStep(invoice_repo, line_item_repo)
+        metadata = {
+            "Invoice Information": {"number": "INV-123", "date": "", "total": "100.00"},
+            "Vendor Information": {"name": "Test Vendor"},
+        }
+        invoice = _make_invoice(metadata=metadata)
+
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        recs = result.metadata["recommendations"]
+        assert any(r["type"] == "missing_field" for r in recs)
+
+    @pytest.mark.asyncio
+    async def test_present_date_no_missing_field_recommendation(self) -> None:
+        items = [_make_line_item(description="Item A", extended_price=10.0)]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice()  # default has all fields
+
+        result = await step.execute(invoice)
+
+        assert result.metadata["validated"] is True
+        recs = result.metadata["recommendations"]
+        assert not any(r["type"] == "missing_field" for r in recs)
 
 
 class TestTotalMismatchCheck:
@@ -154,11 +233,11 @@ class TestTotalMismatchCheck:
         result = await step.execute(invoice)
 
         recs = result.metadata["recommendations"]
-        assert len(recs) == 1
-        assert recs[0]["type"] == "total_mismatch"
-        assert recs[0]["expected_total"] == 100.00
-        assert recs[0]["computed_total"] == 80.00
-        assert recs[0]["difference"] == 20.00
+        mismatch = [r for r in recs if r["type"] == "total_mismatch"]
+        assert len(mismatch) == 1
+        assert mismatch[0]["expected_total"] == 100.00
+        assert mismatch[0]["computed_total"] == 80.00
+        assert mismatch[0]["difference"] == 20.00
         invoice_repo.update_metadata.assert_any_call(
             "inv-001", {"recommendations": recs}
         )
@@ -188,16 +267,26 @@ class TestTotalMismatchCheck:
         invoice = _make_invoice(total_amount=None)
 
         result = await step.execute(invoice)
-        assert result.metadata["recommendations"] == []
+        # Only missing_field warnings possible, no total_mismatch
+        assert not any(
+            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
+        )
 
     @pytest.mark.asyncio
-    async def test_no_line_items_skips_mismatch_check(self) -> None:
+    async def test_no_line_items_warns_and_skips_mismatch(self) -> None:
         invoice_repo, line_item_repo = _make_repos(line_items=[])
         step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(total_amount=100.00)
 
         result = await step.execute(invoice)
-        assert result.metadata["recommendations"] == []
+
+        recs = result.metadata["recommendations"]
+        assert not any(r["type"] == "total_mismatch" for r in recs)
+        assert any(
+            r["type"] == "missing_field" and "line items" in r["message"].lower()
+            for r in recs
+        )
+        assert result.metadata["validated"] is True
 
     @pytest.mark.asyncio
     async def test_all_null_extended_prices_skips_mismatch_check(self) -> None:
@@ -210,7 +299,9 @@ class TestTotalMismatchCheck:
         invoice = _make_invoice(total_amount=100.00)
 
         result = await step.execute(invoice)
-        assert result.metadata["recommendations"] == []
+        assert not any(
+            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
+        )
         assert result.metadata["validated"] is True
 
     @pytest.mark.asyncio
@@ -225,38 +316,8 @@ class TestTotalMismatchCheck:
         invoice = _make_invoice(total_amount=99.99)
 
         result = await step.execute(invoice)
-        assert result.metadata["recommendations"] == []
-
-    @pytest.mark.asyncio
-    async def test_mismatch_stored_even_when_validation_errors_exist(self) -> None:
-        items = [
-            _make_line_item(description=None, extended_price=50.00),
-        ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
-        invoice = _make_invoice(total_amount=100.00)
-
-        with pytest.raises(InvoiceValidationError, match="missing description"):
-            await step.execute(invoice)
-
-        # Mismatch flag should still have been persisted before the raise
-        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", True)
-        invoice_repo.update_metadata.assert_any_call(
-            "inv-001",
-            {
-                "recommendations": [
-                    {
-                        "type": "total_mismatch",
-                        "message": (
-                            "Invoice total is $100.00 but line items "
-                            "sum to $50.00 (difference: $50.00)"
-                        ),
-                        "expected_total": 100.00,
-                        "computed_total": 50.00,
-                        "difference": 50.00,
-                    }
-                ]
-            },
+        assert not any(
+            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
         )
 
     @pytest.mark.asyncio
@@ -273,10 +334,10 @@ class TestTotalMismatchCheck:
 
         result = await step.execute(invoice)
 
-        recs = result.metadata["recommendations"]
-        assert len(recs) == 1
-        assert recs[0]["expected_total"] == 100.00
-        assert recs[0]["computed_total"] == 80.00
+        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
+        assert len(mismatch) == 1
+        assert mismatch[0]["expected_total"] == 100.00
+        assert mismatch[0]["computed_total"] == 80.00
         assert result.metadata["validated"] is True
 
     @pytest.mark.asyncio
@@ -345,6 +406,6 @@ class TestTotalMismatchCheck:
 
         result = await step.execute(invoice)
 
-        recs = result.metadata["recommendations"]
-        assert len(recs) == 1
-        assert recs[0]["computed_total"] == 105.00
+        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
+        assert len(mismatch) == 1
+        assert mismatch[0]["computed_total"] == 105.00
