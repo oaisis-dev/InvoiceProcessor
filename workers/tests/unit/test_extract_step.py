@@ -148,6 +148,18 @@ class TestExtractStep:
         assert updated.total_amount == 12345.67
 
     @pytest.mark.asyncio
+    async def test_parses_total_with_dollar_sign(self) -> None:
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$36.00"},
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+        assert updated.total_amount == 36.00
+
+    @pytest.mark.asyncio
     async def test_handles_unparseable_total(self) -> None:
         result = _make_extraction_result(
             invoice_info={"number": "1", "date": "2025-01-01", "total": "N/A"},

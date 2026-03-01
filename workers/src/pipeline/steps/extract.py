@@ -139,7 +139,7 @@ class ExtractStep:
         total_amount: float | None = None
         if total_str:
             try:
-                total_amount = float(str(total_str).replace(",", ""))
+                total_amount = float(str(total_str).replace(",", "").replace("$", ""))
             except ValueError:
                 logger.warning("Could not parse total amount: %s", total_str)
 
