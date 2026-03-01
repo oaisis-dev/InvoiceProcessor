@@ -81,10 +81,20 @@ class ValidateStep:
         return invoice
 
     @staticmethod
+    def _parse_currency(value: object) -> float:
+        """Parse a currency string like '$7.99' or '7,999.00' into a float."""
+        if value is None:
+            return 0.0
+        try:
+            return float(str(value).replace(",", "").replace("$", ""))
+        except (ValueError, TypeError):
+            return 0.0
+
+    @staticmethod
     def _check_total_mismatch(
         invoice: InvoiceRecord, line_items: list[LineItem]
     ) -> list[dict[str, Any]]:
-        """Compare invoice total_amount against sum of line item extended_prices + tax.
+        """Compare invoice total against line items + tax + freight + shipping - discount.
 
         Returns a list of recommendation dicts (empty if no mismatch).
         """
@@ -100,38 +110,46 @@ class ValidateStep:
             return []
 
         expected = round(invoice.total_amount, 2)
-        line_total = sum(
-            (item.extended_price or 0) + (item.tax_amount or 0)
-            for item in priced_items
-        )
-        computed = round(line_total, 2)
+        line_total = sum(item.extended_price or 0 for item in priced_items)
+        line_tax = sum(item.tax_amount or 0 for item in priced_items)
 
-        # Fallback: if no per-line tax was extracted, try header-level tax
-        if computed != expected:
-            has_line_tax = any(item.tax_amount is not None for item in priced_items)
-            if not has_line_tax:
-                header_tax_str = (
-                    invoice.metadata.get("Invoice Information", {}).get("tax")
-                )
-                if header_tax_str:
-                    try:
-                        header_tax = float(
-                            str(header_tax_str).replace(",", "").replace("$", "")
-                        )
-                        computed = round(computed + header_tax, 2)
-                    except (ValueError, TypeError):
-                        pass
+        header = invoice.metadata.get("Invoice Information", {})
+        has_line_tax = any(item.tax_amount is not None for item in priced_items)
 
-        if expected == computed:
+        # Tax: prefer per-line totals; fall back to header-level tax
+        tax = line_tax if has_line_tax else ValidateStep._parse_currency(header.get("tax"))
+
+        # Freight, shipping, discount: always from header
+        freight = ValidateStep._parse_currency(header.get("freight"))
+        shipping = ValidateStep._parse_currency(header.get("shipping"))
+        discount = ValidateStep._parse_currency(header.get("discount"))
+
+        computed = round(line_total + tax + freight + shipping - discount, 2)
+
+        if abs(expected - computed) <= 0.01:
             return []
 
+        # Build readable breakdown
+        parts: list[str] = [f"Line items: ${round(line_total, 2):,.2f}"]
+        if tax:
+            parts.append(f"Tax: ${tax:,.2f}")
+        if freight:
+            parts.append(f"Freight: ${freight:,.2f}")
+        if shipping:
+            parts.append(f"Shipping: ${shipping:,.2f}")
+        if discount:
+            parts.append(f"Discount: ${discount:,.2f}")
+
+        breakdown = " + ".join(parts).replace("+ Discount", "- Discount")
         difference = round(expected - computed, 2)
+
         return [
             {
                 "type": "total_mismatch",
                 "message": (
-                    f"Invoice total is ${expected:,.2f} but line items "
-                    f"sum to ${computed:,.2f} (difference: ${difference:,.2f})"
+                    f"Invoice total is ${expected:,.2f} but computed "
+                    f"{breakdown} = ${computed:,.2f} "
+                    f"(difference: ${difference:,.2f})"
                 ),
                 "expected_total": expected,
                 "computed_total": computed,
