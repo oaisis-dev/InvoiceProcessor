@@ -251,9 +251,6 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
               documentType={
                 ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
               }
-              confidence={
-                ((invoice.metadata as Record<string, unknown>)?.is_invoice_confidence as number) ?? 0
-              }
               onOverride={() => {
                 setInvoice((prev) => ({
                   ...prev,

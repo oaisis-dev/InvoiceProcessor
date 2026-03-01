@@ -26,7 +26,6 @@ from google.genai import types  # type: ignore[import-untyped]
 
 from src.domain.exceptions import ExtractionError, ProviderError
 from src.ports.llm import (
-    DocumentClassificationSchema,
     ExtractionResult,
     HeaderExtractionSchema,
     InvoiceExtractionSchema,
