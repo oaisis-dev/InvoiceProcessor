@@ -417,3 +417,163 @@ class TestTotalMismatchCheck:
         mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
         assert len(mismatch) == 1
         assert mismatch[0]["computed_total"] == 105.00
+
+    @pytest.mark.asyncio
+    async def test_twin_peaks_freight_resolves_mismatch(self) -> None:
+        """Real scenario: Staples/Twin Peaks invoice where freight bridges the gap."""
+        items = [
+            _make_line_item(
+                id="li-1", description="CLIPBOARDS",
+                extended_price=19.18, tax_amount=2.24,
+            ),
+            _make_line_item(
+                id="li-2", description="PUSH PINS",
+                extended_price=6.09, tax_amount=0.50,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=36.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "6022715491",
+                    "date": "2025-01-29",
+                    "total": "36.00",
+                    "tax": "2.74",
+                    "freight": "7.99",
+                },
+                "Vendor Information": {"name": "Staples"},
+                "Customer Information": {"name": "Twin Peaks"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        assert not any(
+            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
+        )
+        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", False)
+
+    @pytest.mark.asyncio
+    async def test_shipping_resolves_mismatch(self) -> None:
+        """Header-level shipping closes the gap between line items and total."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=90.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=100.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-200",
+                    "date": "2025-02-01",
+                    "total": "100.00",
+                    "shipping": "10.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_discount_subtracted_from_computed(self) -> None:
+        """Discount reduces the computed total."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=100.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=90.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-300",
+                    "date": "2025-02-01",
+                    "total": "90.00",
+                    "discount": "10.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_combined_tax_freight_shipping_discount(self) -> None:
+        """Full formula: line items + tax + freight + shipping - discount."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=200.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        # 200 + 15 (tax) + 10 (freight) + 5 (ship) - 20 (disc) = 210
+        invoice = _make_invoice(
+            total_amount=210.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-400",
+                    "date": "2025-02-01",
+                    "total": "210.00",
+                    "tax": "15.00",
+                    "freight": "10.00",
+                    "shipping": "5.00",
+                    "discount": "20.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        assert result.metadata["recommendations"] == []
+
+    @pytest.mark.asyncio
+    async def test_genuine_mismatch_still_flagged_with_extras(self) -> None:
+        """Freight/tax don't fully explain the gap — mismatch is still reported."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=50.00),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            total_amount=100.00,
+            metadata={
+                "Invoice Information": {
+                    "number": "INV-500",
+                    "date": "2025-02-01",
+                    "total": "100.00",
+                    "tax": "5.00",
+                    "freight": "3.00",
+                },
+                "Vendor Information": {"name": "Test Vendor"},
+                "Customer Information": {"name": "Test Customer"},
+            },
+        )
+
+        result = await step.execute(invoice)
+        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
+        assert len(mismatch) == 1
+        assert mismatch[0]["computed_total"] == 58.00
+        assert mismatch[0]["expected_total"] == 100.00
+        assert "Freight: $3.00" in mismatch[0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_penny_tolerance(self) -> None:
+        """Differences <= $0.01 are ignored (rounding tolerance)."""
+        items = [
+            _make_line_item(id="li-1", description="A", extended_price=99.996),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+        assert not any(
+            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
+        )

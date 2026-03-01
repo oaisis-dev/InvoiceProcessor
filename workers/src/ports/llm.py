@@ -32,6 +32,9 @@ class InvoiceInfoSchema(BaseModel):
     subtotal: str | None = None
     misc_charges: str | None = None
     tax: str | None = None
+    freight: str | None = None
+    shipping: str | None = None
+    discount: str | None = None
     total: str | None = None
     terms: str | None = None
     manifest_number: str | None = None
