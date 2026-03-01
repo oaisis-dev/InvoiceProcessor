@@ -91,6 +91,8 @@ class TestExtractStep:
                 },
                 "Vendor Information": {"name": "Acme Corp"},
                 "Customer Information": {"name": "Test Customer"},
+                "document_type": "invoice",
+                "is_invoice_confidence": 1.0,
             },
             vendor_name="Acme Corp",
             invoice_number="INV-123",
@@ -111,6 +113,27 @@ class TestExtractStep:
         items = args[0][1]
         assert items[0]["sort_order"] == 1
         assert items[1]["sort_order"] == 2
+
+    @pytest.mark.asyncio
+    async def test_stores_document_type_in_metadata(self) -> None:
+        """document_type and is_invoice_confidence are persisted in metadata."""
+        result = _make_extraction_result(
+            document_type="packing_slip",
+            is_invoice_confidence=0.1,
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["document_type"] == "packing_slip"
+        assert updated.metadata["is_invoice_confidence"] == 0.1
+        # Verify it was also sent to DB via store_extraction_results
+        call_kwargs = invoice_repo.store_extraction_results.call_args
+        stored_metadata = call_kwargs[1]["metadata"] if call_kwargs[1] else call_kwargs[0][1]
+        assert stored_metadata["document_type"] == "packing_slip"
+        assert stored_metadata["is_invoice_confidence"] == 0.1
 
     @pytest.mark.asyncio
     async def test_parses_total_with_commas(self) -> None:

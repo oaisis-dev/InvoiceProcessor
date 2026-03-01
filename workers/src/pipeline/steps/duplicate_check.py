@@ -27,7 +27,9 @@ class DuplicateCheckStep:
         self._invoice_repo = invoice_repo
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
-        """Skip if already checked or if extraction didn't produce key fields."""
+        """Skip if non-invoice, already checked, or key fields missing."""
+        if invoice.is_non_invoice:
+            return False
         return (
             not invoice.metadata.get("duplicate_checked", False)
             and invoice.vendor_name is not None

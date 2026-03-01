@@ -70,6 +70,14 @@ class TestValidateStep:
         assert await step.should_run(invoice) is False
 
     @pytest.mark.asyncio
+    async def test_should_run_false_when_non_invoice(self) -> None:
+        """Validation is skipped entirely for non-invoice documents."""
+        invoice_repo, line_item_repo = _make_repos()
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(is_non_invoice=True)
+        assert await step.should_run(invoice) is False
+
+    @pytest.mark.asyncio
     async def test_execute_passes_valid_invoice(self) -> None:
         invoice_repo, line_item_repo = _make_repos()
         step = ValidateStep(invoice_repo, line_item_repo)

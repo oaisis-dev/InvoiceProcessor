@@ -51,6 +51,8 @@ class StubLlmExtractor:
                 }
             ],
             raw_response="{}",
+            document_type="invoice",
+            is_invoice_confidence=0.95,
         )
 
 

@@ -26,6 +26,7 @@ from google.genai import types  # type: ignore[import-untyped]
 
 from src.domain.exceptions import ExtractionError, ProviderError
 from src.ports.llm import (
+    DocumentClassificationSchema,
     ExtractionResult,
     HeaderExtractionSchema,
     InvoiceExtractionSchema,
@@ -51,6 +52,19 @@ EXTRACTION_PROMPT = """\
 You are an intelligent invoice data segregator. \
 Read the raw text and extract the key invoice metadata and line items.
 
+Additionally, classify the document type. Common types include:
+- "invoice" — a billing document requesting payment for goods or services
+- "receipt" — confirmation of payment already made
+- "packing_slip" — a list of items shipped (no pricing)
+- "purchase_order" — a buyer's order document (not a bill)
+- "menu" — a food/product menu or price list
+- "statement" — a summary of account activity
+- "credit_memo" — a credit or refund document
+- "other" — any document that doesn't match the above categories
+
+Set is_invoice_confidence to a value between 0.0 and 1.0 indicating how confident \
+you are that this is an invoice (a document requesting payment).
+
 Extraction rules:
 - All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
 they appear on the invoice. For example, "05.02.2025" on a German invoice is \
@@ -72,6 +86,19 @@ HEADER_EXTRACTION_PROMPT = """\
 You are an intelligent invoice data segregator. \
 Extract ONLY the invoice header metadata from this text. \
 Do NOT extract line items.
+
+Additionally, classify the document type. Common types include:
+- "invoice" — a billing document requesting payment for goods or services
+- "receipt" — confirmation of payment already made
+- "packing_slip" — a list of items shipped (no pricing)
+- "purchase_order" — a buyer's order document (not a bill)
+- "menu" — a food/product menu or price list
+- "statement" — a summary of account activity
+- "credit_memo" — a credit or refund document
+- "other" — any document that doesn't match the above categories
+
+Set is_invoice_confidence to a value between 0.0 and 1.0 indicating how confident \
+you are that this is an invoice (a document requesting payment).
 
 All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
 they appear on the invoice.
@@ -199,6 +226,8 @@ def _stub_extraction() -> ExtractionResult:
             }
         ],
         raw_response="{}",
+        document_type="invoice",
+        is_invoice_confidence=0.95,
     )
 
 
@@ -420,12 +449,15 @@ class GeminiLlmExtractor:
                 len(all_items),
             )
 
+        doc_class = header.document_classification
         return ExtractionResult(
             invoice_info=header.invoice_information.model_dump(exclude_none=True),
             vendor_info=header.vendor_information.model_dump(exclude_none=True),
             customer_info=header.customer_information.model_dump(exclude_none=True),
             line_items=all_items,
             raw_response="[batched]",
+            document_type=doc_class.document_type,
+            is_invoice_confidence=doc_class.is_invoice_confidence,
         )
 
     async def _extract_page_items(self, page_text: str) -> list[dict[str, Any]]:
@@ -445,6 +477,7 @@ class GeminiLlmExtractor:
     @staticmethod
     def _schema_to_result(parsed: InvoiceExtractionSchema) -> ExtractionResult:
         """Convert a validated Pydantic schema to ExtractionResult."""
+        doc_class = parsed.document_classification
         return ExtractionResult(
             invoice_info=parsed.invoice_information.model_dump(exclude_none=True),
             vendor_info=parsed.vendor_information.model_dump(exclude_none=True),
@@ -453,6 +486,8 @@ class GeminiLlmExtractor:
                 item.model_dump(exclude_none=True) for item in parsed.line_items
             ],
             raw_response="[structured]",
+            document_type=doc_class.document_type,
+            is_invoice_confidence=doc_class.is_invoice_confidence,
         )
 
     @staticmethod
@@ -483,12 +518,17 @@ class GeminiLlmExtractor:
             "customer_information", {}
         )
 
+        doc_classification = parsed.get("document_classification", {})
         return ExtractionResult(
             invoice_info=invoice_info,
             vendor_info=vendor_info,
             customer_info=customer_info,
             line_items=parsed.get("line_items", []),
             raw_response=response_text,
+            document_type=doc_classification.get("document_type", "invoice"),
+            is_invoice_confidence=float(
+                doc_classification.get("is_invoice_confidence", 1.0)
+            ),
         )
 
 

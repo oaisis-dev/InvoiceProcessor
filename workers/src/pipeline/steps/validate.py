@@ -32,6 +32,8 @@ class ValidateStep:
         self._line_item_repo = line_item_repo
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
+        if invoice.is_non_invoice:
+            return False
         return not invoice.metadata.get("validated", False)
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:

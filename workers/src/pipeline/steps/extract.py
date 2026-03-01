@@ -99,7 +99,7 @@ def _normalize_date(raw: str | None) -> str | None:
 
 class ExtractStep:
     stage_name = "extraction"
-    progress_weight = 27
+    progress_weight = 22
 
     def __init__(
         self,
@@ -127,6 +127,8 @@ class ExtractStep:
             "Invoice Information": result.invoice_info,
             "Vendor Information": result.vendor_info,
             "Customer Information": result.customer_info,
+            "document_type": result.document_type,
+            "is_invoice_confidence": result.is_invoice_confidence,
         }
 
         # Extract header fields

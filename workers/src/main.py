@@ -27,6 +27,7 @@ from src.pipeline.steps.extract import ExtractStep
 from src.pipeline.steps.ocr import OcrStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
 from src.pipeline.steps.validate import ValidateStep
+from src.pipeline.steps.verify_document import VerifyDocumentStep
 from src.repositories.base import SupabaseClientManager
 from src.repositories.invoice_repo import InvoiceRepository
 from src.repositories.line_item_repo import LineItemRepository
@@ -95,6 +96,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         RotatePdfStep(storage, invoice_repo),
         OcrStep(storage, ocr_provider, invoice_repo),
         ExtractStep(extractor, invoice_repo, line_item_repo),
+        VerifyDocumentStep(invoice_repo),
         DuplicateCheckStep(invoice_repo),
         ClassifyStep(classifier, line_item_repo, account_mapper),
         ValidateStep(invoice_repo, line_item_repo),

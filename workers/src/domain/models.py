@@ -35,6 +35,8 @@ class InvoiceRecord:
     duplicate_group_id: str | None = None
     # Total mismatch flag
     has_total_mismatch: bool = False
+    # Non-invoice detection flag
+    is_non_invoice: bool = False
 
 
 @dataclass
