@@ -28,6 +28,8 @@ class ClassifyStep:
         self._account_mapper = account_mapper
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
+        if invoice.is_non_invoice:
+            return False
         return not self._line_item_repo.has_classified_items(invoice.id)
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:

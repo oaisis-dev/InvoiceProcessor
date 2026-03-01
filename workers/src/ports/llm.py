@@ -56,6 +56,22 @@ class CustomerInfoSchema(BaseModel):
     additional_info: str | None = None
 
 
+class DocumentClassificationSchema(BaseModel):
+    """Document type assessment returned alongside extraction."""
+
+    document_type: str = Field(
+        "invoice",
+        description=(
+            "Type of document: invoice, receipt, packing_slip, purchase_order, "
+            "menu, statement, credit_memo, or other"
+        ),
+    )
+    is_invoice_confidence: float = Field(
+        1.0,
+        description="Confidence (0.0 to 1.0) that this document is an invoice",
+    )
+
+
 class InvoiceExtractionSchema(BaseModel):
     """Top-level schema passed to Gemini via response_schema."""
 
@@ -63,6 +79,9 @@ class InvoiceExtractionSchema(BaseModel):
     vendor_information: VendorInfoSchema
     customer_information: CustomerInfoSchema
     line_items: list[LineItemSchema]
+    document_classification: DocumentClassificationSchema = (
+        DocumentClassificationSchema()  # type: ignore[call-arg]
+    )
 
 
 class HeaderExtractionSchema(BaseModel):
@@ -71,6 +90,9 @@ class HeaderExtractionSchema(BaseModel):
     invoice_information: InvoiceInfoSchema
     vendor_information: VendorInfoSchema
     customer_information: CustomerInfoSchema
+    document_classification: DocumentClassificationSchema = (
+        DocumentClassificationSchema()  # type: ignore[call-arg]
+    )
 
 
 class PageLineItemsSchema(BaseModel):
@@ -91,6 +113,8 @@ class ExtractionResult:
     customer_info: dict[str, Any]
     line_items: list[dict[str, Any]]
     raw_response: str = ""
+    document_type: str = "invoice"
+    is_invoice_confidence: float = 1.0
 
 
 class LlmExtractor(Protocol):

@@ -173,6 +173,12 @@ class InvoiceRepository:
         ).eq("id", invoice_id).execute()
         logger.info("Invoice %s has_total_mismatch → %s", invoice_id, has_mismatch)
 
+    def update_non_invoice_flag(self, invoice_id: str, is_non_invoice: bool) -> None:
+        self._db.client.table(TABLE).update(
+            {"is_non_invoice": is_non_invoice}
+        ).eq("id", invoice_id).execute()
+        logger.info("Invoice %s is_non_invoice → %s", invoice_id, is_non_invoice)
+
     # ---- Duplicate detection methods ----------------------------------------
 
     def find_duplicates(
@@ -282,4 +288,5 @@ class InvoiceRepository:
             duplicate_of=row.get("duplicate_of"),
             duplicate_group_id=row.get("duplicate_group_id"),
             has_total_mismatch=bool(row.get("has_total_mismatch", False)),
+            is_non_invoice=bool(row.get("is_non_invoice", False)),
         )

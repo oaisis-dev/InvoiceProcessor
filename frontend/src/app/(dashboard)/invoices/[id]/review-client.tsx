@@ -9,6 +9,7 @@ import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
 import { InvoiceProcessingState } from "@/components/invoice-processing-state";
 import { EmailContextBanner } from "@/components/email-context-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
+import { NonInvoiceBanner } from "@/components/non-invoice-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
@@ -242,6 +243,30 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
       {/* Banners — only shown when NOT processing */}
       {!isProcessing && (
         <>
+          {/* Non-invoice detection banner */}
+          {invoice.is_non_invoice &&
+            !(invoice.metadata as Record<string, unknown>)?.non_invoice_override && (
+            <NonInvoiceBanner
+              invoiceId={invoice.id}
+              documentType={
+                ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
+              }
+              confidence={
+                ((invoice.metadata as Record<string, unknown>)?.is_invoice_confidence as number) ?? 0
+              }
+              onOverride={() => {
+                setInvoice((prev) => ({
+                  ...prev,
+                  is_non_invoice: false,
+                  metadata: {
+                    ...prev.metadata,
+                    non_invoice_override: true,
+                  },
+                }));
+              }}
+            />
+          )}
+
           {/* Duplicate warning banner — only shown for suspected duplicates */}
           {invoice.duplicate_status === "suspected" && invoice.duplicate_group && (
             <DuplicateWarningBanner

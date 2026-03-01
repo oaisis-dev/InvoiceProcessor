@@ -103,6 +103,23 @@ export async function PUT(
     }
   }
 
+  // Handle non-invoice override: clear the flag and merge into metadata
+  const metaBody = body.metadata as Record<string, unknown> | undefined;
+  const isNonInvoiceOverride =
+    metaBody && typeof metaBody === "object" && metaBody.non_invoice_override === true;
+
+  if (isNonInvoiceOverride) {
+    updates.is_non_invoice = false;
+    // Merge non_invoice_override flag into existing metadata
+    const { data: current } = await supabase
+      .from("invoices")
+      .select("metadata")
+      .eq("id", id)
+      .single();
+    const currentMeta = (current?.metadata as Record<string, unknown>) ?? {};
+    updates.metadata = { ...currentMeta, non_invoice_override: true };
+  }
+
   const lineItemsProvided = "line_items" in body && Array.isArray(body.line_items);
   if (Object.keys(updates).length === 0 && !lineItemsProvided) {
     return NextResponse.json(

@@ -19,6 +19,7 @@ export type ProcessingStage =
   | "rotate_pdf"
   | "ocr"
   | "extraction"
+  | "verification"
   | "duplicate_check"
   | "validation"
   | "classification";
@@ -119,6 +120,7 @@ export type Invoice = {
   duplicate_of: string | null;
   duplicate_group_id: string | null;
   has_total_mismatch: boolean;
+  is_non_invoice: boolean;
   created_at: string;
   updated_at: string;
 };
