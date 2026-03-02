@@ -577,3 +577,138 @@ class TestTotalMismatchCheck:
         assert not any(
             r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
         )
+
+
+class TestPriceShiftDetection:
+    """Tests for unpriced-item and price-row shift detection."""
+
+    @pytest.mark.asyncio
+    async def test_unpriced_item_with_mismatch_flags_price_shift(self) -> None:
+        """Reproduces the ONION ICELESS scenario: unpriced item + total mismatch."""
+        items = [
+            _make_line_item(
+                id="li-1", sort_order=1,
+                description="ASPARAGUS", extended_price=36.27,
+            ),
+            _make_line_item(
+                id="li-2", sort_order=2,
+                description="ONION ICELESS 4/2# CTN",
+                unit_price=None, extended_price=None,
+            ),
+            _make_line_item(
+                id="li-3", sort_order=3,
+                description="ORANGE 88 COUNT", extended_price=6.33,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=60.00)
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        shift = [r for r in recs if r["type"] == "price_shift"]
+        assert len(shift) == 1
+        assert "ONION ICELESS" in shift[0]["message"]
+        assert shift[0]["unpriced_sort_orders"] == [2]
+        assert "misalignment" in shift[0]["message"].lower()
+
+    @pytest.mark.asyncio
+    async def test_unpriced_item_without_mismatch_flags_unpriced_only(self) -> None:
+        """Unpriced item but total matches → just flag the unpriced item, no shift."""
+        items = [
+            _make_line_item(
+                id="li-1", sort_order=1,
+                description="Widget A", extended_price=50.00,
+            ),
+            _make_line_item(
+                id="li-2", sort_order=2,
+                description="Free Sample",
+                unit_price=None, extended_price=None,
+            ),
+            _make_line_item(
+                id="li-3", sort_order=3,
+                description="Widget B", extended_price=50.00,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        assert not any(r["type"] == "price_shift" for r in recs)
+        unpriced = [r for r in recs if r["type"] == "unpriced_item"]
+        assert len(unpriced) == 1
+        assert unpriced[0]["sort_order"] == 2
+        assert "Free Sample" in unpriced[0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_multiple_unpriced_items_with_mismatch(self) -> None:
+        """Multiple unpriced items all listed in the price_shift recommendation."""
+        items = [
+            _make_line_item(
+                id="li-1", sort_order=1,
+                description="Item A", unit_price=None, extended_price=None,
+            ),
+            _make_line_item(
+                id="li-2", sort_order=2,
+                description="Item B", extended_price=30.00,
+            ),
+            _make_line_item(
+                id="li-3", sort_order=3,
+                description="Item C", unit_price=None, extended_price=None,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+
+        shift = [r for r in result.metadata["recommendations"] if r["type"] == "price_shift"]
+        assert len(shift) == 1
+        assert shift[0]["unpriced_sort_orders"] == [1, 3]
+        assert "2 line item(s)" in shift[0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_all_items_priced_no_shift_flag(self) -> None:
+        """All items have prices — no unpriced or shift recommendations."""
+        items = [
+            _make_line_item(
+                id="li-1", sort_order=1,
+                description="A", extended_price=50.00,
+            ),
+            _make_line_item(
+                id="li-2", sort_order=2,
+                description="B", extended_price=30.00,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        assert not any(r["type"] in ("price_shift", "unpriced_item") for r in recs)
+
+    @pytest.mark.asyncio
+    async def test_item_with_unit_price_only_not_flagged(self) -> None:
+        """Item with unit_price but no extended_price is NOT unpriced."""
+        items = [
+            _make_line_item(
+                id="li-1", sort_order=1,
+                description="Widget", quantity=2, unit_price=10.00,
+                extended_price=None,
+            ),
+        ]
+        invoice_repo, line_item_repo = _make_repos(line_items=items)
+        step = ValidateStep(invoice_repo, line_item_repo)
+        invoice = _make_invoice(total_amount=100.00)
+
+        result = await step.execute(invoice)
+
+        recs = result.metadata["recommendations"]
+        assert not any(r["type"] in ("price_shift", "unpriced_item") for r in recs)

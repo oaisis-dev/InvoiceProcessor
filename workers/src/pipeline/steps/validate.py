@@ -10,6 +10,7 @@ from typing import Any
 from src.domain.models import InvoiceRecord, LineItem
 from src.repositories.invoice_repo import InvoiceRepository
 from src.repositories.line_item_repo import LineItemRepository
+from src.utils.currency import parse_amount_or_zero
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -23,7 +24,7 @@ SOFT_REQUIRED_VENDOR_FIELDS = ["name"]
 
 class ValidateStep:
     stage_name = "validation"
-    progress_weight = 10
+    progress_weight = 7
 
     def __init__(
         self, invoice_repo: InvoiceRepository, line_item_repo: LineItemRepository
@@ -59,8 +60,50 @@ class ValidateStep:
         if not line_items:
             warnings.append("No line items extracted")
 
+        # Check for unpriced line items (description present but no prices)
+        unpriced = self._find_unpriced_items(line_items)
+
         # Check total vs line item sum (advisory)
         recommendations = self._check_total_mismatch(invoice, line_items)
+
+        # If unpriced items AND total mismatch → likely a price-row shift
+        has_mismatch = any(r["type"] == "total_mismatch" for r in recommendations)
+        if unpriced and has_mismatch:
+            items_str = ", ".join(
+                f"#{item.sort_order} ({item.description})" for item in unpriced
+            )
+            recommendations.append(
+                {
+                    "type": "price_shift",
+                    "message": (
+                        f"Possible price-row misalignment: {len(unpriced)} line "
+                        f"item(s) have no prices ({items_str}) and the invoice "
+                        f"total does not match. Prices may have shifted between "
+                        f"rows during extraction — please verify all line item "
+                        f"amounts against the original document."
+                    ),
+                    "unpriced_sort_orders": [item.sort_order for item in unpriced],
+                }
+            )
+            logger.warning(
+                "Possible price-row shift for invoice %s: %d unpriced items + "
+                "total mismatch",
+                invoice.id,
+                len(unpriced),
+            )
+        elif unpriced:
+            for item in unpriced:
+                recommendations.append(
+                    {
+                        "type": "unpriced_item",
+                        "message": (
+                            f"Line item #{item.sort_order} "
+                            f"({item.description}) has no unit_price or "
+                            f"extended_price"
+                        ),
+                        "sort_order": item.sort_order,
+                    }
+                )
 
         # Turn all warnings into recommendations
         for w in warnings:
@@ -72,7 +115,6 @@ class ValidateStep:
             invoice.id, {"recommendations": recommendations}
         )
 
-        has_mismatch = any(r["type"] == "total_mismatch" for r in recommendations)
         self._invoice_repo.update_has_total_mismatch(invoice.id, has_mismatch)
 
         invoice.metadata["validated"] = True
@@ -81,14 +123,15 @@ class ValidateStep:
         return invoice
 
     @staticmethod
-    def _parse_currency(value: object) -> float:
-        """Parse a currency string like '$7.99' or '7,999.00' into a float."""
-        if value is None:
-            return 0.0
-        try:
-            return float(str(value).replace(",", "").replace("$", ""))
-        except (ValueError, TypeError):
-            return 0.0
+    def _find_unpriced_items(line_items: list[LineItem]) -> list[LineItem]:
+        """Return line items that have a description but no prices at all."""
+        return [
+            item
+            for item in line_items
+            if item.description
+            and item.unit_price is None
+            and item.extended_price is None
+        ]
 
     @staticmethod
     def _check_total_mismatch(
@@ -117,12 +160,12 @@ class ValidateStep:
         has_line_tax = any(item.tax_amount is not None for item in priced_items)
 
         # Tax: prefer per-line totals; fall back to header-level tax
-        tax = line_tax if has_line_tax else ValidateStep._parse_currency(header.get("tax"))
+        tax = line_tax if has_line_tax else parse_amount_or_zero(header.get("tax"))
 
         # Freight, shipping, discount: always from header
-        freight = ValidateStep._parse_currency(header.get("freight"))
-        shipping = ValidateStep._parse_currency(header.get("shipping"))
-        discount = ValidateStep._parse_currency(header.get("discount"))
+        freight = parse_amount_or_zero(header.get("freight"))
+        shipping = parse_amount_or_zero(header.get("shipping"))
+        discount = parse_amount_or_zero(header.get("discount"))
 
         computed = round(line_total + tax + freight + shipping - discount, 2)
 

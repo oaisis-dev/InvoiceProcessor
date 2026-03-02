@@ -11,6 +11,7 @@ from src.domain.models import InvoiceRecord
 from src.ports.llm import LlmExtractor
 from src.repositories.invoice_repo import InvoiceRepository
 from src.repositories.line_item_repo import LineItemRepository
+from src.utils.currency import parse_amount, parse_currency
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -26,18 +27,6 @@ _FIELD_ALIASES: dict[str, str] = {
     "item_description": "description",
     "product_description": "description",
 }
-
-
-def _coerce_price(value: object) -> float | None:
-    """Coerce a price value to float, stripping currency symbols."""
-    if value is None:
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value).replace(",", "").replace("$", ""))
-    except (ValueError, TypeError):
-        return None
 
 
 # Matches weight-as-unit patterns like "10 #", "2#", "10LB", "5 lb"
@@ -111,17 +100,15 @@ def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
     # Ensure tax_amount is numeric (LLMs may return "$6.73" or "6.73")
     t = item.get("tax_amount")
     if t is not None and not isinstance(t, (int, float)):
-        try:
-            item["tax_amount"] = float(str(t).replace(",", "").replace("$", ""))
-        except (ValueError, TypeError):
+        item["tax_amount"] = parse_amount(t)
+        if item["tax_amount"] is None:
             logger.warning("Could not parse tax_amount value: %s", t)
-            item["tax_amount"] = None
 
     # Coerce unit_price and extended_price to floats
     for price_field in ("unit_price", "extended_price"):
         raw_price = item.get(price_field)
         if raw_price is not None and not isinstance(raw_price, (int, float)):
-            item[price_field] = _coerce_price(raw_price)
+            item[price_field] = parse_amount(raw_price)
 
     # Move pound-sign weight values from unit to size
     unit_val = item.get("unit")
@@ -182,7 +169,7 @@ def _normalize_date(raw: str | None) -> str | None:
 
 class ExtractStep:
     stage_name = "extraction"
-    progress_weight = 22
+    progress_weight = 20
 
     def __init__(
         self,
@@ -205,6 +192,22 @@ class ExtractStep:
             invoice.raw_text, page_texts=invoice.page_texts or None
         )
 
+        # Extract header fields
+        vendor_name = result.vendor_info.get("name")
+        invoice_number = result.invoice_info.get("number")
+        invoice_date = _normalize_date(result.invoice_info.get("date"))
+        total_str = result.invoice_info.get("total")
+        total_amount: float | None = None
+        detected_currency: str | None = result.invoice_info.get("currency")
+        if total_str:
+            parsed = parse_currency(total_str)
+            if parsed is not None:
+                total_amount = parsed.amount
+                if not detected_currency and parsed.currency:
+                    detected_currency = parsed.currency
+            else:
+                logger.warning("Could not parse total amount: %s", total_str)
+
         # Build metadata
         metadata: dict[str, Any] = {
             "Invoice Information": result.invoice_info,
@@ -212,19 +215,8 @@ class ExtractStep:
             "Customer Information": result.customer_info,
             "document_type": result.document_type,
             "is_invoice_confidence": result.is_invoice_confidence,
+            "detected_currency": detected_currency,
         }
-
-        # Extract header fields
-        vendor_name = result.vendor_info.get("name")
-        invoice_number = result.invoice_info.get("number")
-        invoice_date = _normalize_date(result.invoice_info.get("date"))
-        total_str = result.invoice_info.get("total")
-        total_amount: float | None = None
-        if total_str:
-            try:
-                total_amount = float(str(total_str).replace(",", "").replace("$", ""))
-            except ValueError:
-                logger.warning("Could not parse total amount: %s", total_str)
 
         # Persist extraction results
         self._invoice_repo.store_extraction_results(
