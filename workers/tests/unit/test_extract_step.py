@@ -6,7 +6,13 @@ import pytest
 from src.domain.enums import InvoiceStatus, Source
 from src.domain.exceptions import ExtractionError
 from src.domain.models import InvoiceRecord
-from src.pipeline.steps.extract import ExtractStep, _normalise_line_item, _normalize_date
+from src.pipeline.steps.extract import (
+    ExtractStep,
+    _coerce_price,
+    _cross_check_pricing,
+    _normalise_line_item,
+    _normalize_date,
+)
 from src.ports.llm import ExtractionResult
 
 
@@ -414,3 +420,197 @@ class TestNormalizeDate:
 
     def test_strips_whitespace(self) -> None:
         assert _normalize_date("  05.02.2025  ") == "2025-02-05"
+
+
+class TestCoercePrice:
+    """Tests for _coerce_price helper."""
+
+    def test_none_returns_none(self) -> None:
+        assert _coerce_price(None) is None
+
+    def test_float_passes_through(self) -> None:
+        assert _coerce_price(28.40) == 28.40
+
+    def test_int_becomes_float(self) -> None:
+        assert _coerce_price(28) == 28.0
+
+    def test_string_number(self) -> None:
+        assert _coerce_price("28.40") == 28.40
+
+    def test_dollar_sign_stripped(self) -> None:
+        assert _coerce_price("$28.40") == 28.40
+
+    def test_commas_stripped(self) -> None:
+        assert _coerce_price("1,234.56") == 1234.56
+
+    def test_unparseable_returns_none(self) -> None:
+        assert _coerce_price("N/A") is None
+
+
+class TestPoundSignUnitMigration:
+    """Tests for pound-sign unit→size migration in _normalise_line_item."""
+
+    def test_pound_sign_with_space_moves_to_size(self) -> None:
+        raw = {"description": "Pepper", "unit": "10 #", "quantity": 2}
+        result = _normalise_line_item(raw)
+        assert result["size"] == "10 #"
+        assert result["unit"] == "LB"
+
+    def test_pound_sign_no_space(self) -> None:
+        raw = {"description": "Onion", "unit": "2#"}
+        result = _normalise_line_item(raw)
+        assert result["size"] == "2#"
+        assert result["unit"] == "LB"
+
+    def test_preserves_existing_size(self) -> None:
+        """If size already set, don't overwrite — but still fix unit."""
+        raw = {"description": "Fish", "unit": "5 #", "size": "FILLET"}
+        result = _normalise_line_item(raw)
+        assert result["size"] == "FILLET"
+        assert result["unit"] == "LB"
+
+    def test_numeric_lb_suffix(self) -> None:
+        raw = {"description": "Pork", "unit": "10LB"}
+        result = _normalise_line_item(raw)
+        assert result["size"] == "10LB"
+        assert result["unit"] == "LB"
+
+    def test_decimal_pound_sign(self) -> None:
+        raw = {"description": "Cheese", "unit": "2.5 #"}
+        result = _normalise_line_item(raw)
+        assert result["size"] == "2.5 #"
+        assert result["unit"] == "LB"
+
+    def test_standard_unit_not_modified(self) -> None:
+        raw = {"description": "Napkins", "unit": "CS"}
+        result = _normalise_line_item(raw)
+        assert result["unit"] == "CS"
+        assert result.get("size") is None
+
+    def test_case_unit_not_modified(self) -> None:
+        raw = {"description": "Rice", "unit": "CASE"}
+        result = _normalise_line_item(raw)
+        assert result["unit"] == "CASE"
+
+    def test_plain_lb_not_matched(self) -> None:
+        """Plain 'LB' without a leading number is not a weight descriptor."""
+        raw = {"description": "Steak", "unit": "LB"}
+        result = _normalise_line_item(raw)
+        assert result["unit"] == "LB"
+        assert result.get("size") is None
+
+
+class TestCrossCheckPricing:
+    """Tests for _cross_check_pricing mathematical validation."""
+
+    def test_computes_extended_when_missing(self) -> None:
+        item = {"quantity": 3, "unit_price": 10.00}
+        result = _cross_check_pricing(item)
+        assert result["extended_price"] == 30.00
+
+    def test_computes_unit_price_when_missing(self) -> None:
+        item = {"quantity": 2, "extended_price": 28.40}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] == 14.20
+
+    def test_fixes_unit_price_when_swapped_with_extended(self) -> None:
+        """LLM copied extended_price into unit_price — the most common error."""
+        item = {"quantity": 2, "unit_price": 28.40, "extended_price": 28.40}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] == 14.20
+        assert result["extended_price"] == 28.40
+
+    def test_adjusts_unit_price_for_wrong_qty(self) -> None:
+        """qty=1 but ep=35.14 and up=17.57 → up corrected to 35.14."""
+        item = {"quantity": 1, "unit_price": 17.57, "extended_price": 35.14}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] == 35.14
+        assert result["extended_price"] == 35.14
+
+    def test_consistent_prices_unchanged(self) -> None:
+        item = {"quantity": 3, "unit_price": 10.00, "extended_price": 30.00}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] == 10.00
+        assert result["extended_price"] == 30.00
+
+    def test_tolerance_within_one_cent(self) -> None:
+        """Rounding within $0.01 is considered consistent."""
+        item = {"quantity": 3, "unit_price": 10.003, "extended_price": 30.01}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] == 10.003  # unchanged
+
+    def test_no_prices_unchanged(self) -> None:
+        item = {"description": "Free sample"}
+        result = _cross_check_pricing(item)
+        assert "unit_price" not in result
+        assert "extended_price" not in result
+
+    def test_zero_quantity_no_division(self) -> None:
+        item = {"quantity": 0, "unit_price": None, "extended_price": 50.00}
+        result = _cross_check_pricing(item)
+        assert result["unit_price"] is None
+
+    def test_fractional_quantity(self) -> None:
+        item = {"quantity": 2.5, "unit_price": 12.00}
+        result = _cross_check_pricing(item)
+        assert result["extended_price"] == 30.00
+
+    def test_only_extended_price_present(self) -> None:
+        """Only ep, no qty or up — nothing to infer."""
+        item = {"extended_price": 50.00}
+        result = _cross_check_pricing(item)
+        assert result.get("unit_price") is None
+        assert result["extended_price"] == 50.00
+
+
+class TestNormalisationIntegration:
+    """End-to-end tests through _normalise_line_item combining all fixes."""
+
+    def test_string_prices_coerced_then_cross_checked(self) -> None:
+        raw = {
+            "description": "Item",
+            "quantity": 2,
+            "unit_price": "$14.20",
+            "extended_price": "28.40",
+        }
+        result = _normalise_line_item(raw)
+        assert result["unit_price"] == 14.20
+        assert result["extended_price"] == 28.40
+
+    def test_pound_unit_and_pricing_fix_combined(self) -> None:
+        """Reproduces the PEPPER JALAPENO scenario from invoice 893917."""
+        raw = {
+            "description": "PEPPER JALAPENO 38 # CTN",
+            "quantity": 2,
+            "unit": "10 #",
+            "unit_price": 28.40,
+            "extended_price": 28.40,
+        }
+        result = _normalise_line_item(raw)
+        assert result["size"] == "10 #"
+        assert result["unit"] == "LB"
+        assert result["unit_price"] == 14.20
+        assert result["extended_price"] == 28.40
+
+    @pytest.mark.asyncio
+    async def test_pricing_fix_flows_through_execute(self) -> None:
+        """Cross-check pricing runs through the full ExtractStep.execute path."""
+        result = _make_extraction_result(
+            line_items=[
+                {
+                    "description": "Cream Cheese",
+                    "quantity": 2,
+                    "unit_price": 28.40,
+                    "extended_price": 28.40,
+                },
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        await step.execute(invoice)
+
+        items = line_item_repo.bulk_upsert.call_args[0][1]
+        assert items[0]["unit_price"] == 14.20
+        assert items[0]["extended_price"] == 28.40

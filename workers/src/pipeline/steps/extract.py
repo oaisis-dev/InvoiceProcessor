@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -27,8 +28,72 @@ _FIELD_ALIASES: dict[str, str] = {
 }
 
 
+def _coerce_price(value: object) -> float | None:
+    """Coerce a price value to float, stripping currency symbols."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return float(str(value).replace(",", "").replace("$", ""))
+    except (ValueError, TypeError):
+        return None
+
+
+# Matches weight-as-unit patterns like "10 #", "2#", "10LB", "5 lb"
+_POUND_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)\s*(?:#|LB|lb|Lb)$")
+
+_PRICE_TOLERANCE = 0.01  # $0.01
+
+
+def _cross_check_pricing(item: dict[str, Any]) -> dict[str, Any]:
+    """Cross-check qty * unit_price vs extended_price; fix when unambiguous.
+
+    Rules (applied in order, first match wins):
+    1. extended_price missing but qty and unit_price present → compute it.
+    2. unit_price missing but qty (> 0) and extended_price present → compute it.
+    3. All three present and inconsistent → infer unit_price = ep / qty
+       if the result reproduces extended_price within tolerance.
+    """
+    qty = item.get("quantity")
+    up = item.get("unit_price")
+    ep = item.get("extended_price")
+
+    have_qty = isinstance(qty, (int, float))
+    have_up = isinstance(up, (int, float))
+    have_ep = isinstance(ep, (int, float))
+
+    if have_qty and have_up and not have_ep:
+        # Rule 1: compute extended_price
+        item["extended_price"] = round(qty * up, 2)  # type: ignore[operator]
+
+    elif have_qty and have_ep and not have_up:
+        # Rule 2: compute unit_price
+        if qty > 0:  # type: ignore[operator]
+            item["unit_price"] = round(ep / qty, 4)  # type: ignore[operator]
+
+    elif have_qty and have_up and have_ep:
+        # Rule 3: all three present — check consistency
+        expected_ep = round(qty * up, 2)  # type: ignore[operator]
+        if abs(expected_ep - ep) > _PRICE_TOLERANCE:  # type: ignore[operator]
+            if qty > 0:  # type: ignore[operator]
+                inferred_up = round(ep / qty, 4)  # type: ignore[operator]
+                recomputed_ep = round(qty * inferred_up, 2)  # type: ignore[operator]
+                if abs(recomputed_ep - ep) <= _PRICE_TOLERANCE:  # type: ignore[operator]
+                    logger.debug(
+                        "Fixing unit_price: %.4f -> %.4f (qty=%.3f, ep=%.2f)",
+                        up,
+                        inferred_up,
+                        qty,
+                        ep,
+                    )
+                    item["unit_price"] = inferred_up
+
+    return item
+
+
 def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
-    """Remap known LLM aliases and coerce quantity to a number."""
+    """Remap known LLM aliases, coerce types, and cross-check pricing."""
     item: dict[str, Any] = {}
     for key, value in raw.items():
         canonical = _FIELD_ALIASES.get(key, key)
@@ -51,6 +116,24 @@ def _normalise_line_item(raw: dict[str, Any]) -> dict[str, Any]:
         except (ValueError, TypeError):
             logger.warning("Could not parse tax_amount value: %s", t)
             item["tax_amount"] = None
+
+    # Coerce unit_price and extended_price to floats
+    for price_field in ("unit_price", "extended_price"):
+        raw_price = item.get(price_field)
+        if raw_price is not None and not isinstance(raw_price, (int, float)):
+            item[price_field] = _coerce_price(raw_price)
+
+    # Move pound-sign weight values from unit to size
+    unit_val = item.get("unit")
+    if unit_val and isinstance(unit_val, str):
+        m = _POUND_PATTERN.match(unit_val.strip())
+        if m:
+            if not item.get("size"):
+                item["size"] = unit_val.strip()
+            item["unit"] = "LB"
+
+    # Cross-check pricing consistency
+    item = _cross_check_pricing(item)
 
     return item
 

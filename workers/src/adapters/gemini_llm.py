@@ -77,6 +77,16 @@ they appear on the invoice. For example, "05.02.2025" on a German invoice is \
 item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
 case (b), associate it with the preceding item. Do NOT create separate line items for \
 tax-only rows.
+- PRICING RELATIONSHIP: extended_price = quantity × unit_price. If the invoice shows \
+a line total (extended price) and a quantity > 1, the unit_price is the per-unit amount \
+(extended_price ÷ quantity), NOT the line total. Never copy extended_price into unit_price.
+- UNIT vs SIZE: The "unit" field is the unit of measure for ordering: EA (each), CS (case), \
+CASE, LB (pound), OZ (ounce), GAL (gallon), PK (pack), BX (box), etc. Weight descriptors \
+like "2 #", "10 #", "5 LB", or "10LB" are SIZE values, not unit values. The "#" symbol \
+means pounds. Extract the weight descriptor into "size" and set unit to a standard UOM code.
+- PACK vs QUANTITY: "pack" is the number of sub-items per case (e.g., "6/1 GAL" means \
+pack=6, size="1", unit="GAL"). "quantity" is the number of cases/units ordered or shipped. \
+Do not confuse pack count with order quantity.
 
 Raw invoice text follows:
 """
@@ -119,6 +129,16 @@ Extraction rules:
 item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
 case (b), associate it with the preceding item. Do NOT create separate line items for \
 tax-only rows.
+- PRICING RELATIONSHIP: extended_price = quantity × unit_price. If the invoice shows \
+a line total (extended price) and a quantity > 1, the unit_price is the per-unit amount \
+(extended_price ÷ quantity), NOT the line total. Never copy extended_price into unit_price.
+- UNIT vs SIZE: The "unit" field is the unit of measure for ordering: EA (each), CS (case), \
+CASE, LB (pound), OZ (ounce), GAL (gallon), PK (pack), BX (box), etc. Weight descriptors \
+like "2 #", "10 #", "5 LB", or "10LB" are SIZE values, not unit values. The "#" symbol \
+means pounds. Extract the weight descriptor into "size" and set unit to a standard UOM code.
+- PACK vs QUANTITY: "pack" is the number of sub-items per case (e.g., "6/1 GAL" means \
+pack=6, size="1", unit="GAL"). "quantity" is the number of cases/units ordered or shipped. \
+Do not confuse pack count with order quantity.
 
 Raw invoice page text follows:
 """
