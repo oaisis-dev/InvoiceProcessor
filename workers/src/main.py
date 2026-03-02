@@ -25,6 +25,7 @@ from src.pipeline.steps.classify import ClassifyStep
 from src.pipeline.steps.duplicate_check import DuplicateCheckStep
 from src.pipeline.steps.extract import ExtractStep
 from src.pipeline.steps.ocr import OcrStep
+from src.pipeline.steps.repair_pricing import RepairPricingStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
 from src.pipeline.steps.validate import ValidateStep
 from src.pipeline.steps.verify_document import VerifyDocumentStep
@@ -98,8 +99,9 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         ExtractStep(extractor, invoice_repo, line_item_repo),
         VerifyDocumentStep(invoice_repo),
         DuplicateCheckStep(invoice_repo),
-        ClassifyStep(classifier, line_item_repo, account_mapper),
         ValidateStep(invoice_repo, line_item_repo),
+        RepairPricingStep(extractor, invoice_repo, line_item_repo),
+        ClassifyStep(classifier, line_item_repo, account_mapper),
     ]
 
     return InvoicePipeline(

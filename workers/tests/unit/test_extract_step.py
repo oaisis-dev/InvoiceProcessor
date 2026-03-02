@@ -8,12 +8,12 @@ from src.domain.exceptions import ExtractionError
 from src.domain.models import InvoiceRecord
 from src.pipeline.steps.extract import (
     ExtractStep,
-    _coerce_price,
     _cross_check_pricing,
     _normalise_line_item,
     _normalize_date,
 )
 from src.ports.llm import ExtractionResult
+from src.utils.currency import parse_amount
 
 
 def _make_invoice(**overrides: object) -> InvoiceRecord:
@@ -99,6 +99,7 @@ class TestExtractStep:
                 "Customer Information": {"name": "Test Customer"},
                 "document_type": "invoice",
                 "is_invoice_confidence": 1.0,
+                "detected_currency": None,
             },
             vendor_name="Acme Corp",
             invoice_number="INV-123",
@@ -422,29 +423,29 @@ class TestNormalizeDate:
         assert _normalize_date("  05.02.2025  ") == "2025-02-05"
 
 
-class TestCoercePrice:
-    """Tests for _coerce_price helper."""
+class TestParseAmount:
+    """Tests for parse_amount (currency utility, used by extract step)."""
 
     def test_none_returns_none(self) -> None:
-        assert _coerce_price(None) is None
+        assert parse_amount(None) is None
 
     def test_float_passes_through(self) -> None:
-        assert _coerce_price(28.40) == 28.40
+        assert parse_amount(28.40) == 28.40
 
     def test_int_becomes_float(self) -> None:
-        assert _coerce_price(28) == 28.0
+        assert parse_amount(28) == 28.0
 
     def test_string_number(self) -> None:
-        assert _coerce_price("28.40") == 28.40
+        assert parse_amount("28.40") == 28.40
 
     def test_dollar_sign_stripped(self) -> None:
-        assert _coerce_price("$28.40") == 28.40
+        assert parse_amount("$28.40") == 28.40
 
     def test_commas_stripped(self) -> None:
-        assert _coerce_price("1,234.56") == 1234.56
+        assert parse_amount("1,234.56") == 1234.56
 
     def test_unparseable_returns_none(self) -> None:
-        assert _coerce_price("N/A") is None
+        assert parse_amount("N/A") is None
 
 
 class TestPoundSignUnitMigration:

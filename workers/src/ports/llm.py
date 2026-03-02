@@ -36,6 +36,10 @@ class InvoiceInfoSchema(BaseModel):
     shipping: str | None = None
     discount: str | None = None
     total: str | None = None
+    currency: str | None = Field(
+        None,
+        description="ISO 4217 currency code (USD, EUR, GBP, etc.)",
+    )
     terms: str | None = None
     manifest_number: str | None = None
     delivery_type: str | None = None
@@ -120,10 +124,23 @@ class ExtractionResult:
     is_invoice_confidence: float = 1.0
 
 
+@dataclass
+class RepairResult:
+    line_items: list[dict[str, Any]]
+    raw_response: str = ""
+
+
 class LlmExtractor(Protocol):
     async def extract_invoice_data(
         self, raw_text: str, page_texts: list[str] | None = None
     ) -> ExtractionResult: ...
+
+    async def repair_line_items(
+        self,
+        raw_text: str,
+        current_items: list[dict[str, Any]],
+        invoice_total: float | None,
+    ) -> RepairResult: ...
 
 
 class LlmClassifier(Protocol):

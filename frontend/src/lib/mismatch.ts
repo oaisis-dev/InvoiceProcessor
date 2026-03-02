@@ -13,7 +13,7 @@ export interface InvoiceCharges {
  */
 function parseCurrency(value: unknown): number {
   if (value == null) return 0;
-  const cleaned = String(value).replace(/[$,]/g, "");
+  const cleaned = String(value).replace(/[$€£¥₹₩₺₽₫₱₴₨,]/g, "");
   const parsed = parseFloat(cleaned);
   return isNaN(parsed) ? 0 : parsed;
 }

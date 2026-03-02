@@ -19,6 +19,7 @@ so imports use ``# type: ignore[import-untyped]``.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 from google import genai  # type: ignore[import-untyped]
@@ -30,6 +31,7 @@ from src.ports.llm import (
     HeaderExtractionSchema,
     InvoiceExtractionSchema,
     PageLineItemsSchema,
+    RepairResult,
 )
 from src.utils.json_parsing import parse_llm_output
 from src.utils.logging import get_logger
@@ -87,6 +89,11 @@ means pounds. Extract the weight descriptor into "size" and set unit to a standa
 - PACK vs QUANTITY: "pack" is the number of sub-items per case (e.g., "6/1 GAL" means \
 pack=6, size="1", unit="GAL"). "quantity" is the number of cases/units ordered or shipped. \
 Do not confuse pack count with order quantity.
+- ROW ALIGNMENT: Each line item's prices MUST correspond to the SAME row as its description. \
+Invoices are tabular — carefully match each description to the price columns on the same row. \
+Never skip a row's price and shift subsequent prices down. If a row's price column is blank \
+or unreadable, set unit_price and extended_price to null for THAT item rather than borrowing \
+the price from a neighboring row. Every line item must have its own price or explicitly null.
 
 Raw invoice text follows:
 """
@@ -139,8 +146,35 @@ means pounds. Extract the weight descriptor into "size" and set unit to a standa
 - PACK vs QUANTITY: "pack" is the number of sub-items per case (e.g., "6/1 GAL" means \
 pack=6, size="1", unit="GAL"). "quantity" is the number of cases/units ordered or shipped. \
 Do not confuse pack count with order quantity.
+- ROW ALIGNMENT: Each line item's prices MUST correspond to the SAME row as its description. \
+Invoices are tabular — carefully match each description to the price columns on the same row. \
+Never skip a row's price and shift subsequent prices down. If a row's price column is blank \
+or unreadable, set unit_price and extended_price to null for THAT item rather than borrowing \
+the price from a neighboring row. Every line item must have its own price or explicitly null.
 
 Raw invoice page text follows:
+"""
+
+REPAIR_PROMPT = """\
+You are an invoice data repair assistant. The original extraction produced line items \
+with possible price-row misalignment — some items have no prices while the invoice \
+total does not match the sum of extracted prices.
+
+Re-examine the raw invoice text below and correct EACH line item's unit_price and \
+extended_price. Rules:
+- Match each description to its price on the SAME row in the original text.
+- If a line item genuinely has no price on the invoice, set unit_price and extended_price to null.
+- extended_price = quantity × unit_price.
+- Do NOT invent prices. Only extract what appears in the original text.
+- Preserve all other fields (description, quantity, item_code, size, unit, tax_amount) unchanged.
+
+Invoice total (for reference): {total}
+
+Current extracted line items (JSON):
+{current_items}
+
+Raw invoice text:
+{raw_text}
 """
 
 CLASSIFICATION_PROMPT = """You are a product classification assistant. \
@@ -248,6 +282,10 @@ def _stub_extraction() -> ExtractionResult:
         document_type="invoice",
         is_invoice_confidence=0.95,
     )
+
+
+def _stub_repair(items: list[dict[str, Any]]) -> RepairResult:
+    return RepairResult(line_items=items, raw_response="{}")
 
 
 def _stub_classification(items: list[dict[str, Any]]) -> dict[str, str]:
@@ -492,6 +530,42 @@ class GeminiLlmExtractor:
 
         parsed = PageLineItemsSchema.model_validate_json(str(result))
         return [item.model_dump(exclude_none=True) for item in parsed.line_items]
+
+    async def repair_line_items(
+        self,
+        raw_text: str,
+        current_items: list[dict[str, Any]],
+        invoice_total: float | None,
+    ) -> RepairResult:
+        if self._test_mode:
+            logger.info("Test mode: returning stub repair")
+            return _stub_repair(current_items)
+
+        total_str = f"${invoice_total:,.2f}" if invoice_total is not None else "unknown"
+        prompt = REPAIR_PROMPT.format(
+            total=total_str,
+            current_items=json.dumps(current_items, indent=2),
+            raw_text=raw_text,
+        )
+
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                result = await self._call_gemini(prompt, PageLineItemsSchema)
+
+        if isinstance(result, PageLineItemsSchema):
+            items = [item.model_dump(exclude_none=True) for item in result.line_items]
+        else:
+            parsed_schema = PageLineItemsSchema.model_validate_json(str(result))
+            items = [
+                item.model_dump(exclude_none=True) for item in parsed_schema.line_items
+            ]
+
+        logger.info(
+            "Repair returned %d line items (original: %d)",
+            len(items),
+            len(current_items),
+        )
+        return RepairResult(line_items=items, raw_response="[repair]")
 
     @staticmethod
     def _schema_to_result(parsed: InvoiceExtractionSchema) -> ExtractionResult:
