@@ -459,3 +459,54 @@ class TestHealthEndpointE2E:
         response = await client.get("/health")
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
+
+
+class TestPipelineStageNames:
+    """Guard against DB CHECK constraint violations.
+
+    The invoices.processing_stage column has a CHECK constraint that only
+    allows a fixed set of values (see migration 0015).  If a new step is
+    added with a stage_name not in that set, the pipeline will crash at
+    runtime even though all unit tests pass (because repos are mocked).
+    """
+
+    # Must match the CHECK constraint in the latest migration.
+    ALLOWED_STAGES = frozenset({
+        "rotate_pdf",
+        "ocr",
+        "extraction",
+        "verification",
+        "duplicate_check",
+        "validation",
+        "repair_pricing",
+        "classification",
+    })
+
+    def test_all_step_stage_names_are_in_db_constraint(self) -> None:
+        """Every pipeline step's stage_name must be in the DB allowlist."""
+        from src.pipeline.steps.classify import ClassifyStep
+        from src.pipeline.steps.duplicate_check import DuplicateCheckStep
+        from src.pipeline.steps.extract import ExtractStep
+        from src.pipeline.steps.ocr import OcrStep
+        from src.pipeline.steps.repair_pricing import RepairPricingStep
+        from src.pipeline.steps.rotate_pdf import RotatePdfStep
+        from src.pipeline.steps.validate import ValidateStep
+        from src.pipeline.steps.verify_document import VerifyDocumentStep
+
+        step_classes = [
+            RotatePdfStep,
+            OcrStep,
+            ExtractStep,
+            VerifyDocumentStep,
+            DuplicateCheckStep,
+            ValidateStep,
+            RepairPricingStep,
+            ClassifyStep,
+        ]
+
+        for step_cls in step_classes:
+            assert step_cls.stage_name in self.ALLOWED_STAGES, (
+                f"{step_cls.__name__}.stage_name = {step_cls.stage_name!r} "
+                f"is not in the DB CHECK constraint. "
+                f"Add it to migration 0015 and update this test."
+            )
