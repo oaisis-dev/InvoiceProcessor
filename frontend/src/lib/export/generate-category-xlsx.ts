@@ -337,6 +337,85 @@ export async function generateCategoryXlsx(
     col.width = Math.min(maxLen + 2, 40);
   });
 
+  // =========================================================================
+  // "Category Metadata" sheet — unique items per category with counts
+  // =========================================================================
+
+  const metaSheet = workbook.addWorksheet("Category Metadata");
+
+  // Title row
+  const metaTitleRow = metaSheet.addRow(["Category Metadata"]);
+  metaTitleRow.getCell(1).font = { bold: true, size: 16 };
+
+  // Subtitle row (reuses same filter summary)
+  const metaSubtitleRow = metaSheet.addRow([subtitle]);
+  metaSubtitleRow.getCell(1).font = { size: 10, color: { argb: "6B7280" } };
+
+  // Empty separator
+  metaSheet.addRow([]);
+
+  // Freeze title/subtitle/separator
+  metaSheet.views = [{ state: "frozen" as const, ySplit: 3, xSplit: 0 }];
+
+  // Column headers
+  const META_COLUMNS = ["Category", "Item Code", "Description", "Occurrences"];
+  const metaHeaderRow = metaSheet.addRow(META_COLUMNS);
+  metaHeaderRow.eachCell((cell) => {
+    cell.font = BOLD;
+    cell.fill = HEADER_FILL;
+    cell.border = THIN_BORDER;
+  });
+  metaHeaderRow.getCell(4).alignment = RIGHT_ALIGN;
+
+  // Data rows — deduplicated items per category
+  for (const category of sortedCategories) {
+    const items = grouped.get(category)!;
+
+    // Aggregate unique items by (item_code, description)
+    const uniqueItems = new Map<
+      string,
+      { itemCode: string; description: string; count: number }
+    >();
+    for (const item of items) {
+      const code = item.item_code ?? "";
+      const desc = item.description ?? "";
+      const key = `${code}\0${desc}`;
+      const existing = uniqueItems.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        uniqueItems.set(key, { itemCode: code, description: desc, count: 1 });
+      }
+    }
+
+    // Sort by item_code then description
+    const sortedItems = [...uniqueItems.values()].sort((a, b) => {
+      const codeCmp = a.itemCode.localeCompare(b.itemCode);
+      if (codeCmp !== 0) return codeCmp;
+      return a.description.localeCompare(b.description);
+    });
+
+    for (const entry of sortedItems) {
+      const row = metaSheet.addRow([
+        category,
+        entry.itemCode,
+        entry.description,
+        entry.count,
+      ]);
+      row.getCell(4).alignment = RIGHT_ALIGN;
+    }
+  }
+
+  // Auto-width for metadata columns
+  metaSheet.columns.forEach((col) => {
+    let maxLen = 10;
+    col.eachCell?.({ includeEmpty: false }, (cell) => {
+      const len = String(cell.value ?? "").length;
+      if (len > maxLen) maxLen = len;
+    });
+    col.width = Math.min(maxLen + 2, 40);
+  });
+
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);
 }

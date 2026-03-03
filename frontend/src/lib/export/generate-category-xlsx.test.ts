@@ -259,3 +259,167 @@ describe("generateCategoryXlsx", () => {
     expect(grandRow!.getCell(11).value).toBe(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Category Metadata sheet
+// ---------------------------------------------------------------------------
+
+function getMetaSheet(wb: ExcelJS.Workbook) {
+  return wb.getWorksheet("Category Metadata")!;
+}
+
+async function generateMeta(
+  inv = invoices,
+  items = lineItems,
+  f = filters,
+  at = generatedAt,
+) {
+  const buffer = await generateCategoryXlsx(inv, items, f, at);
+  return getMetaSheet(await loadWorkbook(buffer));
+}
+
+describe("Category Metadata sheet", () => {
+  // ---- Structure ----
+
+  it("exists in the workbook", async () => {
+    const buffer = await generateCategoryXlsx(invoices, lineItems, filters, generatedAt);
+    const wb = await loadWorkbook(buffer);
+    expect(wb.getWorksheet("Category Metadata")).toBeDefined();
+  });
+
+  it("has title, subtitle, and separator in first 3 rows", async () => {
+    const sheet = await generateMeta();
+    expect(sheet.getRow(1).getCell(1).value).toBe("Category Metadata");
+    expect(String(sheet.getRow(2).getCell(1).value)).toContain("Generated:");
+  });
+
+  it("freezes the top 3 rows", async () => {
+    const sheet = await generateMeta();
+    const view = sheet.views[0];
+    expect(view?.state).toBe("frozen");
+    expect(view?.ySplit).toBe(3);
+  });
+
+  // ---- Column headers ----
+
+  it("has 4 column headers in row 4", async () => {
+    const sheet = await generateMeta();
+    const headerRow = sheet.getRow(4);
+    expect(headerRow.getCell(1).value).toBe("Category");
+    expect(headerRow.getCell(2).value).toBe("Item Code");
+    expect(headerRow.getCell(3).value).toBe("Description");
+    expect(headerRow.getCell(4).value).toBe("Occurrences");
+  });
+
+  it("applies header fill and bold to column headers", async () => {
+    const sheet = await generateMeta();
+    const headerRow = sheet.getRow(4);
+    expect(headerRow.getCell(1).font?.bold).toBe(true);
+    const fill = headerRow.getCell(1).fill as ExcelJS.FillPattern;
+    expect(fill.fgColor?.argb).toBe("F3F4F6");
+  });
+
+  it("right-aligns the Occurrences header", async () => {
+    const sheet = await generateMeta();
+    expect(sheet.getRow(4).getCell(4).alignment?.horizontal).toBe("right");
+  });
+
+  // ---- Data content ----
+
+  it("lists unique items per category with occurrence counts", async () => {
+    const sheet = await generateMeta();
+    // Food: X1/Product A (1), Y1/Product B (1)
+    // Supplies: ""/Cleaning Supply (1)
+    const row5 = sheet.getRow(5);
+    expect(row5.getCell(1).value).toBe("Food");
+    expect(row5.getCell(2).value).toBe("X1");
+    expect(row5.getCell(3).value).toBe("Product A");
+    expect(row5.getCell(4).value).toBe(1);
+
+    const row6 = sheet.getRow(6);
+    expect(row6.getCell(1).value).toBe("Food");
+    expect(row6.getCell(2).value).toBe("Y1");
+    expect(row6.getCell(3).value).toBe("Product B");
+    expect(row6.getCell(4).value).toBe(1);
+
+    const row7 = sheet.getRow(7);
+    expect(row7.getCell(1).value).toBe("Supplies");
+    expect(row7.getCell(2).value).toBe("");
+    expect(row7.getCell(3).value).toBe("Cleaning Supply");
+    expect(row7.getCell(4).value).toBe(1);
+  });
+
+  it("right-aligns Occurrences values in data rows", async () => {
+    const sheet = await generateMeta();
+    expect(sheet.getRow(5).getCell(4).alignment?.horizontal).toBe("right");
+  });
+
+  // ---- Aggregation ----
+
+  it("aggregates duplicate items within a category", async () => {
+    const dupeItems: CategoryExportLineItem[] = [
+      ...lineItems,
+      {
+        invoice_id: "inv-2",
+        item_code: "X1",
+        description: "Product A",
+        quantity: 3,
+        size: null,
+        unit: "EA",
+        unit_price: 10.0,
+        extended_price: 30.0,
+        tax_amount: 2.55,
+        category: "Food",
+        account: 5000,
+        sub_account: null,
+      },
+    ];
+    const sheet = await generateMeta(invoices, dupeItems);
+    // Food: X1/Product A should have count=2
+    const row5 = sheet.getRow(5);
+    expect(row5.getCell(2).value).toBe("X1");
+    expect(row5.getCell(4).value).toBe(2);
+  });
+
+  // ---- Sorting ----
+
+  it("sorts categories alphabetically with Uncategorized last", async () => {
+    const itemsWithUncat: CategoryExportLineItem[] = [
+      ...lineItems,
+      {
+        invoice_id: "inv-1",
+        item_code: "Z1",
+        description: "Misc Item",
+        quantity: 1,
+        size: null,
+        unit: null,
+        unit_price: 5.0,
+        extended_price: 5.0,
+        tax_amount: null,
+        category: null,
+        account: null,
+        sub_account: null,
+      },
+    ];
+    const sheet = await generateMeta(invoices, itemsWithUncat);
+
+    const categories: string[] = [];
+    sheet.eachRow((row, rowNumber) => {
+      if (rowNumber <= 4) return;
+      const cat = String(row.getCell(1).value ?? "");
+      if (cat && !categories.includes(cat)) {
+        categories.push(cat);
+      }
+    });
+
+    expect(categories).toEqual(["Food", "Supplies", "Uncategorized"]);
+  });
+
+  // ---- Edge cases ----
+
+  it("handles empty line items", async () => {
+    const sheet = await generateMeta(invoices, []);
+    expect(sheet.getRow(4).getCell(1).value).toBe("Category");
+    expect(sheet.getRow(5).getCell(1).value).toBeNull();
+  });
+});
