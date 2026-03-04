@@ -249,6 +249,37 @@ class ExtractStep:
             if items_with_order:
                 self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
 
+            # Cross-validate line item totals against header total
+            items_sum = sum(
+                item["extended_price"]
+                for item in items_with_order
+                if item.get("extended_price") is not None
+            )
+            if total_amount is not None and items_sum > 0:
+                discrepancy = abs(total_amount - items_sum)
+                if discrepancy > 0.01 and discrepancy / max(total_amount, 0.01) > 0.10:
+                    extraction_confidence = "low"
+                    warning_msg = (
+                        f"Line items sum (${items_sum:,.2f}) differs from invoice total "
+                        f"(${total_amount:,.2f}) by ${discrepancy:,.2f} "
+                        f"— values may be inaccurate, please verify against original"
+                    )
+                    metadata.setdefault("extraction_warnings", []).append(warning_msg)
+                    logger.warning(
+                        "Invoice %s: %s", invoice.id, warning_msg,
+                    )
+                elif discrepancy > 0.01:
+                    extraction_confidence = "medium"
+                else:
+                    extraction_confidence = "high"
+                metadata["extraction_confidence"] = extraction_confidence
+                self._invoice_repo.update_metadata(
+                    invoice.id,
+                    {"extraction_confidence": extraction_confidence,
+                     **({"extraction_warnings": metadata["extraction_warnings"]}
+                        if "extraction_warnings" in metadata else {})},
+                )
+
         # Update in-memory record
         invoice.metadata = metadata
         invoice.vendor_name = vendor_name
@@ -256,9 +287,11 @@ class ExtractStep:
         invoice.total_amount = total_amount
 
         logger.info(
-            "Extraction complete for invoice %s: vendor=%s, %d line items",
+            "Extraction complete for invoice %s: vendor=%s, %d line items%s",
             invoice.id,
             vendor_name,
             len(result.line_items),
+            f", confidence={metadata['extraction_confidence']}"
+            if "extraction_confidence" in metadata else "",
         )
         return invoice
