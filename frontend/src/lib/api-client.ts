@@ -60,6 +60,7 @@ export type UploadResultItem = {
   filename?: string;
   fileId?: string;
   duplicateOf?: string;
+  duplicateUploadedAt?: string;
   invoiceId?: string | null;
   id?: string | null;
   file_id?: string | null;

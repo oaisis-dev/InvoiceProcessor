@@ -22,8 +22,14 @@ import { isTerminalStatus, resolveStatusProgress, stageDescriptions } from "@/li
 const MAX_FILES = 20;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_FILE_SIZE_LABEL = "10 MB";
-const ACCEPTED_MIME = "application/pdf";
-const ACCEPTED_EXT = ".pdf";
+const ACCEPTED_MIMES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/tiff",
+]);
+const ACCEPTED_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "tiff", "tif"]);
+const ACCEPTED_INPUT = ".pdf,.png,.jpg,.jpeg,.tiff,.tif";
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_FAILURES = 1;
 const MAX_POLL_CYCLES = 90;
@@ -50,6 +56,7 @@ type TrackedUpload = {
   status: TrackedUploadStatus;
   progress: number;
   processingStage?: ProcessingStage | null;
+  duplicateUploadedAt?: string;
   error?: string;
 };
 
@@ -64,9 +71,9 @@ function formatFileSize(bytes: number): string {
 }
 
 function validateFile(file: File): string | null {
-  const ext = file.name.toLowerCase().split(".").pop();
-  if (file.type !== ACCEPTED_MIME && ext !== "pdf") {
-    return `"${file.name}" is not a PDF file.`;
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  if (!ACCEPTED_MIMES.has(file.type) && !ACCEPTED_EXTENSIONS.has(ext)) {
+    return `"${file.name}" is not an accepted file type. Accepted: PDF, PNG, JPG, TIFF.`;
   }
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return `"${file.name}" exceeds ${MAX_FILE_SIZE_LABEL} (${formatFileSize(file.size)}).`;
@@ -226,6 +233,7 @@ export function UploadSection() {
           invoiceId,
           status,
           progress: resolveProgress(status),
+          ...(resolved?.duplicateUploadedAt ? { duplicateUploadedAt: resolved.duplicateUploadedAt } : {}),
           ...(error ? { error } : {}),
         };
       });
@@ -352,7 +360,7 @@ export function UploadSection() {
           Upload Invoices
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Upload PDF invoices for AI-powered processing and extraction
+          Upload invoices (PDF, PNG, JPG, TIFF) for AI-powered processing and extraction
         </p>
       </GlassCardHeader>
       <GlassCardContent className="px-8 pb-8">
@@ -377,10 +385,10 @@ export function UploadSection() {
             aria-hidden="true"
           />
           <p className="text-lg font-medium text-foreground">
-            Drop your PDF files here
+            Drop your files here
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            PDF files only, up to {MAX_FILES} files, max {MAX_FILE_SIZE_LABEL} each
+            PDF, PNG, JPG, or TIFF — up to {MAX_FILES} files, max {MAX_FILE_SIZE_LABEL} each
           </p>
           <Button
             type="button"
@@ -395,10 +403,10 @@ export function UploadSection() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept={ACCEPTED_EXT}
+            accept={ACCEPTED_INPUT}
             onChange={handleFileInputChange}
             className="hidden"
-            aria-label="Select PDF files to upload"
+            aria-label="Select files to upload"
           />
         </div>
 
@@ -510,6 +518,7 @@ export function UploadSection() {
                   status={item.status}
                   progress={item.progress}
                   error={item.error}
+                  duplicateUploadedAt={item.duplicateUploadedAt}
                   statusLabel={
                     item.status === "processing" && item.processingStage
                       ? stageDescriptions[item.processingStage]
