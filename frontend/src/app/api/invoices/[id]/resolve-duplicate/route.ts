@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   assertRole,
@@ -92,6 +93,9 @@ export async function PATCH(
       previous_duplicate_status: invoice.duplicate_status,
     },
   });
+
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   return NextResponse.json({ success: true });
 }
