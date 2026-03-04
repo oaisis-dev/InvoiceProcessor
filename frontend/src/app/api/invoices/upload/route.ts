@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   forbiddenResponse,
@@ -291,6 +292,11 @@ export async function POST(request: NextRequest) {
       { error: "All uploads failed", results },
       { status: 500 }
     );
+  }
+
+  if (createdIds.length > 0) {
+    revalidatePath("/invoices");
+    revalidatePath("/");
   }
 
   const responseStatus = createdIds.length > 0 ? 201 : 200;
