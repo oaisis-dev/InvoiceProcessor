@@ -3,6 +3,7 @@ import {
   resolveExportDestination,
 } from "@/lib/settings/export-routing";
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   assertRole,
@@ -152,6 +153,9 @@ export async function POST(
       destination_source: destinationResolution.source,
     },
   });
+
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   // ---------- Generate Excel file -----------
   const safeNumber = (invoice.invoice_number ?? id).replace(/[^a-zA-Z0-9._-]/g, "_");

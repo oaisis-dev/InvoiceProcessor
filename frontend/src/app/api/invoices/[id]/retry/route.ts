@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 import {
   assertLocationAccess,
@@ -114,6 +115,9 @@ export async function POST(
       { status: 500 }
     );
   }
+
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   return NextResponse.json({ status: "queued", attempt: nextAttempt });
 }
