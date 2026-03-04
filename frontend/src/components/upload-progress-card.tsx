@@ -19,6 +19,8 @@ export interface UploadProgressCardProps {
   progress: number;
   error?: string;
   statusLabel?: string;
+  /** ISO timestamp of the original upload, shown for skipped duplicates */
+  duplicateUploadedAt?: string;
   className?: string;
 }
 
@@ -77,12 +79,25 @@ const stateConfig: Record<
   },
 };
 
+function formatUploadDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export function UploadProgressCard({
   filename,
   status,
   progress,
   error,
   statusLabel,
+  duplicateUploadedAt,
   className,
 }: UploadProgressCardProps) {
   const visualState = mapStatusToVisual(status);
@@ -94,7 +109,9 @@ export function UploadProgressCard({
     ?? (status === "uploading"
       ? "Uploading"
       : status === "skipped_duplicate"
-        ? "Skipped Duplicate"
+        ? (duplicateUploadedAt
+          ? `Already uploaded on ${formatUploadDate(duplicateUploadedAt)}`
+          : "Skipped Duplicate")
       : visualState === "completed"
         ? "Completed"
         : formatStatusLabel(status));
