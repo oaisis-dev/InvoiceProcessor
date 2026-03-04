@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   assertRole,
@@ -87,6 +88,9 @@ export async function POST(
       approved_at: now,
     },
   });
+
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   return NextResponse.json(updated);
 }

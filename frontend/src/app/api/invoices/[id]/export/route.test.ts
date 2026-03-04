@@ -12,6 +12,10 @@ vi.mock("@/lib/audit-log", () => ({
   writeAuditLog: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+}));
+
 import {
   assertLocationAccess,
   assertRole,

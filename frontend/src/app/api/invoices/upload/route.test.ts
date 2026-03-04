@@ -13,6 +13,10 @@ vi.mock("@/lib/audit-log", () => ({
   writeAuditLog: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+}));
+
 vi.mock("@/lib/gcp/storage", () => ({
   uploadToGcs: vi.fn(),
 }));
