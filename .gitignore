@@ -68,4 +68,4 @@ Thumbs.db
 *.xlsx
 
 
-sample_invoices/workers/.venv
+sample_invoices/
