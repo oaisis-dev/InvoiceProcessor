@@ -251,9 +251,12 @@ class ExtractStep:
 
             # Cross-validate line item totals against header total
             items_sum = sum(
-                item["extended_price"]
-                for item in items_with_order
-                if item.get("extended_price") is not None
+                (
+                    float(item["extended_price"])  # type: ignore[arg-type]
+                    for item in items_with_order
+                    if item.get("extended_price") is not None
+                ),
+                0.0,
             )
             if total_amount is not None and items_sum > 0:
                 discrepancy = abs(total_amount - items_sum)
