@@ -1,11 +1,6 @@
 "use client";
 
-import { Search, Bell } from "lucide-react";
-import { motion } from "motion/react";
 import { UserButton } from "@clerk/nextjs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { motionTransitions } from "@/components/ui/motion-primitives";
 
 interface AppHeaderProps {
   title: string;
