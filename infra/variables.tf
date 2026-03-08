@@ -107,3 +107,35 @@ variable "supabase_anon_key" {
   description = "Supabase anon key (used by frontend server + client)"
   type        = string
 }
+
+# --- Stripe (billing + webhooks) ---
+
+variable "stripe_secret_key" {
+  description = "Stripe secret key"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "stripe_webhook_secret" {
+  description = "Stripe webhook signing secret"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# --- Telegram (alerting) ---
+
+variable "telegram_bot_token" {
+  description = "Telegram bot token for ops alerting"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "telegram_chat_id" {
+  description = "Telegram chat ID for ops alert channel"
+  type        = string
+  sensitive   = true
+  default     = ""
+}

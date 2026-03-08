@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     email_intake_location_id: str = ""
     email_intake_dedupe_window_hours: int = 72
 
+    # Stripe (billing + webhooks)
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+
+    # Telegram alerting
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    telegram_alerting_enabled: bool = False
+
     # Worker config
     invoice_test_mode: bool = False
     log_level: str = "INFO"

@@ -13,3 +13,11 @@ gemini_api_key            = "AIza..."
 email_user                = "invoices@example.com"
 email_pass                = "xxxx xxxx xxxx xxxx"
 email_intake_org_id       = "00000000-0000-0000-0000-000000000001"
+
+# Stripe
+stripe_secret_key         = "sk_test_..."
+stripe_webhook_secret     = "whsec_..."
+
+# Telegram alerting
+telegram_bot_token        = "123456:ABC-DEF..."
+telegram_chat_id          = "-1001234567890"
