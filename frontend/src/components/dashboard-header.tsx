@@ -8,6 +8,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/invoices": { title: "Invoices", subtitle: "View and manage all invoices" },
   "/upload": { title: "Upload", subtitle: "Upload new invoices for processing" },
   "/history": { title: "History", subtitle: "View processing history and logs" },
+  "/sales-hub": { title: "Sales Hub", subtitle: "Content, leads, emails, and pipeline" },
   "/settings": { title: "Settings", subtitle: "Configure your preferences" },
   "/settings/vendor-rules": { title: "Vendor Rules", subtitle: "Configure vendor-specific extraction rules" },
   "/settings/notifications": { title: "Notifications", subtitle: "Manage notification preferences" },

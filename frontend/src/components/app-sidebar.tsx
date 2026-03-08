@@ -12,6 +12,7 @@ import {
   Settings,
   PanelLeftClose,
   FileStack,
+  Rocket,
 } from "lucide-react";
 import {
   Sidebar,
@@ -44,6 +45,7 @@ const navItems: NavItem[] = [
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
+  { title: "Sales Hub", href: "/sales-hub", icon: Rocket },
   { title: "Excel Connections", href: "/excel", icon: Table2, disabled: true },
   { title: "History", href: "/history", icon: Clock },
   { title: "Settings", href: "/settings", icon: Settings },
