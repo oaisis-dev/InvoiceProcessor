@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 
 from src.adapters.gcs_storage import GcsFileStorage
+from src.revenue.endpoints import router as revenue_router
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
 from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
 from src.config import get_settings
@@ -49,6 +50,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Invoice Processing Worker", version="0.1.0", lifespan=lifespan)
+app.include_router(revenue_router)
 
 
 def _build_pipeline(settings: Any) -> InvoicePipeline:
