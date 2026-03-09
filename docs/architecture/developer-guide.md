@@ -400,7 +400,7 @@ curl -X POST http://localhost:8000/process \
 
 2. Create an invoice record in Supabase:
    ```sql
-   INSERT INTO invoices (id, org_id, location_id, status, original_filename, gcs_path, uploaded_at)
+   INSERT INTO invoices (id, org_id, location_id, status, original_filename, stored_path, uploaded_at)
    VALUES (
      gen_random_uuid(),
      'your-org-uuid',

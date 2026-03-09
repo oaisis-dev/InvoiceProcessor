@@ -1118,6 +1118,7 @@ Defined in `workers/src/domain/enums.py` -> `ProcessingStage`:
 | `duplicate_check` | Vendor + invoice number matching |
 | `validation` | Totals and field validation |
 | `classification` | GL category and account assignment |
+| `repair_pricing` | Price repair and correction |
 
 ### Processing Job Statuses
 

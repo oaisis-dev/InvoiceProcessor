@@ -756,7 +756,7 @@ The system implements multiple layers of security to prevent cross-tenant data a
 
 ### Admin Client Usage
 
-The admin Supabase client (service role key, bypasses RLS) is used in exactly two contexts:
+The admin Supabase client (service role key, bypasses RLS) is used in exactly three contexts:
 
 1. **Clerk webhook handler** (`frontend/src/app/api/webhooks/clerk/route.ts`): Must update user records without a user session context since the webhook is triggered by Clerk, not by a logged-in user.
 
