@@ -284,9 +284,11 @@ export async function PUT(
       .from("invoices")
       .update({ has_total_mismatch: hasMismatch })
       .eq("id", id);
-    // Purge cached invoices list so the mismatch badge reflects the new state
-    revalidatePath("/invoices");
   }
+
+  // Purge cached pages so dashboard counts and invoices list stay current
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   // Reshape joined line items to match the expected `line_items` key
   const { invoice_line_items, ...invoice } = updatedRecord;
@@ -365,6 +367,9 @@ export async function DELETE(
       { status: 500 }
     );
   }
+
+  revalidatePath("/invoices");
+  revalidatePath("/");
 
   return NextResponse.json({ success: true });
 }

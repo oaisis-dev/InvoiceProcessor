@@ -307,9 +307,9 @@ class ExtractStep:
         if result.extraction_trace:
             metadata["extraction_trace"] = result.extraction_trace
 
+        items_with_order: list[dict[str, object]] = []
         # Persist line items (normalise LLM key names first)
         if result.line_items:
-            items_with_order: list[dict[str, object]] = []
             dropped = 0
             for raw_item in result.line_items:
                 item = _normalise_line_item(raw_item)
@@ -359,6 +359,44 @@ class ExtractStep:
             if items_with_order:
                 self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
 
+        # Cross-validate line item totals against header total (advisory signal)
+        if items_with_order:
+            items_sum = sum(
+                (
+                    float(item["extended_price"])  # type: ignore[arg-type]
+                    for item in items_with_order
+                    if item.get("extended_price") is not None
+                ),
+                0.0,
+            )
+            if total_amount is not None and items_sum > 0:
+                discrepancy = abs(total_amount - items_sum)
+                if discrepancy > 0.01 and discrepancy / max(total_amount, 0.01) > 0.10:
+                    extraction_confidence = "low"
+                    warning_msg = (
+                        f"Line items sum (${items_sum:,.2f}) differs from invoice total "
+                        f"(${total_amount:,.2f}) by ${discrepancy:,.2f} "
+                        f"— values may be inaccurate, please verify against original"
+                    )
+                    metadata.setdefault("extraction_warnings", []).append(warning_msg)
+                    logger.warning("Invoice %s: %s", invoice.id, warning_msg)
+                elif discrepancy > 0.01:
+                    extraction_confidence = "medium"
+                else:
+                    extraction_confidence = "high"
+                metadata["extraction_confidence"] = extraction_confidence
+                self._invoice_repo.update_metadata(
+                    invoice.id,
+                    {
+                        "extraction_confidence": extraction_confidence,
+                        **(
+                            {"extraction_warnings": metadata["extraction_warnings"]}
+                            if "extraction_warnings" in metadata
+                            else {}
+                        ),
+                    },
+                )
+
         total_confidence = header_numeric_conf.get("total")
         merged_confidence_scores = dict(invoice.confidence_scores or {})
         if total_confidence is not None:
@@ -384,9 +422,11 @@ class ExtractStep:
         invoice.confidence_scores = confidence_scores
 
         logger.info(
-            "Extraction complete for invoice %s: vendor=%s, %d line items",
+            "Extraction complete for invoice %s: vendor=%s, %d line items%s",
             invoice.id,
             vendor_name,
             len(result.line_items),
+            f", confidence={metadata['extraction_confidence']}"
+            if "extraction_confidence" in metadata else "",
         )
         return invoice

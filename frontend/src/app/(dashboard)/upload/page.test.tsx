@@ -42,14 +42,14 @@ describe("UploadSection", () => {
     it("renders drop zone with descriptive text", () => {
       render(<UploadSection />);
       expect(
-        screen.getByText("Drop your PDF files here")
+        screen.getByText("Drop your files here")
       ).toBeInTheDocument();
     });
 
     it("renders supported formats text", () => {
       render(<UploadSection />);
       expect(
-        screen.getByText(/PDF files only/i)
+        screen.getByText(/PDF, PNG, JPG, or TIFF/i)
       ).toBeInTheDocument();
     });
 
@@ -60,13 +60,13 @@ describe("UploadSection", () => {
       ).toBeInTheDocument();
     });
 
-    it("has a hidden file input accepting .pdf", () => {
+    it("has a hidden file input accepting multiple formats", () => {
       const { container } = render(<UploadSection />);
       const fileInput = container.querySelector(
         "input[type='file']"
       ) as HTMLInputElement;
       expect(fileInput).toBeTruthy();
-      expect(fileInput.accept).toBe(".pdf");
+      expect(fileInput.accept).toBe(".pdf,.png,.jpg,.jpeg,.tiff,.tif");
     });
 
     it("renders an upload icon (Lucide Upload)", () => {
@@ -175,7 +175,7 @@ describe("UploadSection", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/not a PDF/i)
+          screen.getByText(/not an accepted file type/i)
         ).toBeInTheDocument();
       });
     });

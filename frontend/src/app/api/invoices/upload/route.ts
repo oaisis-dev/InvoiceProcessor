@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   assertLocationAccess,
   forbiddenResponse,
@@ -12,6 +13,12 @@ import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 const DEDUPE_WINDOW_HOURS = 72;
+const ACCEPTED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/tiff",
+]);
 
 type UploadResultItem = {
   fileName: string;
@@ -19,6 +26,7 @@ type UploadResultItem = {
   invoiceId?: string;
   status: "queued" | "failed" | "skipped_duplicate";
   duplicateOf?: string;
+  duplicateUploadedAt?: string;
   error?: string;
 };
 
@@ -65,9 +73,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (entry.type !== "application/pdf") {
+    if (!ACCEPTED_MIME_TYPES.has(entry.type)) {
       return NextResponse.json(
-        { error: `File "${entry.name}" is not a PDF` },
+        { error: `File "${entry.name}" is not an accepted type. Accepted: PDF, PNG, JPG, TIFF` },
         { status: 400 }
       );
     }
@@ -120,7 +128,7 @@ export async function POST(request: NextRequest) {
     const { data: duplicateRows, error: duplicateLookupError } =
       await context.supabase
         .from("invoices")
-        .select("id")
+        .select("id, uploaded_at")
         .eq("org_id", context.orgId)
         .eq("location_id", targetLocationId)
         .eq("file_hash", fileHash)
@@ -146,6 +154,7 @@ export async function POST(request: NextRequest) {
         fileId: clientFileId,
         status: "skipped_duplicate",
         duplicateOf,
+        duplicateUploadedAt: duplicateRows[0]?.uploaded_at,
       });
 
       await writeAuditLog({
@@ -170,7 +179,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Upload PDF to GCS
     try {
-      await uploadToGcs(storedPath, fileBuffer, "application/pdf");
+      await uploadToGcs(storedPath, fileBuffer, file.type || "application/octet-stream");
     } catch (err) {
       results.push({
         fileName: file.name,
@@ -291,6 +300,11 @@ export async function POST(request: NextRequest) {
       { error: "All uploads failed", results },
       { status: 500 }
     );
+  }
+
+  if (createdIds.length > 0) {
+    revalidatePath("/invoices");
+    revalidatePath("/");
   }
 
   const responseStatus = createdIds.length > 0 ? 201 : 200;

@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { PdfViewer } from "@/components/pdf-viewer";
+import { DocumentViewer } from "@/components/document-viewer";
 import { InvoiceMetadataForm } from "@/components/invoice-metadata-form";
 import { LineItemsTable } from "@/components/line-items-table";
 import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
@@ -20,10 +20,12 @@ import { updateInvoice } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Save } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
+import type { DocumentKind } from "@/lib/document-kind";
 
 interface InvoiceReviewClientProps {
   invoice: InvoiceWithLineItems;
-  pdfUrl: string | null;
+  documentUrl: string | null;
+  documentKind: DocumentKind;
 }
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
@@ -34,7 +36,11 @@ type Recommendation = {
   field?: string;
 };
 
-export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: InvoiceReviewClientProps) {
+export function InvoiceReviewClient({
+  invoice: initialInvoice,
+  documentUrl,
+  documentKind,
+}: InvoiceReviewClientProps) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -329,9 +335,9 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
 
       {/* Side-by-side layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Left: PDF viewer with sticky positioning */}
+        {/* Left: document viewer with sticky positioning */}
         <div className="lg:sticky lg:top-6 lg:self-start">
-          <PdfViewer fileUrl={pdfUrl} />
+          <DocumentViewer documentUrl={documentUrl} documentKind={documentKind} />
         </div>
 
         {/* Right: processing state OR metadata + line items */}

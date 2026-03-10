@@ -1,11 +1,6 @@
 "use client";
 
-import { Search, Bell } from "lucide-react";
-import { motion } from "motion/react";
 import { UserButton } from "@clerk/nextjs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { motionTransitions } from "@/components/ui/motion-primitives";
 
 interface AppHeaderProps {
   title: string;
@@ -25,6 +20,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
       </div>
 
       <div className="flex items-center gap-3">
+        {/* TODO: Uncomment when search feature is implemented
         <div className="relative">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
@@ -41,7 +37,9 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             className="h-9 w-64 border-white/30 bg-white/50 pl-10 pr-3 text-[14px] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
           />
         </div>
+        */}
 
+        {/* TODO: Uncomment when notifications feature is implemented
         <motion.div
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.98 }}
@@ -62,6 +60,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             />
           </Button>
         </motion.div>
+        */}
 
         <UserButton
           appearance={{

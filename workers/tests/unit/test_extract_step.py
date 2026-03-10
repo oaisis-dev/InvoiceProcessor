@@ -87,31 +87,29 @@ class TestExtractStep:
 
         await step.execute(invoice)
 
-        invoice_repo.store_extraction_results.assert_called_once_with(
-            invoice_id="inv-001",
-            metadata={
-                "Invoice Information": {
-                    "number": "INV-123",
-                    "date": "2025-01-01",
-                    "total": "1,250.00",
-                },
-                "Vendor Information": {"name": "Acme Corp"},
-                "Customer Information": {"name": "Test Customer"},
-                "document_type": "invoice",
-                "is_invoice_confidence": 1.0,
-                "detected_currency": None,
-                "numeric_confidence": {
-                    "header": {},
-                    "line_items": [],
-                },
-                "recommendations": [],
-            },
-            vendor_name="Acme Corp",
-            invoice_number="INV-123",
-            invoice_date="2025-01-01",
-            total_amount=1250.00,
-            confidence_scores=None,
-        )
+        call_kwargs = invoice_repo.store_extraction_results.call_args[1]
+        assert call_kwargs["invoice_id"] == "inv-001"
+        assert call_kwargs["vendor_name"] == "Acme Corp"
+        assert call_kwargs["invoice_number"] == "INV-123"
+        assert call_kwargs["invoice_date"] == "2025-01-01"
+        assert call_kwargs["total_amount"] == 1250.00
+        assert call_kwargs["confidence_scores"] is None
+        stored_meta = call_kwargs["metadata"]
+        assert stored_meta["Invoice Information"] == {
+            "number": "INV-123",
+            "date": "2025-01-01",
+            "total": "1,250.00",
+        }
+        assert stored_meta["Vendor Information"] == {"name": "Acme Corp"}
+        assert stored_meta["Customer Information"] == {"name": "Test Customer"}
+        assert stored_meta["document_type"] == "invoice"
+        assert stored_meta["is_invoice_confidence"] == 1.0
+        assert stored_meta["detected_currency"] is None
+        assert stored_meta["numeric_confidence"] == {
+            "header": {},
+            "line_items": [],
+        }
+        assert stored_meta["recommendations"] == []
 
     @pytest.mark.asyncio
     async def test_persists_line_items_with_sort_order(self) -> None:
@@ -599,6 +597,93 @@ class TestCrossCheckPricing:
         result = _cross_check_pricing(item)
         assert result.get("unit_price") is None
         assert result["extended_price"] == 50.00
+
+
+class TestExtractionConfidenceCrossValidation:
+    """Tests for cross-validation between line item sum and header total."""
+
+    @pytest.mark.asyncio
+    async def test_high_confidence_when_sum_matches_total(self) -> None:
+        """Items sum matches total within $0.01 -> extraction_confidence = 'high'."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$125.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+                {"description": "Widget B", "extended_price": 75.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "high"
+        assert "extraction_warnings" not in updated.metadata
+        invoice_repo.update_metadata.assert_called_once()
+        call_args = invoice_repo.update_metadata.call_args[0]
+        assert call_args[1]["extraction_confidence"] == "high"
+
+    @pytest.mark.asyncio
+    async def test_low_confidence_when_sum_diverges_over_10_pct(self) -> None:
+        """Items sum diverges >10% from total -> extraction_confidence = 'low' + warning."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$1000.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 400.00},
+                {"description": "Widget B", "extended_price": 100.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "low"
+        assert len(updated.metadata["extraction_warnings"]) == 1
+        warning = updated.metadata["extraction_warnings"][0]
+        assert "$500.00" in warning
+        assert "$1,000.00" in warning
+        assert "please verify against original" in warning
+
+    @pytest.mark.asyncio
+    async def test_medium_confidence_when_small_discrepancy(self) -> None:
+        """1-10% divergence -> extraction_confidence = 'medium'."""
+        # total = 100, items sum = 95 => discrepancy = 5, 5/100 = 5% (within 10%)
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$100.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+                {"description": "Widget B", "extended_price": 45.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "medium"
+        assert "extraction_warnings" not in updated.metadata
+
+    @pytest.mark.asyncio
+    async def test_no_confidence_when_total_is_none(self) -> None:
+        """No total -> no extraction_confidence key in metadata."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert "extraction_confidence" not in updated.metadata
+        invoice_repo.update_metadata.assert_not_called()
 
 
 class TestNormalisationIntegration:
