@@ -7,6 +7,7 @@ from src.adapters.gemini_llm import (
     _stub_classification,
     _stub_extraction,
 )
+from src.ports.llm import HeaderExtractionSchema
 
 
 class TestGeminiLlmExtractorTestMode:
@@ -110,3 +111,51 @@ class TestStubFunctions:
         items = [{"description": "A"}, {"description": "B"}]
         result = _stub_classification(items)
         assert result == {"ITEM-1": "COS-OTHER", "ITEM-2": "COS-OTHER"}
+
+
+class TestBatchedExtractionMerge:
+    def test_merge_page_headers_prefers_first_identity_last_financial(self) -> None:
+        headers = [
+            HeaderExtractionSchema(
+                invoice_information={
+                    "number": "INV-1",
+                    "date": "2026-02-01",
+                    "subtotal": "100.00",
+                },
+                vendor_information={"name": "Cisco"},
+                customer_information={"name": "Store A"},
+                document_classification={
+                    "document_type": "invoice",
+                    "is_invoice_confidence": 0.95,
+                },
+                numeric_confidence={"subtotal": 0.8, "total": 0.75},
+            ),
+            HeaderExtractionSchema(
+                invoice_information={
+                    "number": "INV-1-PAGE2",
+                    "subtotal": "120.00",
+                    "total": "126.92",
+                },
+                vendor_information={"name": "Cisco Updated"},
+                customer_information={"name": "Store A Updated"},
+                document_classification={
+                    "document_type": "invoice",
+                    "is_invoice_confidence": 0.9,
+                },
+                numeric_confidence={"subtotal": 0.86, "total": 0.88},
+            ),
+        ]
+
+        merged = GeminiLlmExtractor._merge_page_headers(headers)
+        info = merged.invoice_information.model_dump(exclude_none=True)
+        vendor = merged.vendor_information.model_dump(exclude_none=True)
+        customer = merged.customer_information.model_dump(exclude_none=True)
+        numeric = merged.numeric_confidence.model_dump(exclude_none=True)  # type: ignore[union-attr]
+
+        assert info["number"] == "INV-1"
+        assert info["subtotal"] == "120.00"
+        assert info["total"] == "126.92"
+        assert vendor["name"] == "Cisco"
+        assert customer["name"] == "Store A"
+        assert numeric["subtotal"] == 0.86
+        assert numeric["total"] == 0.88

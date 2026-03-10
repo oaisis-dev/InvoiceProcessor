@@ -90,7 +90,7 @@ class TestShouldRun:
         assert await step.should_run(invoice) is True
 
     @pytest.mark.asyncio
-    async def test_should_run_false_when_no_price_shift(self) -> None:
+    async def test_should_run_true_when_total_mismatch_detected(self) -> None:
         extractor, invoice_repo, line_item_repo = _make_deps()
         step = RepairPricingStep(extractor, invoice_repo, line_item_repo)
         invoice = _make_invoice(
@@ -100,13 +100,22 @@ class TestShouldRun:
                 ],
             }
         )
-        assert await step.should_run(invoice) is False
+        assert await step.should_run(invoice) is True
 
     @pytest.mark.asyncio
     async def test_should_run_false_when_no_recommendations(self) -> None:
         extractor, invoice_repo, line_item_repo = _make_deps()
         step = RepairPricingStep(extractor, invoice_repo, line_item_repo)
         invoice = _make_invoice(metadata={})
+        assert await step.should_run(invoice) is False
+
+    @pytest.mark.asyncio
+    async def test_should_run_false_without_price_shift_or_total_mismatch(self) -> None:
+        extractor, invoice_repo, line_item_repo = _make_deps()
+        step = RepairPricingStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            metadata={"recommendations": [{"type": "missing_field", "message": "x"}]}
+        )
         assert await step.should_run(invoice) is False
 
     @pytest.mark.asyncio

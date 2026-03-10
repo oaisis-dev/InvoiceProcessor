@@ -26,6 +26,8 @@ _FIELD_ALIASES: dict[str, str] = {
     "item_name": "description",
     "item_description": "description",
     "product_description": "description",
+    "qty_confidence": "quantity_confidence",
+    "price_confidence": "unit_price_confidence",
 }
 
 
@@ -33,6 +35,28 @@ _FIELD_ALIASES: dict[str, str] = {
 _POUND_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)\s*(?:#|LB|lb|Lb)$")
 
 _PRICE_TOLERANCE = 0.01  # $0.01
+_LOW_CONFIDENCE_THRESHOLD = 0.80
+_LINE_ITEM_KEYS = {
+    "quantity",
+    "size",
+    "unit",
+    "description",
+    "item_code",
+    "unit_price",
+    "extended_price",
+    "tax_amount",
+    "category",
+    "account",
+    "sub_account",
+    "extra",
+}
+_NUMERIC_CONFIDENCE_FIELDS = (
+    "quantity_confidence",
+    "unit_price_confidence",
+    "extended_price_confidence",
+    "tax_amount_confidence",
+)
+_HEADER_NUMERIC_FIELDS = ("subtotal", "tax", "freight", "shipping", "discount", "total")
 
 
 def _cross_check_pricing(item: dict[str, Any]) -> dict[str, Any]:
@@ -167,6 +191,38 @@ def _normalize_date(raw: str | None) -> str | None:
     return None
 
 
+def _is_non_empty(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    return True
+
+
+def _as_confidence(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return max(0.0, min(1.0, parsed))
+
+
+def _effective_confidence(ocr_confidence: float, llm_confidence: float | None) -> float | None:
+    if llm_confidence is None:
+        return None
+    return min(max(0.0, min(1.0, ocr_confidence)), llm_confidence)
+
+
+def _sanitise_line_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Keep only DB-backed keys before upsert."""
+    clean = {k: v for k, v in item.items() if k in _LINE_ITEM_KEYS}
+    if "extra" not in clean or not isinstance(clean.get("extra"), dict):
+        clean["extra"] = {}
+    return clean
+
+
 class ExtractStep:
     stage_name = "extraction"
     progress_weight = 20
@@ -191,6 +247,7 @@ class ExtractStep:
         result = await self._extractor.extract_invoice_data(
             invoice.raw_text, page_texts=invoice.page_texts or None
         )
+        ocr_confidence = _as_confidence((invoice.confidence_scores or {}).get("ocr")) or 1.0
 
         # Extract header fields
         vendor_name = result.vendor_info.get("name")
@@ -208,6 +265,31 @@ class ExtractStep:
             else:
                 logger.warning("Could not parse total amount: %s", total_str)
 
+        header_llm_conf = (result.numeric_confidence or {}).get("header", {})
+        header_numeric_conf: dict[str, float] = {}
+        recommendations: list[dict[str, Any]] = []
+        for field in _HEADER_NUMERIC_FIELDS:
+            llm_conf = _as_confidence(header_llm_conf.get(field))
+            effective = _effective_confidence(ocr_confidence, llm_conf)
+            if effective is None:
+                continue
+            header_numeric_conf[field] = round(effective, 4)
+            if effective < _LOW_CONFIDENCE_THRESHOLD:
+                recommendations.append(
+                    {
+                        "type": "low_confidence_value",
+                        "field": field,
+                        "confidence": round(effective, 4),
+                        "threshold": _LOW_CONFIDENCE_THRESHOLD,
+                        "message": (
+                            f"{field} may be inaccurate (confidence {effective:.0%}) — "
+                            "please verify against the original invoice."
+                        ),
+                    }
+                )
+
+        line_item_numeric_conf: list[dict[str, Any]] = []
+
         # Build metadata
         metadata: dict[str, Any] = {
             "Invoice Information": result.invoice_info,
@@ -216,17 +298,14 @@ class ExtractStep:
             "document_type": result.document_type,
             "is_invoice_confidence": result.is_invoice_confidence,
             "detected_currency": detected_currency,
+            "numeric_confidence": {
+                "header": header_numeric_conf,
+                "line_items": line_item_numeric_conf,
+            },
+            "recommendations": recommendations,
         }
-
-        # Persist extraction results
-        self._invoice_repo.store_extraction_results(
-            invoice_id=invoice.id,
-            metadata=metadata,
-            vendor_name=vendor_name,
-            invoice_number=invoice_number,
-            invoice_date=invoice_date,
-            total_amount=total_amount,
-        )
+        if result.extraction_trace:
+            metadata["extraction_trace"] = result.extraction_trace
 
         # Persist line items (normalise LLM key names first)
         if result.line_items:
@@ -238,8 +317,39 @@ class ExtractStep:
                 if not desc or not str(desc).strip():
                     dropped += 1
                     continue
-                item["sort_order"] = len(items_with_order) + 1
-                items_with_order.append(item)
+                sort_order = len(items_with_order) + 1
+                numeric_conf_entry: dict[str, Any] = {"sort_order": sort_order}
+                for conf_field in _NUMERIC_CONFIDENCE_FIELDS:
+                    llm_conf = _as_confidence(item.pop(conf_field, None))
+                    if llm_conf is None:
+                        continue
+                    value_field = conf_field.replace("_confidence", "")
+                    effective = _effective_confidence(ocr_confidence, llm_conf)
+                    if effective is None:
+                        continue
+                    numeric_conf_entry[value_field] = round(effective, 4)
+                    if effective < _LOW_CONFIDENCE_THRESHOLD:
+                        recommendations.append(
+                            {
+                                "type": "low_confidence_value",
+                                "field": value_field,
+                                "sort_order": sort_order,
+                                "confidence": round(effective, 4),
+                                "threshold": _LOW_CONFIDENCE_THRESHOLD,
+                                "message": (
+                                    f"Line item #{sort_order} {value_field} may be inaccurate "
+                                    f"(confidence {effective:.0%}) — please verify against the "
+                                    "original invoice."
+                                ),
+                            }
+                        )
+
+                if len(numeric_conf_entry) > 1:
+                    line_item_numeric_conf.append(numeric_conf_entry)
+
+                clean_item = _sanitise_line_item(item)
+                clean_item["sort_order"] = sort_order
+                items_with_order.append(clean_item)
             if dropped:
                 logger.warning(
                     "Dropped %d line item(s) with blank description for invoice %s",
@@ -249,11 +359,29 @@ class ExtractStep:
             if items_with_order:
                 self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
 
+        total_confidence = header_numeric_conf.get("total")
+        merged_confidence_scores = dict(invoice.confidence_scores or {})
+        if total_confidence is not None:
+            merged_confidence_scores["total_amount"] = total_confidence
+        confidence_scores = merged_confidence_scores or None
+
+        # Persist extraction results
+        self._invoice_repo.store_extraction_results(
+            invoice_id=invoice.id,
+            metadata=metadata,
+            vendor_name=vendor_name,
+            invoice_number=invoice_number,
+            invoice_date=invoice_date,
+            total_amount=total_amount,
+            confidence_scores=confidence_scores,
+        )
+
         # Update in-memory record
         invoice.metadata = metadata
         invoice.vendor_name = vendor_name
         invoice.invoice_number = invoice_number
         invoice.total_amount = total_amount
+        invoice.confidence_scores = confidence_scores
 
         logger.info(
             "Extraction complete for invoice %s: vendor=%s, %d line items",

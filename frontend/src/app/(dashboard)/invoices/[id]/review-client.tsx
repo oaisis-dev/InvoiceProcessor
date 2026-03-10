@@ -12,6 +12,7 @@ import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { NonInvoiceBanner } from "@/components/non-invoice-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
+import { ExtractionWarningsBanner } from "@/components/extraction-warnings-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
@@ -26,6 +27,12 @@ interface InvoiceReviewClientProps {
 }
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
+type Recommendation = {
+  type?: string;
+  message?: string;
+  sort_order?: number;
+  field?: string;
+};
 
 export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: InvoiceReviewClientProps) {
   const router = useRouter();
@@ -189,6 +196,26 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
     [invoice.metadata]
   );
 
+  const extractionRecommendations = useMemo(() => {
+    const recs = (invoice.metadata?.recommendations ?? []) as Recommendation[];
+    return recs.filter(
+      (rec) =>
+        rec?.type === "low_confidence_value" || rec?.type === "total_mismatch"
+    );
+  }, [invoice.metadata]);
+
+  const lowConfidenceByRow = useMemo(() => {
+    const recs = (invoice.metadata?.recommendations ?? []) as Recommendation[];
+    const map: Record<number, string[]> = {};
+    for (const rec of recs) {
+      if (rec.type !== "low_confidence_value") continue;
+      if (typeof rec.sort_order !== "number") continue;
+      const field = rec.field ?? "value";
+      map[rec.sort_order] = [...(map[rec.sort_order] ?? []), field];
+    }
+    return map;
+  }, [invoice.metadata]);
+
   const totalMismatch = useMemo(
     () => computeMismatchDetails(invoice.total_amount, invoice.line_items, invoiceCharges),
     [invoice.total_amount, invoice.line_items, invoiceCharges]
@@ -287,6 +314,9 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
             <ValidationErrorsBanner errorMessage={liveErrorMessage} />
           )}
 
+          {/* Extraction reliability warnings from backend recommendations */}
+          <ExtractionWarningsBanner recommendations={extractionRecommendations} />
+
           {/* Total mismatch banner — auto-resolves when totals match */}
           {totalMismatch && (
             <TotalMismatchBanner
@@ -325,6 +355,7 @@ export function InvoiceReviewClient({ invoice: initialInvoice, pdfUrl }: Invoice
                 lineItems={invoice.line_items}
                 onChange={handleLineItemsChange}
                 charges={invoiceCharges}
+                lowConfidenceByRow={lowConfidenceByRow}
               />
             </>
           )}

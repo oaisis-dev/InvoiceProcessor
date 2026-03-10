@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,6 +27,7 @@ interface LineItemsTableProps {
   lineItems: InvoiceLineItem[];
   onChange: (items: InvoiceLineItem[]) => void;
   charges?: InvoiceCharges;
+  lowConfidenceByRow?: Record<number, string[]>;
 }
 
 type EditableLineItemField =
@@ -86,7 +87,13 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
   };
 }
 
-export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: LineItemsTableProps) {
+export function LineItemsTable({
+  invoiceId,
+  lineItems,
+  onChange,
+  charges,
+  lowConfidenceByRow,
+}: LineItemsTableProps) {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editValue, setEditValue] = useState<string>("");
 
@@ -229,9 +236,27 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
             </TableHeader>
             <TableBody>
               {lineItems.map((item, rowIndex) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className={
+                    (lowConfidenceByRow?.[item.sort_order]?.length ?? 0) > 0
+                      ? "bg-amber-50/40"
+                      : undefined
+                  }
+                >
                   <TableCell className="text-muted-foreground">
-                    {item.sort_order}
+                    <div className="flex items-center gap-1">
+                      <span>{item.sort_order}</span>
+                      {(lowConfidenceByRow?.[item.sort_order]?.length ?? 0) > 0 && (
+                        <AlertTriangle
+                          className="size-3 text-amber-600"
+                          role="img"
+                          aria-label={`Low-confidence values on row ${item.sort_order}: ${lowConfidenceByRow?.[
+                            item.sort_order
+                          ]?.join(", ")}`}
+                        />
+                      )}
+                    </div>
                   </TableCell>
                   {columns.map((col) => {
                     const isEditing =

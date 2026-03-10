@@ -73,6 +73,7 @@ class InvoiceRepository:
         invoice_number: str | None,
         invoice_date: str | None,
         total_amount: float | None,
+        confidence_scores: dict[str, Any] | None = None,
     ) -> None:
         data: dict[str, Any] = {"metadata": metadata}
         if vendor_name is not None:
@@ -83,6 +84,8 @@ class InvoiceRepository:
             data["invoice_date"] = invoice_date
         if total_amount is not None:
             data["total_amount"] = total_amount
+        if confidence_scores is not None:
+            data["confidence_scores"] = confidence_scores
         self._db.client.table(TABLE).update(data).eq("id", invoice_id).execute()
         logger.info("Stored extraction results for invoice %s", invoice_id)
 

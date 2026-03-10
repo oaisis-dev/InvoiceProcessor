@@ -45,6 +45,8 @@ const baseInvoice: InvoiceWithLineItems = {
   duplicate_status: "none",
   duplicate_of: null,
   duplicate_group_id: null,
+  has_total_mismatch: false,
+  is_non_invoice: false,
   created_at: "2026-02-15T00:00:00.000Z",
   updated_at: "2026-02-15T00:00:00.000Z",
   line_items: [
@@ -59,6 +61,7 @@ const baseInvoice: InvoiceWithLineItems = {
       item_code: null,
       unit_price: 125,
       extended_price: 125,
+      tax_amount: null,
       category: "protein",
       account: 5000,
       sub_account: null,
@@ -132,5 +135,41 @@ describe("Invoice review save flow", () => {
     await waitFor(() => {
       expect(screen.getByText(/Save failed/i)).toBeInTheDocument();
     });
+  });
+
+  it("renders extraction warnings and low-confidence row marker", async () => {
+    render(
+      <InvoiceReviewClient
+        invoice={{
+          ...baseInvoice,
+          confidence_scores: { vendor_name: 0.95, total_amount: 0.74 },
+          metadata: {
+            recommendations: [
+              {
+                type: "low_confidence_value",
+                field: "total",
+                confidence: 0.74,
+                message: "total may be inaccurate",
+              },
+              {
+                type: "low_confidence_value",
+                field: "unit_price",
+                sort_order: 1,
+                confidence: 0.65,
+                message: "Line item #1 unit_price may be inaccurate",
+              },
+            ],
+          },
+        }}
+        pdfUrl={null}
+      />
+    );
+
+    expect(screen.getByText(/Extraction warnings/i)).toBeInTheDocument();
+    expect(screen.getByText(/total may be inaccurate/i)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Low-confidence values on row 1: unit_price/i)
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Medium confidence: 74%/i)).toBeInTheDocument();
   });
 });

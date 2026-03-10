@@ -38,6 +38,13 @@ class ValidateStep:
         return not invoice.metadata.get("validated", False)
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
+        existing_recommendations = invoice.metadata.get("recommendations", [])
+        preserved_recommendations = [
+            r
+            for r in existing_recommendations
+            if r.get("type")
+            not in {"missing_field", "unpriced_item", "price_shift", "total_mismatch"}
+        ]
         warnings: list[str] = []
 
         invoice_info = invoice.metadata.get("Invoice Information", {})
@@ -110,6 +117,7 @@ class ValidateStep:
             recommendations.append({"type": "missing_field", "message": w})
             logger.warning("Validation warning for invoice %s: %s", invoice.id, w)
 
+        recommendations = preserved_recommendations + recommendations
         invoice.metadata["recommendations"] = recommendations
         self._invoice_repo.update_metadata(
             invoice.id, {"recommendations": recommendations}
@@ -192,10 +200,17 @@ class ValidateStep:
                 "message": (
                     f"Invoice total is ${expected:,.2f} but computed "
                     f"{breakdown} = ${computed:,.2f} "
-                    f"(difference: ${difference:,.2f})"
+                    f"(difference: ${difference:,.2f}). "
+                    "This value may be inaccurate — please verify against "
+                    "the original invoice."
                 ),
                 "expected_total": expected,
                 "computed_total": computed,
                 "difference": difference,
+                "flagged_values": {
+                    "invoice_total": expected,
+                    "computed_line_items_total": computed,
+                },
+                "verification_required": True,
             }
         ]

@@ -100,11 +100,17 @@ class TestExtractStep:
                 "document_type": "invoice",
                 "is_invoice_confidence": 1.0,
                 "detected_currency": None,
+                "numeric_confidence": {
+                    "header": {},
+                    "line_items": [],
+                },
+                "recommendations": [],
             },
             vendor_name="Acme Corp",
             invoice_number="INV-123",
             invoice_date="2025-01-01",
             total_amount=1250.00,
+            confidence_scores=None,
         )
 
     @pytest.mark.asyncio
@@ -238,6 +244,37 @@ class TestExtractStep:
         assert updated.vendor_name == "Acme Corp"
         assert updated.invoice_number == "INV-123"
         assert "Invoice Information" in updated.metadata
+
+    @pytest.mark.asyncio
+    async def test_adds_low_confidence_recommendations(self) -> None:
+        result = _make_extraction_result(
+            line_items=[
+                {
+                    "description": "Widget",
+                    "quantity": 2,
+                    "unit_price": 10.0,
+                    "extended_price": 20.0,
+                    "unit_price_confidence": 0.6,
+                }
+            ],
+            numeric_confidence={"header": {"total": 0.7}},
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(confidence_scores={"ocr": 0.9})
+
+        updated = await step.execute(invoice)
+
+        recs = updated.metadata["recommendations"]
+        assert any(r["type"] == "low_confidence_value" and r["field"] == "total" for r in recs)
+        assert any(
+            r["type"] == "low_confidence_value"
+            and r["field"] == "unit_price"
+            and r["sort_order"] == 1
+            for r in recs
+        )
+        assert updated.confidence_scores is not None
+        assert updated.confidence_scores["total_amount"] == 0.7
 
     @pytest.mark.asyncio
     async def test_passes_page_texts_to_extractor(self) -> None:

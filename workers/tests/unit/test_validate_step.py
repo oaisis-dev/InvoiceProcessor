@@ -246,6 +246,9 @@ class TestTotalMismatchCheck:
         assert mismatch[0]["expected_total"] == 100.00
         assert mismatch[0]["computed_total"] == 80.00
         assert mismatch[0]["difference"] == 20.00
+        assert mismatch[0]["verification_required"] is True
+        assert mismatch[0]["flagged_values"]["invoice_total"] == 100.00
+        assert "may be inaccurate" in mismatch[0]["message"]
         invoice_repo.update_metadata.assert_any_call(
             "inv-001", {"recommendations": recs}
         )

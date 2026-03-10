@@ -39,7 +39,9 @@ class RepairPricingStep:
         if invoice.metadata.get("repair_attempted"):
             return False
         recs = invoice.metadata.get("recommendations", [])
-        return any(r.get("type") == "price_shift" for r in recs)
+        return any(
+            r.get("type") in {"price_shift", "total_mismatch"} for r in recs
+        )
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
         # 1. Load current line items from DB

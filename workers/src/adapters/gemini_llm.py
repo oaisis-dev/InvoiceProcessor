@@ -44,7 +44,16 @@ DEFAULT_MODEL = "gemini-2.5-flash"
 # Invoices with >= this many pages use batched (per-page) extraction.
 # With 65K output tokens (~1,000 line items capacity), batching is only
 # needed for very large invoices.
-BATCH_PAGE_THRESHOLD = 8
+BATCH_PAGE_THRESHOLD = 2
+
+_FINANCIAL_HEADER_FIELDS = {
+    "subtotal",
+    "tax",
+    "freight",
+    "shipping",
+    "discount",
+    "total",
+}
 
 # ---------------------------------------------------------------------------
 # Extraction prompts
@@ -118,6 +127,8 @@ you are that this is an invoice (a document requesting payment).
 
 All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
 they appear on the invoice.
+- Return numeric_confidence values (0.0-1.0) for: subtotal, tax, freight, shipping, \
+discount, and total when present.
 
 Raw invoice text follows:
 """
@@ -151,6 +162,8 @@ Invoices are tabular — carefully match each description to the price columns o
 Never skip a row's price and shift subsequent prices down. If a row's price column is blank \
 or unreadable, set unit_price and extended_price to null for THAT item rather than borrowing \
 the price from a neighboring row. Every line item must have its own price or explicitly null.
+- Return numeric confidence fields (0.0-1.0) for quantity_confidence, unit_price_confidence, \
+extended_price_confidence, and tax_amount_confidence when those numeric values are present.
 
 Raw invoice page text follows:
 """
@@ -281,6 +294,7 @@ def _stub_extraction() -> ExtractionResult:
         raw_response="{}",
         document_type="invoice",
         is_invoice_confidence=0.95,
+        numeric_confidence={"header": {"total": 0.95}},
     )
 
 
@@ -459,23 +473,52 @@ class GeminiLlmExtractor:
     async def _extract_batched(self, page_texts: list[str]) -> ExtractionResult:
         """Page-level batched extraction for very large invoices.
 
-        Pass 1: Extract header from first page.
+        Pass 1: Extract header candidates from each page.
         Pass 2: Extract line items from each page in parallel.
         """
-        # Pass 1: header from page 1
-        header_prompt = HEADER_EXTRACTION_PROMPT + page_texts[0]
-        async for attempt in adapter_retry(max_attempts=self._max_retries):
-            with attempt:
-                header_result = await self._call_gemini(
-                    header_prompt, HeaderExtractionSchema
-                )
+        # Pass 1: header extraction per page
+        header_tasks = [self._extract_page_header(page) for page in page_texts]
+        header_results = await asyncio.gather(*header_tasks, return_exceptions=True)
 
-        if isinstance(header_result, HeaderExtractionSchema):
-            header = header_result
-        else:
-            header = HeaderExtractionSchema.model_validate_json(str(header_result))
+        successful_headers: list[HeaderExtractionSchema] = []
+        page_headers_trace: list[dict[str, Any]] = []
+        failed_header_pages = 0
+        for i, header_result in enumerate(header_results):
+            if isinstance(header_result, BaseException):
+                logger.warning("Page %d header extraction failed: %s", i + 1, header_result)
+                failed_header_pages += 1
+                page_headers_trace.append({"page": i + 1, "error": str(header_result)})
+                continue
+            successful_headers.append(header_result)
+            page_headers_trace.append(
+                {
+                    "page": i + 1,
+                    "invoice_information": header_result.invoice_information.model_dump(
+                        exclude_none=True
+                    ),
+                    "vendor_information": header_result.vendor_information.model_dump(
+                        exclude_none=True
+                    ),
+                    "customer_information": header_result.customer_information.model_dump(
+                        exclude_none=True
+                    ),
+                    "document_classification": header_result.document_classification.model_dump(
+                        exclude_none=True
+                    ),
+                    "numeric_confidence": (
+                        header_result.numeric_confidence.model_dump(exclude_none=True)
+                        if header_result.numeric_confidence
+                        else {}
+                    ),
+                }
+            )
 
-        # Pass 2: line items from each page in parallel
+        if not successful_headers:
+            raise ExtractionError("Batched extraction failed: no page headers extracted")
+
+        merged_header = self._merge_page_headers(successful_headers)
+
+        # Pass 2: line items from each page
         tasks = [self._extract_page_items(page) for page in page_texts]
         page_results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -506,15 +549,95 @@ class GeminiLlmExtractor:
                 len(all_items),
             )
 
-        doc_class = header.document_classification
+        doc_class = merged_header.document_classification
         return ExtractionResult(
-            invoice_info=header.invoice_information.model_dump(exclude_none=True),
-            vendor_info=header.vendor_information.model_dump(exclude_none=True),
-            customer_info=header.customer_information.model_dump(exclude_none=True),
+            invoice_info=merged_header.invoice_information.model_dump(exclude_none=True),
+            vendor_info=merged_header.vendor_information.model_dump(exclude_none=True),
+            customer_info=merged_header.customer_information.model_dump(exclude_none=True),
             line_items=all_items,
             raw_response="[batched]",
             document_type=doc_class.document_type,
             is_invoice_confidence=doc_class.is_invoice_confidence,
+            numeric_confidence={
+                "header": (
+                    merged_header.numeric_confidence.model_dump(exclude_none=True)
+                    if merged_header.numeric_confidence
+                    else {}
+                )
+            },
+            extraction_trace={
+                "page_headers": page_headers_trace,
+                "failed_header_pages": failed_header_pages,
+            },
+        )
+
+    async def _extract_page_header(self, page_text: str) -> HeaderExtractionSchema:
+        """Extract invoice header from a single page."""
+        prompt = HEADER_EXTRACTION_PROMPT + page_text
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                result = await self._call_gemini(prompt, HeaderExtractionSchema)
+
+        if isinstance(result, HeaderExtractionSchema):
+            return result
+        return HeaderExtractionSchema.model_validate_json(str(result))
+
+    @staticmethod
+    def _merge_page_headers(
+        headers: list[HeaderExtractionSchema],
+    ) -> HeaderExtractionSchema:
+        """Merge page-level header candidates with deterministic precedence.
+
+        Rules:
+        - Identity/header fields: first non-empty value wins.
+        - Financial roll-up fields: last non-empty value wins.
+        """
+        first = headers[0]
+
+        merged_invoice: dict[str, Any] = {}
+        merged_vendor: dict[str, Any] = {}
+        merged_customer: dict[str, Any] = {}
+        merged_numeric: dict[str, float] = {}
+
+        for header in headers:
+            invoice_info = header.invoice_information.model_dump(exclude_none=True)
+            for key, value in invoice_info.items():
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    continue
+                if key in _FINANCIAL_HEADER_FIELDS:
+                    merged_invoice[key] = value
+                elif key not in merged_invoice:
+                    merged_invoice[key] = value
+
+            for key, value in header.vendor_information.model_dump(exclude_none=True).items():
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    continue
+                if key not in merged_vendor:
+                    merged_vendor[key] = value
+
+            for key, value in header.customer_information.model_dump(exclude_none=True).items():
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    continue
+                if key not in merged_customer:
+                    merged_customer[key] = value
+
+            page_numeric = (
+                header.numeric_confidence.model_dump(exclude_none=True)
+                if header.numeric_confidence
+                else {}
+            )
+            for key, value in page_numeric.items():
+                if key in _FINANCIAL_HEADER_FIELDS:
+                    merged_numeric[key] = value
+                elif key not in merged_numeric:
+                    merged_numeric[key] = value
+
+        return HeaderExtractionSchema(
+            invoice_information=merged_invoice,
+            vendor_information=merged_vendor,
+            customer_information=merged_customer,
+            document_classification=first.document_classification,
+            numeric_confidence=merged_numeric or None,
         )
 
     async def _extract_page_items(self, page_text: str) -> list[dict[str, Any]]:
@@ -581,6 +704,13 @@ class GeminiLlmExtractor:
             raw_response="[structured]",
             document_type=doc_class.document_type,
             is_invoice_confidence=doc_class.is_invoice_confidence,
+            numeric_confidence={
+                "header": (
+                    parsed.numeric_confidence.model_dump(exclude_none=True)
+                    if parsed.numeric_confidence
+                    else {}
+                )
+            },
         )
 
     @staticmethod

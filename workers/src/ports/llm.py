@@ -22,6 +22,22 @@ class LineItemSchema(BaseModel):
     unit_price: float | None = Field(None, description="Price per unit")
     extended_price: float | None = Field(None, description="Total line price")
     tax_amount: float | None = Field(None, description="Sales tax for this line item")
+    quantity_confidence: float | None = Field(
+        None,
+        description="Confidence (0.0-1.0) for quantity extraction",
+    )
+    unit_price_confidence: float | None = Field(
+        None,
+        description="Confidence (0.0-1.0) for unit price extraction",
+    )
+    extended_price_confidence: float | None = Field(
+        None,
+        description="Confidence (0.0-1.0) for extended price extraction",
+    )
+    tax_amount_confidence: float | None = Field(
+        None,
+        description="Confidence (0.0-1.0) for tax amount extraction",
+    )
 
 
 class InvoiceInfoSchema(BaseModel):
@@ -79,6 +95,15 @@ class DocumentClassificationSchema(BaseModel):
     )
 
 
+class HeaderNumericConfidenceSchema(BaseModel):
+    subtotal: float | None = None
+    tax: float | None = None
+    freight: float | None = None
+    shipping: float | None = None
+    discount: float | None = None
+    total: float | None = None
+
+
 class InvoiceExtractionSchema(BaseModel):
     """Top-level schema passed to Gemini via response_schema."""
 
@@ -89,6 +114,7 @@ class InvoiceExtractionSchema(BaseModel):
     document_classification: DocumentClassificationSchema = (
         DocumentClassificationSchema()  # type: ignore[call-arg]
     )
+    numeric_confidence: HeaderNumericConfidenceSchema | None = None
 
 
 class HeaderExtractionSchema(BaseModel):
@@ -100,6 +126,7 @@ class HeaderExtractionSchema(BaseModel):
     document_classification: DocumentClassificationSchema = (
         DocumentClassificationSchema()  # type: ignore[call-arg]
     )
+    numeric_confidence: HeaderNumericConfidenceSchema | None = None
 
 
 class PageLineItemsSchema(BaseModel):
@@ -122,6 +149,8 @@ class ExtractionResult:
     raw_response: str = ""
     document_type: str = "invoice"
     is_invoice_confidence: float = 1.0
+    numeric_confidence: dict[str, Any] | None = None
+    extraction_trace: dict[str, Any] | None = None
 
 
 @dataclass
