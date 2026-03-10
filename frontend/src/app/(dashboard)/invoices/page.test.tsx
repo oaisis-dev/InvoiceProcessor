@@ -126,6 +126,40 @@ describe("InvoicesPage", () => {
     expect(badgeLabels).toHaveLength(8);
   });
 
+  it("passes 'duplicates_only' filter to getInvoices", async () => {
+    mockedGetInvoices.mockResolvedValue({ data: [], count: 0 });
+
+    const Component = await InvoicesPage({
+      searchParams: Promise.resolve({
+        duplicateStatus: "duplicates_only",
+      }),
+    });
+
+    render(Component);
+
+    expect(mockedGetInvoices).toHaveBeenCalledWith(
+      expect.objectContaining({
+        duplicateStatus: "duplicates_only",
+      })
+    );
+  });
+
+  it("passes no duplicateStatus when param is absent", async () => {
+    mockedGetInvoices.mockResolvedValue({ data: [], count: 0 });
+
+    const Component = await InvoicesPage({
+      searchParams: Promise.resolve({}),
+    });
+
+    render(Component);
+
+    expect(mockedGetInvoices).toHaveBeenCalledWith(
+      expect.objectContaining({
+        duplicateStatus: undefined,
+      })
+    );
+  });
+
   it("keeps row navigation links pointing to invoice detail pages", async () => {
     mockedGetInvoices.mockResolvedValue({
       data: [makeInvoice("abc123", "ready_for_review")],

@@ -9,6 +9,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import {
   getCanonicalDashboardStats,
   getDashboardStats,
+  getInvoices,
   getInvoiceSourceCount,
   getRecentInvoices,
   mapCanonicalDashboardStatsToUi,
@@ -31,6 +32,7 @@ function createMockBuilder(result: QueryResult) {
     "gte",
     "lte",
     "ilike",
+    "in",
     "or",
     "order",
     "range",
@@ -278,5 +280,136 @@ describe("invoices query helpers", () => {
       count: "exact",
     });
     expect(calls[0]?.builder.eq).toHaveBeenCalledWith("source", "email");
+  });
+});
+
+describe("getInvoices duplicate filter", () => {
+  it("does not apply duplicate filter when duplicateStatus is undefined", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({});
+
+    const builder = calls[0]?.builder;
+    expect(builder?.eq).not.toHaveBeenCalledWith(
+      "duplicate_status",
+      expect.anything()
+    );
+    expect(builder?.in).not.toHaveBeenCalled();
+  });
+
+  it("filters by exact duplicate status 'suspected'", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({ duplicateStatus: "suspected" });
+
+    expect(calls[0]?.builder.eq).toHaveBeenCalledWith(
+      "duplicate_status",
+      "suspected"
+    );
+  });
+
+  it("filters by exact duplicate status 'confirmed_duplicate'", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({ duplicateStatus: "confirmed_duplicate" });
+
+    expect(calls[0]?.builder.eq).toHaveBeenCalledWith(
+      "duplicate_status",
+      "confirmed_duplicate"
+    );
+  });
+
+  it("filters by exact duplicate status 'none'", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({ duplicateStatus: "none" });
+
+    expect(calls[0]?.builder.eq).toHaveBeenCalledWith(
+      "duplicate_status",
+      "none"
+    );
+  });
+
+  it("filters by exact duplicate status 'dismissed'", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({ duplicateStatus: "dismissed" });
+
+    expect(calls[0]?.builder.eq).toHaveBeenCalledWith(
+      "duplicate_status",
+      "dismissed"
+    );
+  });
+
+  it("uses .in() for 'duplicates_only' to match suspected + confirmed", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({ duplicateStatus: "duplicates_only" as never });
+
+    const builder = calls[0]?.builder;
+    expect(builder?.in).toHaveBeenCalledWith("duplicate_status", [
+      "suspected",
+      "confirmed_duplicate",
+    ]);
+    // Should NOT use .eq when using the composite filter
+    expect(builder?.eq).not.toHaveBeenCalledWith(
+      "duplicate_status",
+      "duplicates_only"
+    );
+  });
+
+  it("composes duplicate filter with other filters", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({
+      status: "ready_for_review",
+      duplicateStatus: "suspected",
+      search: "vendor",
+    });
+
+    const builder = calls[0]?.builder;
+    expect(builder?.eq).toHaveBeenCalledWith("status", "ready_for_review");
+    expect(builder?.eq).toHaveBeenCalledWith("duplicate_status", "suspected");
+    expect(builder?.or).toHaveBeenCalled();
+  });
+
+  it("composes 'duplicates_only' with status filter", async () => {
+    const { client, calls } = createMockSupabase([
+      { data: [], count: 0, error: null },
+    ]);
+    mockedCreateServerClient.mockResolvedValue(client as never);
+
+    await getInvoices({
+      status: "approved",
+      duplicateStatus: "duplicates_only" as never,
+    });
+
+    const builder = calls[0]?.builder;
+    expect(builder?.eq).toHaveBeenCalledWith("status", "approved");
+    expect(builder?.in).toHaveBeenCalledWith("duplicate_status", [
+      "suspected",
+      "confirmed_duplicate",
+    ]);
   });
 });

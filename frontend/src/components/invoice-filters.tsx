@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatStatusLabel, INVOICE_STATUSES } from "@/lib/invoice-status";
-import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import type { InvoiceStatus, InvoiceSource, DuplicateFilterValue } from "@/types/database";
 import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
 
 // ---------------------------------------------------------------------------
@@ -24,7 +24,7 @@ import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
 
 type StatusOption = { value: InvoiceStatus | "all"; label: string };
 type SourceOption = { value: InvoiceSource | "all"; label: string };
-type DuplicateOption = { value: DuplicateStatus | "all"; label: string };
+type DuplicateOption = { value: DuplicateFilterValue | "all"; label: string };
 
 const STATUS_OPTIONS: StatusOption[] = [
   { value: "all", label: "All Statuses" },
@@ -41,7 +41,8 @@ const SOURCE_OPTIONS: SourceOption[] = [
 ];
 
 const DUPLICATE_OPTIONS: DuplicateOption[] = [
-  { value: "all", label: "All Duplicates" },
+  { value: "all", label: "All" },
+  { value: "duplicates_only", label: "Duplicates Only" },
   { value: "suspected", label: "Suspected" },
   { value: "confirmed_duplicate", label: "Confirmed" },
   { value: "dismissed", label: "Dismissed" },
@@ -158,7 +159,7 @@ export function InvoiceFilters() {
     | InvoiceSource
     | "all";
   const currentDuplicateStatus = (searchParams.get("duplicateStatus") ?? "all") as
-    | DuplicateStatus
+    | DuplicateFilterValue
     | "all";
   const defaultFrom = new Date(Date.now() - DEFAULT_DATE_RANGE_DAYS * 86_400_000)
     .toISOString()
@@ -361,7 +362,7 @@ export function InvoiceFilters() {
           aria-label="Filter by duplicate status"
           className="h-9 w-[145px]"
         >
-          <SelectValue placeholder="All Duplicates" />
+          <SelectValue placeholder="All" />
         </SelectTrigger>
         <SelectContent>
           {DUPLICATE_OPTIONS.map((opt) => (

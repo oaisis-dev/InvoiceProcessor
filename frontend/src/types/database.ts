@@ -280,11 +280,15 @@ export type DashboardStats = {
 
 // ---- Filter types for queries ---------------------------------------------
 
+/** Filter value for the duplicate status dropdown. Includes DB statuses plus
+ *  the composite "duplicates_only" value that matches suspected + confirmed. */
+export type DuplicateFilterValue = DuplicateStatus | "duplicates_only";
+
 export type InvoiceFilters = {
   status?: InvoiceStatus;
   search?: string;
   source?: InvoiceSource | "all";
-  duplicateStatus?: DuplicateStatus;
+  duplicateStatus?: DuplicateFilterValue;
   dateFrom?: string;
   dateTo?: string;
   page?: number;

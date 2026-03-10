@@ -236,7 +236,11 @@ export async function getInvoices(
   }
 
   if (filters.duplicateStatus) {
-    query = query.eq("duplicate_status", filters.duplicateStatus);
+    if (filters.duplicateStatus === "duplicates_only") {
+      query = query.in("duplicate_status", ["suspected", "confirmed_duplicate"]);
+    } else {
+      query = query.eq("duplicate_status", filters.duplicateStatus);
+    }
   }
 
   if (filters.dateFrom) {

@@ -26,7 +26,7 @@ import {
   INVOICE_STATUSES,
   statusToVariant,
 } from "@/lib/invoice-status";
-import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import type { InvoiceStatus, InvoiceSource, DuplicateFilterValue } from "@/types/database";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
 
