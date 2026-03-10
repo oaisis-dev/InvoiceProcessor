@@ -33,6 +33,10 @@ export async function GET(
     return locationError;
   }
 
+  if (/^https?:\/\//i.test(invoice.stored_path)) {
+    return NextResponse.redirect(invoice.stored_path, 307);
+  }
+
   try {
     const fileBuffer = await downloadFromGcs(invoice.stored_path);
     const contentType = getDocumentContentType({

@@ -115,4 +115,31 @@ describe("GET /api/invoices/[id]/pdf", () => {
 
     expect(response.status).toBe(403);
   });
+
+  it("redirects when stored_path is already an absolute URL", async () => {
+    const invoicesBuilder = createInvoiceBuilder({
+      stored_path: "https://storage.googleapis.com/bucket/path/source.png?sig=abc",
+      original_filename: "source.png",
+      location_id: "loc-1",
+    });
+
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        supabase: {
+          from: vi.fn(() => invoicesBuilder),
+        },
+      } as never,
+      error: null,
+    });
+
+    const response = await GET(new Request("http://localhost") as never, {
+      params: Promise.resolve({ id: "inv-4" }),
+    });
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain(
+      "https://storage.googleapis.com/bucket/path/source.png"
+    );
+    expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+  });
 });
