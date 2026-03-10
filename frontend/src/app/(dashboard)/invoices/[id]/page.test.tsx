@@ -85,7 +85,13 @@ describe("Invoice review save flow", () => {
       updated_at: "2026-02-16T00:00:00.000Z",
     });
 
-    render(<InvoiceReviewClient invoice={baseInvoice} pdfUrl={null} />);
+    render(
+      <InvoiceReviewClient
+        invoice={baseInvoice}
+        documentUrl={null}
+        documentKind="unknown"
+      />
+    );
 
     const vendorInput = screen.getByLabelText(/Vendor Name/i);
     fireEvent.change(vendorInput, { target: { value: "Sysco Foods" } });
@@ -117,7 +123,13 @@ describe("Invoice review save flow", () => {
   it("shows save error state when persistence fails", async () => {
     vi.mocked(updateInvoice).mockRejectedValue(new Error("save failed"));
 
-    render(<InvoiceReviewClient invoice={baseInvoice} pdfUrl={null} />);
+    render(
+      <InvoiceReviewClient
+        invoice={baseInvoice}
+        documentUrl={null}
+        documentKind="unknown"
+      />
+    );
 
     fireEvent.change(screen.getByLabelText(/Vendor Name/i), {
       target: { value: "Updated Vendor" },
