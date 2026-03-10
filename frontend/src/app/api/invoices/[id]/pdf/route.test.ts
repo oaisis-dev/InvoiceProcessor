@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { GET } from "./route";
 
@@ -23,6 +23,7 @@ const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
 const mockedDownloadFromGcs = vi.mocked(downloadFromGcs);
 const mockedConvertTiffToPng = vi.mocked(convertTiffToPng);
+const mockedFetch = vi.fn();
 
 function createInvoiceBuilder(invoice: {
   stored_path: string;
@@ -38,9 +39,17 @@ function createInvoiceBuilder(invoice: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal("fetch", mockedFetch);
   mockedAssertLocationAccess.mockReturnValue(null);
   mockedDownloadFromGcs.mockResolvedValue(Buffer.from("test-binary"));
   mockedConvertTiffToPng.mockResolvedValue(Buffer.from("png-binary"));
+  mockedFetch.mockResolvedValue(
+    new Response(Buffer.from("absolute-path-binary"), { status: 200 })
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("GET /api/invoices/[id]/pdf", () => {
@@ -149,6 +158,36 @@ describe("GET /api/invoices/[id]/pdf", () => {
       "https://storage.googleapis.com/bucket/path/source.png"
     );
     expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+    expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
+  it("converts absolute TIFF URLs to PNG for browser preview", async () => {
+    const invoicesBuilder = createInvoiceBuilder({
+      stored_path: "https://storage.googleapis.com/bucket/path/source.tiff?sig=abc",
+      original_filename: "source.tiff",
+      location_id: "loc-1",
+    });
+
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        supabase: {
+          from: vi.fn(() => invoicesBuilder),
+        },
+      } as never,
+      error: null,
+    });
+
+    const response = await GET(new Request("http://localhost") as never, {
+      params: Promise.resolve({ id: "inv-6" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/png");
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "https://storage.googleapis.com/bucket/path/source.tiff?sig=abc"
+    );
+    expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+    expect(mockedConvertTiffToPng).toHaveBeenCalled();
   });
 
   it("falls back to original TIFF when conversion fails", async () => {
