@@ -34,16 +34,33 @@ export async function GET(
     return locationError;
   }
 
-  if (/^https?:\/\//i.test(invoice.stored_path)) {
+  const contentType = getDocumentContentType({
+    storedPath: invoice.stored_path,
+    originalFilename: invoice.original_filename as string | null | undefined,
+  });
+  const isAbsolutePath = /^https?:\/\//i.test(invoice.stored_path);
+
+  // For browser-native formats, preserve direct redirect behavior when the path is already absolute.
+  // TIFF is special-cased below for conversion because many browsers cannot render it directly.
+  if (isAbsolutePath && contentType !== "image/tiff") {
     return NextResponse.redirect(invoice.stored_path, 307);
   }
 
   try {
-    const fileBuffer = await downloadFromGcs(invoice.stored_path);
-    const contentType = getDocumentContentType({
-      storedPath: invoice.stored_path,
-      originalFilename: invoice.original_filename as string | null | undefined,
-    });
+    let fileBuffer: Buffer;
+    if (isAbsolutePath) {
+      const upstream = await fetch(invoice.stored_path);
+      if (!upstream.ok) {
+        throw new Error(
+          `Failed to retrieve absolute document URL: ${upstream.status} ${upstream.statusText}`
+        );
+      }
+      const bytes = await upstream.arrayBuffer();
+      fileBuffer = Buffer.from(bytes);
+    } else {
+      fileBuffer = await downloadFromGcs(invoice.stored_path);
+    }
+
     let responseBuffer = fileBuffer;
     let responseContentType = contentType;
 
