@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { downloadFromGcs } from "@/lib/gcp/storage";
 import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
 import { getDocumentContentType } from "@/lib/document-kind";
+import { convertTiffToPng } from "@/lib/image-preview";
 
 export async function GET(
   _request: NextRequest,
@@ -43,10 +44,25 @@ export async function GET(
       storedPath: invoice.stored_path,
       originalFilename: invoice.original_filename as string | null | undefined,
     });
+    let responseBuffer = fileBuffer;
+    let responseContentType = contentType;
 
-    return new Response(new Uint8Array(fileBuffer), {
+    if (contentType === "image/tiff") {
+      try {
+        responseBuffer = await convertTiffToPng(fileBuffer);
+        responseContentType = "image/png";
+      } catch (conversionErr) {
+        console.error(
+          "TIFF preview conversion failed for invoice %s; serving original TIFF:",
+          id,
+          conversionErr
+        );
+      }
+    }
+
+    return new Response(new Uint8Array(responseBuffer), {
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": responseContentType,
         "Cache-Control": "private, max-age=3600",
       },
     });

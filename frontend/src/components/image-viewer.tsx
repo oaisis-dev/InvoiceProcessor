@@ -51,6 +51,7 @@ export function ImageViewer({ fileUrl, className }: ImageViewerProps) {
           alt="Original invoice document"
           width={1200}
           height={1600}
+          unoptimized
           className="h-auto max-h-[80vh] w-full object-contain"
           onError={() => setHasError(true)}
         />
