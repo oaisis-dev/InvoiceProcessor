@@ -11,12 +11,18 @@ vi.mock("@/lib/gcp/storage", () => ({
   downloadFromGcs: vi.fn(),
 }));
 
+vi.mock("@/lib/image-preview", () => ({
+  convertTiffToPng: vi.fn(),
+}));
+
 import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
 import { downloadFromGcs } from "@/lib/gcp/storage";
+import { convertTiffToPng } from "@/lib/image-preview";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
 const mockedDownloadFromGcs = vi.mocked(downloadFromGcs);
+const mockedConvertTiffToPng = vi.mocked(convertTiffToPng);
 
 function createInvoiceBuilder(invoice: {
   stored_path: string;
@@ -34,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedAssertLocationAccess.mockReturnValue(null);
   mockedDownloadFromGcs.mockResolvedValue(Buffer.from("test-binary"));
+  mockedConvertTiffToPng.mockResolvedValue(Buffer.from("png-binary"));
 });
 
 describe("GET /api/invoices/[id]/pdf", () => {
@@ -62,7 +69,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
     expect(mockedDownloadFromGcs).toHaveBeenCalledWith("invoices/inv-1/source.pdf");
   });
 
-  it("returns image content type for image invoices", async () => {
+  it("returns browser-renderable PNG content type for TIFF invoices", async () => {
     const invoicesBuilder = createInvoiceBuilder({
       stored_path: "invoices/inv-2/source.tiff",
       original_filename: "source.tiff",
@@ -83,7 +90,8 @@ describe("GET /api/invoices/[id]/pdf", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("image/tiff");
+    expect(response.headers.get("Content-Type")).toBe("image/png");
+    expect(mockedConvertTiffToPng).toHaveBeenCalled();
   });
 
   it("returns location guard response when location access fails", async () => {
@@ -141,5 +149,30 @@ describe("GET /api/invoices/[id]/pdf", () => {
       "https://storage.googleapis.com/bucket/path/source.png"
     );
     expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+  });
+
+  it("falls back to original TIFF when conversion fails", async () => {
+    mockedConvertTiffToPng.mockRejectedValue(new Error("conversion failed"));
+    const invoicesBuilder = createInvoiceBuilder({
+      stored_path: "invoices/inv-5/source.tiff",
+      original_filename: "source.tiff",
+      location_id: "loc-1",
+    });
+
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        supabase: {
+          from: vi.fn(() => invoicesBuilder),
+        },
+      } as never,
+      error: null,
+    });
+
+    const response = await GET(new Request("http://localhost") as never, {
+      params: Promise.resolve({ id: "inv-5" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/tiff");
   });
 });
