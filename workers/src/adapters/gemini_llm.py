@@ -27,11 +27,15 @@ from google.genai import types  # type: ignore[import-untyped]
 
 from src.domain.exceptions import ExtractionError, ProviderError
 from src.ports.llm import (
+    CustomerInfoSchema,
     ExtractionResult,
     HeaderExtractionSchema,
+    HeaderNumericConfidenceSchema,
     InvoiceExtractionSchema,
+    InvoiceInfoSchema,
     PageLineItemsSchema,
     RepairResult,
+    VendorInfoSchema,
 )
 from src.utils.json_parsing import parse_llm_output
 from src.utils.logging import get_logger
@@ -633,11 +637,15 @@ class GeminiLlmExtractor:
                     merged_numeric[key] = value
 
         return HeaderExtractionSchema(
-            invoice_information=merged_invoice,
-            vendor_information=merged_vendor,
-            customer_information=merged_customer,
+            invoice_information=InvoiceInfoSchema(**merged_invoice),
+            vendor_information=VendorInfoSchema(**merged_vendor),
+            customer_information=CustomerInfoSchema(**merged_customer),
             document_classification=first.document_classification,
-            numeric_confidence=merged_numeric or None,
+            numeric_confidence=(
+                HeaderNumericConfidenceSchema(**merged_numeric)
+                if merged_numeric
+                else None
+            ),
         )
 
     async def _extract_page_items(self, page_text: str) -> list[dict[str, Any]]:
