@@ -23,12 +23,12 @@ from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.imap_email import ImapEmailClient
 from src.adapters.pubsub_publisher import PubSubPublisher
 from src.config import get_settings
-from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
+from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
 from src.domain.events import PubSubMessage
 from src.ports.email_client import InvoiceEmail
-from src.repositories.base import SupabaseClientManager
-from src.repositories.email_ingestion_repo import EmailIngestionRepository
-from src.repositories.invoice_repo import InvoiceRepository
+from shared.db import SupabaseClientManager
+from shared.repositories.email_ingestion_repo import EmailIngestionRepository
+from shared.repositories.invoice_repo import InvoiceRepository
 from src.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)

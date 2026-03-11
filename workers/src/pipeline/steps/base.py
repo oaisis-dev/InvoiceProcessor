@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from src.domain.models import InvoiceRecord
+from shared.models import InvoiceRecord
 
 
 class PipelineStep(Protocol):
