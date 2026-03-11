@@ -210,6 +210,24 @@ export type EmailAttachment = {
   updated_at: string;
 };
 
+export type EmailAccountProvider = "google" | "microsoft";
+
+export type EmailAccount = {
+  id: string;
+  org_id: string;
+  location_id: string | null;
+  provider: EmailAccountProvider;
+  email_address: string;
+  token_expires_at: string | null;
+  subject_filter: string;
+  is_active: boolean;
+  last_polled_at: string | null;
+  last_error: string | null;
+  consecutive_failures: number;
+  created_at: string;
+  updated_at: string;
+};
+
 // ---- Composite / joined types ---------------------------------------------
 
 export type DuplicateGroupMember = {

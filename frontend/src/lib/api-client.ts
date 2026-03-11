@@ -300,3 +300,73 @@ export async function deleteVendorRule(id: string): Promise<void> {
   });
   await handleResponse<void>(res);
 }
+
+// ---- Email account mutations ------------------------------------------------
+
+export type EmailAccountPayload = {
+  accounts: Array<{
+    id: string;
+    org_id: string;
+    location_id: string | null;
+    provider: string;
+    email_address: string;
+    token_expires_at: string | null;
+    subject_filter: string;
+    is_active: boolean;
+    last_polled_at: string | null;
+    last_error: string | null;
+    consecutive_failures: number;
+    created_at: string;
+    updated_at: string;
+  }>;
+};
+
+/**
+ * Fetch all connected email accounts for the current org.
+ */
+export async function getEmailAccounts(): Promise<EmailAccountPayload> {
+  const res = await fetch("/api/settings/email-accounts", { method: "GET" });
+  return handleResponse<EmailAccountPayload>(res);
+}
+
+/**
+ * Start the OAuth flow — returns an authorization URL to redirect to.
+ */
+export async function connectEmailAccount(
+  provider: "google",
+  locationId?: string | null
+): Promise<{ authorization_url: string }> {
+  const params = new URLSearchParams({ provider });
+  if (locationId) params.set("location_id", locationId);
+
+  const res = await fetch(
+    `/api/settings/email-accounts/connect?${params.toString()}`,
+    { method: "POST" }
+  );
+  return handleResponse<{ authorization_url: string }>(res);
+}
+
+/**
+ * Update an email account's configuration.
+ */
+export async function updateEmailAccount(
+  id: string,
+  data: { subject_filter?: string; is_active?: boolean; location_id?: string | null }
+): Promise<{ account: EmailAccountPayload["accounts"][0] }> {
+  const res = await fetch(`/api/settings/email-accounts/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<{ account: EmailAccountPayload["accounts"][0] }>(res);
+}
+
+/**
+ * Disconnect (delete) an email account.
+ */
+export async function deleteEmailAccount(id: string): Promise<void> {
+  const res = await fetch(`/api/settings/email-accounts/${id}`, {
+    method: "DELETE",
+  });
+  await handleResponse<void>(res);
+}
