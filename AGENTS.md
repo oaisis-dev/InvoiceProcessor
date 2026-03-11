@@ -97,6 +97,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Do not introduce new linters/formatters without updating CI and configs.
 - Prefer small, reversible changes; keep API surface stable when possible.
 - If asked to "fix" MCP configs, prefer in-place edits to `~/.codex/config.toml` over remove/re-add, and confirm sandbox/escalation needs first.
+- Keep `.github/PULL_REQUEST_TEMPLATE.md` reviewer-facing. Put AI-agent commit, push, and PR-operating instructions in repo docs such as `docs/ai-pr-workflow.md`, not in the PR template itself.
 
 ## Agent Delivery Rules (Invoice Intelligence)
 
@@ -143,3 +144,4 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - For epic closure tasks, reconcile against implemented behavior and contracts in code/tests/docs before changing Linear state; child-issue status alone is not sufficient evidence.
 - For Clerk dual-environment setups, never overload `users.external_id` as the only identity key; always support environment-specific IDs (`dev`/`prod`) and auth lookup fallback across all configured identity columns.
 - Before marking a deployment-ready auth/permissions issue complete, verify the target environment matches the intended onboarding model. If the environment is still pre-provisioned, confirm `public.users` membership and location assignments; if the environment is meant to support open sign-up, confirm webhook-driven provisioning and org/location creation actually work end-to-end.
+- Keep PR templates short and reviewer-centric. Repository operating guidance for AI coding tools belongs in AGENTS/docs, not in reviewer-facing PR text.
