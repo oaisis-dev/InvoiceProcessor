@@ -1,0 +1,82 @@
+name: Deploy MCP Server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "mcp-server/**"
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ./shared
+          pip install "./mcp-server[dev]"
+
+      - name: Lint with ruff
+        working-directory: mcp-server
+        run: ruff check src/ tests/
+
+      - name: Run tests
+        working-directory: mcp-server
+        run: python -m pytest tests/ -v --tb=short
+
+  deploy:
+    name: Build & Deploy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build MCP server image
+        run: |
+          docker build \
+            -f mcp-server/Dockerfile \
+            -t ${{ env.REGISTRY }}/invoice-mcp:${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-mcp:latest \
+            .
+
+      - name: Push MCP server image
+        run: docker push ${{ env.REGISTRY }}/invoice-mcp --all-tags
+
+      - name: Deploy MCP server
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: invoice-mcp
+          image: ${{ env.REGISTRY }}/invoice-mcp:${{ github.sha }}
+          region: ${{ env.REGION }}

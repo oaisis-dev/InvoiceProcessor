@@ -70,3 +70,6 @@ Thumbs.db
 
 
 sample_invoices/
+
+# Local pip install target (Windows workaround)
+.pylibs/

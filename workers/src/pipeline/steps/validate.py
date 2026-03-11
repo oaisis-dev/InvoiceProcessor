@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.domain.models import InvoiceRecord, LineItem
-from src.repositories.invoice_repo import InvoiceRepository
-from src.repositories.line_item_repo import LineItemRepository
+from shared.models import InvoiceRecord, LineItem
+from shared.repositories.invoice_repo import InvoiceRepository
+from shared.repositories.line_item_repo import LineItemRepository
 from src.utils.currency import parse_amount_or_zero
 from src.utils.logging import get_logger
 
