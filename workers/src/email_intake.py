@@ -1,11 +1,18 @@
 """Email intake worker — Cloud Run Job entry point.
 
-Runs on a cron schedule (every 5 minutes). Polls IMAP for invoice emails,
-extracts PDF attachments, uploads them to GCS, creates invoice rows in
-Supabase, and publishes Pub/Sub messages to trigger processing.
+Runs on a cron schedule (every 5 minutes). Polls email accounts for
+invoice emails, extracts PDF attachments, uploads them to GCS, creates
+invoice rows in Supabase, and publishes Pub/Sub messages to trigger
+processing.
+
+Supports two modes:
+  1. **DB-driven** (preferred) — reads ``email_accounts`` table for
+     OAuth-connected accounts and polls each one.
+  2. **Legacy env-var** — falls back to a single IMAP account configured
+     via ``EMAIL_USER`` / ``EMAIL_PASS`` environment variables.
 
 Duplicate prevention:
-- Rolling date window (SINCE <N days ago>) limits the IMAP search
+- Rolling date window (SINCE / ``after:`` query) limits the search
 - DB message_id dedup prevents re-processing the same email
 
 Usage:
@@ -18,18 +25,23 @@ import asyncio
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from src.adapters.gcs_storage import GcsFileStorage
-from src.adapters.imap_email import ImapEmailClient
-from src.adapters.pubsub_publisher import PubSubPublisher
-from src.config import get_settings
-from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
-from src.domain.events import PubSubMessage
-from src.ports.email_client import InvoiceEmail
 from shared.db import SupabaseClientManager
+from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
+from shared.repositories.email_account_repo import EmailAccountRepository
 from shared.repositories.email_ingestion_repo import EmailIngestionRepository
 from shared.repositories.invoice_repo import InvoiceRepository
+
+from src.adapters.gcs_storage import GcsFileStorage
+from src.adapters.gmail_api import GmailApiEmailClient
+from src.adapters.imap_email import ImapEmailClient
+from src.adapters.pubsub_publisher import PubSubPublisher
+from src.config import Settings, get_settings
+from src.domain.events import PubSubMessage
+from src.ports.email_client import EmailClient, InvoiceEmail
 from src.utils.logging import get_logger, setup_logging
+from src.utils.token_encryption import decrypt_token, encrypt_token
 
 logger = get_logger(__name__)
 
@@ -39,7 +51,7 @@ class EmailIntakeWorker:
 
     def __init__(
         self,
-        email_client: ImapEmailClient,
+        email_client: EmailClient,
         storage: GcsFileStorage,
         publisher: PubSubPublisher,
         invoice_repo: InvoiceRepository,
@@ -223,6 +235,11 @@ class EmailIntakeWorker:
         return queued_count
 
 
+# ---------------------------------------------------------------------------
+# Multi-account orchestration
+# ---------------------------------------------------------------------------
+
+
 def _validate_location_scope(
     db: SupabaseClientManager, org_id: str, location_id: str
 ) -> None:
@@ -250,29 +267,131 @@ def _validate_location_scope(
         )
 
 
-def _build_worker(settings: object) -> EmailIntakeWorker:
-    """Wire up all dependencies and return the configured worker."""
-    from src.config import Settings
+def _build_gmail_client(
+    settings: Settings,
+    account_repo: EmailAccountRepository,
+    account: dict[str, Any],
+) -> GmailApiEmailClient:
+    """Decrypt tokens and build a Gmail API client for a DB account row."""
+    account_id: str = account["id"]
+    encryption_key = settings.email_token_encryption_key
 
-    s: Settings = settings  # type: ignore[assignment]
+    access_token = decrypt_token(account["access_token_encrypted"], encryption_key)
+    refresh_token = decrypt_token(account["refresh_token_encrypted"], encryption_key)
 
-    db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+    token_expires_at: datetime | None = None
+    if account.get("token_expires_at"):
+        token_expires_at = datetime.fromisoformat(account["token_expires_at"])
 
-    if not s.email_intake_org_id or not s.email_intake_location_id:
+    def on_token_refresh(
+        new_access: str, new_refresh: str, new_expires: datetime
+    ) -> None:
+        """Persist refreshed tokens back to the database (encrypted)."""
+        account_repo.update_tokens(
+            account_id=account_id,
+            access_token_encrypted=encrypt_token(new_access, encryption_key),
+            refresh_token_encrypted=encrypt_token(new_refresh, encryption_key),
+            token_expires_at=new_expires.isoformat(),
+        )
+
+    return GmailApiEmailClient(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        client_id=settings.google_oauth_client_id,
+        client_secret=settings.google_oauth_client_secret,
+        token_expires_at=token_expires_at,
+        on_token_refresh=on_token_refresh,
+    )
+
+
+async def _process_account(
+    settings: Settings,
+    db: SupabaseClientManager,
+    account_repo: EmailAccountRepository,
+    account: dict[str, Any],
+) -> int:
+    """Poll a single OAuth email account. Returns invoices queued."""
+    account_id: str = account["id"]
+    org_id: str = account["org_id"]
+    location_id: str = account.get("location_id") or ""
+    provider: str = account["provider"]
+    email_address: str = account["email_address"]
+    subject_filter: str = account.get("subject_filter") or "Invoice Upload"
+
+    logger.info(
+        "Processing email account %s (%s, provider=%s, org=%s)",
+        account_id,
+        email_address,
+        provider,
+        org_id,
+    )
+
+    if not location_id:
+        logger.warning(
+            "Email account %s has no location_id — skipping", account_id
+        )
+        return 0
+
+    try:
+        if provider == "google":
+            email_client: EmailClient = _build_gmail_client(
+                settings, account_repo, account
+            )
+        else:
+            logger.warning("Unsupported provider %r — skipping", provider)
+            return 0
+
+        _validate_location_scope(db, org_id, location_id)
+
+        storage = GcsFileStorage(settings.gcs_bucket_name, settings.gcp_project_id)
+        publisher = PubSubPublisher(settings.gcp_project_id, settings.pubsub_topic)
+        invoice_repo = InvoiceRepository(db)
+        email_repo = EmailIngestionRepository(db)
+
+        worker = EmailIntakeWorker(
+            email_client=email_client,
+            storage=storage,
+            publisher=publisher,
+            invoice_repo=invoice_repo,
+            email_repo=email_repo,
+            org_id=org_id,
+            location_id=location_id,
+        )
+
+        count = await worker.run(subject_filter, settings.email_lookback_days)
+        account_repo.update_last_polled(account_id)
+        return count
+
+    except Exception as exc:
+        logger.error(
+            "Failed to process email account %s (%s): %s",
+            account_id,
+            email_address,
+            exc,
+        )
+        account_repo.record_failure(account_id, str(exc))
+        return 0
+
+
+def _build_legacy_worker(settings: Settings) -> EmailIntakeWorker:
+    """Wire up the single-account IMAP worker from env vars (legacy mode)."""
+    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+
+    if not settings.email_intake_org_id or not settings.email_intake_location_id:
         raise ValueError(
             "email_intake_org_id and email_intake_location_id are required."
         )
-    _validate_location_scope(db, s.email_intake_org_id, s.email_intake_location_id)
+    _validate_location_scope(db, settings.email_intake_org_id, settings.email_intake_location_id)
 
-    email_client = ImapEmailClient(
-        imap_server=s.imap_server,
-        smtp_server=s.smtp_server,
-        smtp_port=s.smtp_port,
-        username=s.email_user,
-        password=s.email_pass,
+    email_client: EmailClient = ImapEmailClient(
+        imap_server=settings.imap_server,
+        smtp_server=settings.smtp_server,
+        smtp_port=settings.smtp_port,
+        username=settings.email_user,
+        password=settings.email_pass,
     )
-    storage = GcsFileStorage(s.gcs_bucket_name, s.gcp_project_id)
-    publisher = PubSubPublisher(s.gcp_project_id, s.pubsub_topic)
+    storage = GcsFileStorage(settings.gcs_bucket_name, settings.gcp_project_id)
+    publisher = PubSubPublisher(settings.gcp_project_id, settings.pubsub_topic)
     invoice_repo = InvoiceRepository(db)
     email_repo = EmailIngestionRepository(db)
 
@@ -282,9 +401,9 @@ def _build_worker(settings: object) -> EmailIntakeWorker:
         publisher=publisher,
         invoice_repo=invoice_repo,
         email_repo=email_repo,
-        org_id=s.email_intake_org_id,
-        location_id=s.email_intake_location_id,
-        dedupe_window_hours=s.email_intake_dedupe_window_hours,
+        org_id=settings.email_intake_org_id,
+        location_id=settings.email_intake_location_id,
+        dedupe_window_hours=settings.email_intake_dedupe_window_hours,
     )
 
 
@@ -293,12 +412,31 @@ async def main() -> None:
     setup_logging(settings.log_level)
     logger.info("Email intake worker starting")
 
-    worker = _build_worker(settings)
-    count = await worker.run(
-        subject_filter=settings.email_subject_filter,
-        lookback_days=settings.email_lookback_days,
-    )
-    logger.info("Email intake finished: %d invoices queued", count)
+    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+    account_repo = EmailAccountRepository(db)
+    accounts = account_repo.get_active_accounts()
+
+    if accounts:
+        # DB-driven multi-account mode (OAuth)
+        total = 0
+        for account in accounts:
+            total += await _process_account(settings, db, account_repo, account)
+        logger.info(
+            "Email intake finished: %d invoices queued across %d accounts",
+            total,
+            len(accounts),
+        )
+    elif settings.email_user and settings.email_pass:
+        # Legacy single-account IMAP mode (env vars)
+        logger.info("No DB accounts found — falling back to legacy IMAP mode")
+        worker = _build_legacy_worker(settings)
+        count = await worker.run(
+            subject_filter=settings.email_subject_filter,
+            lookback_days=settings.email_lookback_days,
+        )
+        logger.info("Email intake finished (legacy): %d invoices queued", count)
+    else:
+        logger.info("No email accounts configured — nothing to poll")
 
 
 if __name__ == "__main__":
