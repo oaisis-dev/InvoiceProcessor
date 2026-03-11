@@ -1,5 +1,7 @@
 # Workers Implementation Plan — Invoice Intelligence
 
+> Historical note (March 11, 2026): this plan captures the original migration from the old `backend/` codebase into the current `workers/` system. References to `backend/` in this document are source-migration references, not active runtime paths.
+
 ## Context
 
 The existing backend (`backend/`) is a monolithic FastAPI app using MongoDB, APScheduler for email polling, and in-process ThreadPoolExecutor for parallel file processing. It lacks idempotency, crash recovery, status tracking during processing, retry logic, and has no connection between the web upload endpoint and the processing pipeline.

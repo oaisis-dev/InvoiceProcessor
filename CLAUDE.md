@@ -107,7 +107,7 @@ Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` fo
 - Avoid adding new tooling or linters without updating CI.
 - Do not commit `.env` or credential files.
 
-## Common Pitfalls (from `docs/FOR_YAW.md`)
+## Common Pitfalls
 
 - Keep function call signatures and call sites in sync.
 - Avoid unqualified function calls that depend on namespace leaks.
