@@ -44,3 +44,13 @@ output "frontend_service_account" {
   description = "Service account email used by frontend"
   value       = google_service_account.frontend.email
 }
+
+output "mcp_server_url" {
+  description = "Cloud Run MCP server URL"
+  value       = google_cloud_run_v2_service.mcp_server.uri
+}
+
+output "mcp_server_service_account" {
+  description = "Service account email used by MCP server"
+  value       = google_service_account.mcp_server.email
+}

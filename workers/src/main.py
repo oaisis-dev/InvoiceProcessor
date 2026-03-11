@@ -29,11 +29,11 @@ from src.pipeline.steps.repair_pricing import RepairPricingStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
 from src.pipeline.steps.validate import ValidateStep
 from src.pipeline.steps.verify_document import VerifyDocumentStep
-from src.repositories.base import SupabaseClientManager
-from src.repositories.invoice_repo import InvoiceRepository
-from src.repositories.line_item_repo import LineItemRepository
-from src.repositories.processing_job_repo import ProcessingJobRepository
-from src.repositories.vendor_rule_repo import VendorRuleRepository
+from shared.db import SupabaseClientManager
+from shared.repositories.invoice_repo import InvoiceRepository
+from shared.repositories.line_item_repo import LineItemRepository
+from shared.repositories.processing_job_repo import ProcessingJobRepository
+from shared.repositories.vendor_rule_repo import VendorRuleRepository
 from src.utils.logging import get_logger, setup_logging
 from src.vendors.account_mapping import AccountMapper
 
