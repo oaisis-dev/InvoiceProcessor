@@ -64,10 +64,10 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Naming:
   - Tests follow `test_*.py` and `Test*` classes.
 - Imports:
-  - Keep imports explicit and module-qualified when appropriate (see `docs/FOR_YAW.md`).
+  - Keep imports explicit and module-qualified when appropriate.
 - Error handling:
   - Workers: raise domain exceptions (`RetryableError`, `PermanentError`, etc.); FastAPI handler returns 500 for retryable (Pub/Sub retries) and 200 after handling permanent errors.
-  - Pipeline is designed to fail one invoice without killing the batch (see `docs/FOR_YAW.md`).
+  - Pipeline is designed to fail one invoice without killing the batch.
 - Logging:
   - Modules use structured logging. Prefer `logging` over `print` in non-test code.
 
@@ -87,7 +87,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 ## Key Architecture Notes (from docs)
 
 - Processing pipeline is event-driven: Pub/Sub → single invoice per request → sequential steps with DB checkpoints (idempotent, resumable). See `docs/plans/workers-implementation-plan.md`.
-- Avoid mismatched call signatures and namespace errors (lessons in `docs/FOR_YAW.md`).
+- Current runtime auth is Clerk + Supabase. Some docs describe older or target-state auth flows; use `frontend/src/app/api/webhooks/clerk/route.ts`, `frontend/src/lib/authz.ts`, and `docs/engineer-onboarding-readiness.md` as the current reference set.
 - Tests must import from real module paths (avoid fake/legacy import paths).
 
 ## Editing Guidelines
@@ -112,7 +112,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 
 - Do not commit `.env` or credentials.
 - Workers: `workers/.env.example` documents env vars (Supabase, GCP, GCS, Pub/Sub, Gemini, email intake).
-- Frontend: `frontend/.env.local.example` for Clerk, Supabase, `NEXT_PUBLIC_API_URL`, etc.
+- Frontend: `frontend/.env.local.example` documents Clerk, Supabase, `NEXT_PUBLIC_API_URL`, and related frontend env vars.
 
 ## Where to Look First
 
@@ -142,4 +142,4 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - When introducing a new DB RPC dependency in frontend runtime paths, always provide a graceful fallback (or explicit migration guard) so pages do not crash before migrations reach production/schema cache.
 - For epic closure tasks, reconcile against implemented behavior and contracts in code/tests/docs before changing Linear state; child-issue status alone is not sufficient evidence.
 - For Clerk dual-environment setups, never overload `users.external_id` as the only identity key; always support environment-specific IDs (`dev`/`prod`) and auth lookup fallback across all configured identity columns.
-- Before marking a deployment-ready auth/permissions issue complete, verify pre-provisioned users and location assignments exist for the target environment (invite-only users without `public.users` membership or missing `location_id` must be resolved first).
+- Before marking a deployment-ready auth/permissions issue complete, verify the target environment matches the intended onboarding model. If the environment is still pre-provisioned, confirm `public.users` membership and location assignments; if the environment is meant to support open sign-up, confirm webhook-driven provisioning and org/location creation actually work end-to-end.

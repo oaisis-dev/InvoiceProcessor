@@ -9,16 +9,19 @@ Next.js App Router frontend for the end-to-end invoice workflow: upload, status 
 
 ## Environment Variables
 
-Create `frontend/.env.local` with the following values:
+Copy `frontend/.env.local.example` to `frontend/.env.local` and fill in the values below:
 
 ```bash
 # Clerk auth
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
-# Production webhook secret (current MVP)
+# Dev and prod/beta webhook secrets
+CLERK_WEBHOOK_SIGNING_SECRET_DEV=
 CLERK_WEBHOOK_SECRET_PROD=
+CLERK_WEBHOOK_SIGNING_SECRET_PROD=
 # Legacy fallback (optional during transition)
 CLERK_WEBHOOK_SIGNING_SECRET=
+CLERK_WEBHOOK_DEFAULT_ENV=dev
 
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=

@@ -15,9 +15,10 @@ Enable autonomous agents to pull backlog issues and deliver production-ready wor
 ## Board Model
 - `Backlog`: Not ready; missing context or blocked.
 - `Todo`: Ready to be claimed.
-- `In Progress`: Claimed by one agent.
-- `In Review`: Awaiting verifier agent/human.
-- `Done`: Accepted and merged.
+- `Agent In Progress`: Claimed by one agent.
+- `Agent Verify`: Awaiting independent verifier pass.
+- `Human Review`: Verifier passed; awaiting human decision.
+- `Done`: Accepted and moved by a human reviewer.
 
 ## Labels
 - Workflow: `agent:ready`, `agent:verify`, `docs-required`, `tdd`
@@ -51,7 +52,7 @@ Issue is done only when:
    - Label: `agent:ready`
    - No blockers
 2. Claim issue:
-   - Move to `In Progress`
+   - Move to `Agent In Progress`
    - Assign self
    - Post claim comment with:
      - approach summary
@@ -67,7 +68,7 @@ Issue is done only when:
    - implement minimal fix/feature
    - run required tests
    - refactor
-6. Open PR and move issue to `In Review`
+6. Open PR and move issue to `Agent Verify`
 7. Add `agent:verify` label
 8. Post evidence comment (template below):
    - tests run + outputs
@@ -98,23 +99,23 @@ Issue is done only when:
 ```
 
 ## Verifier Protocol
-1. Pull issues labeled `agent:verify` in `In Review`.
+1. Pull issues labeled `agent:verify` in `Agent Verify`.
 2. Re-run required commands.
 3. Verify acceptance criteria and docs updates.
 4. If pass:
    - approve PR
    - remove `agent:verify`
-   - move issue to `Ready for Human Review` (or equivalent human-review state)
+   - move issue to `Human Review`
 5. If fail:
-   - move issue back to `In Progress`
+   - move issue back to `Agent In Progress`
    - add exact remediation checklist
 
 ## Required Quality Gates
 
-### Backend
-- `ruff check .`
-- `mypy --ignore-missing-imports services/ api/ db/`
-- `python -m pytest tests/ -v --tb=short`
+### Workers
+- `ruff check src/ tests/`
+- `mypy src/`
+- `python3 -m pytest tests/ -v --tb=short`
 
 ### Frontend
 - `npm test`
@@ -127,7 +128,7 @@ Issue is done only when:
    - verify blocked issues
    - refresh `agent:ready` set
 2. Midday:
-   - verifier sweep of `In Review`
+   - verifier sweep of `Agent Verify`
 3. End of day:
    - epic summary comment:
      - completed
