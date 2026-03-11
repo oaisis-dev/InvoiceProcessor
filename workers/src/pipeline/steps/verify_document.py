@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.domain.models import InvoiceRecord
-from src.repositories.invoice_repo import InvoiceRepository
+from shared.models import InvoiceRecord
+from shared.repositories.invoice_repo import InvoiceRepository
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
