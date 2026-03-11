@@ -1,5 +1,7 @@
 # API Contracts and Data Model Alignment Design
 
+> Historical note (March 11, 2026): this is a design artifact from the contract-alignment phase. Treat `docs/api-contracts.md`, `docs/openapi.json`, and the current implementation as the runtime source of truth.
+
 Date: 2026-02-07
 Owner: yaw
 Status: Draft (validated)

@@ -38,6 +38,7 @@ frontend/out/
 frontend/.turbo/
 frontend/.vercel/
 frontend/.env*.local
+!frontend/.env.local.example
 
 # ==============================
 # IDE / Editor

@@ -6,6 +6,8 @@
 **Last Updated**: 2026-02-08
 **Authors**: Yaw Boateng, with input from Brent Reader, Christopher Cahill, Sachin Manikantan
 
+> Documentation note (March 11, 2026): architecture, schema, and workflow sections remain useful, but some roadmap/status sections in this PRD reflect February planning snapshots rather than current delivery state. Current runtime auth is Clerk + Supabase, not Supabase Auth. Use Linear plus `docs/engineer-onboarding-readiness.md` when you need current execution truth.
+
 ---
 
 ## Table of Contents
@@ -87,76 +89,49 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 
 ### 2.1 What Exists Today
 
-The `InvoiceProcessor` codebase implements ~80% of the **backend processing pipeline** as a Python/FastAPI application:
+The active repo now contains both the product frontend and the processing workers:
 
-```
-[Email Inbox] --> [Mail Handler] --> [PDF Files] --> [Processor Pipeline]
-                                                          |
-                   +--------------------------------------+------------------+
-                   |                                      |                  |
-             [Auto-Rotate]                         [OCR: Vision]     [LLM: Gemini]
-                   |                                      |                  |
-             [Validate]                            [Extract Text]   [Extract Metadata]
-                   |                                                         |
-             [Account Map] <-------------------------------------------------+
-                   |
-     +-------------+------------------+
-     |             |                  |
-  [PostgreSQL] [Excel Write]     [API Send]
-  metadata      3 sheets        (disabled)
-  lineitems
-```
+- `frontend/`: Next.js App Router application with Clerk auth, Supabase access, upload/review/export flows, and settings surfaces.
+- `workers/`: Python FastAPI/worker code for OCR, extraction, classification, persistence, and email intake.
+- `db/`: Supabase/Postgres migrations for organizations, locations, users, invoices, audit logs, email intake, and auth identity support.
 
-**Tech Stack (current codebase — being migrated)**:
-- **Runtime**: FastAPI + Uvicorn + APScheduler (5-minute email polling)
-- **AI/OCR**: Google Cloud Vision API + Google Gemini 1.5 Flash
-- **Database**: MongoDB (legacy — migrating to PostgreSQL via Supabase, see §3.2)
-- **Processing**: PyMuPDF, Pandas, openpyxl, Pillow
-- **Mail**: Python stdlib IMAP/SMTP
-- **External API**: DL API client (commented out, incomplete)
-
-**Target Tech Stack** (see §9 for full decisions):
-- **BaaS Platform**: Supabase (PostgreSQL, Auth, Storage, Real-time)
+**Current runtime tech stack**:
+- **BaaS Platform**: Supabase (PostgreSQL, Storage, Real-time)
 - **Backend**: FastAPI on GCP Cloud Run (AI pipeline + complex business logic)
 - **Frontend**: Next.js (App Router) + TypeScript on Vercel
 - **Database**: PostgreSQL via Supabase (single database, no MongoDB)
 - **AI/OCR**: Google Cloud Vision API + Google Gemini 1.5 Flash
-- **Auth**: Supabase Auth (MVP); see §3.4 for alternatives and upgrade path
+- **Auth**: Clerk + Supabase; see §3.4
+- **Email intake**: location-scoped worker flow with IMAP/SMTP config and Cloud Run job deployment model
+- **Processing model**: event-driven worker pipeline with DB checkpoints, RLS-aware data access, and frontend polling/real-time updates
 
 **Key Files**:
 
 | File | Purpose |
 |------|---------|
-| `app.py` | FastAPI entry point, starts scheduler |
-| `scheduler/jobs.py` | Pipeline orchestration (mail -> process -> reply) |
-| `services/processor.py` | Single-invoice processing pipeline |
-| `AI_Processing/gemini.py` | Gemini LLM: metadata extraction + 75-category classification |
-| `AI_Processing/gv.py` | Google Vision OCR with layout preservation |
-| `File_Handling/file_handling.py` | Excel output (LineItems, Metadata, CategorySummary sheets) |
-| `File_Handling/autorotate.py` | PDF rotation detection/correction |
-| `Vendor_Processing/preprocessor.py` | Validation + account/subaccount mapping via CSV |
-| `Vendor_Processing/sysco.py` | Sysco-specific invoice parsing |
-| `db/connection.py` | PostgreSQL connection |
-| `db/store_metadata.py` | Invoice metadata storage |
-| `db/store_lineitems.py` | Line items storage |
-| `Mail_Processing/mail.py` | IMAP inbox polling + SMTP reply |
-| `api/dl_api_client.py` | DL API client (disabled) |
+| `frontend/src/app/` | Dashboard, upload, settings, auth, and API route surfaces |
+| `frontend/src/app/api/webhooks/clerk/route.ts` | Clerk identity linking webhook |
+| `frontend/src/lib/authz.ts` | Current app-user authz resolution and location scoping |
+| `workers/src/main.py` | Worker service entry point |
+| `workers/src/email_intake.py` | Email intake worker/job entry point |
+| `workers/src/pipeline/orchestrator.py` | Sequential processing pipeline |
+| `workers/src/pipeline/steps/` | OCR, extraction, validation, classification, duplicate handling |
+| `workers/src/repositories/` | Supabase/Postgres data access layer |
+| `db/migrations/` | Canonical schema and follow-on migrations |
 
 ### 2.2 What Does NOT Exist Yet
 
-- No frontend / web application (backend-only email polling)
-- No user authentication or SSO
-- No web-based upload UI
-- No dashboard or visual status display
-- No admin panel or location management
-- No R365/InfoSync integration (API client is commented out)
-- No inline correction capability (results are write-once)
-- No audit trail
-- No multi-tenant architecture (no concept of "organizations" or "locations")
+- Finalized open-sign-up provisioning across environments
+- Completed beta/prod environment separation docs and owner matrix
+- Production-ready multi-organization email injection configuration
+- Completed launch runbook, rollback plan, and production readiness checklist
+- Finished self-serve billing / subscription flow
+- Finalized org-invite / org-consolidation model for the open-system go-to-market direction
+- Direct R365 / InfoSync integrations
 
 ### 2.3 Known Bugs (10 Critical - RESOLVED)
 
-All documented in `FOR_YAW.md`. These must be fixed before the pipeline runs:
+These were the original pre-rebuild pipeline blockers. They are retained here as historical context for the cleanup that made the pipeline runnable:
 
 | # | Location | Bug | Fix |
 |---|----------|-----|-----|
@@ -428,7 +403,7 @@ organizations ─┬── locations
 
 #### Finalized schema adjustments (implemented in baseline migration)
 
-Migration: `backend/db/migrations/0001_mvp_baseline.up.sql`
+Migration: `db/migrations/0001_mvp_baseline.up.sql`
 
 - Added explicit `CHECK` constraints for `users.role`, `invoices.status`, `invoices.processing_stage`, `invoices.source`, and `processing_jobs.status/stage`.
 - Added canonical index set for the core query paths (`org_id + status/vendor/date/number`, invoice line item lookup, vendor-rule uniqueness, and audit timelines).
@@ -462,19 +437,24 @@ Use one pattern consistently for all tenant-scoped tables; the choice is determi
 
 ### 3.4 Authentication
 
-**Decision (MVP)**: **Supabase Auth**. Native RLS integration (`auth.uid()` works out of the box), no extra vendor, supports Google + Microsoft OAuth and email/password. Org membership and roles are managed in the application `users` table, synced from or keyed to Supabase Auth users.
+**Current runtime decision**: **Clerk + Supabase**.
 
-**Implementation**: Sign-in/sign-out via Supabase Auth in the Next.js frontend; protected routes with middleware; FastAPI verifies Supabase JWTs for upload, approve, and export endpoints. Sync `auth.users` to the application `users` table (or align primary key) so RLS policies resolve `org_id` correctly.
+- Clerk handles sign-in/sign-up UX and session management in the Next.js frontend.
+- Supabase remains the database, storage, and RLS layer.
+- Application authorization resolves through the `public.users` table using Clerk user identifiers (`external_id`, `clerk_dev_id`, `clerk_prod_id`).
+- Some environments still use pre-provisioned app users; open-signup auto-provisioning is planned but not yet the guaranteed default runtime path.
 
-**When to consider alternatives** (post-MVP):
+**Implementation**: Sign-in/sign-out via Clerk in the Next.js frontend; protected routes with Clerk middleware; backend and server-side routes resolve app-user context through Supabase-backed lookups in `public.users`. Clerk webhooks link identity records into the application user table so RLS and app-level authz resolve `org_id`, `role`, and `location_id` correctly.
+
+**Alternative / future evolution**:
 
 | Need | Alternative | Notes |
 |------|-------------|--------|
-| Richer sign-in UX, pre-built components | **Clerk** | Set up Clerk as Supabase third-party auth provider. Sync users to Postgres (`users.external_id` = Clerk user id). Use RLS with `auth.jwt()->>'sub'` and `users.external_id` (see §3.3). No custom JWT claim mapping needed. |
-| Enterprise SSO (SAML, Okta, Azure AD), Directory Sync | **WorkOS** | Same pattern as Clerk: third-party auth in Supabase, RLS on `auth.jwt()->>'sub'` and `users.external_id`. Use when a design partner requires IdP SSO. |
-| Own the auth stack, minimize SaaS | **Better Auth** | Configure Supabase to accept custom JWT; use RLS with `auth.jwt()->>'sub'` and `users.external_id`, or custom claim mapping. |
+| Enterprise SSO (SAML, Okta, Azure AD), Directory Sync | **WorkOS** | Same pattern as Clerk: third-party auth in Supabase, RLS on `auth.jwt()->>'sub'` and app-user identity columns. Use when a design partner requires IdP SSO beyond Clerk's current setup. |
+| Own the auth stack, minimize SaaS | **Better Auth** | Configure Supabase to accept custom JWT; use RLS with `auth.jwt()->>'sub'` and app-user identity mapping, or custom claim mapping. |
+| Native Supabase-only auth | **Supabase Auth** | Still technically viable, but no longer the active runtime baseline for this repo. |
 
-**Key architectural constraint**: The chosen auth provider must work with Supabase RLS. With **Supabase Auth**, policies use `auth.uid()` and `users.id`. With **third-party providers** (Clerk, WorkOS, Better Auth), configure the provider in Supabase and write policies using `auth.jwt()->>'sub'` and `users.external_id`. RLS is not tied to a single auth implementation (see §3.3).
+**Key architectural constraint**: The chosen auth provider must work with Supabase RLS. With **Clerk / other third-party providers**, configure Supabase to accept the JWTs and write policies using the user identity in the token (`auth.jwt()->>'sub'`) plus the application `users` table. RLS is not tied to a single auth implementation (see §3.3).
 
 **Not affected by auth choice**: The Google Sheets / OneDrive integration uses separate OAuth flows with data-access scopes (e.g. `spreadsheets`, `Files.ReadWrite`). These are independent of the sign-in provider and are handled by FastAPI as distinct "Connect your spreadsheet" flows. Sign-in OAuth (identity) and API-access OAuth (data permissions) are separate token lifecycles stored in different places.
 
@@ -1086,10 +1066,10 @@ gcloud tasks queues create invoice-processing \
 | Flow | Path | Auth |
 |------|------|------|
 | User loads app | Browser → Vercel CDN | None (public) |
-| User signs in | Browser → Supabase Auth | OAuth (Google/Microsoft) |
-| Frontend reads data | Browser → Supabase PostgREST | Supabase JWT + RLS |
-| Frontend uploads invoice | Browser → Cloud Run `/api/invoices/upload` | Supabase JWT |
-| Frontend subscribes to updates | Browser → Supabase Real-time | Supabase JWT (WebSocket) |
+| User signs in | Browser → Clerk | Clerk session / OAuth |
+| Frontend reads data | Browser → Supabase PostgREST | Clerk-backed JWT + RLS |
+| Frontend uploads invoice | Browser → Cloud Run `/api/invoices/upload` | Clerk-authenticated app context |
+| Frontend subscribes to updates | Browser → Supabase Real-time | Clerk-backed JWT (WebSocket) |
 | Email polling | Cloud Scheduler → Cloud Run `/internal/poll-email` | OIDC token (IAM) |
 | Invoice processing | Cloud Tasks → Cloud Run `/internal/process/{id}` | OIDC token (IAM) |
 | Backend reads/writes data | Cloud Run → Supabase | Service role key |
@@ -1126,16 +1106,16 @@ gcloud tasks queues create invoice-processing \
 
 **Frontend**: Vercel auto-deploys on push to `main`, preview deploys on PRs.
 
-**Backend**: GitHub Actions builds Docker image, pushes to Artifact Registry, deploys to Cloud Run.
+**Workers**: GitHub Actions builds Docker image, pushes to Artifact Registry, deploys to Cloud Run.
 
 ```yaml
-# .github/workflows/deploy-backend.yml
-name: Deploy Backend
+# .github/workflows/deploy-workers.yml
+name: Deploy Workers
 
 on:
   push:
     branches: [main]
-    paths: ['backend/**']
+    paths: ['workers/**']
 
 jobs:
   deploy:
@@ -1151,7 +1131,7 @@ jobs:
 
       - name: Build and push
         run: |
-          gcloud builds submit backend/ \
+          gcloud builds submit workers/ \
             --tag gcr.io/${{ vars.GCP_PROJECT_ID }}/invoice-api:${{ github.sha }}
 
       - name: Deploy to Cloud Run
@@ -1176,7 +1156,7 @@ jobs:
 | 6 | **Processing History** | Timeline/log of all processing runs with success/failure |
 | 8 | **General Settings** | Organization info, branding, preferences |
 | 9 | **Vendor Rules** | Vendor field mappings + category overrides |
-| 10 | **Notifications and Security** | Auth flows (login/logout via Supabase Auth) |
+| 10 | **Notifications and Security** | Auth flows (login/logout via Clerk) |
 
 ### 4.2 Deferred to v2+
 
@@ -1189,7 +1169,7 @@ jobs:
 
 ### 4.3 MVP User Journey
 
-1. **Sign in** via Supabase Auth (Google or Microsoft SSO)
+1. **Sign in** via Clerk (Google or Microsoft SSO)
 2. **Land on Dashboard** — see stats (invoices processed today, pending review, total time saved)
 3. **Upload invoices** — drag-and-drop PDFs into the upload modal (1 or batch of 20+)
 4. **Watch progress** — each file gets its own status card. Upload queue state comes from `POST /api/invoices/upload`, then the UI polls `GET /api/invoices/{id}/status` every 2 seconds until a terminal state (`ready_for_review`, `failed`, `approved`, `exported`, `cancelled`).
@@ -1247,17 +1227,17 @@ The client owns and manages their spreadsheet structure. Our job is to populate 
 | AUTH-2 | Epic | SSO login for secure, easy access and auditing | High |
 | AUTH-3 | Story | As a user, I want to easily sign in and out of the I.I. app | High |
 
-**Implementation approach**: Supabase Auth for MVP. Google OAuth + Microsoft OAuth (and optional email/password) via Supabase; user management and session handling via Supabase client. Sync auth users to application `users` table for org/location/role. Revisit Clerk or WorkOS post-MVP if richer UI or enterprise SSO is required (see §3.4).
+**Implementation approach**: Clerk + Supabase. Clerk handles user-facing auth flows and identity lifecycle; Supabase remains the database, storage, and RLS layer. Sync Clerk users to the application `users` table for org/location/role resolution. Open-signup and self-serve provisioning are planned, but some environments still use pre-provisioned app users today.
 
 **Tasks**:
-- [ ] Integrate Supabase Auth with Next.js frontend (@supabase/ssr or @supabase/auth-helpers-nextjs)
-- [ ] Configure Supabase project: Google + Microsoft OAuth providers (and optional email/password)
+- [ ] Finalize Clerk configuration for local, beta, and production environments
+- [ ] Finalize Clerk webhook provisioning/linking behavior for the intended onboarding model
 - [ ] Build sign-in page (Figma page 10 reference)
 - [ ] Build sign-out flow
-- [ ] Sync Supabase auth users to PostgreSQL `users` table (trigger, edge function, or middleware)
+- [ ] Sync Clerk users to PostgreSQL `users` table (webhook, middleware, or equivalent provisioning path)
 - [ ] Implement protected routes (middleware) in Next.js
-- [ ] Set up role-based access (User vs Admin) via `users.role` and RLS
-- [ ] Build FastAPI auth middleware (verify Supabase JWT tokens)
+- [ ] Set up role-based access via `users.role`, `location_id`, and RLS/app authz
+- [ ] Build/maintain server auth middleware compatible with Clerk-backed Supabase access
 
 ### EPIC 2: Dashboard & Core UI [HIGH PRIORITY]
 
@@ -1548,7 +1528,7 @@ See `docs/api-contracts.md` for full endpoint payload details and examples.
 
 ## 7. Backend Bug Fix Sprint (Phase 0) — COMPLETED 2026-01-31
 
-All bugs documented in `FOR_YAW.md` have been fixed. The pipeline is now runnable.
+The original legacy pipeline blockers were fixed and the pipeline became runnable. This section is historical context, not the current source of truth for worker behavior.
 
 ### 7.1 Critical Fixes — All 10 resolved
 
@@ -1630,7 +1610,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 
 | Feature | Priority | Status |
 |---------|----------|--------|
-| Sign in / sign out (Supabase Auth) | P0 | Not started |
+| Sign in / sign out (Clerk) | P0 | Runtime exists; onboarding model still being finalized |
 | Dashboard with stats | P0 | Implemented (canonical stats + hardened query paths, 2026-02-16) |
 | Upload invoices (drag-drop, batch) | P0 | Not started |
 | AI processing pipeline (OCR → Gemini → classify) | P0 | Backend exists, needs Supabase integration |
@@ -1671,7 +1651,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Day | Focus | Deliverables |
 |-----|-------|--------------|
 | Mon Feb 3 | Supabase setup | Create Supabase project, apply schema (orgs, users, invoices, line_items), configure Auth, Storage bucket for PDFs |
-| Tue Feb 4 | Auth integration | Supabase Auth in Next.js, protected routes, sign-in/sign-out UI |
+| Tue Feb 4 | Auth integration | Clerk in Next.js, protected routes, sign-in/sign-out UI |
 | Wed Feb 5 | Backend migration | Migrate FastAPI from MongoDB to Supabase Postgres, update db functions, deploy to Cloud Run |
 | Thu Feb 6 | Upload flow (frontend) | Upload modal with drag-drop, file validation, call backend API, show upload progress |
 | Fri Feb 7 | Upload flow (backend) | Save PDFs to Supabase Storage, create invoice records, trigger BackgroundTasks processing |
@@ -1718,7 +1698,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 
 | Risk | Mitigation |
 |------|------------|
-| Auth takes longer than expected | Use Supabase Auth (simplest option), defer Clerk evaluation to post-MVP |
+| Auth/onboarding takes longer than expected | Keep Clerk as the runtime auth layer, but ship pre-provisioned or beta-only access until webhook-driven open sign-up is verified end-to-end |
 | AI pipeline integration issues | Pipeline already works — focus on Supabase integration, not AI changes |
 | PDF viewer complexity | Use react-pdf or iframe embed — don't build custom viewer |
 | Scope creep | Ruthlessly cut P2 features if behind. Core loop (upload → review → export) is all that matters for Feb 14 demo |
@@ -1764,14 +1744,14 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | **Database** | PostgreSQL via Supabase | **Finalized** | Single database for all data. JSONB columns for schema-flexible invoice data. Relational tables with foreign keys for multi-tenant hierarchy. MongoDB dropped — no second database needed. PostgreSQL JSONB provides equivalent document flexibility with relational integrity. See §3.2.1 for full schema. |
 | **Frontend framework** | Next.js (App Router) + TypeScript | **Finalized** | Industry standard, SSR, file-based routing, native Vercel deployment |
 | **CSS/Components** | Tailwind CSS + shadcn/ui | **Finalized** | Consistent design system, accessible components, fast iteration |
-| **Authentication** | Supabase Auth | **Finalized** | Native RLS integration, no extra vendor, Google + Microsoft OAuth. Clerk/WorkOS/Better Auth documented as post-MVP alternatives when richer UI or enterprise SSO is needed; any alternative must issue JWTs compatible with Supabase RLS (custom JWT config). See §3.4. |
+| **Authentication** | Clerk + Supabase | **Finalized** | Clerk handles user-facing auth and identity lifecycle. Supabase remains the database, storage, and RLS layer. Some environments still use pre-provisioned app users while open-sign-up provisioning is implemented. See §3.4. |
 | **Frontend hosting** | Vercel | **Finalized** | Optimal for Next.js. Preview deploys, global CDN, zero config |
 | **Backend framework** | FastAPI (Python) | **Finalized** | AI pipeline (OCR, Gemini, PyMuPDF, Pandas) is Python. FastAPI handles processing pipeline + complex business logic. Simple CRUD goes through Supabase PostgREST directly. |
 | **API versioning** | `/api/v1` canonical + `/api` legacy alias (one release) | **Finalized** | Versioned contracts for stability, with low-risk migration window. |
 | **Test determinism** | LLM/OCR mocked in tests | **Finalized** | No live external API dependency; stable CI runs. |
-| **Schema baseline** | Full-fidelity SQL baseline committed under `backend/db/migrations/0001_mvp_baseline.up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
+| **Schema baseline** | Full-fidelity SQL baseline committed under `db/migrations/0001_mvp_baseline.up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
 | **Backend hosting** | GCP Cloud Run | **Finalized** | Uses existing GCP credits. Auto-scales 0→N. Request timeout up to 60 min. IAM-based security for internal endpoints. See §3.9. |
-| **File storage** | Supabase Storage | **Finalized** | S3-compatible, signed URLs, integrated with Supabase Auth. PDFs uploaded from frontend → Storage, pulled by FastAPI for processing. |
+| **File storage** | Supabase Storage | **Finalized** | S3-compatible, signed URLs, integrated with Supabase access flows. PDFs upload from frontend → Storage, then workers pull them for processing. |
 | **Real-time updates** | Supabase Real-time (Postgres WAL) | **Finalized** | Processing progress, new invoices, and invoice detail changes use real-time subscriptions. Dashboard stats use 30s polling (aggregates don't need real-time). Added `processing_stage` column for granular progress. See §3.7. |
 | **Multi-tenancy** | Row Level Security (RLS) | **Finalized** | `org_id` isolation enforced at database level. Defense-in-depth: even buggy application code cannot leak data across tenants. |
 | **OCR** | Google Cloud Vision API | **Finalized** | Strong layout awareness, handles scanned PDFs well |
@@ -1801,7 +1781,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 5. **Design-partner intake data** — Need concrete invoice volumes and dominant vendor formats for Fox Restaurant Group and Twin Peaks to size throughput and tuning work.
 
 #### User Experience & Permissions
-6. **Role permission matrix (MVP simplification)** — MVP is intentionally single-store and single-user (`admin`) per organization. Manager/staff role split and multi-location boundaries are deferred to post-MVP.
+6. **Open-sign-up rollout sequence** — Which environment ships webhook-driven provisioning first, and when does the product stop relying on pre-provisioned users for that environment?
 
 #### Edge Cases
 7. **Cancellation implementation** — Requirement is "user can delete/cancel while processing" with lowest-cost implementation. Open: hard cancel (kill task) vs soft cancel (mark cancelled and ignore completion callback).
@@ -1844,11 +1824,11 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Geographic scope | US-only, USD, standard sales tax for MVP. No multi-currency complexity. | 2026-02-03 |
 | Rate limits | Max 20 invoices per upload batch. ~100-500 pages per org per day. Rate limiting enforced per org. | 2026-02-03 |
 | Service outage handling | If Vision/Gemini is unavailable, queue invoices with "pending - service unavailable" status and auto-retry when service recovers. | 2026-02-03 |
-| Authentication provider (MVP) | Supabase Auth. Native RLS, Google + Microsoft OAuth, no extra vendor. Clerk, WorkOS, and Better Auth documented in §3.4 as post-MVP alternatives for richer UI or enterprise SSO. | 2026-02-06 |
-| Authentication runtime baseline (deployment) | Clerk + invite-only provisioning into `public.users`. Accounts are activated only after explicit org/location assignment; unprovisioned users receive `ACCESS_NOT_PROVISIONED`. | 2026-02-17 |
+| Authentication provider (runtime) | Clerk + Supabase. Clerk handles sign-in UX and identity lifecycle; Supabase remains the data, storage, and RLS layer. | 2026-03-11 |
+| Authentication runtime baseline (deployment) | Some environments still use Clerk + pre-provisioned `public.users` records. Open-signup provisioning is a target-state flow, not a guaranteed current runtime behavior. | 2026-03-11 |
 | API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
 | Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
-| Supabase schema baseline | Commit full-fidelity baseline SQL under `backend/db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
+| Supabase schema baseline | Commit full-fidelity baseline SQL under `db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
 | Client demo deadline | Solidly functioning tool must be ready by **Feb 14** for client presentation. Team has one week after demo for remaining implementation. | 2026-02-07 |
 | Batch size limit | Maximum 20 invoices per user per upload. Twenty invoices is the ideal optimization threshold for parallel processing. | 2026-02-07 |
 | Export scope boundary | OAISIS translates invoice data into client Excel fields only. We do NOT build or manage pivot tables, P&L reports, or complex spreadsheet protocols. The client owns their spreadsheet structure. | 2026-02-07 |
