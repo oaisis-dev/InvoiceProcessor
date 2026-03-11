@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
-from src.email_intake import EmailIntakeWorker
+from src.email_intake import EmailIntakeWorker, _build_gmail_client, _process_account
 from src.ports.email_client import EmailAttachment, InvoiceEmail
 
 
@@ -285,3 +286,165 @@ class TestEmailIntakeWorker:
             await worker.run("Invoice Upload", 3)
 
         email_client.disconnect.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Multi-account orchestration tests
+# ---------------------------------------------------------------------------
+
+_FAKE_KEY_HEX = "aa" * 32  # 64 hex chars = 32 bytes
+
+
+def _make_account(
+    provider: str = "google",
+    location_id: str = "loc-001",
+    subject_filter: str = "Invoice Upload",
+) -> dict:
+    """Build a minimal email_accounts row dict."""
+    from src.utils.token_encryption import encrypt_token
+
+    return {
+        "id": "acct-001",
+        "org_id": "org-001",
+        "location_id": location_id,
+        "provider": provider,
+        "email_address": "inbox@example.com",
+        "access_token_encrypted": encrypt_token("access-tok", _FAKE_KEY_HEX),
+        "refresh_token_encrypted": encrypt_token("refresh-tok", _FAKE_KEY_HEX),
+        "token_expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        "subject_filter": subject_filter,
+    }
+
+
+def _make_settings_mock() -> MagicMock:
+    s = MagicMock()
+    s.email_token_encryption_key = _FAKE_KEY_HEX
+    s.google_oauth_client_id = "client-id"
+    s.google_oauth_client_secret = "client-secret"
+    s.gcs_bucket_name = "test-bucket"
+    s.gcp_project_id = "test-project"
+    s.pubsub_topic = "invoice-processing"
+    s.email_lookback_days = 3
+    return s
+
+
+class TestBuildGmailClient:
+    def test_decrypts_tokens_and_returns_client(self) -> None:
+        settings = _make_settings_mock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        client = _build_gmail_client(settings, account_repo, account)
+
+        assert client._access_token == "access-tok"
+        assert client._refresh_token == "refresh-tok"
+        assert client._client_id == "client-id"
+        assert client._client_secret == "client-secret"
+        assert client._token_expires_at is not None
+
+    def test_on_token_refresh_callback_encrypts_and_persists(self) -> None:
+        settings = _make_settings_mock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        client = _build_gmail_client(settings, account_repo, account)
+
+        # Simulate a token refresh callback
+        new_expires = datetime.now(UTC) + timedelta(hours=2)
+        assert client._on_token_refresh is not None
+        client._on_token_refresh("new-access", "new-refresh", new_expires)
+
+        account_repo.update_tokens.assert_called_once()
+        call_kwargs = account_repo.update_tokens.call_args[1]
+        assert call_kwargs["account_id"] == "acct-001"
+        # Tokens should be encrypted (not plaintext)
+        assert call_kwargs["access_token_encrypted"] != "new-access"
+        assert call_kwargs["refresh_token_encrypted"] != "new-refresh"
+        assert call_kwargs["token_expires_at"] == new_expires.isoformat()
+
+    def test_handles_null_token_expires_at(self) -> None:
+        settings = _make_settings_mock()
+        account_repo = MagicMock()
+        account = _make_account()
+        account["token_expires_at"] = None
+
+        client = _build_gmail_client(settings, account_repo, account)
+
+        assert client._token_expires_at is None
+
+
+class TestProcessAccount:
+    @pytest.mark.asyncio
+    @patch("src.email_intake.PubSubPublisher")
+    @patch("src.email_intake.GcsFileStorage")
+    @patch("src.email_intake._validate_location_scope")
+    @patch("src.email_intake._build_gmail_client")
+    async def test_success_polls_and_updates_last_polled(
+        self,
+        mock_build: MagicMock,
+        mock_validate: MagicMock,
+        mock_gcs: MagicMock,
+        mock_pubsub: MagicMock,
+    ) -> None:
+        # Mock the gmail client that _build_gmail_client returns
+        mock_email_client = MagicMock()
+        mock_email_client.connect = MagicMock()
+        mock_email_client.disconnect = MagicMock()
+        mock_email_client.fetch_invoice_emails = MagicMock(return_value=[])
+        mock_build.return_value = mock_email_client
+
+        mock_gcs.return_value = MagicMock()
+        mock_pubsub.return_value = MagicMock()
+
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+        mock_build.assert_called_once_with(settings, account_repo, account)
+        mock_validate.assert_called_once_with(db, "org-001", "loc-001")
+        account_repo.update_last_polled.assert_called_once_with("acct-001")
+        account_repo.record_failure.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_unsupported_provider_returns_zero(self) -> None:
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account(provider="yahoo")
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+        account_repo.update_last_polled.assert_not_called()
+        account_repo.record_failure.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_no_location_id_returns_zero(self) -> None:
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account(location_id="")
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+
+    @pytest.mark.asyncio
+    @patch("src.email_intake._build_gmail_client", side_effect=RuntimeError("decrypt fail"))
+    async def test_exception_records_failure(self, mock_build: MagicMock) -> None:
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+        account_repo.record_failure.assert_called_once()
+        call_args = account_repo.record_failure.call_args[0]
+        assert call_args[0] == "acct-001"
+        assert "decrypt fail" in call_args[1]
