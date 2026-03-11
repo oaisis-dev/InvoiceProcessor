@@ -12,7 +12,10 @@ export type AuditAction =
   | "vendor_rule_updated"
   | "vendor_rule_deleted"
   | "location_backfill_applied"
-  | "invoice_deleted";
+  | "invoice_deleted"
+  | "email_account_connected"
+  | "email_account_updated"
+  | "email_account_disconnected";
 
 type WriteAuditLogInput = {
   context: AuthContext;

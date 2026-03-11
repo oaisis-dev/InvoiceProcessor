@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
-    # Email intake
+    # Email intake (legacy IMAP — will be replaced by OAuth)
     email_user: str = ""
     email_pass: str = ""
     imap_server: str = "imap.gmail.com"
@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     email_intake_org_id: str = ""
     email_intake_location_id: str = ""
     email_intake_dedupe_window_hours: int = 72
+
+    # Email OAuth
+    email_token_encryption_key: str = ""
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
 
     # Worker config
     invoice_test_mode: bool = False
