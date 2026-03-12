@@ -1,5 +1,7 @@
 import { verifyWebhook } from "@clerk/backend/webhooks";
+import { clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { provisionNewAccount } from "@/lib/provisioning";
 import { type NextRequest, NextResponse } from "next/server";
 
 type ClerkEnv = "dev" | "prod";
@@ -127,10 +129,34 @@ export async function POST(request: NextRequest) {
             );
           }
         } else {
-          console.warn(
-            `Clerk ${env} user.created: No pre-existing user found for email ${primaryEmail}. ` +
-            `This is an invite-only system — users must be pre-created in the database.`
-          );
+          // Auto-provision: create org + location + user for self-serve signup
+          const displayName = [first_name, last_name]
+            .filter(Boolean)
+            .join(" ") || primaryEmail.split("@")[0];
+
+          const result = await provisionNewAccount(supabase, {
+            email: primaryEmail,
+            displayName,
+            clerkUserId,
+            identityColumn,
+          });
+
+          if (result.error) {
+            console.error(
+              `Clerk ${env} user.created: Auto-provision failed for ${primaryEmail}:`,
+              result.error
+            );
+          } else {
+            // Set org_id in Clerk publicMetadata so the JWT template includes it
+            const clerk = await clerkClient();
+            await clerk.users.updateUserMetadata(clerkUserId, {
+              publicMetadata: { org_id: result.orgId },
+            });
+
+            console.log(
+              `Clerk ${env} user.created: Auto-provisioned org ${result.orgId} for ${primaryEmail}`
+            );
+          }
         }
         break;
       }
