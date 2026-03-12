@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+const GOOGLE_SCOPE =
+  "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/userinfo.email";
 
 function getGoogleOAuthConfig() {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
