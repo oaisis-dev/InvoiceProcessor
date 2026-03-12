@@ -8,8 +8,9 @@ The original file in GCS is never modified.
 from __future__ import annotations
 
 from shared.models import InvoiceRecord
-from src.ports.storage import FileStorage
 from shared.repositories.invoice_repo import InvoiceRepository
+
+from src.ports.storage import FileStorage
 from src.utils.logging import get_logger
 from src.utils.pdf import auto_rotate
 

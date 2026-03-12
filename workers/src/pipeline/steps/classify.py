@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from shared.models import InvoiceRecord
-from src.ports.llm import LlmClassifier
 from shared.repositories.line_item_repo import LineItemRepository
+
+from src.ports.llm import LlmClassifier
 from src.utils.logging import get_logger
 from src.vendors.account_mapping import AccountMapper
 

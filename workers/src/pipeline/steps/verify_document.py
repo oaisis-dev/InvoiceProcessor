@@ -16,6 +16,7 @@ from typing import Any
 
 from shared.models import InvoiceRecord
 from shared.repositories.invoice_repo import InvoiceRepository
+
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
