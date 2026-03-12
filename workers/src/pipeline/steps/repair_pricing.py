@@ -11,11 +11,12 @@ from __future__ import annotations
 from typing import Any
 
 from shared.models import InvoiceRecord
+from shared.repositories.invoice_repo import InvoiceRepository
+from shared.repositories.line_item_repo import LineItemRepository
+
 from src.pipeline.steps.extract import _normalise_line_item
 from src.pipeline.steps.validate import ValidateStep
 from src.ports.llm import LlmExtractor
-from shared.repositories.invoice_repo import InvoiceRepository
-from shared.repositories.line_item_repo import LineItemRepository
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
