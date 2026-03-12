@@ -8,10 +8,14 @@ RUN apt-get update && \
     libmupdf-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-prod.txt .
+# Install shared package first (better layer caching)
+COPY shared/ /tmp/shared/
+RUN pip install --no-cache-dir /tmp/shared && rm -rf /tmp/shared
+
+COPY workers/requirements-prod.txt .
 RUN pip install --no-cache-dir -r requirements-prod.txt
 
-COPY src/ src/
+COPY workers/src/ src/
 
 ENV PYTHONPATH=/app
 

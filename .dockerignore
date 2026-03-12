@@ -1,0 +1,24 @@
+# Root .dockerignore — used when building workers with parent context
+# Only include shared/ and workers/ in the build context
+
+frontend/
+infra/
+mcp-server/
+db/
+.github/
+.git/
+*.md
+
+# Python artifacts
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Workers dev-only
+workers/tests/
+workers/scripts/
+workers/sample_invoices/
+workers/.env
+workers/.env.*
