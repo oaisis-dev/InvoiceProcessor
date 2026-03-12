@@ -36,7 +36,11 @@ export async function GET(request: NextRequest) {
   const stateParam = searchParams.get("state");
   const errorParam = searchParams.get("error");
 
-  const settingsUrl = new URL("/settings/email-accounts", request.url);
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.VERCEL_URL ||
+    request.url;
+  const settingsUrl = new URL("/settings/email-accounts", baseUrl);
 
   // User denied consent
   if (errorParam) {

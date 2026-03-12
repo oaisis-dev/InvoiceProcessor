@@ -107,3 +107,29 @@ variable "supabase_anon_key" {
   description = "Supabase anon key (used by frontend server + client)"
   type        = string
 }
+
+# --- Email OAuth (Gmail API) ---
+
+variable "google_oauth_client_id" {
+  description = "Google OAuth client ID for email intake authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "google_oauth_client_secret" {
+  description = "Google OAuth client secret for email intake authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "email_token_encryption_key" {
+  description = "AES-256-GCM encryption key for OAuth tokens (64 hex chars)"
+  type        = string
+  sensitive   = true
+}
+
+variable "app_url" {
+  description = "Public app URL for OAuth redirect URIs (e.g. https://openoaisis.com)"
+  type        = string
+  default     = "https://invoice.openoaisis.com"
+}

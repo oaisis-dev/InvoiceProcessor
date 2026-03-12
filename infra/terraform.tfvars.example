@@ -13,3 +13,16 @@ gemini_api_key            = "AIza..."
 email_user                = "invoices@example.com"
 email_pass                = "xxxx xxxx xxxx xxxx"
 email_intake_org_id       = "00000000-0000-0000-0000-000000000001"
+
+# Frontend Clerk
+clerk_secret_key          = "sk_live_..."
+clerk_webhook_secret_prod = "whsec_..."
+clerk_webhook_secret_dev  = ""
+clerk_publishable_key     = "pk_live_..."
+supabase_anon_key         = "eyJ..."
+
+# Email OAuth
+google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"
+google_oauth_client_secret = "GOCSPX-..."
+email_token_encryption_key = "64-hex-char-aes256-key"
+app_url                    = "https://invoice.openoaisis.com"

@@ -100,6 +100,35 @@ resource "google_cloud_run_v2_job" "email_intake" {
             }
           }
         }
+
+        # Email OAuth — secrets for DB-driven multi-account intake
+        env {
+          name = "GOOGLE_OAUTH_CLIENT_ID"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.secrets["google-oauth-client-id"].secret_id
+              version = "latest"
+            }
+          }
+        }
+        env {
+          name = "GOOGLE_OAUTH_CLIENT_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.secrets["google-oauth-client-secret"].secret_id
+              version = "latest"
+            }
+          }
+        }
+        env {
+          name = "EMAIL_TOKEN_ENCRYPTION_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.secrets["email-token-encryption-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
       }
     }
   }
