@@ -251,38 +251,23 @@ class ExtractStep:
                 self._line_item_repo.bulk_upsert(invoice.id, items_with_order)
 
             # Cross-validate line item totals against header total
-            items_sum = sum(
-                (
-                    float(item["extended_price"])  # type: ignore[arg-type]
-                    for item in items_with_order
-                    if item.get("extended_price") is not None
-                ),
-                0.0,
+            self._cross_validate_extraction(
+                items_with_order, total_amount, invoice, metadata,
             )
-            if total_amount is not None and items_sum > 0:
-                discrepancy = abs(total_amount - items_sum)
-                if discrepancy > 0.01 and discrepancy / max(total_amount, 0.01) > 0.10:
-                    extraction_confidence = "low"
-                    warning_msg = (
-                        f"Line items sum (${items_sum:,.2f}) differs from invoice total "
-                        f"(${total_amount:,.2f}) by ${discrepancy:,.2f} "
-                        f"— values may be inaccurate, please verify against original"
-                    )
-                    metadata.setdefault("extraction_warnings", []).append(warning_msg)
-                    logger.warning(
-                        "Invoice %s: %s", invoice.id, warning_msg,
-                    )
-                elif discrepancy > 0.01:
-                    extraction_confidence = "medium"
-                else:
-                    extraction_confidence = "high"
-                metadata["extraction_confidence"] = extraction_confidence
-                self._invoice_repo.update_metadata(
-                    invoice.id,
-                    {"extraction_confidence": extraction_confidence,
-                     **({"extraction_warnings": metadata["extraction_warnings"]}
-                        if "extraction_warnings" in metadata else {})},
-                )
+
+        # Check OCR page confidence and add warnings for low-quality pages
+        self._check_ocr_page_confidence(invoice, metadata)
+
+        # Populate per-field confidence scores from OCR confidence
+        self._populate_field_confidence(invoice)
+
+        # Persist any warnings/confidence added by cross-validation or OCR checks
+        meta_updates: dict[str, Any] = {}
+        for key in ("extraction_confidence", "extraction_warnings"):
+            if key in metadata:
+                meta_updates[key] = metadata[key]
+        if meta_updates:
+            self._invoice_repo.update_metadata(invoice.id, meta_updates)
 
         # Update in-memory record
         invoice.metadata = metadata
@@ -299,3 +284,130 @@ class ExtractStep:
             if "extraction_confidence" in metadata else "",
         )
         return invoice
+
+    @staticmethod
+    def _cross_validate_extraction(
+        items: list[dict[str, object]],
+        total_amount: float | None,
+        invoice: InvoiceRecord,
+        metadata: dict[str, Any],
+    ) -> None:
+        """Cross-validate line item totals against header total.
+
+        Thresholds:
+        - "low":  discrepancy > $5 OR > 5% of total
+        - "medium": discrepancy > $1
+        - "high": discrepancy <= $1
+
+        Also performs a tax-inclusive cross-check: if line items have per-line
+        tax_amount values, compares sum(extended_price + tax_amount) vs total.
+        """
+        items_sum = sum(
+            (
+                float(item["extended_price"])  # type: ignore[arg-type]
+                for item in items
+                if item.get("extended_price") is not None
+            ),
+            0.0,
+        )
+        if total_amount is None or items_sum <= 0:
+            return
+
+        discrepancy = abs(total_amount - items_sum)
+        pct = discrepancy / max(total_amount, 0.01)
+
+        # Tax-inclusive cross-check
+        tax_sum = sum(
+            (
+                float(item["tax_amount"])  # type: ignore[arg-type]
+                for item in items
+                if item.get("tax_amount") is not None
+            ),
+            0.0,
+        )
+        tax_inclusive_sum = items_sum + tax_sum
+        tax_inclusive_discrepancy = abs(total_amount - tax_inclusive_sum)
+
+        # Use the better match (tax-inclusive or exclusive)
+        if tax_sum > 0 and tax_inclusive_discrepancy < discrepancy:
+            effective_discrepancy = tax_inclusive_discrepancy
+            effective_pct = effective_discrepancy / max(total_amount, 0.01)
+            sum_label = f"${tax_inclusive_sum:,.2f} (items + tax)"
+        else:
+            effective_discrepancy = discrepancy
+            effective_pct = pct
+            sum_label = f"${items_sum:,.2f}"
+
+        if effective_discrepancy > 5.0 or effective_pct > 0.05:
+            extraction_confidence = "low"
+            warning_msg = (
+                f"Line items sum ({sum_label}) differs from invoice total "
+                f"(${total_amount:,.2f}) by ${effective_discrepancy:,.2f} "
+                f"— this value may be inaccurate, please verify against "
+                f"the original invoice"
+            )
+            metadata.setdefault("extraction_warnings", []).append(warning_msg)
+            logger.warning("Invoice %s: %s", invoice.id, warning_msg)
+        elif effective_discrepancy > 1.0:
+            extraction_confidence = "medium"
+            warning_msg = (
+                f"Line items sum ({sum_label}) differs from invoice total "
+                f"(${total_amount:,.2f}) by ${effective_discrepancy:,.2f} "
+                f"— please review for accuracy"
+            )
+            metadata.setdefault("extraction_warnings", []).append(warning_msg)
+        else:
+            extraction_confidence = "high"
+
+        metadata["extraction_confidence"] = extraction_confidence
+
+    @staticmethod
+    def _check_ocr_page_confidence(
+        invoice: InvoiceRecord,
+        metadata: dict[str, Any],
+    ) -> None:
+        """Flag pages with low OCR confidence (< 80%)."""
+        page_confs = invoice.page_confidences
+        if not page_confs:
+            return
+
+        low_pages = [
+            (i + 1, round(c, 2))
+            for i, c in enumerate(page_confs)
+            if 0 < c < 0.80
+        ]
+        if not low_pages:
+            return
+
+        pages_str = ", ".join(
+            f"page {p} ({int(c * 100)}%)" for p, c in low_pages
+        )
+        warning_msg = (
+            f"Low OCR confidence on {pages_str} — extracted values from "
+            f"these pages may be inaccurate, please verify against the "
+            f"original invoice"
+        )
+        metadata.setdefault("extraction_warnings", []).append(warning_msg)
+        logger.warning("Invoice %s: %s", invoice.id, warning_msg)
+
+        # Downgrade extraction confidence if not already low
+        current = metadata.get("extraction_confidence")
+        if current != "low":
+            metadata["extraction_confidence"] = "medium"
+
+    @staticmethod
+    def _populate_field_confidence(invoice: InvoiceRecord) -> None:
+        """Populate per-field confidence scores derived from OCR confidence.
+
+        Uses overall OCR confidence as a proxy for each extracted header field.
+        The frontend InvoiceMetadataForm already reads these keys from
+        confidence_scores and renders ConfidenceIndicator for them.
+        """
+        if not invoice.confidence_scores:
+            return
+        ocr_conf = invoice.confidence_scores.get("ocr")
+        if ocr_conf is None or not isinstance(ocr_conf, (int, float)):
+            return
+        for field_key in ("vendor_name", "invoice_number", "invoice_date", "total_amount"):
+            if field_key not in invoice.confidence_scores:
+                invoice.confidence_scores[field_key] = round(float(ocr_conf), 4)
