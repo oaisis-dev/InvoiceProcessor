@@ -511,9 +511,11 @@ class GeminiLlmExtractor:
             last_page_prompt, HeaderExtractionSchema
         )
 
-        header_result, last_page_result = await asyncio.gather(
+        results = await asyncio.gather(
             header_task, last_page_task, return_exceptions=True,
         )
+        header_result: BaseException | Any = results[0]
+        last_page_result: BaseException | Any = results[1]
 
         # Parse header (required)
         if isinstance(header_result, BaseException):
