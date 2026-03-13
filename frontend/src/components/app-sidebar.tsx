@@ -11,8 +11,8 @@ import {
   Clock,
   Settings,
   PanelLeftClose,
-  FileStack,
 } from "lucide-react";
+import { LogoIcon } from "@/components/logo";
 import {
   Sidebar,
   SidebarContent,
@@ -62,9 +62,7 @@ export function AppSidebar() {
     <Sidebar className="border-r border-border-glass">
       <SidebarHeader className="h-16 flex-row items-center gap-3 px-4">
         <Link href="/" className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[12px] bg-[var(--primary)]">
-            <FileStack className="h-5 w-5 text-white" />
-          </div>
+          <LogoIcon className="h-8 w-auto" />
           <span className="text-[16px] font-semibold leading-[24px] text-[var(--text-primary)]">
             Invoice Intelligence
           </span>

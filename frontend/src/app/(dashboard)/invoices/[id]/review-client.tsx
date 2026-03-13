@@ -11,6 +11,7 @@ import { EmailContextBanner } from "@/components/email-context-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { NonInvoiceBanner } from "@/components/non-invoice-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
+import { ExtractionConfidenceBanner } from "@/components/extraction-confidence-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus } from "@/lib/invoice-status";
@@ -200,6 +201,16 @@ export function InvoiceReviewClient({
     [invoice.total_amount, invoice.line_items, invoiceCharges]
   );
 
+  const extractionConfidence = useMemo(() => {
+    const meta = invoice.metadata as Record<string, unknown> | null;
+    if (!meta) return null;
+    const confidence = meta.extraction_confidence as "high" | "medium" | "low" | undefined;
+    const warnings = (meta.extraction_warnings ?? []) as string[];
+    if (!confidence && warnings.length === 0) return null;
+    if (confidence === "high" && warnings.length === 0) return null;
+    return { confidence: confidence ?? "medium", warnings };
+  }, [invoice.metadata]);
+
   const saveStateMessage = useMemo(() => {
     if (saveState === "dirty") return "Unsaved changes";
     if (saveState === "saving") return "Saving changes...";
@@ -293,11 +304,22 @@ export function InvoiceReviewClient({
             <ValidationErrorsBanner errorMessage={liveErrorMessage} />
           )}
 
+          {/* Extraction confidence banner — shown when confidence is not high */}
+          {extractionConfidence && (
+            <ExtractionConfidenceBanner
+              confidence={extractionConfidence.confidence}
+              warnings={extractionConfidence.warnings}
+            />
+          )}
+
           {/* Total mismatch banner — auto-resolves when totals match */}
           {totalMismatch && (
             <TotalMismatchBanner
               expectedTotal={totalMismatch.expectedTotal}
               computedTotal={totalMismatch.computedTotal}
+              extractionConfidence={
+                (invoice.metadata as Record<string, unknown>)?.extraction_confidence as string | undefined
+              }
             />
           )}
         </>
