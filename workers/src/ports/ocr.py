@@ -10,6 +10,7 @@ class OcrResult:
     page_count: int
     confidence: float  # 0.0–1.0
     page_texts: list[str] = field(default_factory=list)  # per-page OCR text
+    page_confidences: list[float] = field(default_factory=list)  # per-page confidence
 
 
 class OcrProvider(Protocol):
