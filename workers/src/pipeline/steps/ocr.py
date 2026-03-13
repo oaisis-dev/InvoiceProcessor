@@ -38,7 +38,11 @@ class OcrStep:
 
         invoice.raw_text = result.raw_text
         invoice.page_texts = result.page_texts
-        invoice.confidence_scores = {"ocr": result.confidence}
+        invoice.page_confidences = result.page_confidences
+        invoice.confidence_scores = {
+            "ocr": result.confidence,
+            "page_confidences": result.page_confidences,
+        }
         logger.info(
             "OCR complete for invoice %s: %d chars, confidence=%.2f",
             invoice.id,
