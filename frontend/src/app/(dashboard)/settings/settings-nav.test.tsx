@@ -12,10 +12,11 @@ import { usePathname } from "next/navigation";
 const mockUsePathname = vi.mocked(usePathname);
 
 describe("SettingsNav", () => {
-  it("renders all five navigation items", () => {
+  it("renders all six navigation items", () => {
     render(<SettingsNav />);
 
     expect(screen.getByText("General")).toBeInTheDocument();
+    expect(screen.getByText("Members")).toBeInTheDocument();
     expect(screen.getByText("Vendor Rules")).toBeInTheDocument();
     expect(screen.getByText("Email Intake")).toBeInTheDocument();
     expect(screen.getByText("Notifications")).toBeInTheDocument();
@@ -26,7 +27,7 @@ describe("SettingsNav", () => {
     const { container } = render(<SettingsNav />);
 
     const icons = container.querySelectorAll("svg");
-    expect(icons).toHaveLength(5);
+    expect(icons).toHaveLength(6);
   });
 
   it("highlights the active nav item based on pathname", () => {
@@ -57,6 +58,10 @@ describe("SettingsNav", () => {
     expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute(
       "href",
       "/settings"
+    );
+    expect(screen.getByRole("link", { name: /members/i })).toHaveAttribute(
+      "href",
+      "/settings/members"
     );
     expect(
       screen.getByRole("link", { name: /vendor rules/i })

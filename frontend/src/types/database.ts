@@ -201,6 +201,7 @@ export type OrganizationInvitation = {
   invited_by_user_id: string | null;
   status: InvitationStatus;
   token_hash: string;
+  token_encrypted: string | null;
   expires_at: string;
   accepted_at: string | null;
   revoked_at: string | null;

@@ -6,6 +6,10 @@ import {
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
 } from "@/lib/provisioning";
+import {
+  getPendingInvitationForToken,
+  listPendingInvitationsForEmail,
+} from "@/lib/organization-members";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
@@ -16,6 +20,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * client so it works before org_id is in the JWT.
  */
 export async function GET(_request: NextRequest) {
+  const inviteToken = new URL(_request.url).searchParams.get("invite")?.trim() || null;
   const { userId } = await auth();
   if (!userId) {
     return NextResponse.json(
@@ -103,6 +108,14 @@ export async function GET(_request: NextRequest) {
     });
   }
 
+  const pendingInvitations = await listPendingInvitationsForEmail(
+    supabase,
+    primaryEmail
+  );
+  const highlightedInvitation = inviteToken
+    ? await getPendingInvitationForToken(supabase, inviteToken, primaryEmail)
+    : null;
+
   return NextResponse.json({
     provisioned: false,
     email: primaryEmail,
@@ -117,5 +130,11 @@ export async function GET(_request: NextRequest) {
       displayName,
       workspaceType: "organization",
     }),
+    pendingInvitations,
+    highlightedInvitationId: highlightedInvitation?.id ?? null,
+    inviteLookupError:
+      inviteToken && !highlightedInvitation
+        ? "This invite link is invalid, expired, or tied to a different email."
+        : null,
   });
 }

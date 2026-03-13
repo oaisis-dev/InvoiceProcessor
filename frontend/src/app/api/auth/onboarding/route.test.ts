@@ -18,6 +18,10 @@ vi.mock("@/lib/provisioning", () => ({
   provisionNewAccount: vi.fn(),
 }));
 
+vi.mock("@/lib/organization-members", () => ({
+  listPendingInvitationsForEmail: vi.fn(),
+}));
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -27,6 +31,7 @@ import {
   linkExistingUserIdentity,
   provisionNewAccount,
 } from "@/lib/provisioning";
+import { listPendingInvitationsForEmail } from "@/lib/organization-members";
 import { POST } from "./route";
 
 const mockedAuth = vi.mocked(auth);
@@ -37,6 +42,7 @@ const mockedConfigureProvisionedWorkspace = vi.mocked(configureProvisionedWorksp
 const mockedGetIdentityColumnFromEnv = vi.mocked(getIdentityColumnFromEnv);
 const mockedLinkExistingUserIdentity = vi.mocked(linkExistingUserIdentity);
 const mockedProvisionNewAccount = vi.mocked(provisionNewAccount);
+const mockedListPendingInvitationsForEmail = vi.mocked(listPendingInvitationsForEmail);
 
 function createUsersLookupBuilder(result: { data: unknown; error: unknown }) {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -61,6 +67,7 @@ beforeEach(() => {
     userId: "user-1",
     error: null,
   });
+  mockedListPendingInvitationsForEmail.mockResolvedValue([]);
 });
 
 describe("POST /api/auth/onboarding", () => {
@@ -189,6 +196,51 @@ describe("POST /api/auth/onboarding", () => {
         }),
       })
     );
+  });
+
+
+  it("blocks self-serve onboarding when a pending invite exists", async () => {
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: null,
+          error: null,
+        })
+      ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        getUser: vi.fn(async () => ({
+          emailAddresses: [{ emailAddress: "sachin@example.com" }],
+          firstName: "Sachin",
+          lastName: "M",
+        })),
+      },
+    } as never);
+    mockedLinkExistingUserIdentity.mockResolvedValue(null);
+    mockedListPendingInvitationsForEmail.mockResolvedValue([
+      { id: "invite-1" },
+    ] as never);
+
+    const request = new Request("http://localhost/api/auth/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceType: "individual",
+        workspaceName: "Sachin's Workspace",
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: "INVITE_PENDING_JOIN_REQUIRED",
+        }),
+      })
+    );
+    expect(mockedProvisionNewAccount).not.toHaveBeenCalled();
   });
 });
 
