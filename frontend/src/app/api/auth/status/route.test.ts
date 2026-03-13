@@ -16,6 +16,11 @@ vi.mock("@/lib/provisioning", () => ({
   linkExistingUserIdentity: vi.fn(),
 }));
 
+vi.mock("@/lib/organization-members", () => ({
+  getPendingInvitationForToken: vi.fn(),
+  listPendingInvitationsForEmail: vi.fn(),
+}));
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -24,6 +29,10 @@ import {
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
 } from "@/lib/provisioning";
+import {
+  getPendingInvitationForToken,
+  listPendingInvitationsForEmail,
+} from "@/lib/organization-members";
 import { GET } from "./route";
 
 const mockedAuth = vi.mocked(auth);
@@ -33,6 +42,8 @@ const mockedBuildDisplayName = vi.mocked(buildDisplayName);
 const mockedBuildSuggestedWorkspaceName = vi.mocked(buildSuggestedWorkspaceName);
 const mockedGetIdentityColumnFromEnv = vi.mocked(getIdentityColumnFromEnv);
 const mockedLinkExistingUserIdentity = vi.mocked(linkExistingUserIdentity);
+const mockedGetPendingInvitationForToken = vi.mocked(getPendingInvitationForToken);
+const mockedListPendingInvitationsForEmail = vi.mocked(listPendingInvitationsForEmail);
 
 function createUsersLookupBuilder(result: { data: unknown; error: unknown }) {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -47,6 +58,8 @@ beforeEach(() => {
   mockedAuth.mockResolvedValue({ userId: "clerk-user-1" } as never);
   mockedGetIdentityColumnFromEnv.mockReturnValue("clerk_dev_id");
   mockedBuildDisplayName.mockReturnValue("Sachin");
+  mockedListPendingInvitationsForEmail.mockResolvedValue([]);
+  mockedGetPendingInvitationForToken.mockResolvedValue(null);
 });
 
 describe("GET /api/auth/status", () => {
@@ -111,6 +124,9 @@ describe("GET /api/auth/status", () => {
       displayName: "Sachin",
       suggestedIndividualWorkspaceName: "Sachin's Workspace",
       suggestedOrganizationWorkspaceName: "Example",
+      pendingInvitations: [],
+      highlightedInvitationId: null,
+      inviteLookupError: null,
     });
     expect(mockedLinkExistingUserIdentity).toHaveBeenCalledWith(
       expect.anything(),
@@ -118,6 +134,66 @@ describe("GET /api/auth/status", () => {
         email: "sachin@example.com",
         clerkUserId: "clerk-user-1",
         identityColumn: "clerk_dev_id",
+      })
+    );
+  });
+
+  it("returns pending invitations when the signed-in email has invites", async () => {
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: null,
+          error: null,
+        })
+      ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        getUser: vi.fn(async () => ({
+          emailAddresses: [{ emailAddress: "sachin@example.com" }],
+          firstName: "Sachin",
+          lastName: "M",
+        })),
+        updateUserMetadata: vi.fn(async () => ({})),
+      },
+    } as never);
+    mockedLinkExistingUserIdentity.mockResolvedValue(null);
+    mockedBuildSuggestedWorkspaceName
+      .mockReturnValueOnce("Sachin's Workspace")
+      .mockReturnValueOnce("Example");
+    mockedListPendingInvitationsForEmail.mockResolvedValue([
+      {
+        id: "invite-1",
+        org_id: "org-2",
+        organization_name: "Acme Ops",
+        organization_slug: "acme-ops",
+        workspace_type: "organization",
+        email: "sachin@example.com",
+        role: "manager",
+        expires_at: "2026-03-20T00:00:00Z",
+        invited_by_label: "Owner",
+      },
+    ] as never);
+    mockedGetPendingInvitationForToken.mockResolvedValue({
+      id: "invite-1",
+    } as never);
+
+    const response = await GET(
+      new Request("http://localhost/api/auth/status?invite=abc123") as never
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(
+      expect.objectContaining({
+        provisioned: false,
+        pendingInvitations: [
+          expect.objectContaining({
+            id: "invite-1",
+            organization_name: "Acme Ops",
+          }),
+        ],
+        highlightedInvitationId: "invite-1",
+        inviteLookupError: null,
       })
     );
   });

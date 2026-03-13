@@ -321,6 +321,37 @@ export type EmailAccountPayload = {
   }>;
 };
 
+export type OrganizationMemberPayload = {
+  currentUserId: string;
+  members: Array<{
+    id: string;
+    email: string;
+    display_name: string | null;
+    role: "admin" | "manager";
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+  }>;
+  invitations: Array<{
+    id: string;
+    org_id: string;
+    organization_name: string;
+    organization_slug: string;
+    workspace_type: "individual" | "organization";
+    email: string;
+    role: "admin" | "manager";
+    status: "pending" | "accepted" | "revoked" | "expired";
+    expires_at: string;
+    accepted_at: string | null;
+    revoked_at: string | null;
+    created_at: string;
+    updated_at: string;
+    invited_by_user_id: string | null;
+    invited_by_label: string | null;
+    invite_url: string;
+  }>;
+};
+
 /**
  * Fetch all connected email accounts for the current org.
  */
@@ -366,6 +397,56 @@ export async function updateEmailAccount(
  */
 export async function deleteEmailAccount(id: string): Promise<void> {
   const res = await fetch(`/api/settings/email-accounts/${id}`, {
+    method: "DELETE",
+  });
+  await handleResponse<void>(res);
+}
+
+// ---- Member + invite mutations --------------------------------------------
+
+export async function getOrganizationMembers(): Promise<OrganizationMemberPayload> {
+  const res = await fetch("/api/settings/members", { method: "GET" });
+  return handleResponse<OrganizationMemberPayload>(res);
+}
+
+export async function createOrganizationInvitation(data: {
+  email: string;
+  role: "admin" | "manager";
+}): Promise<{ invitation: OrganizationMemberPayload["invitations"][0]; created: boolean }> {
+  const res = await fetch("/api/settings/members", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<{ invitation: OrganizationMemberPayload["invitations"][0]; created: boolean }>(res);
+}
+
+export async function updateOrganizationInvitation(
+  id: string,
+  action: "resend" | "revoke"
+): Promise<{ invitation: OrganizationMemberPayload["invitations"][0] }> {
+  const res = await fetch(`/api/settings/members/invitations/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  return handleResponse<{ invitation: OrganizationMemberPayload["invitations"][0] }>(res);
+}
+
+export async function updateOrganizationMember(
+  id: string,
+  data: { role: "admin" | "manager" }
+): Promise<{ member: OrganizationMemberPayload["members"][0] }> {
+  const res = await fetch(`/api/settings/members/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<{ member: OrganizationMemberPayload["members"][0] }>(res);
+}
+
+export async function deactivateOrganizationMember(id: string): Promise<void> {
+  const res = await fetch(`/api/settings/members/${id}`, {
     method: "DELETE",
   });
   await handleResponse<void>(res);

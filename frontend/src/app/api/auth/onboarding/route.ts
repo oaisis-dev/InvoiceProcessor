@@ -9,6 +9,7 @@ import {
   normalizeWorkspaceName,
   provisionNewAccount,
 } from "@/lib/provisioning";
+import { listPendingInvitationsForEmail } from "@/lib/organization-members";
 import type { WorkspaceType } from "@/types/database";
 
 type OnboardingPayload = {
@@ -145,6 +146,23 @@ export async function POST(request: Request) {
       orgId: linkedUser.orgId,
       role: linkedUser.role,
     });
+  }
+
+  const pendingInvitations = await listPendingInvitationsForEmail(
+    supabase,
+    primaryEmail
+  );
+  if (pendingInvitations.length > 0) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVITE_PENDING_JOIN_REQUIRED",
+          message:
+            "You have a pending organization invitation. Join that organization before creating a new workspace.",
+        },
+      },
+      { status: 409 }
+    );
   }
 
   const result = await provisionNewAccount(supabase, {

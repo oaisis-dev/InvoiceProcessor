@@ -15,7 +15,14 @@ export type AuditAction =
   | "invoice_deleted"
   | "email_account_connected"
   | "email_account_updated"
-  | "email_account_disconnected";
+  | "email_account_disconnected"
+  | "member_invited"
+  | "member_invite_resent"
+  | "member_invite_revoked"
+  | "member_invite_declined"
+  | "member_invite_accepted"
+  | "member_role_updated"
+  | "member_deactivated";
 
 type WriteAuditLogInput = {
   context: AuthContext;
