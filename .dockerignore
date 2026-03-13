@@ -1,9 +1,8 @@
-# Root .dockerignore — used when building workers with parent context
-# Only include shared/ and workers/ in the build context
+# Root .dockerignore — used when building from parent context
+# Excludes non-essential directories from Docker build context
 
 frontend/
 infra/
-mcp-server/
 db/
 .github/
 .git/
@@ -22,3 +21,8 @@ workers/scripts/
 workers/sample_invoices/
 workers/.env
 workers/.env.*
+
+# MCP server dev-only
+mcp-server/tests/
+mcp-server/.env
+mcp-server/.env.*
