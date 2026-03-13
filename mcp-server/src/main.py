@@ -25,10 +25,7 @@ db = SupabaseClientManager(
 )
 
 # Create MCP server
-mcp = FastMCP(
-    "Invoice Intelligence MCP Server",
-    description="Data access tools for invoice processing agents",
-)
+mcp = FastMCP("Invoice Intelligence MCP Server")
 
 # Register tool modules — each module adds tools to the mcp instance
 from src.tools import (  # noqa: E402
@@ -42,7 +39,7 @@ from src.tools import (  # noqa: E402
     vendor_tools,  # noqa: F401
 )
 
-logger.info("Invoice MCP server initialized with %d tools", len(mcp._tool_manager._tools))
+logger.info("Invoice MCP server initialized")
 
 if __name__ == "__main__":
     import os
