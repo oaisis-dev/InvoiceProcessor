@@ -1,28 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Outfit } from "next/font/google";
 import Providers from "./providers";
 import "./globals.css";
 
-const inter = localFont({
-  variable: "--font-inter",
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-outfit",
   display: "swap",
-  src: [
-    {
-      path: "../assets/fonts/inter/Inter-400.ttf",
-      weight: "400",
-      style: "normal",
-    },
-    {
-      path: "../assets/fonts/inter/Inter-500.ttf",
-      weight: "500",
-      style: "normal",
-    },
-    {
-      path: "../assets/fonts/inter/Inter-600.ttf",
-      weight: "600",
-      style: "normal",
-    },
-  ],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -71,7 +56,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full">
-      <body className={`${inter.variable} min-h-full font-sans antialiased`}>
+      <body className={`${outfit.variable} min-h-full font-sans antialiased`}>
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

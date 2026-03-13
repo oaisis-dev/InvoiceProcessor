@@ -62,7 +62,7 @@ export function LogoLockup({ className }: LogoProps) {
       <text
         transform="translate(68 36)"
         fill="#27653d"
-        fontFamily="Helvetica-Bold, Helvetica"
+        fontFamily="Outfit, sans-serif"
         fontSize="28"
         fontWeight="700"
         letterSpacing="-.028em"
@@ -74,7 +74,7 @@ export function LogoLockup({ className }: LogoProps) {
       <text
         transform="translate(68 60)"
         fill="#27653d"
-        fontFamily="Helvetica-Light, Helvetica"
+        fontFamily="Outfit, sans-serif"
         fontSize="28"
         fontWeight="300"
         letterSpacing="-.017em"
