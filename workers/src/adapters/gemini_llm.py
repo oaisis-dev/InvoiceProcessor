@@ -83,7 +83,10 @@ they appear on the invoice. For example, "05.02.2025" on a German invoice is \
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
 - misc_charges includes all charges not captured by subtotal or tax.
-- tax_amount: extract per-line-item tax. It may appear as (a) a column within the line \
+- tax_amount: the TOTAL tax for that line item (NOT per-unit). If the invoice shows \
+a per-unit tax value and the quantity is greater than 1, multiply the per-unit tax \
+by the quantity. For example, if qty=2 and the tax column shows $10.85, tax_amount \
+should be $21.70 (2 × $10.85). tax_amount may appear as (a) a column within the line \
 item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
 case (b), associate it with the preceding item. Do NOT create separate line items for \
 tax-only rows.
@@ -143,7 +146,10 @@ Extraction rules:
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
 - If quantity is not explicitly shown, infer it from extended_price / unit_price when possible.
 - If a line item has "T/WT =" then replace size with the T/WT value.
-- tax_amount: extract per-line-item tax. It may appear as (a) a column within the line \
+- tax_amount: the TOTAL tax for that line item (NOT per-unit). If the invoice shows \
+a per-unit tax value and the quantity is greater than 1, multiply the per-unit tax \
+by the quantity. For example, if qty=2 and the tax column shows $10.85, tax_amount \
+should be $21.70 (2 × $10.85). tax_amount may appear as (a) a column within the line \
 item row, or (b) a separate "SALES TAX" row immediately following a service line — in \
 case (b), associate it with the preceding item. Do NOT create separate line items for \
 tax-only rows.
