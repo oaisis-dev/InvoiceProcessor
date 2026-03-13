@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from unittest.mock import patch
 
-import pytest
-
 
 @dataclass
 class FakeLineItem:

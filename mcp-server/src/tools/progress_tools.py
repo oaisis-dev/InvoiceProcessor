@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from src.main import mcp
 from shared.repositories.invoice_repo import InvoiceRepository
-from src.main import db
+
+from src.main import db, mcp
 
 _repo = InvoiceRepository(db)
 

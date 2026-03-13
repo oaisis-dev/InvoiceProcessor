@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, UTC
-from unittest.mock import MagicMock, patch
-
-import pytest
+from datetime import UTC, datetime
+from unittest.mock import patch
 
 
 def _sample_record():
@@ -96,7 +94,7 @@ class TestSaveInvoiceResult:
     def test_skips_extraction_without_metadata(self, mock_db):
         with patch("src.tools.invoice_tools._repo") as mock_repo:
             from src.tools.invoice_tools import save_invoice_result
-            result = save_invoice_result(invoice_id="inv-001", status="failed")
+            save_invoice_result(invoice_id="inv-001", status="failed")
 
         mock_repo.store_extraction_results.assert_not_called()
         mock_repo.update_status.assert_called_once()
@@ -109,7 +107,8 @@ class TestQueryInvoices:
             {"id": "inv-002", "status": "processing", "vendor_name": "US Foods"},
         ]
         chain = mock_db.client.table.return_value.select.return_value
-        chain.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = fake_data
+        chain = chain.eq.return_value.order.return_value.limit.return_value
+        chain.execute.return_value.data = fake_data
 
         from src.tools.invoice_tools import query_invoices
         result = query_invoices(org_id="org-001")

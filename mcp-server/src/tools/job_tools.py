@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from src.main import db, mcp
 from shared.repositories.processing_job_repo import ProcessingJobRepository
+
+from src.main import db, mcp
 
 _repo = ProcessingJobRepository(db)
 
