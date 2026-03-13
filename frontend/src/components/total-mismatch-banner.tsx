@@ -5,15 +5,19 @@ import { formatCurrency } from "@/lib/format";
 export interface TotalMismatchBannerProps {
   expectedTotal: number;
   computedTotal: number;
+  extractionConfidence?: string;
   className?: string;
 }
 
 export function TotalMismatchBanner({
   expectedTotal,
   computedTotal,
+  extractionConfidence,
   className,
 }: TotalMismatchBannerProps) {
   const difference = Math.round((expectedTotal - computedTotal) * 100) / 100;
+  const isLowConfidence =
+    extractionConfidence === "low" || extractionConfidence === "medium";
 
   return (
     <div
@@ -38,9 +42,16 @@ export function TotalMismatchBanner({
             Difference:{" "}
             <span className="font-semibold">{formatCurrency(difference)}</span>.
           </p>
-          <p className="mt-1 text-xs text-amber-600">
-            This warning will resolve automatically when totals match.
-          </p>
+          {isLowConfidence ? (
+            <p className="mt-1 text-xs font-medium text-amber-700">
+              Values may be inaccurate &mdash; please verify against the original
+              invoice.
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-amber-600">
+              This warning will resolve automatically when totals match.
+            </p>
+          )}
         </div>
       </div>
     </div>

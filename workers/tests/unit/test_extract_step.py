@@ -563,11 +563,17 @@ class TestCrossCheckPricing:
 
 
 class TestExtractionConfidenceCrossValidation:
-    """Tests for cross-validation between line item sum and header total."""
+    """Tests for cross-validation between line item sum and header total.
+
+    Thresholds (updated):
+    - "low":  discrepancy > $5.00 OR > 5% of total
+    - "medium": discrepancy > $1.00
+    - "high": discrepancy <= $1.00
+    """
 
     @pytest.mark.asyncio
     async def test_high_confidence_when_sum_matches_total(self) -> None:
-        """Items sum matches total within $0.01 -> extraction_confidence = 'high'."""
+        """Items sum matches total within $1.00 -> extraction_confidence = 'high'."""
         result = _make_extraction_result(
             invoice_info={"number": "1", "date": "2025-01-01", "total": "$125.00"},
             line_items=[
@@ -588,8 +594,8 @@ class TestExtractionConfidenceCrossValidation:
         assert call_args[1]["extraction_confidence"] == "high"
 
     @pytest.mark.asyncio
-    async def test_low_confidence_when_sum_diverges_over_10_pct(self) -> None:
-        """Items sum diverges >10% from total -> extraction_confidence = 'low' + warning."""
+    async def test_low_confidence_when_sum_diverges_large_amount(self) -> None:
+        """Items sum diverges >$5 and >5% from total -> 'low' + warning."""
         result = _make_extraction_result(
             invoice_info={"number": "1", "date": "2025-01-01", "total": "$1000.00"},
             line_items=[
@@ -608,17 +614,56 @@ class TestExtractionConfidenceCrossValidation:
         warning = updated.metadata["extraction_warnings"][0]
         assert "$500.00" in warning
         assert "$1,000.00" in warning
-        assert "please verify against original" in warning
+        assert "please verify against" in warning
+
+    @pytest.mark.asyncio
+    async def test_low_confidence_when_absolute_discrepancy_over_5_dollars(self) -> None:
+        """Discrepancy > $5 triggers 'low' even when < 5% of total."""
+        # total = 5000, items sum = 4990 => discrepancy = $10, pct = 0.2%
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$5000.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 2500.00},
+                {"description": "Widget B", "extended_price": 2490.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "low"
+        assert len(updated.metadata["extraction_warnings"]) >= 1
+
+    @pytest.mark.asyncio
+    async def test_low_confidence_when_pct_over_5_percent(self) -> None:
+        """Discrepancy > 5% triggers 'low' even when < $5 absolute."""
+        # total = 50, items sum = 45 => discrepancy = $5 (10%)
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$50.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 25.00},
+                {"description": "Widget B", "extended_price": 20.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "low"
 
     @pytest.mark.asyncio
     async def test_medium_confidence_when_small_discrepancy(self) -> None:
-        """1-10% divergence -> extraction_confidence = 'medium'."""
-        # total = 100, items sum = 95 => discrepancy = 5, 5/100 = 5% (within 10%)
+        """Discrepancy between $1 and $5 (and <5%) -> 'medium' + warning."""
+        # total = 100, items sum = 97 => discrepancy = $3, 3% < 5%
         result = _make_extraction_result(
             invoice_info={"number": "1", "date": "2025-01-01", "total": "$100.00"},
             line_items=[
                 {"description": "Widget A", "extended_price": 50.00},
-                {"description": "Widget B", "extended_price": 45.00},
+                {"description": "Widget B", "extended_price": 47.00},
             ],
         )
         extractor, invoice_repo, line_item_repo = _make_deps(result)
@@ -628,7 +673,8 @@ class TestExtractionConfidenceCrossValidation:
         updated = await step.execute(invoice)
 
         assert updated.metadata["extraction_confidence"] == "medium"
-        assert "extraction_warnings" not in updated.metadata
+        assert len(updated.metadata["extraction_warnings"]) == 1
+        assert "please review for accuracy" in updated.metadata["extraction_warnings"][0]
 
     @pytest.mark.asyncio
     async def test_no_confidence_when_total_is_none(self) -> None:
@@ -647,6 +693,97 @@ class TestExtractionConfidenceCrossValidation:
 
         assert "extraction_confidence" not in updated.metadata
         invoice_repo.update_metadata.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_cross_validation_includes_tax_amounts(self) -> None:
+        """Tax-inclusive check: sum(extended_price + tax) vs total gives better match."""
+        # items sum = 90, tax sum = 10 => tax-inclusive = 100 matches total exactly
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$100.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00, "tax_amount": 5.00},
+                {"description": "Widget B", "extended_price": 40.00, "tax_amount": 5.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice()
+
+        updated = await step.execute(invoice)
+
+        # Without tax: discrepancy = $10 > $5 → would be "low"
+        # With tax: discrepancy = $0 → "high"
+        assert updated.metadata["extraction_confidence"] == "high"
+
+    @pytest.mark.asyncio
+    async def test_ocr_confidence_warning_when_page_below_threshold(self) -> None:
+        """Low OCR confidence on a page adds warning and downgrades confidence."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$125.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+                {"description": "Widget B", "extended_price": 75.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            page_confidences=[0.95, 0.92, 0.60],
+            confidence_scores={"ocr": 0.82},
+        )
+
+        updated = await step.execute(invoice)
+
+        # Would be "high" from cross-validation, but OCR check downgrades to "medium"
+        assert updated.metadata["extraction_confidence"] == "medium"
+        warnings = updated.metadata.get("extraction_warnings", [])
+        assert any("Low OCR confidence" in w for w in warnings)
+        assert any("page 3" in w for w in warnings)
+
+    @pytest.mark.asyncio
+    async def test_ocr_confidence_no_warning_when_all_pages_above_threshold(self) -> None:
+        """No OCR warning when all pages have confidence >= 80%."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$125.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+                {"description": "Widget B", "extended_price": 75.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(
+            page_confidences=[0.95, 0.92, 0.88],
+            confidence_scores={"ocr": 0.92},
+        )
+
+        updated = await step.execute(invoice)
+
+        assert updated.metadata["extraction_confidence"] == "high"
+        assert "extraction_warnings" not in updated.metadata
+
+    @pytest.mark.asyncio
+    async def test_populates_per_field_confidence_from_ocr(self) -> None:
+        """Per-field confidence scores populated from OCR confidence."""
+        result = _make_extraction_result(
+            invoice_info={"number": "1", "date": "2025-01-01", "total": "$125.00"},
+            line_items=[
+                {"description": "Widget A", "extended_price": 50.00},
+                {"description": "Widget B", "extended_price": 75.00},
+            ],
+        )
+        extractor, invoice_repo, line_item_repo = _make_deps(result)
+        step = ExtractStep(extractor, invoice_repo, line_item_repo)
+        invoice = _make_invoice(confidence_scores={"ocr": 0.93})
+
+        updated = await step.execute(invoice)
+
+        cs = updated.confidence_scores
+        assert cs is not None
+        assert cs["vendor_name"] == 0.93
+        assert cs["invoice_number"] == 0.93
+        assert cs["invoice_date"] == 0.93
+        assert cs["total_amount"] == 0.93
 
 
 class TestNormalisationIntegration:
