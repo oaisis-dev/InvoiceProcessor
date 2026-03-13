@@ -1,7 +1,10 @@
 import { verifyWebhook } from "@clerk/backend/webhooks";
 import { clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { provisionNewAccount } from "@/lib/provisioning";
+import {
+  buildDisplayName,
+  linkExistingUserIdentity,
+} from "@/lib/provisioning";
 import { type NextRequest, NextResponse } from "next/server";
 
 type ClerkEnv = "dev" | "prod";
@@ -80,83 +83,39 @@ export async function POST(request: NextRequest) {
           break;
         }
 
-        // Look up pre-created user by email (invite-only system)
-        const { data: existingUser, error: lookupError } = await supabase
-          .from("users")
-          .select("id")
-          .eq("email", primaryEmail)
-          .maybeSingle();
+        const displayName = buildDisplayName(
+          primaryEmail,
+          [first_name, last_name].filter(Boolean).join(" ")
+        );
 
-        if (lookupError) {
+        const linkedUser = await linkExistingUserIdentity(supabase, {
+          email: primaryEmail,
+          displayName,
+          clerkUserId,
+          identityColumn,
+        });
+
+        if (linkedUser?.error) {
           console.error(
-            `Clerk ${env} user.created: Error looking up user by email ${primaryEmail}:`,
-            lookupError
+            `Clerk ${env} user.created: Error linking user by email ${primaryEmail}:`,
+            linkedUser.error
           );
           break;
         }
 
-        if (existingUser) {
-          // Link the pre-created user to their Clerk identity
-          const displayName = [first_name, last_name]
-            .filter(Boolean)
-            .join(" ") || undefined;
-
-          const updateFields: Record<string, string | undefined> = {
-            [identityColumn]: clerkUserId,
-          };
-          if (displayName) {
-            updateFields.display_name = displayName;
-          }
-
-          // Preserve legacy compatibility while auth paths migrate.
-          if (env === "dev") {
-            updateFields.external_id = clerkUserId;
-          }
-
-          const { error: updateError } = await supabase
-            .from("users")
-            .update(updateFields)
-            .eq("id", existingUser.id);
-
-          if (updateError) {
-            console.error(
-              `Clerk ${env} user.created: Error updating user ${existingUser.id}:`,
-              updateError
-            );
-          } else {
-            console.log(
-              `Clerk ${env} user.created: Linked Clerk user ${clerkUserId} to existing user ${existingUser.id}`
-            );
-          }
-        } else {
-          // Auto-provision: create org + location + user for self-serve signup
-          const displayName = [first_name, last_name]
-            .filter(Boolean)
-            .join(" ") || primaryEmail.split("@")[0];
-
-          const result = await provisionNewAccount(supabase, {
-            email: primaryEmail,
-            displayName,
-            clerkUserId,
-            identityColumn,
+        if (linkedUser) {
+          const clerk = await clerkClient();
+          await clerk.users.updateUserMetadata(clerkUserId, {
+            publicMetadata: { org_id: linkedUser.orgId },
           });
 
-          if (result.error) {
-            console.error(
-              `Clerk ${env} user.created: Auto-provision failed for ${primaryEmail}:`,
-              result.error
-            );
-          } else {
-            // Set org_id in Clerk publicMetadata so the JWT template includes it
-            const clerk = await clerkClient();
-            await clerk.users.updateUserMetadata(clerkUserId, {
-              publicMetadata: { org_id: result.orgId },
-            });
-
-            console.log(
-              `Clerk ${env} user.created: Auto-provisioned org ${result.orgId} for ${primaryEmail}`
-            );
-          }
+          console.log(
+            `Clerk ${env} user.created: Linked Clerk user ${clerkUserId} to existing user ${linkedUser.userId}`
+          );
+        } else {
+          console.log(
+            `Clerk ${env} user.created: No existing workspace found for ${primaryEmail}; waiting for onboarding`
+          );
         }
         break;
       }

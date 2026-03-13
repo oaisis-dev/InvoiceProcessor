@@ -1,119 +1,287 @@
 "use client";
 
 import { useClerk } from "@clerk/nextjs";
-import { Loader2, AlertCircle, RotateCcw } from "lucide-react";
+import { AlertCircle, Building2, Loader2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-const POLL_INTERVAL_MS = 1500;
-const JIT_FALLBACK_MS = 5000;
-const HARD_TIMEOUT_MS = 30000;
+type WorkspaceType = "individual" | "organization";
 
-type Status = "polling" | "provisioning" | "ready" | "error";
+type OnboardingStatusResponse =
+  | {
+      provisioned: true;
+      orgId: string;
+      role: string;
+    }
+  | {
+      provisioned: false;
+      email: string;
+      displayName: string;
+      suggestedIndividualWorkspaceName: string;
+      suggestedOrganizationWorkspaceName: string;
+    };
+
+type PageStatus = "loading" | "ready" | "submitting" | "error";
+
+const OPTION_COPY: Record<
+  WorkspaceType,
+  { title: string; description: string; icon: typeof UserRound }
+> = {
+  individual: {
+    title: "Individual",
+    description: "A personal workspace with one default location created automatically.",
+    icon: UserRound,
+  },
+  organization: {
+    title: "Organization",
+    description: "A shared workspace with one default location ready for future team setup.",
+    icon: Building2,
+  },
+};
 
 export default function GettingStartedPage() {
   const router = useRouter();
   const { session } = useClerk();
-  const [status, setStatus] = useState<Status>("polling");
+  const [pageStatus, setPageStatus] = useState<PageStatus>("loading");
+  const [workspaceType, setWorkspaceType] = useState<WorkspaceType>("individual");
+  const [workspaceName, setWorkspaceName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [suggestions, setSuggestions] = useState<Record<WorkspaceType, string>>({
+    individual: "",
+    organization: "",
+  });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const startedAt = useRef(Date.now());
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const checkStatus = useCallback(
-    async (triggerProvision: boolean) => {
-      try {
-        const url = triggerProvision
-          ? "/api/auth/status?provision=true"
-          : "/api/auth/status";
+  const helperText = useMemo(() => {
+    return workspaceType === "individual"
+      ? "You can rename this later in settings. A default location will be created automatically."
+      : "Choose the name your team should see across invoices, rules, and future member invitations.";
+  }, [workspaceType]);
 
-        const res = await fetch(url);
-        const body = await res.json();
+  const loadStatus = useCallback(async () => {
+    try {
+      setPageStatus("loading");
+      setErrorMessage(null);
 
-        if (body.provisioned) {
-          setStatus("ready");
-          // Reload the Clerk session so the JWT picks up the new org_id
-          await session?.reload();
-          router.push("/invoices");
-          return;
-        }
+      const res = await fetch("/api/auth/status", { method: "GET" });
+      const body = (await res.json()) as OnboardingStatusResponse | {
+        error?: { message?: string };
+      };
 
-        // Hard timeout check
-        if (Date.now() - startedAt.current > HARD_TIMEOUT_MS) {
-          setStatus("error");
-          setErrorMessage(
-            "Account setup is taking longer than expected. Please try again or contact support."
-          );
-          return;
-        }
-
-        // Schedule next poll — switch to JIT fallback after threshold
-        const elapsed = Date.now() - startedAt.current;
-        const useJit = elapsed >= JIT_FALLBACK_MS;
-
-        if (useJit && status !== "provisioning") {
-          setStatus("provisioning");
-        }
-
-        timerRef.current = setTimeout(
-          () => checkStatus(useJit),
-          POLL_INTERVAL_MS
-        );
-      } catch {
-        setStatus("error");
-        setErrorMessage(
-          "Something went wrong while setting up your account. Please try again."
+      if (!res.ok) {
+        const errorBody = body as { error?: { message?: string } };
+        throw new Error(
+          errorBody.error?.message ?? "Failed to load onboarding state."
         );
       }
-    },
-    [router, session, status]
-  );
+
+      if ("provisioned" in body && body.provisioned) {
+        await session?.reload();
+        router.replace("/invoices");
+        return;
+      }
+
+      if (!("provisioned" in body) || body.provisioned) {
+        throw new Error("Unexpected onboarding status response.");
+      }
+
+      setDisplayName(body.displayName);
+      setEmail(body.email);
+      setSuggestions({
+        individual: body.suggestedIndividualWorkspaceName,
+        organization: body.suggestedOrganizationWorkspaceName,
+      });
+      setWorkspaceType("individual");
+      setWorkspaceName(body.suggestedIndividualWorkspaceName);
+      setPageStatus("ready");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while loading onboarding."
+      );
+      setPageStatus("error");
+    }
+  }, [router, session]);
 
   useEffect(() => {
-    checkStatus(false);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-    // Run once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void loadStatus();
+  }, [loadStatus]);
 
-  const handleRetry = () => {
-    startedAt.current = Date.now();
-    setStatus("polling");
-    setErrorMessage(null);
-    checkStatus(false);
+  const handleTypeChange = (nextType: WorkspaceType) => {
+    setWorkspaceType(nextType);
+    setWorkspaceName(suggestions[nextType] || "");
   };
 
-  if (status === "error") {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!workspaceName.trim()) {
+      setErrorMessage("Please enter a workspace name to continue.");
+      setPageStatus("error");
+      return;
+    }
+
+    try {
+      setPageStatus("submitting");
+      setErrorMessage(null);
+
+      const res = await fetch("/api/auth/onboarding", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          workspaceType,
+          workspaceName,
+        }),
+      });
+
+      const body = (await res.json()) as
+        | { provisioned: true }
+        | { error?: { message?: string } };
+
+      if (!res.ok) {
+        const errorBody = body as { error?: { message?: string } };
+        throw new Error(errorBody.error?.message ?? "Failed to create workspace.");
+      }
+
+      await session?.reload();
+      router.replace("/invoices");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to create workspace."
+      );
+      setPageStatus("ready");
+    }
+  };
+
+  if (pageStatus === "loading") {
     return (
-      <div className="flex w-[400px] flex-col items-center gap-4 rounded-xl border border-[var(--border-input)] bg-white p-8 text-center shadow-sm">
-        <AlertCircle className="size-10 text-red-500" />
+      <div className="flex w-[440px] flex-col items-center gap-4 rounded-xl border border-[var(--border-input)] bg-white p-8 text-center shadow-sm">
+        <Loader2 className="size-10 animate-spin text-[var(--primary)]" />
         <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-          Setup Issue
+          Loading your setup
         </h2>
-        <p className="text-sm text-[var(--text-secondary)]">{errorMessage}</p>
-        <button
-          onClick={handleRetry}
-          className="inline-flex items-center gap-2 rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--primary)]/90"
-        >
-          <RotateCcw className="size-4" />
-          Try Again
-        </button>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Checking your workspace status and preparing onboarding.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="flex w-[400px] flex-col items-center gap-4 rounded-xl border border-[var(--border-input)] bg-white p-8 text-center shadow-sm">
-      <Loader2 className="size-10 animate-spin text-[var(--primary)]" />
-      <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-        Setting up your account
-      </h2>
-      <p className="text-sm text-[var(--text-secondary)]">
-        {status === "provisioning"
-          ? "Finishing setup..."
-          : "This will only take a moment..."}
-      </p>
+    <div className="w-full max-w-[780px] rounded-[28px] border border-[var(--border-input)] bg-white/95 p-8 shadow-[0_20px_80px_rgba(15,23,42,0.08)] backdrop-blur">
+      <div className="mb-8 space-y-2">
+        <p className="text-sm font-medium text-[var(--primary)]">
+          First-time setup
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Create your workspace
+        </h1>
+        <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
+          Signed in as <span className="font-medium text-[var(--text-primary)]">{email}</span>.
+          Choose how you want Invoice Intelligence to set up your default workspace and location.
+        </p>
+      </div>
+
+      {errorMessage ? (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      ) : null}
+
+      <form className="space-y-8" onSubmit={handleSubmit}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {(["individual", "organization"] as WorkspaceType[]).map((option) => {
+            const config = OPTION_COPY[option];
+            const Icon = config.icon;
+            const selected = option === workspaceType;
+
+            return (
+              <button
+                key={option}
+                type="button"
+                onClick={() => handleTypeChange(option)}
+                className={`rounded-3xl border p-5 text-left transition ${
+                  selected
+                    ? "border-[var(--primary)] bg-[var(--primary-05)] shadow-[0_12px_40px_rgba(37,99,235,0.08)]"
+                    : "border-[var(--border-input)] bg-white hover:border-[var(--primary)]/35"
+                }`}
+              >
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex size-11 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                    <Icon className="size-5" />
+                  </div>
+                  <div>
+                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                      {config.title}
+                    </p>
+                    <p className="text-xs uppercase tracking-[0.18em] text-[var(--text-secondary)]">
+                      {selected ? "Selected" : "Choose"}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-sm leading-6 text-[var(--text-secondary)]">
+                  {config.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-3">
+          <label
+            htmlFor="workspace-name"
+            className="text-sm font-medium text-[var(--text-primary)]"
+          >
+            {workspaceType === "individual" ? "Personal workspace name" : "Organization name"}
+          </label>
+          <input
+            id="workspace-name"
+            value={workspaceName}
+            onChange={(event) => setWorkspaceName(event.target.value)}
+            placeholder={
+              workspaceType === "individual"
+                ? `${displayName}'s Workspace`
+                : "Acme Hospitality"
+            }
+            className="h-12 w-full rounded-2xl border border-[var(--border-input)] bg-[var(--bg-input)] px-4 text-base text-[var(--text-primary)] outline-none transition focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10"
+          />
+          <p className="text-sm text-[var(--text-secondary)]">{helperText}</p>
+        </div>
+
+        <div className="flex flex-col gap-4 rounded-3xl border border-[var(--border-input)] bg-[var(--bg-page)]/70 px-5 py-4 text-sm text-[var(--text-secondary)]">
+          <p>
+            A default location named <span className="font-medium text-[var(--text-primary)]">Main</span> will be created automatically for this workspace.
+          </p>
+          <p>
+            Email inbox connection stays at that location level so future multi-location expansion will still fit the same model.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-[var(--text-secondary)]">
+            You can review and rename your workspace later in settings.
+          </p>
+          <button
+            type="submit"
+            disabled={pageStatus === "submitting"}
+            className="inline-flex min-w-[180px] items-center justify-center gap-2 rounded-2xl bg-[var(--primary)] px-5 py-3 text-sm font-medium text-white transition hover:bg-[var(--primary)]/90 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {pageStatus === "submitting" ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Creating workspace
+              </>
+            ) : (
+              "Continue to invoices"
+            )}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
