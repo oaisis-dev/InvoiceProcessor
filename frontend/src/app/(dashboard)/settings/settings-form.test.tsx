@@ -23,6 +23,7 @@ const mockOrg: Organization = {
   id: "org-1",
   name: "OAISIS",
   slug: "oaisis",
+  workspace_type: "organization",
   logo_url: null,
   settings: {
     default_export_format: "xlsx",
