@@ -1,58 +1,74 @@
 # Permissions Matrix
 
-This matrix reflects the current enforced runtime guardrails in the repo as of March 11, 2026. It separates:
+This matrix reflects the approved MVP contract as of March 13, 2026. It is the target role model for the onboarding, invites, authz, and inbox work now entering implementation.
 
-- what is enforced today by code and RLS
-- what is planned as the product moves toward open sign-up and sellable SaaS onboarding
+It also separates:
 
-## Roles Enforced Today
+- the user-facing product roles we want to ship
+- the lowest-risk internal mapping to the current codebase
 
-- `admin`: Org-wide operator with full invoice and configuration controls.
-- `manager`: Operational user who can act on invoices within their assigned location.
-- `staff`: Operational user scoped to an assigned location with narrower permissions.
+## MVP Roles
 
-## Current Access Rules
+- `Owner`: full workspace and organization administrator.
+- `Manager`: org-wide operational user for invoices and vendor rules.
 
-- Every authenticated request resolves to an app user in `public.users`.
-- If no active app user exists, APIs return `403` with `ACCESS_NOT_PROVISIONED`.
-- `admin` can operate across the organization.
-- Non-admin users must have a valid `location_id`.
-- Non-admin users are restricted to their assigned location.
-- Vendor-rule and organization-level configuration updates are admin-only.
-- Some environments still depend on pre-provisioned users; open sign-up provisioning is tracked separately and is not yet the guaranteed runtime path.
+## Internal Mapping For MVP
+
+- User-facing `Owner` maps to the current internal `admin` role.
+- User-facing `Manager` maps to the current internal `manager` role.
+- `staff` remains a legacy/internal role and is not part of the MVP product contract.
+
+This lets implementation start without a wide enum rename across schema, API guards, tests, and docs.
+
+## Core Rules
+
+- Every authenticated request must resolve to an active app user in `public.users`.
+- Every workspace, including an `individual` workspace, is still backed by `organizations + locations` under the hood.
+- Every workspace must have one explicit default location.
+- The single active email inbox for the workspace is attached to that default location.
+- `Owner` is the only role allowed to manage members, org settings, and inbox actions.
+- `Manager` is an org-wide operator, not a location-scoped user, for MVP.
+- `Manager` cannot invite users, change roles, update org identity/settings, or manage the inbox connection.
+- At least one `Owner` must remain in every workspace at all times.
+- Ownership transfer must be supported before removing or demoting the last owner.
+- All sensitive actions taken by either role must be audit logged.
 
 ## Capability Matrix
 
-| Capability | admin | manager | staff |
-|---|---|---|---|
-| View invoice list/detail/status/pdf | ✅ | ✅ (assigned location) | ✅ (assigned location) |
-| Upload invoices (manual) | ✅ | ✅ (assigned location) | ✅ (assigned location) |
-| Edit invoice fields/line items | ✅ | ✅ (assigned location) | ✅ (assigned location) |
-| Approve invoice | ✅ | ✅ (assigned location) | ❌ |
-| Export/re-export invoice | ✅ | ✅ (assigned location) | ❌ |
-| Retry/reprocess invoice | ✅ | ✅ (assigned location) | ❌ |
-| Reject/cancel invoice | ✅ | ✅ (assigned location) | ❌ |
-| Resolve duplicate warnings | ✅ | ✅ (assigned location) | ❌ |
-| Read organization settings | ✅ | ✅ | ✅ |
-| Update organization settings | ✅ | ❌ | ❌ |
-| Create/update/delete vendor rules | ✅ | ❌ | ❌ |
-| View invoice history timeline | ✅ | ✅ (assigned location) | ✅ (assigned location) |
+| Capability | Owner | Manager |
+|---|---|---|
+| Complete first-login onboarding | Yes | No |
+| Invite users | Yes | No |
+| Revoke/resend invites | Yes | No |
+| Promote/demote members | Yes | No |
+| Transfer ownership | Yes | No |
+| View invoice list/detail/status/pdf | Yes | Yes |
+| Upload invoices | Yes | Yes |
+| Edit invoice fields/line items | Yes | Yes |
+| Approve invoice | Yes | Yes |
+| Export/re-export invoice | Yes | Yes |
+| Retry/reprocess invoice | Yes | Yes |
+| Reject/cancel invoice | Yes | Yes |
+| Resolve duplicate warnings | Yes | Yes |
+| Read organization settings | Yes | Yes |
+| Update organization settings | Yes | No |
+| Create/update/delete vendor rules | Yes | Yes |
+| View inbox health/status | Yes | Yes |
+| Connect inbox | Yes | No |
+| Test inbox connection | Yes | No |
+| Replace inbox connection | Yes | No |
+| Pause/resume inbox polling | Yes | No |
+| Disconnect inbox | Yes | No |
+| View audit history UI | Yes | MVP optional |
 
-## Planned Transition
+## Implementation Notes
 
-- Product direction is moving toward open sign-up, free-tier/demo onboarding, and later org consolidation/invites.
-- Until webhook-driven auto-provisioning is implemented and deployed, do not assume new sign-ups automatically receive org/location access.
-- When the open-signup path ships, this matrix should be extended to cover:
-  - self-serve trial users
-  - org creation at sign-up
-  - invited users joining an existing org
-  - multi-location assignment and consolidation behavior
+- The current runtime still contains location-scoped assumptions for non-admin users in app authz and RLS; those will be removed as part of the Owner/Manager alignment work.
+- The inbox remains location-owned so future multi-location expansion does not require another data-model reset.
+- If true location-scoped roles are added later, scope should be modeled separately from role rather than redefining `Manager`.
 
-## Location Inbox Model
+## Future Expansion
 
-- Email intake is currently location-scoped.
-- Current worker runtime expects one configured intake scope per job.
-- Required worker env for intake jobs:
-  - `EMAIL_INTAKE_ORG_ID`
-  - `EMAIL_INTAKE_LOCATION_ID`
-- Intake jobs enforce location scope and `locations.intake_enabled = true`.
+- Add explicit access scope (`organization` vs `location`) when multi-location role assignment becomes a product requirement.
+- Reintroduce a location-scoped operational role only when there is a real need for restricted cross-location visibility.
+- Decide later whether managers should have audit-log UI visibility beyond action-specific history surfaces.

@@ -10,6 +10,7 @@ const mockOrg: Organization = {
   id: "org-1",
   name: "Twin Peaks Restaurant",
   slug: "twin-peaks",
+  workspace_type: "organization",
   logo_url: null,
   settings: {
     default_export_format: "xlsx",
