@@ -71,6 +71,7 @@ class GoogleVisionOcrProvider:
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         page_count = len(doc)
         structured_output: list[str] = []
+        page_confidences: list[float] = []
         total_confidence = 0.0
         confidence_pages = 0
 
@@ -89,6 +90,7 @@ class GoogleVisionOcrProvider:
 
                 page_text, page_confidence = self._process_page_grid(response)
                 structured_output.append(page_text)
+                page_confidences.append(round(page_confidence, 4))
                 if page_confidence > 0:
                     total_confidence += page_confidence
                     confidence_pages += 1
@@ -97,6 +99,16 @@ class GoogleVisionOcrProvider:
 
         raw_text = "\n".join(structured_output).strip()
         avg_confidence = total_confidence / confidence_pages if confidence_pages else 0.0
+
+        low_pages = [
+            i + 1 for i, c in enumerate(page_confidences) if 0 < c < 0.80
+        ]
+        if low_pages:
+            logger.warning(
+                "Low OCR confidence on page(s) %s: %s",
+                low_pages,
+                [page_confidences[p - 1] for p in low_pages],
+            )
 
         logger.info(
             "OCR complete: %d pages, %d chars, confidence=%.2f",
@@ -109,6 +121,7 @@ class GoogleVisionOcrProvider:
             page_count=page_count,
             confidence=round(avg_confidence, 4),
             page_texts=structured_output,
+            page_confidences=page_confidences,
         )
 
     def _process_page_grid(

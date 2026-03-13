@@ -73,4 +73,5 @@ class TestOcrStep:
 
         assert result.raw_text == "INVOICE #123\nTotal: $100.00"
         assert result.page_texts == ["INVOICE #123\nTotal: $100.00"]
-        assert result.confidence_scores == {"ocr": 0.95}
+        assert result.confidence_scores["ocr"] == 0.95
+        assert "page_confidences" in result.confidence_scores

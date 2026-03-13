@@ -10,7 +10,7 @@ Key changes from the original:
 - Supports INVOICE_TEST_MODE for deterministic stubs
 - Returns structured ExtractionResult instead of raw dict
 - Uses Gemini structured output (response_schema) for reliable field names
-- Page-level batched extraction for very large invoices (>= 8 pages)
+- Page-level batched extraction for multi-page invoices (>= 4 pages)
 
 Note: google-genai does not ship py.typed / inline stubs as of v1.x,
 so imports use ``# type: ignore[import-untyped]``.
@@ -42,9 +42,10 @@ logger = get_logger(__name__)
 DEFAULT_MODEL = "gemini-2.5-flash"
 
 # Invoices with >= this many pages use batched (per-page) extraction.
-# With 65K output tokens (~1,000 line items capacity), batching is only
-# needed for very large invoices.
-BATCH_PAGE_THRESHOLD = 8
+# Lowered from 8 to 4 so that medium-length multi-page invoices (e.g. 5-page
+# Sysco) get per-page extraction, reducing hallucination from overlapping
+# text and layout issues in concatenated OCR output.
+BATCH_PAGE_THRESHOLD = 4
 
 # ---------------------------------------------------------------------------
 # Extraction prompts
@@ -67,6 +68,13 @@ Set is_invoice_confidence to a value between 0.0 and 1.0 indicating how confiden
 you are that this is an invoice (a document requesting payment).
 
 Extraction rules:
+- MULTI-PAGE INVOICES: The final invoice total, subtotal, and tax appear on the LAST page. \
+Do not confuse per-page running totals, page subtotals, or intermediate sums with the \
+final invoice total. Only use the summary values from the last page for total, subtotal, \
+and tax fields.
+- OVERLAPPING TEXT: If the layout has overlapping text regions (e.g., zip codes, phone \
+numbers, or addresses intersecting price columns), carefully disambiguate the values. \
+Financial amounts will be in a consistent numeric format with decimal points.
 - All dates (date, due_date) must be returned in YYYY-MM-DD format regardless of how \
 they appear on the invoice. For example, "05.02.2025" on a German invoice is \
 2025-02-05, and "02/05/2025" on a US invoice is 2025-02-05.
@@ -127,6 +135,9 @@ You are an intelligent invoice data segregator. \
 Extract ALL line items from this invoice page. \
 Focus only on product/item rows with descriptions and prices.
 
+Do NOT extract page subtotals, running totals, invoice totals, tax summary rows, or \
+other summary/footer rows as line items. Only extract actual product/service line items.
+
 Extraction rules:
 - description must always be extracted. Capture the full product name/description.
 - quantity must always be extracted. If the invoice shows "2x" or "2 CS", extract 2.
@@ -153,6 +164,27 @@ or unreadable, set unit_price and extended_price to null for THAT item rather th
 the price from a neighboring row. Every line item must have its own price or explicitly null.
 
 Raw invoice page text follows:
+"""
+
+LAST_PAGE_TOTALS_PROMPT = """\
+You are an intelligent invoice data segregator. \
+Extract ONLY the invoice totals from this final page of an invoice. \
+Do NOT extract line items.
+
+Focus on:
+- subtotal (pre-tax line item total)
+- tax (sales tax amount)
+- total (final invoice total including tax)
+- freight, shipping, discount, misc_charges if present
+
+IMPORTANT: This is the LAST page of a multi-page invoice. The totals here are the \
+FINAL invoice totals. Do not confuse any address text (zip codes, phone numbers) with \
+financial amounts. Only extract values that are clearly labeled as subtotal, tax, total, \
+or similar financial summary fields.
+
+All dates (date, due_date) must be returned in YYYY-MM-DD format.
+
+Raw invoice last-page text follows:
 """
 
 REPAIR_PROMPT = """\
@@ -457,29 +489,77 @@ class GeminiLlmExtractor:
         )
 
     async def _extract_batched(self, page_texts: list[str]) -> ExtractionResult:
-        """Page-level batched extraction for very large invoices.
+        """Page-level batched extraction for multi-page invoices.
 
-        Pass 1: Extract header from first page.
-        Pass 2: Extract line items from each page in parallel.
+        Pass 1a: Extract header (vendor, customer, dates) from first page.
+        Pass 1b: Extract totals from last page (invoice totals typically appear there).
+        Pass 2:  Extract line items from each page in parallel.
+
+        Header reconciliation: vendor/customer info comes from page 1; totals
+        (subtotal, tax, total) are preferred from the last page when available,
+        since multi-page invoices print running subtotals on intermediate pages
+        but the final total only on the last page.
         """
-        # Pass 1: header from page 1
+        # Pass 1a: header from page 1
         header_prompt = HEADER_EXTRACTION_PROMPT + page_texts[0]
-        async for attempt in adapter_retry(max_attempts=self._max_retries):
-            with attempt:
-                header_result = await self._call_gemini(
-                    header_prompt, HeaderExtractionSchema
-                )
+        # Pass 1b: totals from last page (only if multi-page)
+        last_page_prompt = LAST_PAGE_TOTALS_PROMPT + page_texts[-1]
 
+        # Run header and last-page extraction in parallel
+        header_task = self._call_gemini_with_retry(header_prompt, HeaderExtractionSchema)
+        last_page_task = self._call_gemini_with_retry(
+            last_page_prompt, HeaderExtractionSchema
+        )
+
+        header_result, last_page_result = await asyncio.gather(
+            header_task, last_page_task, return_exceptions=True,
+        )
+
+        # Parse header (required)
+        if isinstance(header_result, BaseException):
+            raise ExtractionError(
+                f"Header extraction from page 1 failed: {header_result}"
+            )
         if isinstance(header_result, HeaderExtractionSchema):
             header = header_result
         else:
             header = HeaderExtractionSchema.model_validate_json(str(header_result))
 
+        # Parse last-page totals (best-effort)
+        last_page_header: HeaderExtractionSchema | None = None
+        if isinstance(last_page_result, BaseException):
+            logger.warning(
+                "Last-page totals extraction failed (non-fatal): %s", last_page_result
+            )
+        elif isinstance(last_page_result, HeaderExtractionSchema):
+            last_page_header = last_page_result
+        else:
+            try:
+                last_page_header = HeaderExtractionSchema.model_validate_json(
+                    str(last_page_result)
+                )
+            except Exception as exc:
+                logger.warning("Could not parse last-page totals (non-fatal): %s", exc)
+
+        # Reconcile: prefer last-page totals over first-page totals
+        if last_page_header is not None:
+            last_info = last_page_header.invoice_information
+            first_info = header.invoice_information
+            for field in ("total", "subtotal", "tax", "freight", "shipping", "discount"):
+                last_val = getattr(last_info, field, None)
+                if last_val is not None:
+                    first_val = getattr(first_info, field, None)
+                    if first_val != last_val:
+                        logger.info(
+                            "Reconciling %s: page-1=%s, last-page=%s → using last-page",
+                            field, first_val, last_val,
+                        )
+                    setattr(first_info, field, last_val)
+
         # Pass 2: line items from each page in parallel
         tasks = [self._extract_page_items(page) for page in page_texts]
         page_results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # Merge line items, track failures
         all_items: list[dict[str, Any]] = []
         failed_pages = 0
         for i, page_result in enumerate(page_results):
@@ -491,7 +571,6 @@ class GeminiLlmExtractor:
                 continue
             all_items.extend(page_result)
 
-        # If more than half the pages failed, raise rather than returning partial data
         if failed_pages > len(page_texts) // 2:
             raise ExtractionError(
                 f"Batched extraction failed: {failed_pages}/{len(page_texts)} "
@@ -516,6 +595,14 @@ class GeminiLlmExtractor:
             document_type=doc_class.document_type,
             is_invoice_confidence=doc_class.is_invoice_confidence,
         )
+
+    async def _call_gemini_with_retry(
+        self, prompt: str, schema: type[Any]
+    ) -> Any:
+        """Convenience wrapper: _call_gemini with adapter_retry."""
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                return await self._call_gemini(prompt, schema)
 
     async def _extract_page_items(self, page_text: str) -> list[dict[str, Any]]:
         """Extract line items from a single page."""
