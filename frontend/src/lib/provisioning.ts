@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { WorkspaceType } from "@/types/database";
 
 type ProvisionParams = {
   email: string;
@@ -12,6 +13,224 @@ type ProvisionParams = {
 type ProvisionResult =
   | { orgId: string; locationId: string; userId: string; error: null }
   | { orgId: null; locationId: null; userId: null; error: string };
+
+type ExistingUserLinkResult =
+  | {
+      userId: string;
+      orgId: string;
+      role: string;
+      error: null;
+    }
+  | {
+      userId: null;
+      orgId: null;
+      role: null;
+      error: string;
+    };
+
+const PERSONAL_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "yahoo.com",
+  "ymail.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+]);
+
+export function getIdentityColumnFromEnv(): "clerk_dev_id" | "clerk_prod_id" {
+  return process.env.CLERK_WEBHOOK_DEFAULT_ENV === "prod"
+    ? "clerk_prod_id"
+    : "clerk_dev_id";
+}
+
+export function buildDisplayName(email: string, displayName?: string | null) {
+  const normalized = displayName?.trim();
+  if (normalized) {
+    return normalized;
+  }
+  return email.split("@")[0] ?? "Workspace Owner";
+}
+
+export function normalizeWorkspaceName(name: string) {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function toPossessive(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return "My";
+  }
+  return trimmed.endsWith("s") ? `${trimmed}'` : `${trimmed}'s`;
+}
+
+function extractEmailDomain(email: string) {
+  return email.split("@")[1]?.toLowerCase() ?? "";
+}
+
+function toTitleCase(value: string) {
+  return value
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export function buildSuggestedWorkspaceName(params: {
+  email: string;
+  displayName: string;
+  workspaceType: WorkspaceType;
+}) {
+  const displayName = params.displayName.trim() || params.email.split("@")[0] || "My";
+  if (params.workspaceType === "individual") {
+    return `${toPossessive(displayName)} Workspace`;
+  }
+
+  const domain = extractEmailDomain(params.email);
+  if (domain && !PERSONAL_EMAIL_DOMAINS.has(domain)) {
+    const companyName = toTitleCase(domain.split(".")[0] ?? "");
+    if (companyName) {
+      return companyName;
+    }
+  }
+
+  return `${toPossessive(displayName)} Team`;
+}
+
+export function slugifyWorkspaceName(name: string) {
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[^\x00-\x7F]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+
+  return slug || "workspace";
+}
+
+export async function buildUniqueWorkspaceSlug(
+  supabase: SupabaseClient,
+  workspaceName: string
+) {
+  const baseSlug = slugifyWorkspaceName(workspaceName);
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const candidate =
+      attempt === 0
+        ? baseSlug
+        : `${baseSlug}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const { data, error } = await supabase
+      .from("organizations")
+      .select("id")
+      .eq("slug", candidate)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to validate workspace slug: ${error.message}`);
+    }
+
+    if (!data) {
+      return candidate;
+    }
+  }
+
+  return `${baseSlug}-${Date.now().toString(36).slice(-6)}`;
+}
+
+export async function configureProvisionedWorkspace(
+  supabase: SupabaseClient,
+  params: {
+    orgId: string;
+    workspaceName: string;
+    workspaceType: WorkspaceType;
+  }
+) {
+  const normalizedName = normalizeWorkspaceName(params.workspaceName);
+  const slug = await buildUniqueWorkspaceSlug(supabase, normalizedName);
+
+  const { error } = await supabase
+    .from("organizations")
+    .update({
+      name: normalizedName,
+      slug,
+      workspace_type: params.workspaceType,
+    })
+    .eq("id", params.orgId);
+
+  if (error) {
+    throw new Error(`Failed to configure workspace: ${error.message}`);
+  }
+
+  return { name: normalizedName, slug };
+}
+
+export async function linkExistingUserIdentity(
+  supabase: SupabaseClient,
+  params: {
+    email: string;
+    displayName: string;
+    clerkUserId: string;
+    identityColumn: "clerk_dev_id" | "clerk_prod_id";
+  }
+): Promise<ExistingUserLinkResult | null> {
+  const { data: existingUser, error: lookupError } = await supabase
+    .from("users")
+    .select("id, org_id, role, is_active")
+    .eq("email", params.email)
+    .maybeSingle();
+
+  if (lookupError) {
+    return {
+      userId: null,
+      orgId: null,
+      role: null,
+      error: lookupError.message,
+    };
+  }
+
+  if (!existingUser || !existingUser.is_active) {
+    return null;
+  }
+
+  const updateFields: Record<string, string> = {
+    external_id: params.clerkUserId,
+    [params.identityColumn]: params.clerkUserId,
+  };
+
+  if (params.displayName.trim()) {
+    updateFields.display_name = params.displayName.trim();
+  }
+
+  const { error: updateError } = await supabase
+    .from("users")
+    .update(updateFields)
+    .eq("id", existingUser.id);
+
+  if (updateError) {
+    return {
+      userId: null,
+      orgId: null,
+      role: null,
+      error: updateError.message,
+    };
+  }
+
+  return {
+    userId: existingUser.id as string,
+    orgId: existingUser.org_id as string,
+    role: existingUser.role as string,
+    error: null,
+  };
+}
 
 /**
  * Calls the `provision_new_account` DB function to atomically create

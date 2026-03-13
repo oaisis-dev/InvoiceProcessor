@@ -1,19 +1,21 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { provisionNewAccount } from "@/lib/provisioning";
+import {
+  buildDisplayName,
+  buildSuggestedWorkspaceName,
+  getIdentityColumnFromEnv,
+  linkExistingUserIdentity,
+} from "@/lib/provisioning";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * GET /api/auth/status[?provision=true]
+ * GET /api/auth/status
  *
  * Returns the current user's provisioning status. Protected by Clerk
  * middleware (requires a valid Clerk session) but uses the admin Supabase
  * client so it works before org_id is in the JWT.
- *
- * When `provision=true` is passed and the user is not yet provisioned,
- * triggers just-in-time provisioning as a fallback for delayed/failed webhooks.
  */
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   const { userId } = await auth();
   if (!userId) {
     return NextResponse.json(
@@ -48,15 +50,6 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // Not provisioned yet — check if JIT fallback requested
-  const shouldProvision =
-    request.nextUrl.searchParams.get("provision") === "true";
-
-  if (!shouldProvision) {
-    return NextResponse.json({ provisioned: false });
-  }
-
-  // JIT fallback: fetch Clerk user info and provision
   const clerk = await clerkClient();
   const clerkUser = await clerk.users.getUser(userId);
   const primaryEmail = clerkUser.emailAddresses?.[0]?.emailAddress;
@@ -68,57 +61,56 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Double-check by email to avoid duplicate orgs if webhook ran concurrently
-  const { data: existingByEmail } = await supabase
-    .from("users")
-    .select("id, org_id, role, is_active")
-    .eq("email", primaryEmail)
-    .maybeSingle();
+  const displayName = buildDisplayName(
+    primaryEmail,
+    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ")
+  );
+  const identityColumn = getIdentityColumnFromEnv();
 
-  if (existingByEmail && existingByEmail.is_active) {
-    return NextResponse.json({
-      provisioned: true,
-      orgId: existingByEmail.org_id,
-      role: existingByEmail.role,
-    });
-  }
-
-  const displayName =
-    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") ||
-    primaryEmail.split("@")[0];
-
-  // Determine identity column from environment
-  const env = process.env.CLERK_WEBHOOK_DEFAULT_ENV === "prod" ? "prod" : "dev";
-  const identityColumn =
-    env === "prod" ? ("clerk_prod_id" as const) : ("clerk_dev_id" as const);
-
-  const result = await provisionNewAccount(supabase, {
+  const linkedUser = await linkExistingUserIdentity(supabase, {
     email: primaryEmail,
     displayName,
     clerkUserId: userId,
     identityColumn,
   });
 
-  if (result.error) {
+  if (linkedUser?.error) {
     return NextResponse.json(
       {
         error: {
-          code: "PROVISION_FAILED",
-          message: result.error,
+          code: "LINK_FAILED",
+          message: linkedUser.error,
         },
       },
       { status: 500 }
     );
   }
 
-  // Set org_id in Clerk publicMetadata so the JWT template includes it
-  await clerk.users.updateUserMetadata(userId, {
-    publicMetadata: { org_id: result.orgId },
-  });
+  if (linkedUser) {
+    await clerk.users.updateUserMetadata(userId, {
+      publicMetadata: { org_id: linkedUser.orgId },
+    });
+
+    return NextResponse.json({
+      provisioned: true,
+      orgId: linkedUser.orgId,
+      role: linkedUser.role,
+    });
+  }
 
   return NextResponse.json({
-    provisioned: true,
-    orgId: result.orgId,
-    role: "admin",
+    provisioned: false,
+    email: primaryEmail,
+    displayName,
+    suggestedIndividualWorkspaceName: buildSuggestedWorkspaceName({
+      email: primaryEmail,
+      displayName,
+      workspaceType: "individual",
+    }),
+    suggestedOrganizationWorkspaceName: buildSuggestedWorkspaceName({
+      email: primaryEmail,
+      displayName,
+      workspaceType: "organization",
+    }),
   });
 }

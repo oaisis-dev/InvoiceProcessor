@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn(),
+  clerkClient: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: vi.fn(),
+}));
+
+vi.mock("@/lib/provisioning", () => ({
+  buildDisplayName: vi.fn(),
+  buildSuggestedWorkspaceName: vi.fn(),
+  getIdentityColumnFromEnv: vi.fn(),
+  linkExistingUserIdentity: vi.fn(),
+}));
+
+import { auth, clerkClient } from "@clerk/nextjs/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  buildDisplayName,
+  buildSuggestedWorkspaceName,
+  getIdentityColumnFromEnv,
+  linkExistingUserIdentity,
+} from "@/lib/provisioning";
+import { GET } from "./route";
+
+const mockedAuth = vi.mocked(auth);
+const mockedClerkClient = vi.mocked(clerkClient);
+const mockedCreateAdminClient = vi.mocked(createAdminClient);
+const mockedBuildDisplayName = vi.mocked(buildDisplayName);
+const mockedBuildSuggestedWorkspaceName = vi.mocked(buildSuggestedWorkspaceName);
+const mockedGetIdentityColumnFromEnv = vi.mocked(getIdentityColumnFromEnv);
+const mockedLinkExistingUserIdentity = vi.mocked(linkExistingUserIdentity);
+
+function createUsersLookupBuilder(result: { data: unknown; error: unknown }) {
+  const builder: Record<string, ReturnType<typeof vi.fn>> = {};
+  builder.select = vi.fn(() => builder);
+  builder.or = vi.fn(() => builder);
+  builder.maybeSingle = vi.fn(async () => result);
+  return builder;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedAuth.mockResolvedValue({ userId: "clerk-user-1" } as never);
+  mockedGetIdentityColumnFromEnv.mockReturnValue("clerk_dev_id");
+  mockedBuildDisplayName.mockReturnValue("Sachin");
+});
+
+describe("GET /api/auth/status", () => {
+  it("returns provisioned status for an active app user", async () => {
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: { id: "user-1", org_id: "org-1", role: "admin", is_active: true },
+          error: null,
+        })
+      ),
+    } as never);
+
+    const response = await GET(new Request("http://localhost/api/auth/status") as never);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      provisioned: true,
+      orgId: "org-1",
+      role: "admin",
+    });
+  });
+
+  it("returns onboarding suggestions for an unprovisioned user", async () => {
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: null,
+          error: null,
+        })
+      ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        getUser: vi.fn(async () => ({
+          emailAddresses: [{ emailAddress: "sachin@example.com" }],
+          firstName: "Sachin",
+          lastName: "M",
+        })),
+        updateUserMetadata: vi.fn(async () => ({})),
+      },
+    } as never);
+    mockedLinkExistingUserIdentity.mockResolvedValue(null);
+    mockedBuildSuggestedWorkspaceName
+      .mockReturnValueOnce("Sachin's Workspace")
+      .mockReturnValueOnce("Example");
+
+    const response = await GET(new Request("http://localhost/api/auth/status") as never);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      provisioned: false,
+      email: "sachin@example.com",
+      displayName: "Sachin",
+      suggestedIndividualWorkspaceName: "Sachin's Workspace",
+      suggestedOrganizationWorkspaceName: "Example",
+    });
+    expect(mockedLinkExistingUserIdentity).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        email: "sachin@example.com",
+        clerkUserId: "clerk-user-1",
+        identityColumn: "clerk_dev_id",
+      })
+    );
+  });
+});
