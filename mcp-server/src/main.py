@@ -7,9 +7,9 @@ Uses the shared repository layer from invoice-shared package.
 import logging
 
 from fastmcp import FastMCP
+from shared.db import SupabaseClientManager
 
 from src.config import settings
-from shared.db import SupabaseClientManager
 
 # Configure logging
 logging.basicConfig(
@@ -31,14 +31,16 @@ mcp = FastMCP(
 )
 
 # Register tool modules — each module adds tools to the mcp instance
-from src.tools import invoice_tools  # noqa: E402, F401
-from src.tools import line_item_tools  # noqa: E402, F401
-from src.tools import progress_tools  # noqa: E402, F401
-from src.tools import duplicate_tools  # noqa: E402, F401
-from src.tools import vendor_tools  # noqa: E402, F401
-from src.tools import learning_tools  # noqa: E402, F401
-from src.tools import job_tools  # noqa: E402, F401
-from src.tools import email_tools  # noqa: E402, F401
+from src.tools import (  # noqa: E402
+    duplicate_tools,  # noqa: F401
+    email_tools,  # noqa: F401
+    invoice_tools,  # noqa: F401
+    job_tools,  # noqa: F401
+    learning_tools,  # noqa: F401
+    line_item_tools,  # noqa: F401
+    progress_tools,  # noqa: F401
+    vendor_tools,  # noqa: F401
+)
 
 logger.info("Invoice MCP server initialized with %d tools", len(mcp._tool_manager._tools))
 

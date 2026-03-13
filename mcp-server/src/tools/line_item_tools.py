@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from src.main import db, mcp
 from shared.repositories.line_item_repo import LineItemRepository
+
+from src.main import db, mcp
 
 _repo = LineItemRepository(db)
 

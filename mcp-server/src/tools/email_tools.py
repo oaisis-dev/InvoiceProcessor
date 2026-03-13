@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from src.main import db, mcp
 from shared.enums import EmailAttachmentStatus, EmailIngestionStatus
 from shared.repositories.email_ingestion_repo import EmailIngestionRepository
+
+from src.main import db, mcp
 
 _repo = EmailIngestionRepository(db)
 

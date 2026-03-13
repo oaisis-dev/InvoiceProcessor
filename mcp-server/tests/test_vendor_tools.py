@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pytest
-
 
 class TestGetVendorRules:
     def test_returns_overrides_and_mapping(self, mock_db):
