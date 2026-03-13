@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import {
+  getDefaultLocationForOrg,
+  syncDefaultLocationInboxEmail,
+} from "@/lib/default-location";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -18,6 +22,21 @@ export async function PUT(request: NextRequest, props: RouteParams) {
 
   const roleError = assertRole(context, ["admin"]);
   if (roleError) return roleError;
+
+  let defaultLocation;
+  try {
+    defaultLocation = await getDefaultLocationForOrg(context.supabase, context.orgId);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            error instanceof Error ? error.message : "Failed to load default location.",
+        },
+      },
+      { status: 500 }
+    );
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -60,21 +79,18 @@ export async function PUT(request: NextRequest, props: RouteParams) {
         { status: 400 }
       );
     }
-    if (typeof locationId === "string") {
-      const { data: loc } = await context.supabase
-        .from("locations")
-        .select("id")
-        .eq("id", locationId)
-        .eq("org_id", context.orgId)
-        .maybeSingle();
-      if (!loc) {
-        return NextResponse.json(
-          { error: { message: "Invalid location_id" } },
-          { status: 400 }
-        );
-      }
+    if (locationId !== null && locationId !== defaultLocation.id) {
+      return NextResponse.json(
+        {
+          error: {
+            message:
+              "The inbox must stay attached to the workspace default location.",
+          },
+        },
+        { status: 400 }
+      );
     }
-    updates.location_id = locationId;
+    updates.location_id = defaultLocation.id;
   }
 
   if (Object.keys(updates).length === 0) {
@@ -110,6 +126,26 @@ export async function PUT(request: NextRequest, props: RouteParams) {
     );
   }
 
+  if ("is_active" in updates || "location_id" in updates) {
+    try {
+      await syncDefaultLocationInboxEmail(
+        context.supabase,
+        defaultLocation.id,
+        updated.is_active ? ((updated as Record<string, unknown>).email_address as string) : null
+      );
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error: {
+            message:
+              error instanceof Error ? error.message : "Failed to sync default location inbox.",
+          },
+        },
+        { status: 500 }
+      );
+    }
+  }
+
   await writeAuditLog({
     context,
     action: "email_account_updated",
@@ -136,10 +172,25 @@ export async function DELETE(_request: NextRequest, props: RouteParams) {
   const roleError = assertRole(context, ["admin"]);
   if (roleError) return roleError;
 
+  let defaultLocation;
+  try {
+    defaultLocation = await getDefaultLocationForOrg(context.supabase, context.orgId);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            error instanceof Error ? error.message : "Failed to load default location.",
+        },
+      },
+      { status: 500 }
+    );
+  }
+
   // Fetch the account first for the audit log
   const { data: account } = await context.supabase
     .from("email_accounts")
-    .select("id, email_address, provider")
+    .select("id, email_address, provider, location_id, is_active")
     .eq("id", id)
     .eq("org_id", context.orgId)
     .maybeSingle();
@@ -162,6 +213,25 @@ export async function DELETE(_request: NextRequest, props: RouteParams) {
       { error: { message: `Delete failed: ${deleteError.message}` } },
       { status: 500 }
     );
+  }
+
+  if (
+    (account as Record<string, unknown>).is_active === true &&
+    (account as Record<string, unknown>).location_id === defaultLocation.id
+  ) {
+    try {
+      await syncDefaultLocationInboxEmail(context.supabase, defaultLocation.id, null);
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error: {
+            message:
+              error instanceof Error ? error.message : "Failed to sync default location inbox.",
+          },
+        },
+        { status: 500 }
+      );
+    }
   }
 
   await writeAuditLog({

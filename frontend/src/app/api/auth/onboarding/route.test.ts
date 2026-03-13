@@ -124,6 +124,8 @@ describe("POST /api/auth/onboarding", () => {
   });
 
   it("returns the existing workspace when the user is already provisioned", async () => {
+    const updateUserMetadata = vi.fn(async () => ({}));
+
     mockedCreateAdminClient.mockReturnValue({
       from: vi.fn(() =>
         createUsersLookupBuilder({
@@ -131,6 +133,11 @@ describe("POST /api/auth/onboarding", () => {
           error: null,
         })
       ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        updateUserMetadata,
+      },
     } as never);
 
     const request = new Request("http://localhost/api/auth/onboarding", {
@@ -150,6 +157,17 @@ describe("POST /api/auth/onboarding", () => {
       role: "admin",
     });
     expect(mockedProvisionNewAccount).not.toHaveBeenCalled();
+    expect(mockedConfigureProvisionedWorkspace).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        orgId: "org-1",
+        workspaceName: "Example",
+        workspaceType: "organization",
+      }
+    );
+    expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
+      publicMetadata: { org_id: "org-1" },
+    });
   });
 
   it("rejects an empty workspace name", async () => {
@@ -173,3 +191,4 @@ describe("POST /api/auth/onboarding", () => {
     );
   });
 });
+

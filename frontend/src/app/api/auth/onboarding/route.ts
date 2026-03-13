@@ -73,15 +73,38 @@ export async function POST(request: Request) {
     );
   }
 
+  const clerk = await clerkClient();
+
   if (existingUser?.is_active) {
+    try {
+      await configureProvisionedWorkspace(supabase, {
+        orgId: existingUser.org_id,
+        workspaceName,
+        workspaceType,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "WORKSPACE_CONFIG_FAILED",
+            message:
+              error instanceof Error ? error.message : "Failed to configure workspace.",
+          },
+        },
+        { status: 500 }
+      );
+    }
+
+    await clerk.users.updateUserMetadata(userId, {
+      publicMetadata: { org_id: existingUser.org_id },
+    });
+
     return NextResponse.json({
       provisioned: true,
       orgId: existingUser.org_id,
       role: existingUser.role,
     });
   }
-
-  const clerk = await clerkClient();
   const clerkUser = await clerk.users.getUser(userId);
   const primaryEmail = clerkUser.emailAddresses?.[0]?.emailAddress;
 
@@ -172,5 +195,6 @@ export async function POST(request: Request) {
     role: "admin",
   });
 }
+
 
 

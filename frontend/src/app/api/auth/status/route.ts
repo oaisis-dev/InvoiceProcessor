@@ -43,6 +43,11 @@ export async function GET(_request: NextRequest) {
   }
 
   if (appUser && appUser.is_active) {
+    const clerk = await clerkClient();
+    await clerk.users.updateUserMetadata(userId, {
+      publicMetadata: { org_id: appUser.org_id },
+    });
+
     return NextResponse.json({
       provisioned: true,
       orgId: appUser.org_id,

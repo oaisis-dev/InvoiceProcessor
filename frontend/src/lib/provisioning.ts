@@ -28,6 +28,16 @@ type ExistingUserLinkResult =
       error: string;
     };
 
+type ExistingUserIdentityRow = {
+  id: string;
+  org_id: string;
+  role: string;
+  is_active: boolean;
+  external_id?: string | null;
+  clerk_dev_id?: string | null;
+  clerk_prod_id?: string | null;
+};
+
 const PERSONAL_EMAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",
@@ -184,8 +194,8 @@ export async function linkExistingUserIdentity(
 ): Promise<ExistingUserLinkResult | null> {
   const { data: existingUser, error: lookupError } = await supabase
     .from("users")
-    .select("id, org_id, role, is_active")
-    .eq("email", params.email)
+    .select("id, org_id, role, is_active, external_id, clerk_dev_id, clerk_prod_id")
+    .ilike("email", params.email)
     .maybeSingle();
 
   if (lookupError) {
@@ -199,6 +209,25 @@ export async function linkExistingUserIdentity(
 
   if (!existingUser || !existingUser.is_active) {
     return null;
+  }
+
+  const identityRow = existingUser as ExistingUserIdentityRow;
+  const existingIdentityValues = [
+    identityRow.external_id,
+    identityRow.clerk_dev_id,
+    identityRow.clerk_prod_id,
+  ].filter((value): value is string => Boolean(value?.trim()));
+
+  if (
+    existingIdentityValues.length > 0 &&
+    !existingIdentityValues.every((value) => value === params.clerkUserId)
+  ) {
+    return {
+      userId: null,
+      orgId: null,
+      role: null,
+      error: "Existing user is already linked to another Clerk account.",
+    };
   }
 
   const updateFields: Record<string, string> = {

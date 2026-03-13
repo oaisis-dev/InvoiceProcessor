@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/crypto";
+import {
+  getDefaultLocationForOrg,
+  syncDefaultLocationInboxEmail,
+} from "@/lib/default-location";
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL =
@@ -152,12 +156,45 @@ export async function GET(request: NextRequest) {
   // --- Upsert into email_accounts ---
   const adminSupabase = createAdminClient();
 
+  let defaultLocation;
+  try {
+    defaultLocation = await getDefaultLocationForOrg(adminSupabase, state.org_id);
+  } catch (error) {
+    console.error("Failed to load default location:", error);
+    settingsUrl.searchParams.set("error", "default_location_missing");
+    return NextResponse.redirect(settingsUrl);
+  }
+
+  if (state.location_id && state.location_id !== defaultLocation.id) {
+    settingsUrl.searchParams.set("error", "invalid_location_scope");
+    return NextResponse.redirect(settingsUrl);
+  }
+
+  const { data: activeAccount, error: activeAccountError } = await adminSupabase
+    .from("email_accounts")
+    .select("id, email_address")
+    .eq("org_id", state.org_id)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (activeAccountError) {
+    console.error("Failed to inspect current inbox:", activeAccountError);
+    settingsUrl.searchParams.set("error", "save_failed");
+    return NextResponse.redirect(settingsUrl);
+  }
+
+  if (activeAccount && activeAccount.email_address !== emailAddress) {
+    settingsUrl.searchParams.set("error", "active_inbox_exists");
+    settingsUrl.searchParams.set("existing_email", activeAccount.email_address);
+    return NextResponse.redirect(settingsUrl);
+  }
+
   const { error: upsertError } = await adminSupabase
     .from("email_accounts")
     .upsert(
       {
         org_id: state.org_id,
-        location_id: state.location_id,
+        location_id: defaultLocation.id,
         provider: state.provider,
         email_address: emailAddress,
         access_token_encrypted: accessTokenEncrypted,
@@ -172,6 +209,22 @@ export async function GET(request: NextRequest) {
 
   if (upsertError) {
     console.error("Failed to save email account:", upsertError);
+    if (upsertError.code === "23505") {
+      settingsUrl.searchParams.set("error", "active_inbox_exists");
+      return NextResponse.redirect(settingsUrl);
+    }
+    settingsUrl.searchParams.set("error", "save_failed");
+    return NextResponse.redirect(settingsUrl);
+  }
+
+  try {
+    await syncDefaultLocationInboxEmail(
+      adminSupabase,
+      defaultLocation.id,
+      emailAddress
+    );
+  } catch (error) {
+    console.error("Failed to sync default location inbox:", error);
     settingsUrl.searchParams.set("error", "save_failed");
     return NextResponse.redirect(settingsUrl);
   }

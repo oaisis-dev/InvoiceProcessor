@@ -63,6 +63,7 @@ export function EmailAccountsClient() {
   const [accounts, setAccounts] = useState<EmailAccountRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const hasActiveInbox = accounts.some((account) => account.is_active);
 
   // Load accounts
   const loadAccounts = useCallback(async () => {
@@ -92,11 +93,17 @@ export function EmailAccountsClient() {
         access_denied: "You denied access to the email account",
         missing_code: "OAuth callback was missing the authorization code",
         invalid_state: "OAuth state parameter was invalid",
+        invalid_location_scope:
+          "The inbox must remain attached to the workspace default location.",
         token_exchange_failed: "Failed to exchange the authorization code",
         no_refresh_token:
           "Google did not return a refresh token. Try disconnecting and reconnecting.",
         userinfo_failed: "Failed to retrieve email address from Google",
         server_config: "Server is missing OAuth configuration",
+        default_location_missing:
+          "This workspace is missing a default location. Please contact support.",
+        active_inbox_exists:
+          "Only one inbox can be active at a time. Disconnect the current inbox before connecting another.",
         save_failed: "Failed to save the email account",
       };
       toast.error(messages[error] || `OAuth error: ${error}`);
@@ -150,7 +157,7 @@ export function EmailAccountsClient() {
           </div>
           <Button
             onClick={handleConnect}
-            disabled={connecting}
+            disabled={connecting || hasActiveInbox}
             className="h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
           >
             {connecting ? (
@@ -158,7 +165,11 @@ export function EmailAccountsClient() {
             ) : (
               <Mail className="size-4" />
             )}
-            {connecting ? "Redirecting..." : "Connect Gmail"}
+            {connecting
+              ? "Redirecting..."
+              : hasActiveInbox
+                ? "Inbox Connected"
+                : "Connect Gmail"}
           </Button>
         </div>
       </GlassCard>
