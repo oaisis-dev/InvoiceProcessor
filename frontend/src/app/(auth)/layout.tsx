@@ -1,6 +1,6 @@
 "use client";
 
-import { LucideTableProperties } from "lucide-react";
+import { LogoLockup } from "@/components/logo";
 import { useEffect } from "react";
 
 export default function AuthLayout({
@@ -33,15 +33,7 @@ export default function AuthLayout({
       {/* Centered content */}
       <div className="relative z-10 flex flex-col items-center gap-6">
         {/* App Logo/Branding */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)] shadow-lg shadow-[var(--primary)]/20">
-            <LucideTableProperties className="h-5 w-5 text-white" />
-          </div>
-          <span className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Invoice{" "}
-            <span className="text-[var(--primary)]">Intelligence</span>
-          </span>
-        </div>
+        <LogoLockup className="h-12 w-auto" />
 
         {children}
       </div>
