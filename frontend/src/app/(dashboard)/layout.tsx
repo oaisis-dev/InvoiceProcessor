@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -20,7 +20,7 @@ export default async function DashboardLayout({
   const supabase = createAdminClient();
   const { data: appUser, error } = await supabase
     .from("users")
-    .select("id, is_active")
+    .select("id, org_id, is_active")
     .or(
       `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
     )
@@ -31,6 +31,16 @@ export default async function DashboardLayout({
   }
 
   if (!appUser?.is_active) {
+    redirect("/getting-started");
+  }
+
+  const clerk = await clerkClient();
+  const clerkUser = await clerk.users.getUser(userId);
+  const activeOrgId = typeof clerkUser.publicMetadata?.org_id === "string"
+    ? clerkUser.publicMetadata.org_id
+    : null;
+
+  if (activeOrgId !== appUser.org_id) {
     redirect("/getting-started");
   }
 

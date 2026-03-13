@@ -51,6 +51,8 @@ beforeEach(() => {
 
 describe("GET /api/auth/status", () => {
   it("returns provisioned status for an active app user", async () => {
+    const updateUserMetadata = vi.fn(async () => ({}));
+
     mockedCreateAdminClient.mockReturnValue({
       from: vi.fn(() =>
         createUsersLookupBuilder({
@@ -59,6 +61,11 @@ describe("GET /api/auth/status", () => {
         })
       ),
     } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        updateUserMetadata,
+      },
+    } as never);
 
     const response = await GET(new Request("http://localhost/api/auth/status") as never);
     expect(response.status).toBe(200);
@@ -66,6 +73,9 @@ describe("GET /api/auth/status", () => {
       provisioned: true,
       orgId: "org-1",
       role: "admin",
+    });
+    expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
+      publicMetadata: { org_id: "org-1" },
     });
   });
 

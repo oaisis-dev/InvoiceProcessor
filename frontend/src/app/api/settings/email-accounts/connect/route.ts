@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
+import { getDefaultLocationForOrg } from "@/lib/default-location";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_SCOPE =
@@ -44,21 +45,57 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Validate location belongs to org if provided
-  if (locationId) {
-    const { data: location, error: locError } = await context.supabase
-      .from("locations")
-      .select("id")
-      .eq("id", locationId)
-      .eq("org_id", context.orgId)
-      .maybeSingle();
+  const { data: activeAccount, error: activeAccountError } = await context.supabase
+    .from("email_accounts")
+    .select("id, email_address")
+    .eq("org_id", context.orgId)
+    .eq("is_active", true)
+    .maybeSingle();
 
-    if (locError || !location) {
-      return NextResponse.json(
-        { error: { message: "Invalid location_id for this organization" } },
-        { status: 400 }
-      );
-    }
+  if (activeAccountError) {
+    return NextResponse.json(
+      { error: { message: `Failed to inspect current inbox: ${activeAccountError.message}` } },
+      { status: 500 }
+    );
+  }
+
+  if (activeAccount) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "ACTIVE_INBOX_EXISTS",
+          message: `Disconnect ${activeAccount.email_address} before connecting a different inbox.`,
+        },
+      },
+      { status: 409 }
+    );
+  }
+
+  let defaultLocation;
+  try {
+    defaultLocation = await getDefaultLocationForOrg(context.supabase, context.orgId);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            error instanceof Error ? error.message : "Failed to load default location.",
+        },
+      },
+      { status: 500 }
+    );
+  }
+
+  if (locationId && locationId !== defaultLocation.id) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            "The inbox must stay attached to the workspace default location.",
+        },
+      },
+      { status: 400 }
+    );
   }
 
   const config = getGoogleOAuthConfig();
@@ -73,7 +110,7 @@ export async function POST(request: NextRequest) {
   const state = Buffer.from(
     JSON.stringify({
       org_id: context.orgId,
-      location_id: locationId,
+      location_id: defaultLocation.id,
       provider,
       user_id: context.appUserId,
     })
