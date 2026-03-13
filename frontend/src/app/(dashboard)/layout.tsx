@@ -1,13 +1,39 @@
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { PageTransition } from "@/components/ui/page-transition";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { userId } = await auth();
+
+  if (!userId) {
+    redirect("/sign-in");
+  }
+
+  const supabase = createAdminClient();
+  const { data: appUser, error } = await supabase
+    .from("users")
+    .select("id, is_active")
+    .or(
+      `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
+    )
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to load dashboard access state: ${error.message}`);
+  }
+
+  if (!appUser?.is_active) {
+    redirect("/getting-started");
+  }
+
   return (
     <SidebarProvider>
       <AppSidebar />

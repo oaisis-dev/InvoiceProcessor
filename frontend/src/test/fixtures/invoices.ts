@@ -18,6 +18,7 @@ export const mockOrganization: Organization = {
   id: "org_001",
   name: "Test Restaurant Group",
   slug: "test-restaurant-group",
+  workspace_type: "organization",
   logo_url: null,
   settings: {},
   created_at: "2025-01-01T00:00:00Z",

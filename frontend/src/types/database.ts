@@ -39,6 +39,8 @@ export type UserRole = "admin" | "manager" | "staff";
 
 export type ProcessingJobStatus = "pending" | "running" | "completed" | "failed";
 
+export type WorkspaceType = "individual" | "organization";
+
 export type EmailIngestionStatus =
   | "received"
   | "processing"
@@ -51,12 +53,20 @@ export type EmailAttachmentStatus =
   | "skipped"
   | "failed";
 
+export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
+
+export type EmailAccountVerificationStatus =
+  | "unverified"
+  | "verified"
+  | "failed";
+
 // ---- Row types ------------------------------------------------------------
 
 export type Organization = {
   id: string;
   name: string;
   slug: string;
+  workspace_type: WorkspaceType;
   logo_url: string | null;
   settings: Record<string, unknown>;
   created_at: string;
@@ -69,6 +79,7 @@ export type Location = {
   name: string;
   address: string | null;
   is_active: boolean;
+  is_default: boolean;
   intake_email?: string | null;
   intake_enabled?: boolean;
   created_at: string;
@@ -182,6 +193,22 @@ export type AuditLog = {
   created_at: string;
 };
 
+export type OrganizationInvitation = {
+  id: string;
+  org_id: string;
+  email: string;
+  role: Extract<UserRole, "admin" | "manager">;
+  invited_by_user_id: string | null;
+  status: InvitationStatus;
+  token_hash: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
 export type EmailIngestion = {
   id: string;
   org_id: string;
@@ -222,8 +249,14 @@ export type EmailAccount = {
   subject_filter: string;
   is_active: boolean;
   last_polled_at: string | null;
+  last_verified_at: string | null;
+  last_verification_status: EmailAccountVerificationStatus;
+  last_verification_error: string | null;
   last_error: string | null;
   consecutive_failures: number;
+  provider_account_id: string | null;
+  provider_metadata: Record<string, unknown>;
+  disconnected_at: string | null;
   created_at: string;
   updated_at: string;
 };
