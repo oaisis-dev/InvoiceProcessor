@@ -1,8 +1,17 @@
-import { getOrgSettingsBundle } from "@/lib/queries/settings";
+import { redirect } from "next/navigation";
+import {
+  getCurrentUserRole,
+  getOrgSettingsBundle,
+} from "@/lib/queries/settings";
 import { SettingsForm } from "./settings-form";
 import { SectionReveal } from "@/components/ui/section-reveal";
 
 export default async function GeneralSettingsPage() {
+  const role = await getCurrentUserRole();
+  if (role !== "admin") {
+    redirect("/settings/vendor-rules");
+  }
+
   const { organization, locations } = await getOrgSettingsBundle();
 
   return (

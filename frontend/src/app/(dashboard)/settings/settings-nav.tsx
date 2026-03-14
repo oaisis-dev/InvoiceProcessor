@@ -7,19 +7,31 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { UserRole } from "@/types/database";
 
 type NavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
   disabled?: boolean;
+  roles?: UserRole[];
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "General", href: "/settings", icon: Settings2 },
-  { label: "Members", href: "/settings/members", icon: Users },
-  { label: "Vendor Rules", href: "/settings/vendor-rules", icon: FileText },
-  { label: "Email Intake", href: "/settings/email-accounts", icon: Mail },
+  { label: "General", href: "/settings", icon: Settings2, roles: ["admin"] },
+  { label: "Members", href: "/settings/members", icon: Users, roles: ["admin"] },
+  {
+    label: "Vendor Rules",
+    href: "/settings/vendor-rules",
+    icon: FileText,
+    roles: ["admin", "manager"],
+  },
+  {
+    label: "Email Intake",
+    href: "/settings/email-accounts",
+    icon: Mail,
+    roles: ["admin"],
+  },
   {
     label: "Notifications",
     href: "/settings/notifications",
@@ -29,13 +41,20 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Security", href: "/settings/security", icon: Shield, disabled: true },
 ];
 
-export function SettingsNav() {
+type SettingsNavProps = {
+  role: UserRole;
+};
+
+export function SettingsNav({ role }: SettingsNavProps) {
   const pathname = usePathname();
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.roles || item.roles.includes(role)
+  );
 
   return (
     <GlassCard className="p-[17px]">
       <nav className="flex flex-col gap-2" aria-label="Settings navigation">
-        {NAV_ITEMS.map(({ label, href, icon: Icon, disabled }) => {
+        {visibleItems.map(({ label, href, icon: Icon, disabled }) => {
           const isActive = pathname === href;
 
           if (disabled) {

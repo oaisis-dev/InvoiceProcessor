@@ -12,7 +12,7 @@ export async function PUT(
   }
   const { context } = authResult;
 
-  const roleError = assertRole(context, ["admin"]);
+  const roleError = assertRole(context, ["admin", "manager"]);
   if (roleError) {
     return roleError;
   }
@@ -99,7 +99,7 @@ export async function DELETE(
   }
   const { context } = authResult;
 
-  const roleError = assertRole(context, ["admin"]);
+  const roleError = assertRole(context, ["admin", "manager"]);
   if (roleError) {
     return roleError;
   }

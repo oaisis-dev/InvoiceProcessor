@@ -74,6 +74,11 @@ export async function GET() {
   }
   const { context } = authResult;
 
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    return roleError;
+  }
+
   const orgContext = await getOrgContext(context);
   if (orgContext.error) {
     return orgContext.error;

@@ -1,7 +1,14 @@
+import { redirect } from "next/navigation";
 import { SectionReveal } from "@/components/ui/section-reveal";
+import { getCurrentUserRole } from "@/lib/queries/settings";
 import { EmailAccountsClient } from "./email-accounts-client";
 
-export default function EmailAccountsPage() {
+export default async function EmailAccountsPage() {
+  const role = await getCurrentUserRole();
+  if (role !== "admin") {
+    redirect("/settings/vendor-rules");
+  }
+
   return (
     <div className="space-y-8">
       <SectionReveal>

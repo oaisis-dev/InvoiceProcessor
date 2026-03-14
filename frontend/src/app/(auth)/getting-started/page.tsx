@@ -303,7 +303,7 @@ export default function GettingStartedPage() {
           </h1>
           <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
             Signed in as <span className="font-medium text-[var(--text-primary)]">{email}</span>.
-            You have pending organization invitations, so we'll join you to an existing workspace before allowing a personal setup.
+            You have pending organization invitations, so we&apos;ll join you to an existing workspace before allowing a personal setup.
           </p>
         </div>
 

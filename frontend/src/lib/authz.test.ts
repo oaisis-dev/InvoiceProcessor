@@ -47,10 +47,21 @@ describe("authz", () => {
     );
   });
 
-  it("denies location scope when target location differs for non-admin", async () => {
+  it("allows org-wide managers to access invoices across locations", async () => {
     const response = assertLocationAccess(
       {
         role: "manager",
+        locationId: "loc-1",
+      } as never,
+      "loc-2"
+    );
+    expect(response).toBeNull();
+  });
+
+  it("denies location scope when target location differs for location-scoped staff", async () => {
+    const response = assertLocationAccess(
+      {
+        role: "staff",
         locationId: "loc-1",
       } as never,
       "loc-2"

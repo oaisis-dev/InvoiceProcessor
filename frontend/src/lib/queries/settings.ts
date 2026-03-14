@@ -1,6 +1,12 @@
+import { auth } from "@clerk/nextjs/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { parseOrgSettings } from "@/lib/settings/export-routing";
-import type { Location, Organization, VendorRule } from "@/types/database";
+import type {
+  Location,
+  Organization,
+  UserRole,
+  VendorRule,
+} from "@/types/database";
 
 export type SettingsLocation = Pick<Location, "id" | "name" | "is_active">;
 
@@ -72,6 +78,29 @@ export async function getOrgSettingsBundle(): Promise<OrgSettingsBundle> {
 export async function getOrgSettings(): Promise<Organization | null> {
   const { organization } = await getOrgSettingsBundle();
   return organization;
+}
+
+export async function getCurrentUserRole(): Promise<UserRole | null> {
+  const { userId } = await auth();
+  if (!userId) {
+    return null;
+  }
+
+  const supabase = await createServerClient();
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("role")
+    .or(
+      `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
+    )
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to fetch current user role: ${error.message}`);
+  }
+
+  return (data?.role as UserRole | undefined) ?? null;
 }
 
 /**
