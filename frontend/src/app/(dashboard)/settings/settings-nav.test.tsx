@@ -102,7 +102,10 @@ describe("SettingsNav", () => {
     expect(
       screen.getByRole("link", { name: /vendor rules/i })
     ).toHaveAttribute("href", "/settings/vendor-rules");
-    expect(screen.queryByRole("link", { name: /email intake/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /email intake/i })).toHaveAttribute(
+      "href",
+      "/settings/email-accounts"
+    );
     expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Security")).toBeInTheDocument();
   });

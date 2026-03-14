@@ -5,8 +5,8 @@ import { EmailAccountsClient } from "./email-accounts-client";
 
 export default async function EmailAccountsPage() {
   const role = await getCurrentUserRole();
-  if (role !== "admin") {
-    redirect("/settings/vendor-rules");
+  if (role !== "admin" && role !== "manager") {
+    redirect("/invoices");
   }
 
   return (
@@ -21,7 +21,7 @@ export default async function EmailAccountsPage() {
       </SectionReveal>
 
       <SectionReveal delay={0.03}>
-        <EmailAccountsClient />
+        <EmailAccountsClient role={role} />
       </SectionReveal>
     </div>
   );

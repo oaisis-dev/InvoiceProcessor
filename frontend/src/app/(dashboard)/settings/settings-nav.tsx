@@ -30,7 +30,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Email Intake",
     href: "/settings/email-accounts",
     icon: Mail,
-    roles: ["admin"],
+    roles: ["admin", "manager"],
   },
   {
     label: "Notifications",
