@@ -16,33 +16,32 @@ function createEmailAccountsBuilder() {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
-  builder.order = vi.fn(async () => ({
-    data: [
-      {
-        id: "acct-1",
-        org_id: "org-1",
-        location_id: "loc-1",
-        provider: "google",
-        email_address: "billing@example.com",
-        token_expires_at: null,
-        subject_filter: "Invoice Upload",
-        is_active: true,
-        last_polled_at: "2026-03-14T08:00:00Z",
-        last_verified_at: "2026-03-14T07:55:00Z",
-        last_verification_status: "verified",
-        last_verification_error: null,
-        last_error: null,
-        consecutive_failures: 0,
-        disconnected_at: null,
-        created_at: "2026-03-10T10:00:00Z",
-        updated_at: "2026-03-14T08:00:00Z",
-        location: {
-          id: "loc-1",
-          name: "Main",
-          is_default: true,
-        },
+  builder.order = vi.fn(() => builder);
+  builder.maybeSingle = vi.fn(async () => ({
+    data: {
+      id: "acct-1",
+      org_id: "org-1",
+      location_id: "loc-1",
+      provider: "google",
+      email_address: "billing@example.com",
+      token_expires_at: null,
+      subject_filter: "Invoice Upload",
+      is_active: true,
+      last_polled_at: "2026-03-14T08:00:00Z",
+      last_verified_at: "2026-03-14T07:55:00Z",
+      last_verification_status: "verified",
+      last_verification_error: null,
+      last_error: null,
+      consecutive_failures: 0,
+      disconnected_at: null,
+      created_at: "2026-03-10T10:00:00Z",
+      updated_at: "2026-03-14T08:00:00Z",
+      location: {
+        id: "loc-1",
+        name: "Main",
+        is_default: true,
       },
-    ],
+    },
     error: null,
   }));
   return builder;
@@ -88,6 +87,35 @@ describe("/api/settings/email-accounts", () => {
         location: expect.objectContaining({ name: "Main", is_default: true }),
       })
     );
+  });
+
+  it("returns only the current inbox row", async () => {
+    const emailAccounts = createEmailAccountsBuilder();
+
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        orgId: "org-1",
+        role: "manager",
+        supabase: {
+          from: vi.fn((table: string) => {
+            if (table === "email_accounts") return emailAccounts;
+            throw new Error(`Unexpected table ${table}`);
+          }),
+        },
+      } as never,
+      error: null,
+    });
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.accounts).toEqual([
+      expect.objectContaining({
+        email_address: "billing@example.com",
+      }),
+    ]);
+    expect(emailAccounts.maybeSingle).toHaveBeenCalledTimes(1);
   });
 
   it("returns the role guard response for unauthorized roles", async () => {

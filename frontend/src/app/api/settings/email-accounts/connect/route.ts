@@ -45,26 +45,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: activeAccount, error: activeAccountError } = await context.supabase
+  const { data: existingAccount, error: existingAccountError } = await context.supabase
     .from("email_accounts")
-    .select("id, email_address")
+    .select("id, email_address, is_active")
     .eq("org_id", context.orgId)
-    .eq("is_active", true)
+    .order("is_active", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .order("created_at", { ascending: false })
     .maybeSingle();
 
-  if (activeAccountError) {
+  if (existingAccountError) {
     return NextResponse.json(
-      { error: { message: `Failed to inspect current inbox: ${activeAccountError.message}` } },
+      { error: { message: `Failed to inspect current inbox: ${existingAccountError.message}` } },
       { status: 500 }
     );
   }
 
-  if (activeAccount) {
+  if (existingAccount) {
     return NextResponse.json(
       {
         error: {
           code: "ACTIVE_INBOX_EXISTS",
-          message: `Disconnect ${activeAccount.email_address} before connecting a different inbox.`,
+          message: `Disconnect ${existingAccount.email_address} before connecting a different inbox.`,
         },
       },
       { status: 409 }

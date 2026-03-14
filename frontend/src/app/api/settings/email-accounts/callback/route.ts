@@ -170,22 +170,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
-  const { data: activeAccount, error: activeAccountError } = await adminSupabase
+  const { data: existingAccount, error: existingAccountError } = await adminSupabase
     .from("email_accounts")
-    .select("id, email_address")
+    .select("id, email_address, is_active")
     .eq("org_id", state.org_id)
-    .eq("is_active", true)
+    .order("is_active", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .order("created_at", { ascending: false })
     .maybeSingle();
 
-  if (activeAccountError) {
-    console.error("Failed to inspect current inbox:", activeAccountError);
+  if (existingAccountError) {
+    console.error("Failed to inspect current inbox:", existingAccountError);
     settingsUrl.searchParams.set("error", "save_failed");
     return NextResponse.redirect(settingsUrl);
   }
 
-  if (activeAccount && activeAccount.email_address !== emailAddress) {
+  if (existingAccount && existingAccount.email_address !== emailAddress) {
     settingsUrl.searchParams.set("error", "active_inbox_exists");
-    settingsUrl.searchParams.set("existing_email", activeAccount.email_address);
+    settingsUrl.searchParams.set("existing_email", existingAccount.email_address);
     return NextResponse.redirect(settingsUrl);
   }
 

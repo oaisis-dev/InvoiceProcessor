@@ -21,6 +21,7 @@ function createEmailAccountsBuilder(result: { data: unknown; error: unknown }) {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
+  builder.order = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => result);
   return builder;
 }
@@ -70,6 +71,47 @@ describe("POST /api/settings/email-accounts/connect", () => {
       expect.objectContaining({
         error: expect.objectContaining({
           code: "ACTIVE_INBOX_EXISTS",
+        }),
+      })
+    );
+  });
+
+  it("returns a conflict when a paused inbox already exists", async () => {
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        orgId: "org-1",
+        appUserId: "user-1",
+        supabase: {
+          from: vi.fn((table: string) => {
+            if (table === "email_accounts") {
+              return createEmailAccountsBuilder({
+                data: {
+                  id: "acct-1",
+                  email_address: "billing@example.com",
+                  is_active: false,
+                },
+                error: null,
+              });
+            }
+            throw new Error(`Unexpected table ${table}`);
+          }),
+        },
+      } as never,
+      error: null,
+    });
+
+    const response = await POST(
+      new Request(
+        "http://localhost/api/settings/email-accounts/connect?provider=google"
+      ) as never
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: "ACTIVE_INBOX_EXISTS",
+          message: expect.stringContaining("billing@example.com"),
         }),
       })
     );
