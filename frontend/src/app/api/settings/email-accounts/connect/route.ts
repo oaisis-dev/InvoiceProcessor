@@ -1,28 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 import { getDefaultLocationForOrg } from "@/lib/default-location";
-
-const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_SCOPE =
-  "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/userinfo.email";
-
-function getGoogleOAuthConfig() {
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL;
-
-  if (!clientId) {
-    return { error: "GOOGLE_OAUTH_CLIENT_ID is not configured" };
-  }
-  if (!appUrl) {
-    return { error: "NEXT_PUBLIC_APP_URL is not configured" };
-  }
-
-  const redirectUri = `${appUrl.replace(/\/$/, "")}/api/settings/email-accounts/callback`;
-  return { clientId, redirectUri, error: null };
-}
+import {
+  buildProviderAuthorizationUrl,
+  createEmailOAuthState,
+  type EmailProvider,
+  getEmailProviderConfig,
+} from "@/lib/email-providers";
 
 /**
- * POST /api/settings/email-accounts/connect?provider=google&location_id=<uuid>
+ * POST /api/settings/email-accounts/connect?provider=google|microsoft&location_id=<uuid>
  * Returns the OAuth authorization URL the frontend should redirect to.
  * Admin only.
  */
@@ -35,12 +22,12 @@ export async function POST(request: NextRequest) {
   if (roleError) return roleError;
 
   const { searchParams } = new URL(request.url);
-  const provider = searchParams.get("provider");
+  const provider = searchParams.get("provider") as EmailProvider | null;
   const locationId = searchParams.get("location_id") || null;
 
-  if (provider !== "google") {
+  if (provider !== "google" && provider !== "microsoft") {
     return NextResponse.json(
-      { error: { message: "Only 'google' provider is currently supported" } },
+      { error: { message: "Provider must be either 'google' or 'microsoft'" } },
       { status: 400 }
     );
   }
@@ -52,6 +39,7 @@ export async function POST(request: NextRequest) {
     .order("is_active", { ascending: false })
     .order("updated_at", { ascending: false })
     .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (existingAccountError) {
@@ -100,35 +88,32 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const config = getGoogleOAuthConfig();
-  if (config.error) {
+  let authorizationUrl: string;
+  try {
+    getEmailProviderConfig(provider);
+
+    const state = createEmailOAuthState({
+      org_id: context.orgId,
+      location_id: defaultLocation.id,
+      provider,
+      app_user_id: context.appUserId,
+      clerk_user_id: context.clerkUserId,
+    });
+
+    authorizationUrl = buildProviderAuthorizationUrl(provider, state);
+  } catch (error) {
     return NextResponse.json(
-      { error: { message: config.error } },
+      {
+        error: {
+          message:
+            error instanceof Error ? error.message : "Provider configuration is invalid.",
+        },
+      },
       { status: 500 }
     );
   }
 
-  // Encode state so the callback can associate the token with the right org/location
-  const state = Buffer.from(
-    JSON.stringify({
-      org_id: context.orgId,
-      location_id: defaultLocation.id,
-      provider,
-      user_id: context.appUserId,
-    })
-  ).toString("base64url");
-
-  const params = new URLSearchParams({
-    client_id: config.clientId!,
-    redirect_uri: config.redirectUri!,
-    response_type: "code",
-    scope: GOOGLE_SCOPE,
-    access_type: "offline",
-    prompt: "consent",
-    state,
-  });
-
   return NextResponse.json({
-    authorization_url: `${GOOGLE_AUTH_URL}?${params.toString()}`,
+    authorization_url: authorizationUrl,
   });
 }

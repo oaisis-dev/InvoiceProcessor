@@ -1,36 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { assertRole, requireAuthContext } from "@/lib/authz";
+import { writeAuditLog } from "@/lib/audit-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/crypto";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
 } from "@/lib/default-location";
-
-const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-const GOOGLE_USERINFO_URL =
-  "https://www.googleapis.com/oauth2/v2/userinfo";
-
-type OAuthState = {
-  org_id: string;
-  location_id: string | null;
-  provider: string;
-  user_id: string;
-};
-
-function parseState(stateParam: string | null): OAuthState | null {
-  if (!stateParam) return null;
-  try {
-    return JSON.parse(
-      Buffer.from(stateParam, "base64url").toString("utf-8")
-    ) as OAuthState;
-  } catch {
-    return null;
-  }
-}
+import {
+  exchangeAuthorizationCode,
+  fetchMailboxIdentity,
+  parseEmailOAuthState,
+  verifyMailboxAccess,
+} from "@/lib/email-providers";
 
 /**
  * GET /api/settings/email-accounts/callback?code=...&state=...
- * Google redirects here after user consent. Exchanges the auth code
+ * OAuth providers redirect here after user consent. Exchanges the auth code
  * for tokens, encrypts them, and stores in email_accounts.
  * Redirects the user back to the settings page with a result param.
  */
@@ -57,78 +43,56 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
-  const state = parseState(stateParam);
+  const state = parseEmailOAuthState(stateParam);
   if (!state) {
     settingsUrl.searchParams.set("error", "invalid_state");
     return NextResponse.redirect(settingsUrl);
   }
 
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL;
+  const authResult = await requireAuthContext();
+  if (authResult.error) {
+    settingsUrl.searchParams.set("error", "session_required");
+    return NextResponse.redirect(settingsUrl);
+  }
+  const { context } = authResult;
 
-  if (!clientId || !clientSecret || !appUrl) {
-    settingsUrl.searchParams.set("error", "server_config");
+  const roleError = assertRole(context, ["admin"]);
+  if (roleError) {
+    settingsUrl.searchParams.set("error", "session_mismatch");
     return NextResponse.redirect(settingsUrl);
   }
 
-  const redirectUri = `${appUrl.replace(/\/$/, "")}/api/settings/email-accounts/callback`;
+  if (
+    state.org_id !== context.orgId ||
+    state.app_user_id !== context.appUserId ||
+    state.clerk_user_id !== context.clerkUserId
+  ) {
+    settingsUrl.searchParams.set("error", "session_mismatch");
+    return NextResponse.redirect(settingsUrl);
+  }
 
-  // --- Exchange authorization code for tokens ---
-  let tokenData: {
-    access_token: string;
-    refresh_token?: string;
-    expires_in: number;
-  };
-
+  let tokenData;
   try {
-    const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri,
-        grant_type: "authorization_code",
-      }),
-    });
-
-    if (!tokenRes.ok) {
-      const body = await tokenRes.text();
-      console.error("Google token exchange failed:", body);
-      settingsUrl.searchParams.set("error", "token_exchange_failed");
-      return NextResponse.redirect(settingsUrl);
-    }
-
-    tokenData = await tokenRes.json();
-  } catch (err) {
-    console.error("Google token exchange error:", err);
+    tokenData = await exchangeAuthorizationCode(state.provider, code);
+  } catch (error) {
+    console.error("Email token exchange failed:", error);
     settingsUrl.searchParams.set("error", "token_exchange_failed");
     return NextResponse.redirect(settingsUrl);
   }
 
-  if (!tokenData.refresh_token) {
+  if (!tokenData.refreshToken) {
     settingsUrl.searchParams.set("error", "no_refresh_token");
     return NextResponse.redirect(settingsUrl);
   }
 
-  // --- Fetch user's email address ---
-  let emailAddress: string;
+  let mailboxIdentity;
   try {
-    const userRes = await fetch(GOOGLE_USERINFO_URL, {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-
-    if (!userRes.ok) {
-      settingsUrl.searchParams.set("error", "userinfo_failed");
-      return NextResponse.redirect(settingsUrl);
-    }
-
-    const userInfo: { email: string } = await userRes.json();
-    emailAddress = userInfo.email;
-  } catch (err) {
-    console.error("Google userinfo error:", err);
+    mailboxIdentity = await fetchMailboxIdentity(
+      state.provider,
+      tokenData.accessToken
+    );
+  } catch (error) {
+    console.error("Email mailbox identity lookup failed:", error);
     settingsUrl.searchParams.set("error", "userinfo_failed");
     return NextResponse.redirect(settingsUrl);
   }
@@ -141,16 +105,16 @@ export async function GET(request: NextRequest) {
   }
 
   const accessTokenEncrypted = encryptToken(
-    tokenData.access_token,
+    tokenData.accessToken,
     encryptionKey
   );
   const refreshTokenEncrypted = encryptToken(
-    tokenData.refresh_token,
+    tokenData.refreshToken,
     encryptionKey
   );
 
   const tokenExpiresAt = new Date(
-    Date.now() + tokenData.expires_in * 1000
+    Date.now() + tokenData.expiresIn * 1000
   ).toISOString();
 
   // --- Upsert into email_accounts ---
@@ -177,6 +141,7 @@ export async function GET(request: NextRequest) {
     .order("is_active", { ascending: false })
     .order("updated_at", { ascending: false })
     .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (existingAccountError) {
@@ -185,29 +150,60 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
-  if (existingAccount && existingAccount.email_address !== emailAddress) {
+  if (
+    existingAccount &&
+    existingAccount.email_address !== mailboxIdentity.emailAddress
+  ) {
     settingsUrl.searchParams.set("error", "active_inbox_exists");
     settingsUrl.searchParams.set("existing_email", existingAccount.email_address);
     return NextResponse.redirect(settingsUrl);
   }
 
-  const { error: upsertError } = await adminSupabase
+  let verificationStatus: "verified" | "failed" = "verified";
+  let verificationMessage: string | null = null;
+  let verifiedAt: string | null = null;
+
+  try {
+    const verificationResult = await verifyMailboxAccess(
+      state.provider,
+      tokenData.accessToken
+    );
+    verificationStatus = verificationResult.status;
+    verificationMessage =
+      verificationResult.status === "verified" ? null : verificationResult.message;
+    verifiedAt = verificationResult.verifiedAt;
+  } catch (error) {
+    console.error("Mailbox verification failed:", error);
+    verificationStatus = "failed";
+    verificationMessage =
+      error instanceof Error ? error.message : "Mailbox verification failed.";
+    verifiedAt = new Date().toISOString();
+  }
+
+  const { data: savedAccount, error: upsertError } = await adminSupabase
     .from("email_accounts")
     .upsert(
       {
         org_id: state.org_id,
         location_id: defaultLocation.id,
         provider: state.provider,
-        email_address: emailAddress,
+        email_address: mailboxIdentity.emailAddress,
         access_token_encrypted: accessTokenEncrypted,
         refresh_token_encrypted: refreshTokenEncrypted,
         token_expires_at: tokenExpiresAt,
-        is_active: true,
+        is_active: verificationStatus === "verified",
         last_error: null,
         consecutive_failures: 0,
+        last_verified_at: verifiedAt,
+        last_verification_status: verificationStatus,
+        last_verification_error: verificationMessage,
+        provider_account_id: mailboxIdentity.providerAccountId,
+        provider_metadata: mailboxIdentity.metadata,
       },
       { onConflict: "org_id,email_address" }
-    );
+    )
+    .select("id, email_address, provider, last_verification_status, last_verification_error")
+    .single();
 
   if (upsertError) {
     console.error("Failed to save email account:", upsertError);
@@ -219,11 +215,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
+  if (!savedAccount) {
+    settingsUrl.searchParams.set("error", "save_failed");
+    return NextResponse.redirect(settingsUrl);
+  }
+
   try {
     await syncDefaultLocationInboxEmail(
       adminSupabase,
       defaultLocation.id,
-      emailAddress
+      verificationStatus === "verified" ? mailboxIdentity.emailAddress : null
     );
   } catch (error) {
     console.error("Failed to sync default location inbox:", error);
@@ -231,7 +232,27 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
+  try {
+    await writeAuditLog({
+      context,
+      action: "email_account_connected",
+      resourceType: "email_account",
+      resourceId: savedAccount.id,
+      changes: {
+        provider: savedAccount.provider,
+        email_address: savedAccount.email_address,
+        verification_status: savedAccount.last_verification_status,
+        verification_error: savedAccount.last_verification_error,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to write email account audit log:", error);
+  }
+
   settingsUrl.searchParams.set("success", "connected");
-  settingsUrl.searchParams.set("email", emailAddress);
+  settingsUrl.searchParams.set("email", mailboxIdentity.emailAddress);
+  if (verificationStatus === "failed") {
+    settingsUrl.searchParams.set("verification", "failed");
+  }
   return NextResponse.redirect(settingsUrl);
 }

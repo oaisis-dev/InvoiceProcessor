@@ -36,6 +36,7 @@ from shared.repositories.invoice_repo import InvoiceRepository
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gmail_api import GmailApiEmailClient
 from src.adapters.imap_email import ImapEmailClient
+from src.adapters.microsoft_graph import MicrosoftGraphEmailClient
 from src.adapters.pubsub_publisher import PubSubPublisher
 from src.config import Settings, get_settings
 from src.domain.events import PubSubMessage
@@ -304,6 +305,43 @@ def _build_gmail_client(
     )
 
 
+def _build_microsoft_client(
+    settings: Settings,
+    account_repo: EmailAccountRepository,
+    account: dict[str, Any],
+) -> MicrosoftGraphEmailClient:
+    """Decrypt tokens and build a Microsoft Graph client for a DB account row."""
+    account_id: str = account["id"]
+    encryption_key = settings.email_token_encryption_key
+
+    access_token = decrypt_token(account["access_token_encrypted"], encryption_key)
+    refresh_token = decrypt_token(account["refresh_token_encrypted"], encryption_key)
+
+    token_expires_at: datetime | None = None
+    if account.get("token_expires_at"):
+        token_expires_at = datetime.fromisoformat(account["token_expires_at"])
+
+    def on_token_refresh(
+        new_access: str, new_refresh: str, new_expires: datetime
+    ) -> None:
+        account_repo.update_tokens(
+            account_id=account_id,
+            access_token_encrypted=encrypt_token(new_access, encryption_key),
+            refresh_token_encrypted=encrypt_token(new_refresh, encryption_key),
+            token_expires_at=new_expires.isoformat(),
+        )
+
+    return MicrosoftGraphEmailClient(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        client_id=settings.microsoft_oauth_client_id,
+        client_secret=settings.microsoft_oauth_client_secret,
+        tenant_id=settings.microsoft_oauth_tenant_id,
+        token_expires_at=token_expires_at,
+        on_token_refresh=on_token_refresh,
+    )
+
+
 async def _process_account(
     settings: Settings,
     db: SupabaseClientManager,
@@ -337,6 +375,8 @@ async def _process_account(
             email_client: EmailClient = _build_gmail_client(
                 settings, account_repo, account
             )
+        elif provider == "microsoft":
+            email_client = _build_microsoft_client(settings, account_repo, account)
         else:
             logger.warning("Unsupported provider %r — skipping", provider)
             return 0

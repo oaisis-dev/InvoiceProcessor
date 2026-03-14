@@ -23,6 +23,7 @@ export async function GET() {
     .order("is_active", { ascending: false })
     .order("updated_at", { ascending: false })
     .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (error) {

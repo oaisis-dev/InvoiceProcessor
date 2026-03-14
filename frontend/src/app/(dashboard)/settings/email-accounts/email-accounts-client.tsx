@@ -36,10 +36,11 @@ import {
   connectEmailAccount,
   deleteEmailAccount,
   getEmailAccounts,
+  testEmailAccount,
   type EmailAccountPayload,
   updateEmailAccount,
 } from "@/lib/api-client";
-import type { UserRole } from "@/types/database";
+import type { EmailAccountProvider, UserRole } from "@/types/database";
 
 type EmailAccountRow = EmailAccountPayload["accounts"][0];
 
@@ -58,12 +59,15 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: "You denied access to the email account.",
   missing_code: "OAuth callback was missing the authorization code.",
   invalid_state: "OAuth state parameter was invalid.",
+  session_required: "Sign in again before finishing the inbox connection.",
+  session_mismatch:
+    "This inbox connection belongs to a different session. Start the connection again from settings.",
   invalid_location_scope:
     "The inbox must remain attached to the workspace default location.",
   token_exchange_failed: "Failed to exchange the authorization code.",
   no_refresh_token:
-    "Google did not return a refresh token. Try disconnecting and reconnecting.",
-  userinfo_failed: "Failed to retrieve the email address from Google.",
+    "The provider did not return a refresh token. Try disconnecting and reconnecting.",
+  userinfo_failed: "Failed to retrieve the mailbox identity from the provider.",
   server_config: "Server is missing OAuth configuration.",
   default_location_missing:
     "This workspace is missing a default location. Please contact support.",
@@ -106,9 +110,14 @@ export function EmailAccountsClient({ role }: EmailAccountsClientProps) {
     const success = searchParams.get("success");
     const error = searchParams.get("error");
     const email = searchParams.get("email");
+    const verification = searchParams.get("verification");
 
     if (success === "connected" && email) {
-      toast.success(`Connected ${email}`);
+      if (verification === "failed") {
+        toast.warning(`Connected ${email}, but the first verification failed.`);
+      } else {
+        toast.success(`Connected ${email}`);
+      }
       router.replace("/settings/email-accounts");
       return;
     }
@@ -123,10 +132,10 @@ export function EmailAccountsClient({ role }: EmailAccountsClientProps) {
     void loadAccounts();
   }, [loadAccounts]);
 
-  const handleConnect = useCallback(async () => {
+  const handleConnect = useCallback(async (provider: EmailAccountProvider) => {
     setConnecting(true);
     try {
-      const { authorization_url } = await connectEmailAccount("google");
+      const { authorization_url } = await connectEmailAccount(provider);
       window.location.href = authorization_url;
     } catch (error) {
       const message =
@@ -197,7 +206,7 @@ function EmptyInboxState({
 }: {
   isOwner: boolean;
   connecting: boolean;
-  onConnect: () => void;
+  onConnect: (provider: EmailAccountProvider) => void;
 }) {
   return (
     <GlassCard className="p-[25px]">
@@ -216,8 +225,7 @@ function EmptyInboxState({
             </p>
           </div>
           <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-white/60 p-3 text-sm text-[var(--text-secondary)]">
-            Gmail is ready now. Outlook support is planned next so both providers share
-            the same single-inbox workflow.
+            Connect Gmail or Outlook using the same workspace-level intake flow.
           </div>
         </div>
 
@@ -225,7 +233,7 @@ function EmptyInboxState({
           {isOwner ? (
             <>
               <Button
-                onClick={onConnect}
+                onClick={() => onConnect("google")}
                 disabled={connecting}
                 className="h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
               >
@@ -238,10 +246,11 @@ function EmptyInboxState({
               </Button>
               <Button
                 variant="outline"
-                disabled
-                className="h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)]"
+                onClick={() => onConnect("microsoft")}
+                disabled={connecting}
+                className="h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)] cursor-pointer"
               >
-                Outlook next
+                {connecting ? "Redirecting..." : "Connect Outlook"}
               </Button>
             </>
           ) : (
@@ -330,6 +339,24 @@ function InboxCard({
     });
   }, [account.email_address, account.id, onUpdated]);
 
+  const handleTestConnection = useCallback(() => {
+    startTransition(async () => {
+      try {
+        const result = await testEmailAccount(account.id);
+        if (result.verification.status === "verified") {
+          toast.success(result.verification.message);
+        } else {
+          toast.error(result.verification.message);
+        }
+        onUpdated();
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to verify inbox access."
+        );
+      }
+    });
+  }, [account.id, onUpdated]);
+
   return (
     <GlassCard className="p-[25px]">
       <div className="flex flex-col gap-6">
@@ -362,6 +389,17 @@ function InboxCard({
           <div className="flex flex-wrap gap-2">
             {isOwner ? (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleTestConnection}
+                  disabled={isPending}
+                  className="h-9 px-3 text-xs cursor-pointer"
+                >
+                  <ShieldCheck className="size-3.5" />
+                  Test connection
+                </Button>
+
                 <Button
                   variant="outline"
                   size="sm"

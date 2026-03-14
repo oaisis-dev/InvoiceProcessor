@@ -14,6 +14,7 @@ export type AuditAction =
   | "location_backfill_applied"
   | "invoice_deleted"
   | "email_account_connected"
+  | "email_account_tested"
   | "email_account_updated"
   | "email_account_disconnected"
   | "member_invited"

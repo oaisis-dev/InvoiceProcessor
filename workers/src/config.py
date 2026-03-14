@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     email_token_encryption_key: str = ""
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
+    microsoft_oauth_client_id: str = ""
+    microsoft_oauth_client_secret: str = ""
+    microsoft_oauth_tenant_id: str = "common"
 
     # Worker config
     invoice_test_mode: bool = False

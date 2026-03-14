@@ -4,6 +4,20 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function Invoke-CheckedCommand {
+  param(
+    [Parameter(Mandatory = $true)]
+    [scriptblock]$Command,
+    [Parameter(Mandatory = $true)]
+    [string]$Description
+  )
+
+  & $Command
+  if ($LASTEXITCODE -ne 0) {
+    throw "$Description failed with exit code $LASTEXITCODE."
+  }
+}
+
 function Set-FrontendBuildEnv {
   if (-not $env:NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     $env:NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"
@@ -20,12 +34,22 @@ function Set-FrontendBuildEnv {
 
 Push-Location (Join-Path $PSScriptRoot "..\frontend")
 try {
-  npm run lint
-  npx tsc --noEmit
-  npm test
+  Invoke-CheckedCommand -Description "frontend lint" -Command {
+    npm run lint
+  }
+  Invoke-CheckedCommand -Description "frontend type-check" -Command {
+    npx tsc --noEmit
+  }
+  Invoke-CheckedCommand -Description "frontend tests" -Command {
+    npm test
+  }
   Set-FrontendBuildEnv
-  npm run build
-  npm run perf:budget
+  Invoke-CheckedCommand -Description "frontend build" -Command {
+    npm run build
+  }
+  Invoke-CheckedCommand -Description "frontend performance budget" -Command {
+    npm run perf:budget
+  }
 }
 finally {
   Pop-Location

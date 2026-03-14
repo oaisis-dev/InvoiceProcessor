@@ -402,6 +402,30 @@ export async function updateEmailAccount(
 }
 
 /**
+ * Run a dry verification of the currently connected inbox.
+ */
+export async function testEmailAccount(id: string): Promise<{
+  verification: {
+    status: "verified" | "failed";
+    message: string;
+    verified_at: string;
+  };
+  account?: EmailAccountPayload["accounts"][0];
+}> {
+  const res = await fetch(`/api/settings/email-accounts/${id}/test`, {
+    method: "POST",
+  });
+  return handleResponse<{
+    verification: {
+      status: "verified" | "failed";
+      message: string;
+      verified_at: string;
+    };
+    account?: EmailAccountPayload["accounts"][0];
+  }>(res);
+}
+
+/**
  * Disconnect (delete) an email account.
  */
 export async function deleteEmailAccount(id: string): Promise<void> {
