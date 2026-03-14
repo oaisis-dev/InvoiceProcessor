@@ -314,8 +314,17 @@ export type EmailAccountPayload = {
     subject_filter: string;
     is_active: boolean;
     last_polled_at: string | null;
+    last_verified_at: string | null;
+    last_verification_status: string;
+    last_verification_error: string | null;
     last_error: string | null;
     consecutive_failures: number;
+    disconnected_at: string | null;
+    location: {
+      id: string;
+      name: string;
+      is_default: boolean;
+    } | null;
     created_at: string;
     updated_at: string;
   }>;
@@ -364,7 +373,7 @@ export async function getEmailAccounts(): Promise<EmailAccountPayload> {
  * Start the OAuth flow — returns an authorization URL to redirect to.
  */
 export async function connectEmailAccount(
-  provider: "google",
+  provider: "google" | "microsoft",
   locationId?: string | null
 ): Promise<{ authorization_url: string }> {
   const params = new URLSearchParams({ provider });

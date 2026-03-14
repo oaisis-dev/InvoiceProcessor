@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import os
+from typing import cast
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -41,9 +42,9 @@ def encrypt_token(plaintext: str, key_hex: str) -> str:
 def decrypt_token(encrypted_b64: str, key_hex: str) -> str:
     """Decrypt a base64 blob back to the original plaintext string."""
     key = _derive_key(key_hex)
-    raw = base64.b64decode(encrypted_b64)
+    raw = cast(bytes, base64.b64decode(encrypted_b64))
     nonce = raw[:12]
     ciphertext = raw[12:]
     aesgcm = AESGCM(key)
-    plaintext_bytes = aesgcm.decrypt(nonce, ciphertext, None)
+    plaintext_bytes = cast(bytes, aesgcm.decrypt(nonce, ciphertext, None))
     return plaintext_bytes.decode("utf-8")
