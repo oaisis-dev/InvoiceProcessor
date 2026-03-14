@@ -17,6 +17,7 @@ function createEmailAccountsBuilder() {
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
   builder.order = vi.fn(() => builder);
+  builder.limit = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => ({
     data: {
       id: "acct-1",

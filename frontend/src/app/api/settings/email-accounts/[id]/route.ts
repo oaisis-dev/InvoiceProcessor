@@ -102,6 +102,42 @@ export async function PUT(request: NextRequest, props: RouteParams) {
 
   updates.updated_at = new Date().toISOString();
 
+  const { data: currentAccount, error: currentAccountError } = await context.supabase
+    .from("email_accounts")
+    .select("id, is_active, last_verification_status")
+    .eq("id", id)
+    .eq("org_id", context.orgId)
+    .maybeSingle();
+
+  if (currentAccountError) {
+    return NextResponse.json(
+      { error: { message: `Failed to load inbox: ${currentAccountError.message}` } },
+      { status: 500 }
+    );
+  }
+
+  if (!currentAccount) {
+    return NextResponse.json(
+      { error: { message: "Email account not found" } },
+      { status: 404 }
+    );
+  }
+
+  if (
+    updates.is_active === true &&
+    currentAccount.last_verification_status !== "verified"
+  ) {
+    return NextResponse.json(
+      {
+        error: {
+          message:
+            "Inbox is not verified. Send a test email and run Test connection before activating.",
+        },
+      },
+      { status: 400 }
+    );
+  }
+
   const { data: updated, error: updateError } = await context.supabase
     .from("email_accounts")
     .update(updates)

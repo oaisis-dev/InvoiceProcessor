@@ -5,7 +5,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
-from src.email_intake import EmailIntakeWorker, _build_gmail_client, _process_account
+from src.email_intake import (
+    EmailIntakeWorker,
+    _build_gmail_client,
+    _build_microsoft_client,
+    _process_account,
+)
 from src.ports.email_client import EmailAttachment, InvoiceEmail
 
 
@@ -321,6 +326,9 @@ def _make_settings_mock() -> MagicMock:
     s.email_token_encryption_key = _FAKE_KEY_HEX
     s.google_oauth_client_id = "client-id"
     s.google_oauth_client_secret = "client-secret"
+    s.microsoft_oauth_client_id = "ms-client-id"
+    s.microsoft_oauth_client_secret = "ms-client-secret"
+    s.microsoft_oauth_tenant_id = "common"
     s.gcs_bucket_name = "test-bucket"
     s.gcp_project_id = "test-project"
     s.pubsub_topic = "invoice-processing"
@@ -373,6 +381,39 @@ class TestBuildGmailClient:
         assert client._token_expires_at is None
 
 
+class TestBuildMicrosoftClient:
+    def test_decrypts_tokens_and_returns_client(self) -> None:
+        settings = _make_settings_mock()
+        account_repo = MagicMock()
+        account = _make_account(provider="microsoft")
+
+        client = _build_microsoft_client(settings, account_repo, account)
+
+        assert client._access_token == "access-tok"
+        assert client._refresh_token == "refresh-tok"
+        assert client._client_id == "ms-client-id"
+        assert client._client_secret == "ms-client-secret"
+        assert client._tenant_id == "common"
+
+    def test_on_token_refresh_callback_encrypts_and_persists(self) -> None:
+        settings = _make_settings_mock()
+        account_repo = MagicMock()
+        account = _make_account(provider="microsoft")
+
+        client = _build_microsoft_client(settings, account_repo, account)
+
+        new_expires = datetime.now(UTC) + timedelta(hours=2)
+        assert client._on_token_refresh is not None
+        client._on_token_refresh("new-access", "new-refresh", new_expires)
+
+        account_repo.update_tokens.assert_called_once()
+        call_kwargs = account_repo.update_tokens.call_args[1]
+        assert call_kwargs["account_id"] == "acct-001"
+        assert call_kwargs["access_token_encrypted"] != "new-access"
+        assert call_kwargs["refresh_token_encrypted"] != "new-refresh"
+        assert call_kwargs["token_expires_at"] == new_expires.isoformat()
+
+
 class TestProcessAccount:
     @pytest.mark.asyncio
     @patch("src.email_intake.PubSubPublisher")
@@ -421,6 +462,39 @@ class TestProcessAccount:
         assert count == 0
         account_repo.update_last_polled.assert_not_called()
         account_repo.record_failure.assert_not_called()
+
+    @pytest.mark.asyncio
+    @patch("src.email_intake.PubSubPublisher")
+    @patch("src.email_intake.GcsFileStorage")
+    @patch("src.email_intake._validate_location_scope")
+    @patch("src.email_intake._build_microsoft_client")
+    async def test_microsoft_provider_polls_and_updates_last_polled(
+        self,
+        mock_build: MagicMock,
+        mock_validate: MagicMock,
+        mock_gcs: MagicMock,
+        mock_pubsub: MagicMock,
+    ) -> None:
+        mock_email_client = MagicMock()
+        mock_email_client.connect = MagicMock()
+        mock_email_client.disconnect = MagicMock()
+        mock_email_client.fetch_invoice_emails = MagicMock(return_value=[])
+        mock_build.return_value = mock_email_client
+
+        mock_gcs.return_value = MagicMock()
+        mock_pubsub.return_value = MagicMock()
+
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account(provider="microsoft")
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+        mock_build.assert_called_once_with(settings, account_repo, account)
+        mock_validate.assert_called_once_with(db, "org-001", "loc-001")
+        account_repo.update_last_polled.assert_called_once_with("acct-001")
 
     @pytest.mark.asyncio
     async def test_no_location_id_returns_zero(self) -> None:
