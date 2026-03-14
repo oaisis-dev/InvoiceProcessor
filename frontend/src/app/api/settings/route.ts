@@ -208,6 +208,14 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  const previousSettings = parseOrgSettings(
+    (orgContext.organization.settings ?? {}) as Record<string, unknown>
+  );
+  const nextSettings =
+    typeof updated.settings === "object" && updated.settings !== null
+      ? parseOrgSettings(updated.settings as Record<string, unknown>)
+      : previousSettings;
+
   await writeAuditLog({
     context,
     action: "settings_updated",
@@ -215,11 +223,14 @@ export async function PUT(request: NextRequest) {
     resourceId: context.orgId,
     changes: {
       updated_fields: Object.keys(updates),
-      updated_name: updates.name ?? null,
+      previous_name: orgContext.organization.name,
+      new_name: updated.name,
       updated_settings_keys:
         typeof updates.settings === "object" && updates.settings
           ? Object.keys(updates.settings as Record<string, unknown>)
           : [],
+      previous_export_routing: previousSettings.export_routing,
+      new_export_routing: nextSettings.export_routing,
     },
   });
 

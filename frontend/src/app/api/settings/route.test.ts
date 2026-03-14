@@ -158,6 +158,10 @@ describe("/api/settings", () => {
       expect.objectContaining({
         action: "settings_updated",
         resourceId: "org-1",
+        changes: expect.objectContaining({
+          previous_name: "OAISIS",
+          new_name: "Updated Org",
+        }),
       })
     );
   });

@@ -172,6 +172,12 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
     expect(mockedWriteAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "email_account_tested",
+        changes: expect.objectContaining({
+          previous_verification_status: "verified",
+          new_verification_status: "verified",
+          previous_is_active: true,
+          new_is_active: true,
+        }),
       })
     );
   });
@@ -264,6 +270,16 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
       expect.objectContaining({
         is_active: true,
         last_verification_status: "verified",
+      })
+    );
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          previous_verification_status: "failed",
+          new_verification_status: "verified",
+          previous_is_active: false,
+          new_is_active: true,
+        }),
       })
     );
   });

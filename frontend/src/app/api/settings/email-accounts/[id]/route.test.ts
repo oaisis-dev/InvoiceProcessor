@@ -14,13 +14,19 @@ vi.mock("@/lib/default-location", () => ({
   syncDefaultLocationInboxEmail: vi.fn(),
 }));
 
+import { writeAuditLog } from "@/lib/audit-log";
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { getDefaultLocationForOrg } from "@/lib/default-location";
+import {
+  getDefaultLocationForOrg,
+  syncDefaultLocationInboxEmail,
+} from "@/lib/default-location";
 import { PUT } from "./route";
 
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
+const mockedSyncDefaultLocationInboxEmail = vi.mocked(syncDefaultLocationInboxEmail);
 
 function createEmailAccountBuilder(params: {
   lastVerificationStatus: string;
@@ -34,6 +40,10 @@ function createEmailAccountBuilder(params: {
     .mockResolvedValueOnce({
       data: {
         id: "acct-1",
+        email_address: "billing@example.com",
+        provider: "google",
+        subject_filter: "Invoice Upload",
+        location_id: "loc-default",
         is_active: false,
         last_verification_status: params.lastVerificationStatus,
       },
@@ -62,6 +72,7 @@ function createEmailAccountBuilder(params: {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedWriteAuditLog.mockResolvedValue(undefined);
   mockedRequireAuthContext.mockResolvedValue({
     context: {
       orgId: "org-1",
@@ -113,6 +124,7 @@ describe("PUT /api/settings/email-accounts/[id]", () => {
     expect(response.status).toBe(400);
     const body = await response.json();
     expect(body.error.message).toContain("not verified");
+    expect(mockedWriteAuditLog).not.toHaveBeenCalled();
   });
 
   it("allows activation after verification succeeds", async () => {
@@ -143,5 +155,19 @@ describe("PUT /api/settings/email-accounts/[id]", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mockedSyncDefaultLocationInboxEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      "loc-default",
+      "billing@example.com"
+    );
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "email_account_resumed",
+        changes: expect.objectContaining({
+          previous_is_active: false,
+          new_is_active: true,
+        }),
+      })
+    );
   });
 });

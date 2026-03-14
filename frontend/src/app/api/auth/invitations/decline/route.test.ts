@@ -13,24 +13,27 @@ vi.mock("@/lib/organization-members", () => ({
   declineInvitation: vi.fn(),
 }));
 
+vi.mock("@/lib/audit-log", () => ({
+  writeAuditLog: vi.fn(),
+}));
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { writeAuditLog } from "@/lib/audit-log";
 import { declineInvitation } from "@/lib/organization-members";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 
 const mockedAuth = vi.mocked(auth);
 const mockedClerkClient = vi.mocked(clerkClient);
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedDeclineInvitation = vi.mocked(declineInvitation);
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedAuth.mockResolvedValue({ userId: "clerk-user-1" } as never);
-  mockedCreateAdminClient.mockReturnValue({
-    from: vi.fn(() => ({
-      insert: vi.fn(async () => ({ error: null })),
-    })),
-  } as never);
+  mockedWriteAuditLog.mockResolvedValue(undefined);
+  mockedCreateAdminClient.mockReturnValue({} as never);
   mockedClerkClient.mockResolvedValue({
     users: {
       getUser: vi.fn(async () => ({
@@ -63,6 +66,14 @@ describe("POST /api/auth/invitations/decline", () => {
         invitation: expect.objectContaining({ id: "invite-1" }),
       })
     );
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: null,
+        action: "member_invite_declined",
+        resourceId: "invite-1",
+      })
+    );
   });
 
   it("returns not found when the invite is already gone", async () => {
@@ -84,5 +95,6 @@ describe("POST /api/auth/invitations/decline", () => {
         }),
       })
     );
+    expect(mockedWriteAuditLog).not.toHaveBeenCalled();
   });
 });

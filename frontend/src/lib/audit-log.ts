@@ -2,6 +2,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { AuthContext } from "@/lib/authz";
 
 export type AuditAction =
+  | "workspace_created"
+  | "onboarding_completed"
   | "invoice_uploaded"
   | "invoice_upload_skipped_duplicate"
   | "invoice_corrected"
@@ -16,6 +18,8 @@ export type AuditAction =
   | "email_account_connected"
   | "email_account_tested"
   | "email_account_updated"
+  | "email_account_paused"
+  | "email_account_resumed"
   | "email_account_disconnected"
   | "member_invited"
   | "member_invite_resent"
@@ -26,16 +30,28 @@ export type AuditAction =
   | "member_deactivated";
 
 type WriteAuditLogInput = {
-  context: AuthContext;
   action: AuditAction;
   resourceType: string;
   resourceId?: string | null;
   changes?: Record<string, unknown> | null;
   ipAddress?: string | null;
-};
+} & (
+  | {
+      context: AuthContext;
+      orgId?: never;
+      userId?: never;
+    }
+  | {
+      context?: never;
+      orgId: string;
+      userId?: string | null;
+    }
+);
 
 export async function writeAuditLog({
   context,
+  orgId,
+  userId,
   action,
   resourceType,
   resourceId = null,
@@ -43,10 +59,12 @@ export async function writeAuditLog({
   ipAddress = null,
 }: WriteAuditLogInput) {
   const adminSupabase = createAdminClient();
+  const resolvedOrgId = context?.orgId ?? orgId;
+  const resolvedUserId = context?.appUserId ?? userId ?? null;
 
   const { error } = await adminSupabase.from("audit_logs").insert({
-    org_id: context.orgId,
-    user_id: context.appUserId,
+    org_id: resolvedOrgId,
+    user_id: resolvedUserId,
     action,
     resource_type: resourceType,
     resource_id: resourceId,

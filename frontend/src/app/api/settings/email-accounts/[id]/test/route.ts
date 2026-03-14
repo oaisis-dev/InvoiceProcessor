@@ -219,6 +219,10 @@ export async function POST(_request: Request, props: RouteParams) {
       email_address: updatedAccount.email_address,
       result: verificationStatus,
       message: verificationMessage,
+      previous_verification_status: account.last_verification_status,
+      new_verification_status: updatedAccount.last_verification_status,
+      previous_is_active: account.is_active,
+      new_is_active: updatedAccount.is_active,
     },
   });
 

@@ -14,8 +14,8 @@ vi.mock("@/lib/organization-members", () => ({
   updateMemberRole: vi.fn(),
 }));
 
-import { requireAuthContext } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { requireAuthContext } from "@/lib/authz";
 import { deactivateMember, updateMemberRole } from "@/lib/organization-members";
 import { DELETE, PATCH } from "./route";
 
@@ -39,8 +39,11 @@ beforeEach(() => {
 describe("/api/settings/members/[id]", () => {
   it("PATCH updates a member role", async () => {
     mockedUpdateMemberRole.mockResolvedValue({
-      id: "user-2",
-      role: "admin",
+      member: {
+        id: "user-2",
+        role: "admin",
+      },
+      previousRole: "manager",
     } as never);
 
     const response = await PATCH(
@@ -54,15 +57,26 @@ describe("/api/settings/members/[id]", () => {
 
     expect(response.status).toBe(200);
     expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "member_role_updated" })
+      expect.objectContaining({
+        action: "member_role_updated",
+        changes: expect.objectContaining({
+          previous_role: "manager",
+          new_role: "admin",
+        }),
+      })
     );
   });
 
   it("DELETE deactivates a member", async () => {
     mockedDeactivateMember.mockResolvedValue({
-      id: "user-2",
-      email: "manager@example.com",
-      role: "manager",
+      member: {
+        id: "user-2",
+        email: "manager@example.com",
+        role: "manager",
+        is_active: false,
+      },
+      previousRole: "manager",
+      previousIsActive: true,
     } as never);
 
     const response = await DELETE(
@@ -74,7 +88,15 @@ describe("/api/settings/members/[id]", () => {
 
     expect(response.status).toBe(204);
     expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "member_deactivated" })
+      expect.objectContaining({
+        action: "member_deactivated",
+        changes: expect.objectContaining({
+          email: "manager@example.com",
+          previous_role: "manager",
+          previous_is_active: true,
+          new_is_active: false,
+        }),
+      })
     );
   });
 

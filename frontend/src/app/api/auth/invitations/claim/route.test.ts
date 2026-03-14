@@ -18,14 +18,20 @@ vi.mock("@/lib/organization-members", () => ({
   claimInvitation: vi.fn(),
 }));
 
+vi.mock("@/lib/audit-log", () => ({
+  writeAuditLog: vi.fn(),
+}));
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { buildDisplayName, getIdentityColumnFromEnv } from "@/lib/provisioning";
+import { writeAuditLog } from "@/lib/audit-log";
 import { claimInvitation } from "@/lib/organization-members";
+import { buildDisplayName, getIdentityColumnFromEnv } from "@/lib/provisioning";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 
 const mockedAuth = vi.mocked(auth);
 const mockedClerkClient = vi.mocked(clerkClient);
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedBuildDisplayName = vi.mocked(buildDisplayName);
 const mockedGetIdentityColumnFromEnv = vi.mocked(getIdentityColumnFromEnv);
@@ -36,11 +42,8 @@ beforeEach(() => {
   mockedAuth.mockResolvedValue({ userId: "clerk-user-1" } as never);
   mockedBuildDisplayName.mockReturnValue("Sachin");
   mockedGetIdentityColumnFromEnv.mockReturnValue("clerk_dev_id");
-  mockedCreateAdminClient.mockReturnValue({
-    from: vi.fn(() => ({
-      insert: vi.fn(async () => ({ error: null })),
-    })),
-  } as never);
+  mockedWriteAuditLog.mockResolvedValue(undefined);
+  mockedCreateAdminClient.mockReturnValue({} as never);
   mockedClerkClient.mockResolvedValue({
     users: {
       getUser: vi.fn(async () => ({
@@ -90,6 +93,14 @@ describe("POST /api/auth/invitations/claim", () => {
     expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
       publicMetadata: { org_id: "org-1" },
     });
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: "user-2",
+        action: "member_invite_accepted",
+        resourceId: "invite-1",
+      })
+    );
   });
 
   it("returns a conflict when the account is already provisioned", async () => {
@@ -113,5 +124,6 @@ describe("POST /api/auth/invitations/claim", () => {
         }),
       })
     );
+    expect(mockedWriteAuditLog).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { writeAuditLog } from "@/lib/audit-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
@@ -68,24 +69,20 @@ export async function POST(request: Request) {
       publicMetadata: { org_id: claimed.orgId },
     });
 
-    const adminSupabase = createAdminClient();
-    const { error: auditError } = await adminSupabase.from("audit_logs").insert({
-      org_id: claimed.orgId,
-      user_id: claimed.memberId,
-      action: "member_invite_accepted",
-      resource_type: "organization_invitation",
-      resource_id: claimed.invitationId,
-      changes: {
-        role: claimed.role,
-        source: "getting_started",
-      },
-    });
-
-    if (auditError) {
-      console.error(
-        "Failed to write invite acceptance audit log:",
-        auditError.message
-      );
+    try {
+      await writeAuditLog({
+        orgId: claimed.orgId,
+        userId: claimed.memberId,
+        action: "member_invite_accepted",
+        resourceType: "organization_invitation",
+        resourceId: claimed.invitationId,
+        changes: {
+          role: claimed.role,
+          source: "getting_started",
+        },
+      });
+    } catch (error) {
+      console.error("Failed to write invite acceptance audit log:", error);
     }
 
     return NextResponse.json({
