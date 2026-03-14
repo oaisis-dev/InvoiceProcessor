@@ -32,6 +32,7 @@ function createEmailAccountsBuilder(options: {
   let mode: "select" | "upsert" = "select";
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
+  builder.order = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => ({
     data: options.activeAccount ?? null,
     error: null,
@@ -65,6 +66,57 @@ describe("GET /api/settings/email-accounts/callback", () => {
   it("redirects with a clear error when another inbox is already active", async () => {
     const emailAccounts = createEmailAccountsBuilder({
       activeAccount: { id: "acct-1", email_address: "billing@example.com" },
+    });
+
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "email_accounts") return emailAccounts;
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    } as never);
+
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: "access",
+          refresh_token: "refresh",
+          expires_in: 3600,
+        }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ email: "new@example.com" }),
+      } as never);
+
+    const state = Buffer.from(
+      JSON.stringify({
+        org_id: "org-1",
+        location_id: "loc-default",
+        provider: "google",
+        user_id: "user-1",
+      })
+    ).toString("base64url");
+
+    const response = await GET(
+      new Request(
+        `http://localhost/api/settings/email-accounts/callback?code=test-code&state=${state}`
+      ) as never
+    );
+
+    expect(response.status).toBe(307);
+    const redirectUrl = response.headers.get("location");
+    expect(redirectUrl).toContain("error=active_inbox_exists");
+    expect(redirectUrl).toContain("existing_email=billing%40example.com");
+  });
+
+  it("redirects with a clear error when another inbox exists but is paused", async () => {
+    const emailAccounts = createEmailAccountsBuilder({
+      activeAccount: {
+        id: "acct-1",
+        email_address: "billing@example.com",
+        is_active: false,
+      },
     });
 
     mockedCreateAdminClient.mockReturnValue({

@@ -14,13 +14,16 @@ export async function GET() {
   const roleError = assertRole(context, ["admin", "manager"]);
   if (roleError) return roleError;
 
-  const { data: accounts, error } = await context.supabase
+  const { data: currentAccount, error } = await context.supabase
     .from("email_accounts")
     .select(
       "id, org_id, location_id, provider, email_address, token_expires_at, subject_filter, is_active, last_polled_at, last_verified_at, last_verification_status, last_verification_error, last_error, consecutive_failures, disconnected_at, created_at, updated_at, location:locations(id, name, is_default)"
     )
     .eq("org_id", context.orgId)
-    .order("created_at", { ascending: false });
+    .order("is_active", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .order("created_at", { ascending: false })
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json(
@@ -29,5 +32,5 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ accounts: accounts ?? [] });
+  return NextResponse.json({ accounts: currentAccount ? [currentAccount] : [] });
 }
