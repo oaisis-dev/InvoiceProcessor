@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.main import db, mcp
 from shared.repositories.vendor_rule_repo import VendorRuleRepository
+
+from src.main import db, mcp
 
 _repo = VendorRuleRepository(db)
 

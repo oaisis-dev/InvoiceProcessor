@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from src.main import db, mcp
 from shared.repositories.learning_repo import (
-    LearningEntryRepository,
     LearningCompactedRepository,
+    LearningEntryRepository,
 )
+
+from src.main import db, mcp
 
 _entry_repo = LearningEntryRepository(db)
 _compacted_repo = LearningCompactedRepository(db)

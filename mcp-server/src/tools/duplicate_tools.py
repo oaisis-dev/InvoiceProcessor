@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from src.main import db, mcp
 from shared.repositories.invoice_repo import InvoiceRepository
+
+from src.main import db, mcp
 
 _repo = InvoiceRepository(db)
 

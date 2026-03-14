@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pytest
-
 from shared.enums import EmailAttachmentStatus, EmailIngestionStatus
 
 
@@ -72,7 +70,7 @@ class TestUpdateIngestionStatus:
     def test_updates_status_with_error(self, mock_db):
         with patch("src.tools.email_tools._repo") as mock_repo:
             from src.tools.email_tools import update_ingestion_status
-            result = update_ingestion_status(
+            update_ingestion_status(
                 ingestion_id="ing-001",
                 status="failed",
                 error_message="IMAP timeout",
@@ -143,7 +141,7 @@ class TestUpdateAttachmentStatus:
     def test_updates_status_with_error(self, mock_db):
         with patch("src.tools.email_tools._repo") as mock_repo:
             from src.tools.email_tools import update_attachment_status
-            result = update_attachment_status(
+            update_attachment_status(
                 attachment_id="att-001",
                 status="failed",
                 error_message="Corrupt PDF",
