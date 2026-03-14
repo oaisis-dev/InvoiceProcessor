@@ -96,5 +96,17 @@ describe("PATCH /api/settings/members/invitations/[id]", () => {
     expect(mockedWriteAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: "member_invite_resent" })
     );
+    expect(mockedWriteAuditLog.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          email: "manager@example.com",
+          role: "manager",
+        }),
+      })
+    );
+    expect(
+      (mockedWriteAuditLog.mock.calls[0]?.[0] as { changes?: Record<string, unknown> })
+        .changes?.invite_url
+    ).toBeUndefined();
   });
 });

@@ -107,6 +107,18 @@ describe("/api/settings/members", () => {
         resourceId: "invite-1",
       })
     );
+    expect(mockedWriteAuditLog.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          email: "manager@example.com",
+          role: "manager",
+        }),
+      })
+    );
+    expect(
+      (mockedWriteAuditLog.mock.calls[0]?.[0] as { changes?: Record<string, unknown> })
+        .changes?.invite_url
+    ).toBeUndefined();
   });
 
 

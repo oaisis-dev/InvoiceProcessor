@@ -115,7 +115,6 @@ export async function POST(request: NextRequest) {
       changes: {
         email,
         role,
-        invite_url: invitation.invite_url,
       },
     });
 

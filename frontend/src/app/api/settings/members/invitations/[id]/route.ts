@@ -127,7 +127,6 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       changes: {
         email: invitation.email,
         role: invitation.role,
-        invite_url: invitation.invite_url,
       },
     });
 

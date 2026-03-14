@@ -104,7 +104,7 @@ export async function PUT(request: NextRequest, props: RouteParams) {
 
   const { data: currentAccount, error: currentAccountError } = await context.supabase
     .from("email_accounts")
-    .select("id, is_active, last_verification_status")
+    .select("id, email_address, provider, subject_filter, location_id, is_active, last_verification_status")
     .eq("id", id)
     .eq("org_id", context.orgId)
     .maybeSingle();
@@ -182,12 +182,38 @@ export async function PUT(request: NextRequest, props: RouteParams) {
     }
   }
 
+  const auditAction =
+    updates.is_active === false
+      ? "email_account_paused"
+      : updates.is_active === true
+        ? "email_account_resumed"
+        : "email_account_updated";
+
   await writeAuditLog({
     context,
-    action: "email_account_updated",
+    action: auditAction,
     resourceType: "email_account",
     resourceId: id,
-    changes: { updated_fields: Object.keys(updates).filter((k) => k !== "updated_at") },
+    changes: {
+      updated_fields: Object.keys(updates).filter((k) => k !== "updated_at"),
+      provider: currentAccount.provider,
+      email_address: currentAccount.email_address,
+      previous_subject_filter: currentAccount.subject_filter,
+      new_subject_filter:
+        typeof updates.subject_filter === "string"
+          ? updates.subject_filter
+          : currentAccount.subject_filter,
+      previous_is_active: currentAccount.is_active,
+      new_is_active:
+        typeof updates.is_active === "boolean"
+          ? updates.is_active
+          : currentAccount.is_active,
+      previous_location_id: currentAccount.location_id,
+      new_location_id:
+        typeof updates.location_id === "string"
+          ? updates.location_id
+          : currentAccount.location_id,
+    },
   });
 
   return NextResponse.json({ account: updated });

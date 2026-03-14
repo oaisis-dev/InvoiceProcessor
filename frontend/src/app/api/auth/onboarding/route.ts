@@ -1,5 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { writeAuditLog } from "@/lib/audit-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
@@ -16,6 +17,16 @@ type OnboardingPayload = {
   workspaceType?: WorkspaceType;
   workspaceName?: string;
 };
+
+async function writeOnboardingAuditLog(
+  payload: Parameters<typeof writeAuditLog>[0]
+) {
+  try {
+    await writeAuditLog(payload);
+  } catch (error) {
+    console.error("Failed to write onboarding audit log:", error);
+  }
+}
 
 function badRequest(message: string) {
   return NextResponse.json(
@@ -100,6 +111,20 @@ export async function POST(request: Request) {
       publicMetadata: { org_id: existingUser.org_id },
     });
 
+    await writeOnboardingAuditLog({
+      orgId: existingUser.org_id as string,
+      userId: existingUser.id as string,
+      action: "onboarding_completed",
+      resourceType: "organization",
+      resourceId: existingUser.org_id as string,
+      changes: {
+        workspace_name: workspaceName,
+        workspace_type: workspaceType,
+        source: "getting_started",
+        completion_mode: "existing_workspace",
+      },
+    });
+
     return NextResponse.json({
       provisioned: true,
       orgId: existingUser.org_id,
@@ -139,6 +164,20 @@ export async function POST(request: Request) {
   if (linkedUser?.orgId && linkedUser.role) {
     await clerk.users.updateUserMetadata(userId, {
       publicMetadata: { org_id: linkedUser.orgId },
+    });
+
+    await writeOnboardingAuditLog({
+      orgId: linkedUser.orgId,
+      userId: linkedUser.userId,
+      action: "onboarding_completed",
+      resourceType: "organization",
+      resourceId: linkedUser.orgId,
+      changes: {
+        workspace_name: null,
+        workspace_type: null,
+        source: "getting_started",
+        completion_mode: "linked_workspace",
+      },
     });
 
     return NextResponse.json({
@@ -205,6 +244,34 @@ export async function POST(request: Request) {
 
   await clerk.users.updateUserMetadata(userId, {
     publicMetadata: { org_id: result.orgId },
+  });
+
+  await writeOnboardingAuditLog({
+    orgId: result.orgId,
+    userId: result.userId,
+    action: "workspace_created",
+    resourceType: "organization",
+    resourceId: result.orgId,
+    changes: {
+      workspace_name: workspaceName,
+      workspace_type: workspaceType,
+      source: "getting_started",
+      default_location_id: result.locationId,
+    },
+  });
+
+  await writeOnboardingAuditLog({
+    orgId: result.orgId,
+    userId: result.userId,
+    action: "onboarding_completed",
+    resourceType: "organization",
+    resourceId: result.orgId,
+    changes: {
+      workspace_name: workspaceName,
+      workspace_type: workspaceType,
+      source: "getting_started",
+      completion_mode: "new_workspace",
+    },
   });
 
   return NextResponse.json({

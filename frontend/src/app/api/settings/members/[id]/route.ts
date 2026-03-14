@@ -50,13 +50,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
   try {
     const { id } = await params;
-    const member = await updateMemberRole(context.supabase, {
+    const result = await updateMemberRole(context.supabase, {
       orgId: context.orgId,
       memberId: id,
       role: body.role,
     });
 
-    if (!member) {
+    if (!result) {
       return NextResponse.json(
         { error: { code: "MEMBER_NOT_FOUND", message: "Member not found." } },
         { status: 404 }
@@ -67,13 +67,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       context,
       action: "member_role_updated",
       resourceType: "user",
-      resourceId: member.id,
+      resourceId: result.member.id,
       changes: {
-        role: member.role,
+        previous_role: result.previousRole,
+        new_role: result.member.role,
       },
     });
 
-    return NextResponse.json({ member });
+    return NextResponse.json({ member: result.member });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to update member.";
@@ -106,12 +107,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
   try {
     const { id } = await params;
-    const member = await deactivateMember(context.supabase, {
+    const result = await deactivateMember(context.supabase, {
       orgId: context.orgId,
       memberId: id,
     });
 
-    if (!member) {
+    if (!result) {
       return NextResponse.json(
         { error: { code: "MEMBER_NOT_FOUND", message: "Member not found." } },
         { status: 404 }
@@ -122,10 +123,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       context,
       action: "member_deactivated",
       resourceType: "user",
-      resourceId: member.id,
+      resourceId: result.member.id,
       changes: {
-        email: member.email,
-        role: member.role,
+        email: result.member.email,
+        previous_role: result.previousRole,
+        previous_is_active: result.previousIsActive,
+        new_is_active: result.member.is_active,
       },
     });
 

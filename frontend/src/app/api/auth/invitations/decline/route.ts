@@ -1,5 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { writeAuditLog } from "@/lib/audit-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { declineInvitation } from "@/lib/organization-members";
 
@@ -65,20 +66,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: auditError } = await supabase.from("audit_logs").insert({
-      org_id: invitation.org_id,
-      user_id: null,
-      action: "member_invite_declined",
-      resource_type: "organization_invitation",
-      resource_id: invitation.id,
-      changes: {
-        email: invitation.email,
-        role: invitation.role,
-      },
-    });
-
-    if (auditError) {
-      console.error("Failed to write invite decline audit log:", auditError.message);
+    try {
+      await writeAuditLog({
+        orgId: invitation.org_id,
+        userId: null,
+        action: "member_invite_declined",
+        resourceType: "organization_invitation",
+        resourceId: invitation.id,
+        changes: {
+          email: invitation.email,
+          role: invitation.role,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to write invite decline audit log:", error);
     }
 
     return NextResponse.json({ invitation });

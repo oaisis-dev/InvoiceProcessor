@@ -577,7 +577,10 @@ export async function updateMemberRole(
     throw new Error(`Failed to update member role: ${updateError?.message}`);
   }
 
-  return updated as OrganizationMember;
+  return {
+    member: updated as OrganizationMember,
+    previousRole: member.role as Extract<UserRole, "admin" | "manager">,
+  };
 }
 
 export async function deactivateMember(
@@ -620,7 +623,11 @@ export async function deactivateMember(
     throw new Error(`Failed to deactivate member: ${updateError?.message}`);
   }
 
-  return updated as OrganizationMember;
+  return {
+    member: updated as OrganizationMember,
+    previousRole: member.role as Extract<UserRole, "admin" | "manager">,
+    previousIsActive: member.is_active as boolean,
+  };
 }
 
 export async function claimInvitation(

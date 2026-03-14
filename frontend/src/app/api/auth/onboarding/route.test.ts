@@ -22,8 +22,13 @@ vi.mock("@/lib/organization-members", () => ({
   listPendingInvitationsForEmail: vi.fn(),
 }));
 
+vi.mock("@/lib/audit-log", () => ({
+  writeAuditLog: vi.fn(),
+}));
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { writeAuditLog } from "@/lib/audit-log";
+import { listPendingInvitationsForEmail } from "@/lib/organization-members";
 import {
   buildDisplayName,
   configureProvisionedWorkspace,
@@ -31,11 +36,12 @@ import {
   linkExistingUserIdentity,
   provisionNewAccount,
 } from "@/lib/provisioning";
-import { listPendingInvitationsForEmail } from "@/lib/organization-members";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 
 const mockedAuth = vi.mocked(auth);
 const mockedClerkClient = vi.mocked(clerkClient);
+const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedBuildDisplayName = vi.mocked(buildDisplayName);
 const mockedConfigureProvisionedWorkspace = vi.mocked(configureProvisionedWorkspace);
@@ -68,6 +74,7 @@ beforeEach(() => {
     error: null,
   });
   mockedListPendingInvitationsForEmail.mockResolvedValue([]);
+  mockedWriteAuditLog.mockResolvedValue(undefined);
 });
 
 describe("POST /api/auth/onboarding", () => {
@@ -128,6 +135,76 @@ describe("POST /api/auth/onboarding", () => {
     expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
       publicMetadata: { org_id: "org-1" },
     });
+    expect(mockedWriteAuditLog).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: "user-1",
+        action: "workspace_created",
+      })
+    );
+    expect(mockedWriteAuditLog).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: "user-1",
+        action: "onboarding_completed",
+      })
+    );
+  });
+
+  it("still succeeds when onboarding audit logging fails for a new workspace", async () => {
+    const updateUserMetadata = vi.fn(async () => ({}));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: null,
+          error: null,
+        })
+      ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        getUser: vi.fn(async () => ({
+          emailAddresses: [{ emailAddress: "sachin@example.com" }],
+          firstName: "Sachin",
+          lastName: "M",
+        })),
+        updateUserMetadata,
+      },
+    } as never);
+    mockedLinkExistingUserIdentity.mockResolvedValue(null);
+    mockedWriteAuditLog
+      .mockRejectedValueOnce(new Error("audit unavailable"))
+      .mockResolvedValueOnce(undefined);
+
+    const request = new Request("http://localhost/api/auth/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceType: "individual",
+        workspaceName: "Sachin's Workspace",
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      provisioned: true,
+      orgId: "org-1",
+      role: "admin",
+    });
+    expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
+      publicMetadata: { org_id: "org-1" },
+    });
+    expect(mockedWriteAuditLog).toHaveBeenCalledTimes(2);
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to write onboarding audit log:",
+      expect.any(Error)
+    );
+    consoleError.mockRestore();
   });
 
   it("returns the existing workspace when the user is already provisioned", async () => {
@@ -175,6 +252,69 @@ describe("POST /api/auth/onboarding", () => {
     expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
       publicMetadata: { org_id: "org-1" },
     });
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: "user-1",
+        action: "onboarding_completed",
+      })
+    );
+  });
+
+  it("completes onboarding for a linked existing workspace", async () => {
+    const updateUserMetadata = vi.fn(async () => ({}));
+
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn(() =>
+        createUsersLookupBuilder({
+          data: null,
+          error: null,
+        })
+      ),
+    } as never);
+    mockedClerkClient.mockResolvedValue({
+      users: {
+        getUser: vi.fn(async () => ({
+          emailAddresses: [{ emailAddress: "sachin@example.com" }],
+          firstName: "Sachin",
+          lastName: "M",
+        })),
+        updateUserMetadata,
+      },
+    } as never);
+    mockedLinkExistingUserIdentity.mockResolvedValue({
+      orgId: "org-1",
+      role: "manager",
+      userId: "user-2",
+    } as never);
+
+    const request = new Request("http://localhost/api/auth/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceType: "individual",
+        workspaceName: "Sachin's Workspace",
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      provisioned: true,
+      orgId: "org-1",
+      role: "manager",
+    });
+    expect(updateUserMetadata).toHaveBeenCalledWith("clerk-user-1", {
+      publicMetadata: { org_id: "org-1" },
+    });
+    expect(mockedProvisionNewAccount).not.toHaveBeenCalled();
+    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        userId: "user-2",
+        action: "onboarding_completed",
+      })
+    );
   });
 
   it("rejects an empty workspace name", async () => {
@@ -197,7 +337,6 @@ describe("POST /api/auth/onboarding", () => {
       })
     );
   });
-
 
   it("blocks self-serve onboarding when a pending invite exists", async () => {
     mockedCreateAdminClient.mockReturnValue({
@@ -241,6 +380,6 @@ describe("POST /api/auth/onboarding", () => {
       })
     );
     expect(mockedProvisionNewAccount).not.toHaveBeenCalled();
+    expect(mockedWriteAuditLog).not.toHaveBeenCalled();
   });
 });
-
