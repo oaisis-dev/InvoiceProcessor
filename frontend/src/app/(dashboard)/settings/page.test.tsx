@@ -2,6 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { Location, Organization } from "@/types/database";
 
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(() => {
+    throw new Error("NEXT_REDIRECT");
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // Mock the Supabase query layer and API client
 // ---------------------------------------------------------------------------
@@ -37,6 +43,7 @@ const mockLocations: Pick<Location, "id" | "name" | "is_active">[] = [
 ];
 
 vi.mock("@/lib/queries/settings", () => ({
+  getCurrentUserRole: vi.fn(),
   getOrgSettingsBundle: vi.fn(),
 }));
 
@@ -52,13 +59,20 @@ vi.mock("sonner", () => ({
   },
 }));
 
-import { getOrgSettingsBundle } from "@/lib/queries/settings";
+import { redirect } from "next/navigation";
+import {
+  getCurrentUserRole,
+  getOrgSettingsBundle,
+} from "@/lib/queries/settings";
 import GeneralSettingsPage from "./page";
 
+const mockedRedirect = vi.mocked(redirect);
+const mockedGetCurrentUserRole = vi.mocked(getCurrentUserRole);
 const mockedGetOrgSettingsBundle = vi.mocked(getOrgSettingsBundle);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedGetCurrentUserRole.mockResolvedValue("admin");
   mockedGetOrgSettingsBundle.mockResolvedValue({
     organization: mockOrg,
     locations: mockLocations,
@@ -66,6 +80,13 @@ beforeEach(() => {
 });
 
 describe("GeneralSettingsPage", () => {
+  it("redirects managers to vendor rules", async () => {
+    mockedGetCurrentUserRole.mockResolvedValue("manager");
+
+    await expect(GeneralSettingsPage()).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockedRedirect).toHaveBeenCalledWith("/settings/vendor-rules");
+  });
+
   it("renders the page title and subtitle", async () => {
     const Component = await GeneralSettingsPage();
     render(Component);

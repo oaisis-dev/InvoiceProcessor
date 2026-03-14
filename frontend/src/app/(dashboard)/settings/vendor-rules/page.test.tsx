@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { VendorRule } from "@/types/database";
 
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(() => {
+    throw new Error("NEXT_REDIRECT");
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // Mock the query layer and API client
 // ---------------------------------------------------------------------------
@@ -44,6 +50,7 @@ const mockRules: VendorRule[] = [
 ];
 
 vi.mock("@/lib/queries/settings", () => ({
+  getCurrentUserRole: vi.fn(),
   getVendorRules: vi.fn(),
 }));
 
@@ -61,17 +68,28 @@ vi.mock("sonner", () => ({
   },
 }));
 
-import { getVendorRules } from "@/lib/queries/settings";
+import { redirect } from "next/navigation";
+import { getCurrentUserRole, getVendorRules } from "@/lib/queries/settings";
 import VendorRulesPage from "./page";
 
+const mockedRedirect = vi.mocked(redirect);
+const mockedGetCurrentUserRole = vi.mocked(getCurrentUserRole);
 const mockedGetVendorRules = vi.mocked(getVendorRules);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedGetCurrentUserRole.mockResolvedValue("manager");
   mockedGetVendorRules.mockResolvedValue(mockRules);
 });
 
 describe("VendorRulesPage", () => {
+  it("redirects staff away from vendor rules", async () => {
+    mockedGetCurrentUserRole.mockResolvedValue("staff");
+
+    await expect(VendorRulesPage()).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockedRedirect).toHaveBeenCalledWith("/invoices");
+  });
+
   it("renders the page heading and subtitle", async () => {
     const Component = await VendorRulesPage();
     render(Component);

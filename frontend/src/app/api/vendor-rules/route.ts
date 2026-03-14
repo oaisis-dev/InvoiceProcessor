@@ -9,6 +9,11 @@ export async function GET() {
   }
   const { context } = authResult;
 
+  const roleError = assertRole(context, ["admin", "manager"]);
+  if (roleError) {
+    return roleError;
+  }
+
   const { data: rules, error } = await context.supabase
     .from("vendor_rules")
     .select("*")
@@ -31,7 +36,7 @@ export async function POST(request: NextRequest) {
   }
   const { context } = authResult;
 
-  const roleError = assertRole(context, ["admin"]);
+  const roleError = assertRole(context, ["admin", "manager"]);
   if (roleError) {
     return roleError;
   }

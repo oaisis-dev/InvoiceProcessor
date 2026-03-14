@@ -124,7 +124,7 @@ export function assertLocationAccess(
   context: AuthContext,
   targetLocationId: string | null
 ) {
-  if (isAdmin(context)) {
+  if (isAdmin(context) || isManager(context)) {
     return null;
   }
   if (!context.locationId) {

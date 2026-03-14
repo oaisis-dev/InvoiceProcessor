@@ -112,6 +112,19 @@ describe("/api/settings", () => {
     expect(body.locations).toHaveLength(2);
   });
 
+  it("GET returns role guard response for non-admin role", async () => {
+    mockedRequireAuthContext.mockResolvedValue({
+      context: { role: "manager" } as never,
+      error: null,
+    });
+    mockedAssertRole.mockReturnValue(
+      NextResponse.json({ error: { code: "FORBIDDEN_ROLE" } }, { status: 403 })
+    );
+
+    const response = await GET();
+    expect(response.status).toBe(403);
+  });
+
   it("PUT updates settings for admin role and writes canonical audit", async () => {
     const organizations = createOrganizationsBuilder();
     const locations = createLocationsBuilder();

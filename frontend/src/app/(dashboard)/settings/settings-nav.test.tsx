@@ -12,8 +12,8 @@ import { usePathname } from "next/navigation";
 const mockUsePathname = vi.mocked(usePathname);
 
 describe("SettingsNav", () => {
-  it("renders all six navigation items", () => {
-    render(<SettingsNav />);
+  it("renders all six navigation items for owners", () => {
+    render(<SettingsNav role="admin" />);
 
     expect(screen.getByText("General")).toBeInTheDocument();
     expect(screen.getByText("Members")).toBeInTheDocument();
@@ -23,8 +23,8 @@ describe("SettingsNav", () => {
     expect(screen.getByText("Security")).toBeInTheDocument();
   });
 
-  it("renders Lucide icons for each nav item", () => {
-    const { container } = render(<SettingsNav />);
+  it("renders Lucide icons for each visible nav item", () => {
+    const { container } = render(<SettingsNav role="admin" />);
 
     const icons = container.querySelectorAll("svg");
     expect(icons).toHaveLength(6);
@@ -32,7 +32,7 @@ describe("SettingsNav", () => {
 
   it("highlights the active nav item based on pathname", () => {
     mockUsePathname.mockReturnValue("/settings");
-    render(<SettingsNav />);
+    render(<SettingsNav role="admin" />);
 
     const generalLink = screen.getByRole("link", { name: /general/i });
     expect(generalLink).toHaveAttribute("data-active", "true");
@@ -43,7 +43,7 @@ describe("SettingsNav", () => {
 
   it("highlights vendor rules when on vendor rules path", () => {
     mockUsePathname.mockReturnValue("/settings/vendor-rules");
-    render(<SettingsNav />);
+    render(<SettingsNav role="admin" />);
 
     const vendorLink = screen.getByRole("link", { name: /vendor rules/i });
     expect(vendorLink).toHaveAttribute("data-active", "true");
@@ -53,7 +53,7 @@ describe("SettingsNav", () => {
   });
 
   it("has correct href attributes for enabled nav items", () => {
-    const { container } = render(<SettingsNav />);
+    const { container } = render(<SettingsNav role="admin" />);
 
     expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute(
       "href",
@@ -77,7 +77,7 @@ describe("SettingsNav", () => {
   });
 
   it("shows disabled state and tooltip triggers for coming-soon items", () => {
-    const { container } = render(<SettingsNav />);
+    const { container } = render(<SettingsNav role="admin" />);
 
     expect(screen.getByText("Notifications")).toHaveAttribute(
       "aria-disabled",
@@ -94,8 +94,21 @@ describe("SettingsNav", () => {
     expect(tooltipTriggers).toHaveLength(2);
   });
 
+  it("shows only manager-allowed settings destinations", () => {
+    render(<SettingsNav role="manager" />);
+
+    expect(screen.queryByRole("link", { name: /general/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /members/i })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /vendor rules/i })
+    ).toHaveAttribute("href", "/settings/vendor-rules");
+    expect(screen.queryByRole("link", { name: /email intake/i })).toBeNull();
+    expect(screen.getByText("Notifications")).toBeInTheDocument();
+    expect(screen.getByText("Security")).toBeInTheDocument();
+  });
+
   it("applies glass card styling to the nav container", () => {
-    const { container } = render(<SettingsNav />);
+    const { container } = render(<SettingsNav role="admin" />);
     const nav = container.querySelector("nav");
     expect(nav).toBeInTheDocument();
   });
