@@ -56,7 +56,12 @@ export function ChatWidget() {
         </button>
       )}
 
-      {/* Custom side drawer — no backdrop */}
+      {/* Backdrop */}
+      {open && (
+        <div className="fixed inset-0 z-40 bg-black/40" />
+      )}
+
+      {/* Side drawer */}
       <div
         ref={drawerRef}
         className="fixed top-0 right-0 z-50 h-full border-l bg-background shadow-xl transition-transform duration-300 ease-in-out"
