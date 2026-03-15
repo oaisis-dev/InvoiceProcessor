@@ -30,18 +30,18 @@ BEGIN
     RAISE EXCEPTION 'Unsupported identity column: %', p_identity_column;
   END IF;
 
-  UPDATE public.organization_invitations
+  UPDATE public.organization_invitations AS invitations
   SET status = 'expired'
-  WHERE status = 'pending'
-    AND expires_at < now()
-    AND lower(email) = v_normalized_email;
+  WHERE invitations.status = 'pending'
+    AND invitations.expires_at < now()
+    AND lower(invitations.email) = v_normalized_email;
 
   SELECT *
   INTO v_invitation
-  FROM public.organization_invitations
-  WHERE id = p_invitation_id
-    AND lower(email) = v_normalized_email
-    AND status = 'pending'
+  FROM public.organization_invitations AS invitations
+  WHERE invitations.id = p_invitation_id
+    AND lower(invitations.email) = v_normalized_email
+    AND invitations.status = 'pending'
   FOR UPDATE;
 
   IF NOT FOUND THEN
@@ -50,11 +50,11 @@ BEGIN
 
   SELECT *
   INTO v_existing_identity
-  FROM public.users
-  WHERE external_id = p_clerk_user_id
-     OR clerk_dev_id = p_clerk_user_id
-     OR clerk_prod_id = p_clerk_user_id
-  ORDER BY is_active DESC, created_at ASC
+  FROM public.users AS users_table
+  WHERE users_table.external_id = p_clerk_user_id
+     OR users_table.clerk_dev_id = p_clerk_user_id
+     OR users_table.clerk_prod_id = p_clerk_user_id
+  ORDER BY users_table.is_active DESC, users_table.created_at ASC
   LIMIT 1
   FOR UPDATE;
 
@@ -64,10 +64,10 @@ BEGIN
 
   SELECT *
   INTO v_existing_active_email
-  FROM public.users
-  WHERE lower(email) = v_normalized_email
-    AND is_active = TRUE
-  ORDER BY created_at ASC
+  FROM public.users AS users_table
+  WHERE lower(users_table.email) = v_normalized_email
+    AND users_table.is_active = TRUE
+  ORDER BY users_table.created_at ASC
   LIMIT 1
   FOR UPDATE;
 
@@ -75,11 +75,11 @@ BEGIN
     RAISE EXCEPTION 'This email address is already provisioned for another workspace.';
   END IF;
 
-  SELECT id
+  SELECT locations.id
   INTO v_default_location_id
-  FROM public.locations
-  WHERE org_id = v_invitation.org_id
-    AND is_default = TRUE
+  FROM public.locations AS locations
+  WHERE locations.org_id = v_invitation.org_id
+    AND locations.is_default = TRUE
   LIMIT 1
   FOR UPDATE;
 
@@ -92,7 +92,7 @@ BEGIN
       RAISE EXCEPTION 'This Clerk account is already linked to another workspace.';
     END IF;
 
-    UPDATE public.users
+    UPDATE public.users AS users_table
     SET email = v_normalized_email,
         display_name = p_display_name,
         role = v_invitation.role,
@@ -101,27 +101,27 @@ BEGIN
         external_id = p_clerk_user_id,
         clerk_dev_id = CASE
           WHEN p_identity_column = 'clerk_dev_id' THEN p_clerk_user_id
-          ELSE clerk_dev_id
+          ELSE users_table.clerk_dev_id
         END,
         clerk_prod_id = CASE
           WHEN p_identity_column = 'clerk_prod_id' THEN p_clerk_user_id
-          ELSE clerk_prod_id
+          ELSE users_table.clerk_prod_id
         END
-    WHERE id = v_existing_identity.id
-    RETURNING id INTO v_member_id;
+    WHERE users_table.id = v_existing_identity.id
+    RETURNING users_table.id INTO v_member_id;
   ELSE
     SELECT *
     INTO v_inactive_membership
-    FROM public.users
-    WHERE org_id = v_invitation.org_id
-      AND lower(email) = v_normalized_email
-      AND is_active = FALSE
-    ORDER BY updated_at DESC, created_at DESC
+    FROM public.users AS users_table
+    WHERE users_table.org_id = v_invitation.org_id
+      AND lower(users_table.email) = v_normalized_email
+      AND users_table.is_active = FALSE
+    ORDER BY users_table.updated_at DESC, users_table.created_at DESC
     LIMIT 1
     FOR UPDATE;
 
     IF FOUND THEN
-      UPDATE public.users
+      UPDATE public.users AS users_table
       SET email = v_normalized_email,
           display_name = p_display_name,
           role = v_invitation.role,
@@ -130,14 +130,14 @@ BEGIN
           external_id = p_clerk_user_id,
           clerk_dev_id = CASE
             WHEN p_identity_column = 'clerk_dev_id' THEN p_clerk_user_id
-            ELSE clerk_dev_id
+            ELSE users_table.clerk_dev_id
           END,
           clerk_prod_id = CASE
             WHEN p_identity_column = 'clerk_prod_id' THEN p_clerk_user_id
-            ELSE clerk_prod_id
+            ELSE users_table.clerk_prod_id
           END
-      WHERE id = v_inactive_membership.id
-      RETURNING id INTO v_member_id;
+      WHERE users_table.id = v_inactive_membership.id
+      RETURNING users_table.id INTO v_member_id;
     ELSE
       INSERT INTO public.users (
         org_id,
@@ -165,11 +165,11 @@ BEGIN
     END IF;
   END IF;
 
-  UPDATE public.organization_invitations
+  UPDATE public.organization_invitations AS invitations
   SET status = 'accepted',
       accepted_at = now(),
       revoked_at = NULL
-  WHERE id = v_invitation.id;
+  WHERE invitations.id = v_invitation.id;
 
   RETURN QUERY
   SELECT
