@@ -128,7 +128,6 @@ describe("VendorRulesPage", () => {
       expect(screen.getByText("Vendor Pattern")).toBeInTheDocument();
       expect(screen.getByText("Category")).toBeInTheDocument();
       expect(screen.getByText("Account")).toBeInTheDocument();
-      expect(screen.getByText("Approved Emails")).toBeInTheDocument();
       expect(screen.getByText("Actions")).toBeInTheDocument();
     });
 
@@ -157,15 +156,14 @@ describe("VendorRulesPage", () => {
       expect(deleteButtons).toHaveLength(3);
     });
 
-    it("renders email badges for approved emails", async () => {
+    it("points admins to Email Intake settings for approved senders", async () => {
       const Component = await VendorRulesPage();
       render(Component);
 
-      expect(screen.getByText("orders@sysco.com")).toBeInTheDocument();
-      // Restaurant Depot has 3 emails, only 2 shown + a "+1 more" badge
-      expect(screen.getByText("invoices@rdepot.com")).toBeInTheDocument();
-      expect(screen.getByText("billing@rdepot.com")).toBeInTheDocument();
-      expect(screen.getByText("+1 more")).toBeInTheDocument();
+      expect(
+        screen.getByText("Approved sender emails now live under Email Intake settings.")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("orders@sysco.com")).not.toBeInTheDocument();
     });
   });
 

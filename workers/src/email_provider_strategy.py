@@ -21,7 +21,6 @@ class EmailIntakeRuntime:
     email_client: EmailClient
     org_id: str
     location_id: str
-    subject_filter: str
     dedupe_window_hours: int
     account_id: str | None
     email_address: str
@@ -147,7 +146,6 @@ class GmailEmailProviderStrategy:
             email_client=self._client_builder(settings, account_repo, account),
             org_id=str(account["org_id"]),
             location_id=str(account.get("location_id") or ""),
-            subject_filter=str(account.get("subject_filter") or "Invoice Upload"),
             dedupe_window_hours=settings.email_intake_dedupe_window_hours,
             account_id=str(account["id"]),
             email_address=str(account.get("email_address") or ""),
@@ -176,7 +174,6 @@ class MicrosoftGraphEmailProviderStrategy:
             email_client=self._client_builder(settings, account_repo, account),
             org_id=str(account["org_id"]),
             location_id=str(account.get("location_id") or ""),
-            subject_filter=str(account.get("subject_filter") or "Invoice Upload"),
             dedupe_window_hours=settings.email_intake_dedupe_window_hours,
             account_id=str(account["id"]),
             email_address=str(account.get("email_address") or ""),
@@ -203,7 +200,6 @@ class LegacyImapEmailProviderStrategy:
             email_client=self._client_builder(settings),
             org_id=settings.email_intake_org_id,
             location_id=settings.email_intake_location_id,
-            subject_filter=settings.email_subject_filter,
             dedupe_window_hours=settings.email_intake_dedupe_window_hours,
             account_id=None,
             email_address=settings.email_user,

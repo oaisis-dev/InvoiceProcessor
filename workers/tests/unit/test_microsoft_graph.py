@@ -113,7 +113,7 @@ class TestFetchInvoiceEmails:
             "_api_get",
             side_effect=[list_response, attachment_response],
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert len(result) == 1
         assert result[0].message_id == "<msg-1@example.com>"
@@ -139,7 +139,7 @@ class TestFetchInvoiceEmails:
                 ]
             },
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert result == []
         client.disconnect()
