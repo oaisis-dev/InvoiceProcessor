@@ -23,18 +23,29 @@ class EmailIngestionRepository:
     def __init__(self, db: SupabaseClientManager) -> None:
         self._db = db
 
-    def message_id_exists(self, org_id: str, location_id: str, message_id: str) -> bool:
-        """Check if an email with this Message-ID has already been ingested."""
+    def get_ingestion_by_message_id(
+        self, org_id: str, location_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        """Return the ingestion row for a Message-ID if it already exists."""
         response = (
             self._db.client.table(INGESTION_TABLE)
-            .select("id")
+            .select("id, status, mark_read_status")
             .eq("org_id", org_id)
             .eq("location_id", location_id)
             .eq("message_id", message_id)
             .maybe_single()
             .execute()
         )
-        return response is not None and response.data is not None
+        if response is None or response.data is None:
+            return None
+        return response.data  # type: ignore[return-value]
+
+    def message_id_exists(self, org_id: str, location_id: str, message_id: str) -> bool:
+        """Check if an email with this Message-ID has already been ingested."""
+        return (
+            self.get_ingestion_by_message_id(org_id, location_id, message_id)
+            is not None
+        )
 
     def create_ingestion(
         self,
@@ -56,6 +67,7 @@ class EmailIngestionRepository:
             "from_email": from_email,
             "subject": subject,
             "status": EmailIngestionStatus.received.value,
+            "mark_read_status": "pending",
             "attachment_count": attachment_count,
             "received_at": now,
         }
@@ -77,6 +89,25 @@ class EmailIngestionRepository:
         self._db.client.table(INGESTION_TABLE).update(data).eq(
             "id", ingestion_id
         ).execute()
+
+    def record_mark_read_success(self, ingestion_id: str) -> None:
+        timestamp = datetime.now(UTC).isoformat()
+        self._db.client.table(INGESTION_TABLE).update(
+            {
+                "mark_read_status": "completed",
+                "mark_read_error": None,
+                "marked_read_at": timestamp,
+            }
+        ).eq("id", ingestion_id).execute()
+
+    def record_mark_read_failure(self, ingestion_id: str, error_message: str) -> None:
+        self._db.client.table(INGESTION_TABLE).update(
+            {
+                "mark_read_status": "failed",
+                "mark_read_error": error_message[:500],
+                "marked_read_at": None,
+            }
+        ).eq("id", ingestion_id).execute()
 
     def create_attachment(
         self,

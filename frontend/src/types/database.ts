@@ -47,6 +47,8 @@ export type EmailIngestionStatus =
   | "completed"
   | "failed";
 
+export type EmailMarkReadStatus = "pending" | "completed" | "failed";
+
 export type EmailAttachmentStatus =
   | "pending"
   | "queued"
@@ -218,6 +220,9 @@ export type EmailIngestion = {
   from_email: string;
   subject: string;
   status: EmailIngestionStatus;
+  mark_read_status: EmailMarkReadStatus;
+  mark_read_error: string | null;
+  marked_read_at: string | null;
   attachment_count: number;
   error_message: string | null;
   received_at: string | null;

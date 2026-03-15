@@ -104,7 +104,9 @@ export async function PUT(request: NextRequest, props: RouteParams) {
 
   const { data: currentAccount, error: currentAccountError } = await context.supabase
     .from("email_accounts")
-    .select("id, email_address, provider, subject_filter, location_id, is_active, last_verification_status")
+    .select(
+      "id, email_address, provider, subject_filter, location_id, is_active, last_verification_status, last_error, consecutive_failures"
+    )
     .eq("id", id)
     .eq("org_id", context.orgId)
     .maybeSingle();
@@ -136,6 +138,11 @@ export async function PUT(request: NextRequest, props: RouteParams) {
       },
       { status: 400 }
     );
+  }
+
+  if (updates.is_active === true) {
+    updates.consecutive_failures = 0;
+    updates.last_error = null;
   }
 
   const { data: updated, error: updateError } = await context.supabase
@@ -208,6 +215,16 @@ export async function PUT(request: NextRequest, props: RouteParams) {
         typeof updates.is_active === "boolean"
           ? updates.is_active
           : currentAccount.is_active,
+      previous_consecutive_failures: currentAccount.consecutive_failures,
+      new_consecutive_failures:
+        typeof updates.consecutive_failures === "number"
+          ? updates.consecutive_failures
+          : currentAccount.consecutive_failures,
+      previous_last_error: currentAccount.last_error,
+      new_last_error:
+        typeof updates.last_error === "string" || updates.last_error === null
+          ? updates.last_error
+          : currentAccount.last_error,
       previous_location_id: currentAccount.location_id,
       new_location_id:
         typeof updates.location_id === "string"
