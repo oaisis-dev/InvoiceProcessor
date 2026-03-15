@@ -14,7 +14,6 @@ from src.email_provider_strategy import (
 def _make_settings() -> MagicMock:
     settings = MagicMock()
     settings.email_intake_dedupe_window_hours = 72
-    settings.email_subject_filter = "Invoice Upload"
     settings.email_intake_org_id = "org-legacy"
     settings.email_intake_location_id = "loc-legacy"
     settings.email_user = "legacy@example.com"
@@ -32,7 +31,6 @@ def _make_account(provider: str = "google") -> dict[str, object]:
         "location_id": "loc-001",
         "provider": provider,
         "email_address": "billing@example.com",
-        "subject_filter": "Invoice Upload",
     }
 
 
@@ -57,7 +55,6 @@ class TestEmailProviderRegistry:
         assert runtime.email_client is client
         assert runtime.org_id == "org-001"
         assert runtime.location_id == "loc-001"
-        assert runtime.subject_filter == "Invoice Upload"
         assert runtime.account_id == "acct-001"
         assert runtime.email_address == "billing@example.com"
         assert runtime.dedupe_window_hours == 72
@@ -86,7 +83,6 @@ class TestEmailProviderRegistry:
         assert runtime.email_client is client
         assert runtime.org_id == "org-legacy"
         assert runtime.location_id == "loc-legacy"
-        assert runtime.subject_filter == "Invoice Upload"
         assert runtime.account_id is None
         assert runtime.email_address == "legacy@example.com"
         assert runtime.dedupe_window_hours == 72

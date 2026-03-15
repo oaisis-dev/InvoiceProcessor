@@ -55,6 +55,13 @@ export type EmailAttachmentStatus =
   | "skipped"
   | "failed";
 
+export type EmailSenderRecommendationStatus =
+  | "pending"
+  | "approved"
+  | "dismissed";
+
+export type EmailSenderRecommendationSourceReason = "subject_keyword_match";
+
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
 
 export type EmailAccountVerificationStatus =
@@ -263,6 +270,33 @@ export type EmailAccount = {
   provider_account_id: string | null;
   provider_metadata: Record<string, unknown>;
   disconnected_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailAllowedSender = {
+  id: string;
+  org_id: string;
+  location_id: string | null;
+  created_by: string | null;
+  email_address: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailSenderRecommendation = {
+  id: string;
+  org_id: string;
+  location_id: string;
+  email_account_id: string | null;
+  sender_email: string;
+  sender_name: string | null;
+  sample_subject: string;
+  status: EmailSenderRecommendationStatus;
+  source_reason: EmailSenderRecommendationSourceReason;
+  first_seen_at: string;
+  last_seen_at: string;
+  seen_count: number;
   created_at: string;
   updated_at: string;
 };

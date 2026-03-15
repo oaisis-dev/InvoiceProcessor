@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import base64
 import email.utils
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -63,14 +63,21 @@ class GmailApiEmailClient:
             self._refresh_access_token()
 
     def fetch_invoice_emails(
-        self, subject_filter: str, since_days: int
+        self, subject_keywords: Sequence[str], since_days: int
     ) -> list[InvoiceEmail]:
-        """Fetch emails matching *subject_filter* within a *since_days* window."""
+        """Fetch emails matching discovery keywords within a rolling date window."""
         if self._http is None:
             raise RuntimeError("Not connected — call connect() first")
 
         since_ts = int((datetime.now(UTC) - timedelta(days=since_days)).timestamp())
-        query = f'subject:("{subject_filter}") after:{since_ts}'
+        normalized_keywords = [keyword.strip() for keyword in subject_keywords if keyword.strip()]
+        if normalized_keywords:
+            keyword_query = " OR ".join(
+                f'subject:"{keyword}"' for keyword in normalized_keywords
+            )
+            query = f"({keyword_query}) after:{since_ts}"
+        else:
+            query = f"after:{since_ts}"
         logger.info("Gmail API search: %s", query)
 
         # Paginate through all matching messages

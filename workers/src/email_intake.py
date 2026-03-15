@@ -28,15 +28,26 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from shared.db import SupabaseClientManager
-from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, InvoiceStatus, Source
+from shared.enums import (
+    EmailAttachmentStatus,
+    EmailIngestionStatus,
+    InvoiceStatus,
+    Source,
+)
 from shared.repositories.email_account_repo import EmailAccountRepository
 from shared.repositories.email_ingestion_repo import EmailIngestionRepository
+from shared.repositories.email_sender_repo import EmailSenderRepository
 from shared.repositories.invoice_repo import InvoiceRepository
 
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.pubsub_publisher import PubSubPublisher
 from src.config import Settings, get_settings
 from src.domain.events import PubSubMessage
+from src.email_discovery import (
+    DISCOVERY_SUBJECT_KEYWORDS,
+    matches_discovery_subject,
+    normalize_email_address,
+)
 from src.email_provider_strategy import (
     EmailProviderRegistry,
     GmailEmailProviderStrategy,
@@ -65,6 +76,7 @@ class EmailPollResult:
     attachment_failures: int = 0
     email_failures: int = 0
     mark_read_failures: int = 0
+    recommended_sender_count: int = 0
 
     def merge(self, other: EmailPollResult) -> EmailPollResult:
         return EmailPollResult(
@@ -72,6 +84,7 @@ class EmailPollResult:
             attachment_failures=self.attachment_failures + other.attachment_failures,
             email_failures=self.email_failures + other.email_failures,
             mark_read_failures=self.mark_read_failures + other.mark_read_failures,
+            recommended_sender_count=self.recommended_sender_count + other.recommended_sender_count,
         )
 
     @property
@@ -105,8 +118,10 @@ class EmailIntakeWorker:
         publisher: PubSubPublisher,
         invoice_repo: InvoiceRepository,
         email_repo: EmailIngestionRepository,
+        sender_repo: EmailSenderRepository,
         org_id: str,
         location_id: str,
+        email_account_id: str | None = None,
         dedupe_window_hours: int = 72,
         gcs_bucket_prefix: str = "invoices",
     ) -> None:
@@ -115,46 +130,94 @@ class EmailIntakeWorker:
         self._publisher = publisher
         self._invoice_repo = invoice_repo
         self._email_repo = email_repo
+        self._sender_repo = sender_repo
         self._org_id = org_id
         self._location_id = location_id
+        self._email_account_id = email_account_id
         self._dedupe_window_hours = dedupe_window_hours
         self._gcs_prefix = gcs_bucket_prefix
 
-    async def run(self, subject_filter: str, lookback_days: int) -> EmailPollResult:
+    async def run(self, lookback_days: int) -> EmailPollResult:
         """Execute one polling cycle and return a health-aware result summary."""
+        allowed_senders, allowlist_scope = self._sender_repo.get_effective_allowed_senders(
+            self._org_id, self._location_id
+        )
         logger.info(
-            "Starting email intake (org=%s location=%s filter=%r, lookback=%d days)",
+            "Starting email intake (org=%s location=%s allowlist_scope=%s, lookback=%d days)",
             self._org_id,
             self._location_id,
-            subject_filter,
+            allowlist_scope,
             lookback_days,
         )
 
         self._email_client.connect()
         try:
             emails = self._email_client.fetch_invoice_emails(
-                subject_filter, lookback_days
+                DISCOVERY_SUBJECT_KEYWORDS, lookback_days
             )
             total_result = EmailPollResult()
             for email_msg in emails:
                 total_result = total_result.merge(
-                    await self._process_email(email_msg)
+                    await self._process_email(email_msg, allowed_senders)
                 )
 
             logger.info(
                 "Email intake complete: %d invoices queued "
-                "(%d attachment failures, %d email failures, %d mark-read failures)",
+                "(%d attachment failures, %d email failures, "
+                "%d mark-read failures, %d sender recommendations)",
                 total_result.queued_count,
                 total_result.attachment_failures,
                 total_result.email_failures,
                 total_result.mark_read_failures,
+                total_result.recommended_sender_count,
             )
             return total_result
         finally:
             self._email_client.disconnect()
 
-    async def _process_email(self, email_msg: InvoiceEmail) -> EmailPollResult:
+    async def _process_email(
+        self, email_msg: InvoiceEmail, allowed_senders: set[str]
+    ) -> EmailPollResult:
         """Process a single email and return the outcome summary for it."""
+        normalized_sender = normalize_email_address(email_msg.from_email)
+        matches_discovery = matches_discovery_subject(email_msg.subject)
+
+        if not allowed_senders:
+            if not matches_discovery:
+                logger.debug(
+                    "Skipping email %s because its subject did not match discovery keywords",
+                    email_msg.message_id,
+                )
+                return EmailPollResult()
+            if self._record_sender_recommendation(email_msg, normalized_sender):
+                logger.info(
+                    "Recorded candidate sender %s for discovery-only email %s",
+                    normalized_sender,
+                    email_msg.message_id,
+                )
+                return EmailPollResult(recommended_sender_count=1)
+            return EmailPollResult()
+
+        if normalized_sender not in allowed_senders:
+            if not matches_discovery:
+                logger.debug(
+                    (
+                        "Skipping unapproved sender %s for message %s because "
+                        "the subject did not match discovery keywords"
+                    ),
+                    normalized_sender,
+                    email_msg.message_id,
+                )
+                return EmailPollResult()
+            if self._record_sender_recommendation(email_msg, normalized_sender):
+                logger.info(
+                    "Skipping unapproved sender %s for message %s",
+                    normalized_sender,
+                    email_msg.message_id,
+                )
+                return EmailPollResult(recommended_sender_count=1)
+            return EmailPollResult()
+
         existing_ingestion = self._email_repo.get_ingestion_by_message_id(
             self._org_id, self._location_id, email_msg.message_id
         )
@@ -348,6 +411,20 @@ class EmailIntakeWorker:
 
         return EmailPollResult()
 
+    def _record_sender_recommendation(
+        self, email_msg: InvoiceEmail, normalized_sender: str
+    ) -> bool:
+        recorded = self._sender_repo.upsert_sender_recommendation(
+            org_id=self._org_id,
+            location_id=self._location_id,
+            email_account_id=self._email_account_id,
+            message_id=email_msg.message_id,
+            sender_email=normalized_sender,
+            sender_name=None,
+            sample_subject=email_msg.subject,
+        )
+        return bool(recorded)
+
 
 # ---------------------------------------------------------------------------
 # Multi-account orchestration
@@ -443,6 +520,7 @@ async def _process_account(
         publisher = PubSubPublisher(settings.gcp_project_id, settings.pubsub_topic)
         invoice_repo = InvoiceRepository(db)
         email_repo = EmailIngestionRepository(db)
+        sender_repo = EmailSenderRepository(db)
 
         worker = EmailIntakeWorker(
             email_client=runtime.email_client,
@@ -450,12 +528,14 @@ async def _process_account(
             publisher=publisher,
             invoice_repo=invoice_repo,
             email_repo=email_repo,
+            sender_repo=sender_repo,
             org_id=runtime.org_id,
             location_id=runtime.location_id,
+            email_account_id=runtime.account_id,
             dedupe_window_hours=runtime.dedupe_window_hours,
         )
 
-        result = await worker.run(runtime.subject_filter, settings.email_lookback_days)
+        result = await worker.run(settings.email_lookback_days)
         if runtime.account_id is not None:
             warning_message = result.warning_message()
             if warning_message:
@@ -485,6 +565,7 @@ def _build_legacy_worker(settings: Settings) -> EmailIntakeWorker:
     publisher = PubSubPublisher(settings.gcp_project_id, settings.pubsub_topic)
     invoice_repo = InvoiceRepository(db)
     email_repo = EmailIngestionRepository(db)
+    sender_repo = EmailSenderRepository(db)
 
     return EmailIntakeWorker(
         email_client=runtime.email_client,
@@ -492,8 +573,10 @@ def _build_legacy_worker(settings: Settings) -> EmailIntakeWorker:
         publisher=publisher,
         invoice_repo=invoice_repo,
         email_repo=email_repo,
+        sender_repo=sender_repo,
         org_id=runtime.org_id,
         location_id=runtime.location_id,
+        email_account_id=runtime.account_id,
         dedupe_window_hours=runtime.dedupe_window_hours,
     )
 
@@ -519,10 +602,7 @@ async def main() -> None:
     elif settings.email_user and settings.email_pass:
         logger.info("No DB accounts found - falling back to legacy IMAP mode")
         worker = _build_legacy_worker(settings)
-        result = await worker.run(
-            subject_filter=settings.email_subject_filter,
-            lookback_days=settings.email_lookback_days,
-        )
+        result = await worker.run(settings.email_lookback_days)
         logger.info(
             "Email intake finished (legacy): %d invoices queued",
             result.queued_count,

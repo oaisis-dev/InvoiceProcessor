@@ -17,6 +17,7 @@ import email as email_lib
 import email.utils
 import imaplib
 import smtplib
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from email.header import decode_header
 from email.message import EmailMessage
@@ -54,9 +55,9 @@ class ImapEmailClient:
         logger.info("Connected to mailbox")
 
     def fetch_invoice_emails(
-        self, subject_filter: str, since_days: int
+        self, subject_keywords: Sequence[str], since_days: int
     ) -> list[InvoiceEmail]:
-        """Fetch emails matching subject filter within date window.
+        """Fetch emails matching subject discovery keywords within date window.
 
         Uses IMAP SINCE search (rolling date window) to avoid re-processing
         very old emails while still catching emails the user may have read
@@ -68,12 +69,16 @@ class ImapEmailClient:
         since_date = datetime.now(UTC) - timedelta(days=since_days)
         date_str = since_date.strftime("%d-%b-%Y")
 
-        search_criteria = f'(SUBJECT "{subject_filter}" SINCE {date_str})'
+        search_criteria = f"(SINCE {date_str})"
         logger.info("Searching emails: %s", search_criteria)
 
         _, messages = self._mail.search(None, search_criteria)
         email_ids = messages[0].split() if messages[0] else []
         logger.info("Found %d emails matching criteria", len(email_ids))
+
+        normalized_keywords = [
+            keyword.strip().lower() for keyword in subject_keywords if keyword.strip()
+        ]
 
         results: list[InvoiceEmail] = []
         for email_id in email_ids:
@@ -84,6 +89,11 @@ class ImapEmailClient:
             message_id = msg.get("Message-ID", "")
             from_email = email.utils.parseaddr(msg.get("From", ""))[1]
             subject = msg.get("Subject", "")
+            normalized_subject = subject.strip().lower()
+            if normalized_keywords and not any(
+                keyword in normalized_subject for keyword in normalized_keywords
+            ):
+                continue
 
             attachments = self._extract_pdf_attachments(msg)
 

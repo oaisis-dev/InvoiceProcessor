@@ -6,6 +6,8 @@ import type {
   Location,
   Organization,
   VendorRule,
+  EmailAllowedSender,
+  EmailSenderRecommendation,
 } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -328,6 +330,18 @@ export type EmailAccountPayload = {
     created_at: string;
     updated_at: string;
   }>;
+  sender_policy: {
+    mode: "discovery" | "enforcement";
+    effective_scope: "org" | "location" | "none";
+    discovery_keywords: string[];
+    default_location: {
+      id: string;
+      name: string;
+    };
+    org_allowed_senders: EmailAllowedSender[];
+    location_allowed_senders: EmailAllowedSender[];
+  };
+  recommendations: EmailSenderRecommendation[];
 };
 
 export type OrganizationMemberPayload = {
@@ -433,6 +447,43 @@ export async function deleteEmailAccount(id: string): Promise<void> {
     method: "DELETE",
   });
   await handleResponse<void>(res);
+}
+
+export async function createAllowedSender(data: {
+  scope: "org" | "location";
+  email_address: string;
+}): Promise<{ sender: EmailAllowedSender | null }> {
+  const res = await fetch("/api/settings/email-accounts/allowed-senders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<{ sender: EmailAllowedSender | null }>(res);
+}
+
+export async function deleteAllowedSender(id: string): Promise<void> {
+  const res = await fetch(`/api/settings/email-accounts/allowed-senders/${id}`, {
+    method: "DELETE",
+  });
+  await handleResponse<void>(res);
+}
+
+export async function updateSenderRecommendation(
+  id: string,
+  action: "approve_org" | "approve_location" | "dismiss"
+): Promise<{
+  recommendation: EmailSenderRecommendation | null;
+  sender?: EmailAllowedSender | null;
+}> {
+  const res = await fetch(`/api/settings/email-accounts/recommendations/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  return handleResponse<{
+    recommendation: EmailSenderRecommendation | null;
+    sender?: EmailAllowedSender | null;
+  }>(res);
 }
 
 // ---- Member + invite mutations --------------------------------------------

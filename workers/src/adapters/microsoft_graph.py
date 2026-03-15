@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -46,7 +46,7 @@ class MicrosoftGraphEmailClient:
             self._refresh_access_token()
 
     def fetch_invoice_emails(
-        self, subject_filter: str, since_days: int
+        self, subject_keywords: Sequence[str], since_days: int
     ) -> list[InvoiceEmail]:
         if self._http is None:
             raise RuntimeError("Not connected - call connect() first")
@@ -70,11 +70,16 @@ class MicrosoftGraphEmailClient:
             next_url = payload.get("@odata.nextLink")
             next_params = None
 
-        normalized_filter = subject_filter.strip().lower()
+        normalized_keywords = [
+            keyword.strip().lower() for keyword in subject_keywords if keyword.strip()
+        ]
         results: list[InvoiceEmail] = []
         for message in messages:
             subject = str(message.get("subject", ""))
-            if normalized_filter and normalized_filter not in subject.lower():
+            normalized_subject = subject.strip().lower()
+            if normalized_keywords and not any(
+                keyword in normalized_subject for keyword in normalized_keywords
+            ):
                 continue
 
             invoice_email = self._fetch_message(message)

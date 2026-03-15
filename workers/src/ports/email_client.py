@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -23,7 +24,7 @@ class EmailClient(Protocol):
     def connect(self) -> None: ...
 
     def fetch_invoice_emails(
-        self, subject_filter: str, since_days: int
+        self, subject_keywords: Sequence[str], since_days: int
     ) -> list[InvoiceEmail]: ...
 
     def mark_as_read(self, uid: str) -> bool: ...

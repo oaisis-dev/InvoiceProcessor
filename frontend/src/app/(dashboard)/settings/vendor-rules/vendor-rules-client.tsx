@@ -5,7 +5,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Mail,
   Save,
   X,
   Loader2,
@@ -16,7 +15,6 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
   AlertDialog,
@@ -119,100 +117,6 @@ function formDataToPayload(form: RuleFormData) {
     category_overrides,
     approved_emails: form.approved_emails,
   };
-}
-
-// ---------------------------------------------------------------------------
-// Email tag input component
-// ---------------------------------------------------------------------------
-
-function EmailTagInput({
-  emails,
-  onChange,
-}: {
-  emails: string[];
-  onChange: (emails: string[]) => void;
-}) {
-  const [inputValue, setInputValue] = useState("");
-
-  function addEmail() {
-    const email = inputValue.trim().toLowerCase();
-    if (!email) return;
-
-    // Basic email validation
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      toast.error("Please enter a valid email address");
-      return;
-    }
-
-    if (emails.includes(email)) {
-      toast.error("This email is already added");
-      return;
-    }
-
-    onChange([...emails, email]);
-    setInputValue("");
-  }
-
-  function removeEmail(emailToRemove: string) {
-    onChange(emails.filter((e) => e !== emailToRemove));
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      addEmail();
-    }
-    // Allow backspace to remove last email when input is empty
-    if (e.key === "Backspace" && !inputValue && emails.length > 0) {
-      removeEmail(emails[emails.length - 1]);
-    }
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex gap-2">
-        <Input
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="vendor@example.com"
-          type="email"
-          className="h-9 flex-1 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white px-3 text-sm"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={addEmail}
-          className="h-9 px-3 shrink-0"
-        >
-          <Mail className="size-4" />
-          Add
-        </Button>
-      </div>
-      {emails.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {emails.map((email) => (
-            <Badge
-              key={email}
-              variant="secondary"
-              className="gap-1 pl-2 pr-1 py-0.5 text-xs"
-            >
-              {email}
-              <button
-                type="button"
-                onClick={() => removeEmail(email)}
-                className="ml-0.5 rounded-full p-0.5 hover:bg-black/10 transition-colors"
-                aria-label={`Remove ${email}`}
-              >
-                <X className="size-3" />
-              </button>
-            </Badge>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -411,21 +315,6 @@ function VendorRuleForm({
               className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white px-3 text-sm"
             />
           </div>
-        </div>
-
-        {/* Approved Emails */}
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-sm font-medium text-[var(--text-primary)]">
-            Approved Emails
-          </Label>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Email addresses authorized to send invoices for this vendor. Press
-            Enter to add.
-          </p>
-          <EmailTagInput
-            emails={form.approved_emails}
-            onChange={(emails) => updateField("approved_emails", emails)}
-          />
         </div>
 
         {/* Field Mappings */}
@@ -668,6 +557,9 @@ export function VendorRulesClient({ initialRules }: VendorRulesClientProps) {
           <p className="text-sm text-[var(--text-secondary)] mt-1">
             Configure automatic categorization and account mapping for vendors
           </p>
+          <p className="text-xs text-[var(--text-secondary)] mt-2">
+            Approved sender emails now live under Email Intake settings.
+          </p>
         </div>
         {!formState.open && (
           <Button
@@ -713,7 +605,6 @@ export function VendorRulesClient({ initialRules }: VendorRulesClientProps) {
                 <TableHead className="pl-6">Vendor Pattern</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Account</TableHead>
-                <TableHead>Approved Emails</TableHead>
                 <TableHead className="text-right pr-6">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -728,30 +619,6 @@ export function VendorRulesClient({ initialRules }: VendorRulesClientProps) {
                   </TableCell>
                   <TableCell className="text-[var(--text-secondary)]">
                     {getAccountDisplay(rule)}
-                  </TableCell>
-                  <TableCell>
-                    {rule.approved_emails.length > 0 ? (
-                      <div className="flex flex-wrap gap-1 max-w-xs">
-                        {rule.approved_emails.slice(0, 2).map((email) => (
-                          <Badge
-                            key={email}
-                            variant="secondary"
-                            className="text-xs"
-                          >
-                            {email}
-                          </Badge>
-                        ))}
-                        {rule.approved_emails.length > 2 && (
-                          <Badge variant="outline" className="text-xs">
-                            +{rule.approved_emails.length - 2} more
-                          </Badge>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-[var(--text-secondary)]">
-                        {"\u2014"}
-                      </span>
-                    )}
                   </TableCell>
                   <TableCell className="text-right pr-6">
                     <div className="flex items-center justify-end gap-1">

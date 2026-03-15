@@ -7,10 +7,16 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
+vi.mock("@/lib/default-location", () => ({
+  getDefaultLocationForOrg: vi.fn(),
+}));
+
 import { assertRole, requireAuthContext } from "@/lib/authz";
+import { getDefaultLocationForOrg } from "@/lib/default-location";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
+const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
 
 function createEmailAccountsBuilder() {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -48,14 +54,70 @@ function createEmailAccountsBuilder() {
   return builder;
 }
 
+function createAllowedSendersBuilder() {
+  const builder: Record<string, ReturnType<typeof vi.fn>> = {};
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.or = vi.fn(() => builder);
+  builder.order = vi.fn(async () => ({
+    data: [
+      {
+        id: "sender-org-1",
+        org_id: "org-1",
+        location_id: null,
+        created_by: "user-1",
+        email_address: "billing@vendor.com",
+        created_at: "2026-03-10T10:00:00Z",
+        updated_at: "2026-03-10T10:00:00Z",
+      },
+    ],
+    error: null,
+  }));
+  return builder;
+}
+
+function createRecommendationsBuilder() {
+  const builder: Record<string, ReturnType<typeof vi.fn>> = {};
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn(() => builder);
+  builder.order = vi.fn(async () => ({
+    data: [
+      {
+        id: "rec-1",
+        org_id: "org-1",
+        location_id: "loc-1",
+        email_account_id: "acct-1",
+        sender_email: "ap@vendor.com",
+        sender_name: null,
+        sample_subject: "Invoice #1001",
+        status: "pending",
+        source_reason: "subject_keyword_match",
+        first_seen_at: "2026-03-14T07:50:00Z",
+        last_seen_at: "2026-03-14T08:00:00Z",
+        seen_count: 2,
+        created_at: "2026-03-14T07:50:00Z",
+        updated_at: "2026-03-14T08:00:00Z",
+      },
+    ],
+    error: null,
+  }));
+  return builder;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedAssertRole.mockReturnValue(null);
+  mockedGetDefaultLocationForOrg.mockResolvedValue({
+    id: "loc-1",
+    name: "Main",
+  } as never);
 });
 
 describe("/api/settings/email-accounts", () => {
   it("allows managers to read inbox health", async () => {
     const emailAccounts = createEmailAccountsBuilder();
+    const allowedSenders = createAllowedSendersBuilder();
+    const recommendations = createRecommendationsBuilder();
 
     mockedRequireAuthContext.mockResolvedValue({
       context: {
@@ -64,6 +126,8 @@ describe("/api/settings/email-accounts", () => {
         supabase: {
           from: vi.fn((table: string) => {
             if (table === "email_accounts") return emailAccounts;
+            if (table === "email_allowed_senders") return allowedSenders;
+            if (table === "email_sender_recommendations") return recommendations;
             throw new Error(`Unexpected table ${table}`);
           }),
         },
@@ -88,10 +152,26 @@ describe("/api/settings/email-accounts", () => {
         location: expect.objectContaining({ name: "Main", is_default: true }),
       })
     );
+    expect(body.sender_policy).toEqual(
+      expect.objectContaining({
+        mode: "enforcement",
+        effective_scope: "org",
+        default_location: { id: "loc-1", name: "Main" },
+        org_allowed_senders: [
+          expect.objectContaining({ email_address: "billing@vendor.com" }),
+        ],
+        location_allowed_senders: [],
+      })
+    );
+    expect(body.recommendations).toEqual([
+      expect.objectContaining({ sender_email: "ap@vendor.com" }),
+    ]);
   });
 
   it("returns only the current inbox row", async () => {
     const emailAccounts = createEmailAccountsBuilder();
+    const allowedSenders = createAllowedSendersBuilder();
+    const recommendations = createRecommendationsBuilder();
 
     mockedRequireAuthContext.mockResolvedValue({
       context: {
@@ -100,6 +180,8 @@ describe("/api/settings/email-accounts", () => {
         supabase: {
           from: vi.fn((table: string) => {
             if (table === "email_accounts") return emailAccounts;
+            if (table === "email_allowed_senders") return allowedSenders;
+            if (table === "email_sender_recommendations") return recommendations;
             throw new Error(`Unexpected table ${table}`);
           }),
         },

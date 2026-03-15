@@ -200,7 +200,7 @@ class TestFetchInvoiceEmails:
         client.connect()
 
         with patch.object(client, "_api_get", return_value={}):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert result == []
         client.disconnect()
@@ -218,7 +218,7 @@ class TestFetchInvoiceEmails:
         with patch.object(
             client, "_api_get", side_effect=[list_response, msg_response]
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert len(result) == 1
         assert result[0].message_id == "<test@example.com>"
@@ -245,7 +245,7 @@ class TestFetchInvoiceEmails:
             "_api_get",
             side_effect=[list_response, msg_response, att_response],
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert len(result) == 1
         assert result[0].attachments[0].content == pdf_content
@@ -276,7 +276,7 @@ class TestFetchInvoiceEmails:
         with patch.object(
             client, "_api_get", side_effect=[list_response, msg_response]
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert result == []
         client.disconnect()
@@ -298,7 +298,7 @@ class TestFetchInvoiceEmails:
         with patch.object(
             client, "_api_get", side_effect=[page1, page2, msg_a, msg_b]
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert len(result) == 2
         client.disconnect()
@@ -306,7 +306,7 @@ class TestFetchInvoiceEmails:
     def test_raises_when_not_connected(self) -> None:
         client = _make_client()
         with pytest.raises(RuntimeError, match="Not connected"):
-            client.fetch_invoice_emails("Invoice Upload", 3)
+            client.fetch_invoice_emails(["invoice"], 3)
 
 
 class TestMarkAsRead:
@@ -428,7 +428,7 @@ class TestNestedMultipartAttachments:
         with patch.object(
             client, "_api_get", side_effect=[list_response, msg_response]
         ):
-            result = client.fetch_invoice_emails("Invoice Upload", 3)
+            result = client.fetch_invoice_emails(["invoice"], 3)
 
         assert len(result) == 1
         assert result[0].attachments[0].filename == "deep.pdf"
