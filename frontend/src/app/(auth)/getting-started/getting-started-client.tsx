@@ -227,10 +227,9 @@ export function GettingStartedClient() {
           error instanceof Error ? error.message : "Failed to join workspace."
         );
         setPageStatus("ready");
-        void loadStatus();
       }
     },
-    [loadStatus, router, session]
+    [router, session]
   );
 
   const handleDeclineInvitation = useCallback(
