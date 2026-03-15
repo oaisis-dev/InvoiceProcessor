@@ -4,6 +4,14 @@ Exposes Supabase data access as MCP tools for any agent to consume.
 Uses the shared repository layer from invoice-shared package.
 """
 
+import sys
+
+# Fix double-import when running as `python src/main.py`:
+# Tool modules do `from src.main import mcp` which would create a second
+# module instance if __main__ isn't also registered as src.main.
+if __name__ == "__main__" and "src.main" not in sys.modules:
+    sys.modules["src.main"] = sys.modules["__main__"]
+
 import logging
 
 from fastmcp import FastMCP
