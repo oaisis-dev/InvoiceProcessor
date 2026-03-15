@@ -67,8 +67,8 @@ EXECUTE FUNCTION public.set_updated_at();
 INSERT INTO public.email_allowed_senders (org_id, location_id, created_by, email_address)
 SELECT DISTINCT
   vr.org_id,
-  NULL,
-  NULL,
+  NULL::uuid,
+  NULL::uuid,
   LOWER(BTRIM(email_address))
 FROM public.vendor_rules vr
 CROSS JOIN LATERAL UNNEST(vr.approved_emails) AS email_address
