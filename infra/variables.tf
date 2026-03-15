@@ -133,3 +133,11 @@ variable "app_url" {
   type        = string
   default     = "https://invoice.openoaisis.com"
 }
+
+# --- Chat Agent ---
+
+variable "chat_agent_url" {
+  description = "URL of the Invoice Chat Agent Cloud Run service"
+  type        = string
+  default     = "https://invoice-chat-agent-beta-dxgb6mt2uq-uc.a.run.app"
+}
