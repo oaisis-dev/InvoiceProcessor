@@ -21,6 +21,8 @@ This checklist is explicitly for the following shipped beta features:
 - single workspace inbox attached to the default location
 - Gmail inbox connection, verification, and intake
 - Microsoft / Outlook inbox connection, verification, and intake
+- approved sender discovery and owner-controlled sender approval
+- org-level and location-level sender governance precedence
 - invoice ingestion from the connected workspace inbox
 - audit logging for the above sensitive actions
 
@@ -50,7 +52,7 @@ Use separate browser profiles or incognito sessions so Clerk sessions do not ble
 - [ ] Microsoft OAuth callback is configured for beta.
 - [ ] A dedicated Gmail beta inbox is available.
 - [ ] A dedicated Outlook beta inbox is available.
-- [ ] The latest migrations, including `0024_email_ingestion_ack_state`, are applied.
+- [ ] The latest migrations, including `0024_email_ingestion_ack_state`, `0025_email_sender_allowlists`, and `0026_email_sender_discovery_events`, are applied.
 
 ## 4. Individual Onboarding
 
@@ -209,7 +211,41 @@ Duplicate safety:
 - [ ] Re-send the same invoice email or the same PDF attachment.
 - [ ] Confirm no duplicate invoice is created.
 
-## 11. Worker Recovery Sanity
+## 11. Approved Sender Discovery And Gating
+
+With a connected inbox and no allowed senders configured:
+
+- [ ] Confirm the inbox UI clearly indicates discovery mode.
+- [ ] Send one email from an unknown sender with a subject matching invoice-style keywords such as `invoice`, `bill`, or `receipt`.
+- [ ] Wait for the scheduled worker poll in beta.
+- [ ] Confirm no invoice is created from that email.
+- [ ] Confirm the sender appears as a recommendation in Email Intake settings.
+
+Expected result:
+
+- matching unknown senders are discovered but not processed
+- discovered emails stay unread until the sender is approved
+- discovery does not create invoices by itself
+
+Approve and process flow:
+
+- [ ] Approve the recommended sender at org scope.
+- [ ] Wait for the next scheduled poll.
+- [ ] Confirm the previously unread email is now processed.
+- [ ] Confirm an invoice is created only after sender approval.
+
+Enforcement sanity:
+
+- [ ] Send another email from the approved sender with a non-keyword subject.
+- [ ] Wait for the next scheduled poll.
+- [ ] Confirm the email is still processed because the sender is already approved.
+
+Optional location-override sanity for future-ready validation:
+
+- [ ] If multiple locations are available in beta, add a location-level allowed sender entry.
+- [ ] Confirm that location-level sender rules override the org-level sender rules for that location.
+
+## 12. Worker Recovery Sanity
 
 These checks are safe in beta if the failure state already exists naturally. Do not force failures just to satisfy this section.
 
@@ -221,7 +257,7 @@ Expected result:
 
 - worker-disabled inboxes can recover through the owner action path
 
-## 12. Audit Trail Sanity
+## 13. Audit Trail Sanity
 
 Confirm that audit entries exist for:
 
@@ -238,8 +274,11 @@ Confirm that audit entries exist for:
 - [ ] inbox paused
 - [ ] inbox resumed or re-enabled
 - [ ] inbox disconnected
+- [ ] allowed sender added
+- [ ] sender recommendation approved
+- [ ] sender recommendation dismissed, if tested
 
-## 13. Recommended Beta Execution Order
+## 14. Recommended Beta Execution Order
 
 1. Individual onboarding
 2. Organization onboarding
@@ -247,11 +286,12 @@ Confirm that audit entries exist for:
 4. Owner versus manager permission checks
 5. Gmail connect flow
 6. Seed email and test connection
-7. One invoice ingestion through Gmail
-8. Optional Outlook pass in the same org only if the Gmail inbox is disconnected first
-9. Audit trail sanity check
+7. Approved sender discovery and approval flow
+8. One invoice ingestion through Gmail after sender approval
+9. Optional Outlook pass in the same org only if the Gmail inbox is disconnected first
+10. Audit trail sanity check
 
-## 14. Go / No-Go Notes
+## 15. Go / No-Go Notes
 
 Treat these as beta blockers:
 
@@ -261,10 +301,13 @@ Treat these as beta blockers:
 - owners cannot connect or verify inboxes
 - empty inboxes show as fully healthy
 - a second inbox can be connected without disconnecting the first
+- unknown senders are processed before approval
+- approved senders are still blocked unless their subjects match discovery keywords
+- sender recommendations do not appear for matching unknown senders
 - invoice emails do not create queued invoices
 - audit entries are missing for sensitive actions
 
-## 15. QA Signoff Log
+## 16. QA Signoff Log
 
 | Area | Tester | Date | Result | Notes |
 |---|---|---|---|---|
@@ -273,6 +316,7 @@ Treat these as beta blockers:
 | Invite and join flow |  |  |  |  |
 | Owner and manager boundaries |  |  |  |  |
 | Gmail inbox flow |  |  |  |  |
+| Approved sender discovery and gating |  |  |  |  |
 | Outlook inbox flow |  |  |  |  |
 | Invoice email intake |  |  |  |  |
 | Audit trail sanity |  |  |  |  |
