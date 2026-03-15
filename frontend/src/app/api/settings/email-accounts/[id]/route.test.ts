@@ -30,6 +30,8 @@ const mockedSyncDefaultLocationInboxEmail = vi.mocked(syncDefaultLocationInboxEm
 
 function createEmailAccountBuilder(params: {
   lastVerificationStatus: string;
+  consecutiveFailures?: number;
+  lastError?: string | null;
 }) {
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
   builder.select = vi.fn(() => builder);
@@ -46,6 +48,8 @@ function createEmailAccountBuilder(params: {
         location_id: "loc-default",
         is_active: false,
         last_verification_status: params.lastVerificationStatus,
+        last_error: params.lastError ?? null,
+        consecutive_failures: params.consecutiveFailures ?? 0,
       },
       error: null,
     })
@@ -130,6 +134,8 @@ describe("PUT /api/settings/email-accounts/[id]", () => {
   it("allows activation after verification succeeds", async () => {
     const emailAccounts = createEmailAccountBuilder({
       lastVerificationStatus: "verified",
+      consecutiveFailures: 5,
+      lastError: "Disabled after repeated worker failures",
     });
 
     mockedRequireAuthContext.mockResolvedValue({
@@ -155,6 +161,13 @@ describe("PUT /api/settings/email-accounts/[id]", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(emailAccounts.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        is_active: true,
+        consecutive_failures: 0,
+        last_error: null,
+      })
+    );
     expect(mockedSyncDefaultLocationInboxEmail).toHaveBeenCalledWith(
       expect.anything(),
       "loc-default",
@@ -166,6 +179,10 @@ describe("PUT /api/settings/email-accounts/[id]", () => {
         changes: expect.objectContaining({
           previous_is_active: false,
           new_is_active: true,
+          previous_consecutive_failures: 5,
+          new_consecutive_failures: 0,
+          previous_last_error: "Disabled after repeated worker failures",
+          new_last_error: null,
         }),
       })
     );

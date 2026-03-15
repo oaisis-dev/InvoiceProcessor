@@ -69,7 +69,7 @@ def invoice_repo() -> MagicMock:
 @pytest.fixture
 def email_repo() -> MagicMock:
     repo = MagicMock()
-    repo.message_id_exists = MagicMock(return_value=False)
+    repo.get_ingestion_by_message_id = MagicMock(return_value=None)
     repo.create_ingestion = MagicMock(return_value="ingestion-1")
     repo.create_attachment = MagicMock(return_value="attachment-1")
     return repo
@@ -101,9 +101,9 @@ class TestEmailIntakeWorker:
     ) -> None:
         email_client.fetch_invoice_emails.return_value = []
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 0
+        assert result.queued_count == 0
         email_client.connect.assert_called_once()
         email_client.disconnect.assert_called_once()
 
@@ -119,9 +119,9 @@ class TestEmailIntakeWorker:
     ) -> None:
         email_client.fetch_invoice_emails.return_value = [_make_email()]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 1
+        assert result.queued_count == 1
         # GCS upload called
         storage.upload.assert_called_once()
         args = storage.upload.call_args
@@ -161,9 +161,9 @@ class TestEmailIntakeWorker:
             _make_email(filenames=["inv1.pdf", "inv2.pdf", "inv3.pdf"])
         ]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 3
+        assert result.queued_count == 3
         assert storage.upload.call_count == 3
         assert invoice_repo.insert.call_count == 3
         assert publisher.publish.call_count == 3
@@ -176,16 +176,88 @@ class TestEmailIntakeWorker:
         email_repo: MagicMock,
         storage: MagicMock,
     ) -> None:
-        email_repo.message_id_exists.return_value = True
+        email_repo.get_ingestion_by_message_id.return_value = {
+            "id": "ingestion-1",
+            "status": EmailIngestionStatus.completed.value,
+            "mark_read_status": "completed",
+        }
         email_client.fetch_invoice_emails.return_value = [_make_email()]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 0
-        email_repo.message_id_exists.assert_called_once_with(
+        assert result.queued_count == 0
+        email_repo.get_ingestion_by_message_id.assert_called_once_with(
             "org-001", "loc-001", "<test@example.com>"
         )
         storage.upload.assert_not_called()
+        email_repo.create_ingestion.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_duplicate_mark_read_failure_is_reported_until_recovered(
+        self,
+        worker: EmailIntakeWorker,
+        email_client: MagicMock,
+        email_repo: MagicMock,
+    ) -> None:
+        email_repo.get_ingestion_by_message_id.return_value = {
+            "id": "ingestion-1",
+            "status": EmailIngestionStatus.completed.value,
+            "mark_read_status": "failed",
+        }
+        email_client.fetch_invoice_emails.return_value = [_make_email()]
+        email_client.mark_as_read.return_value = False
+
+        result = await worker.run("Invoice Upload", 3)
+
+        assert result.queued_count == 0
+        assert result.mark_read_failures == 1
+        email_repo.record_mark_read_failure.assert_called_once()
+        email_repo.record_mark_read_success.assert_not_called()
+        email_repo.create_ingestion.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_duplicate_mark_read_failure_can_recover_on_retry(
+        self,
+        worker: EmailIntakeWorker,
+        email_client: MagicMock,
+        email_repo: MagicMock,
+    ) -> None:
+        email_repo.get_ingestion_by_message_id.return_value = {
+            "id": "ingestion-1",
+            "status": EmailIngestionStatus.completed.value,
+            "mark_read_status": "failed",
+        }
+        email_client.fetch_invoice_emails.return_value = [_make_email()]
+        email_client.mark_as_read.return_value = True
+
+        result = await worker.run("Invoice Upload", 3)
+
+        assert result.queued_count == 0
+        assert result.mark_read_failures == 0
+        email_repo.record_mark_read_success.assert_called_once_with("ingestion-1")
+        email_repo.record_mark_read_failure.assert_not_called()
+        email_repo.create_ingestion.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_duplicate_failed_ingestion_keeps_warning_visible(
+        self,
+        worker: EmailIntakeWorker,
+        email_client: MagicMock,
+        email_repo: MagicMock,
+    ) -> None:
+        email_repo.get_ingestion_by_message_id.return_value = {
+            "id": "ingestion-1",
+            "status": EmailIngestionStatus.failed.value,
+            "mark_read_status": "pending",
+        }
+        email_client.fetch_invoice_emails.return_value = [_make_email()]
+
+        result = await worker.run("Invoice Upload", 3)
+
+        assert result.queued_count == 0
+        assert result.email_failures == 1
+        email_repo.record_mark_read_success.assert_not_called()
+        email_repo.record_mark_read_failure.assert_not_called()
         email_repo.create_ingestion.assert_not_called()
 
     @pytest.mark.asyncio
@@ -201,9 +273,9 @@ class TestEmailIntakeWorker:
         invoice_repo.find_recent_by_file_hash.return_value = "inv-existing"
         email_client.fetch_invoice_emails.return_value = [_make_email()]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 0
+        assert result.queued_count == 0
         storage.upload.assert_not_called()
         publisher.publish.assert_not_called()
         invoice_repo.insert.assert_not_called()
@@ -223,9 +295,10 @@ class TestEmailIntakeWorker:
         storage.upload = AsyncMock(side_effect=RuntimeError("GCS down"))
         email_client.fetch_invoice_emails.return_value = [_make_email()]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 0
+        assert result.queued_count == 0
+        assert result.attachment_failures == 1
         invoice_repo.insert.assert_not_called()
         # Attachment marked as failed
         email_repo.update_attachment_status.assert_called_once()
@@ -254,9 +327,10 @@ class TestEmailIntakeWorker:
             _make_email(filenames=["inv1.pdf", "inv2.pdf"])
         ]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 1
+        assert result.queued_count == 1
+        assert result.attachment_failures == 1
         assert invoice_repo.insert.call_count == 1
         assert publisher.publish.call_count == 1
 
@@ -273,11 +347,25 @@ class TestEmailIntakeWorker:
             _make_email(message_id="<b@x.com>", uid="2"),
         ]
 
-        count = await worker.run("Invoice Upload", 3)
+        result = await worker.run("Invoice Upload", 3)
 
-        assert count == 2
+        assert result.queued_count == 2
         assert storage.upload.call_count == 2
         assert publisher.publish.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_mark_as_read_failure_is_reported(
+        self,
+        worker: EmailIntakeWorker,
+        email_client: MagicMock,
+    ) -> None:
+        email_client.fetch_invoice_emails.return_value = [_make_email()]
+        email_client.mark_as_read.return_value = False
+
+        result = await worker.run("Invoice Upload", 3)
+
+        assert result.queued_count == 1
+        assert result.mark_read_failures == 1
 
     @pytest.mark.asyncio
     async def test_disconnect_called_even_on_error(
@@ -333,6 +421,7 @@ def _make_settings_mock() -> MagicMock:
     s.gcp_project_id = "test-project"
     s.pubsub_topic = "invoice-processing"
     s.email_lookback_days = 3
+    s.email_intake_dedupe_window_hours = 72
     return s
 
 
@@ -464,6 +553,57 @@ class TestProcessAccount:
         account_repo.record_failure.assert_not_called()
 
     @pytest.mark.asyncio
+    @patch("src.email_intake.EmailIngestionRepository")
+    @patch("src.email_intake.InvoiceRepository")
+    @patch("src.email_intake.PubSubPublisher")
+    @patch("src.email_intake.GcsFileStorage")
+    @patch("src.email_intake._validate_location_scope")
+    @patch("src.email_intake._build_gmail_client")
+    async def test_partial_processing_records_poll_warning(
+        self,
+        mock_build: MagicMock,
+        mock_validate: MagicMock,
+        mock_gcs: MagicMock,
+        mock_pubsub: MagicMock,
+        mock_invoice_repo_cls: MagicMock,
+        mock_email_repo_cls: MagicMock,
+    ) -> None:
+        mock_email_client = MagicMock()
+        mock_email_client.connect = MagicMock()
+        mock_email_client.disconnect = MagicMock()
+        mock_email_client.fetch_invoice_emails = MagicMock(return_value=[_make_email()])
+        mock_email_client.mark_as_read = MagicMock(return_value=False)
+        mock_build.return_value = mock_email_client
+
+        mock_gcs.return_value = MagicMock(
+            upload=AsyncMock(return_value="invoices/id/invoice.pdf")
+        )
+        mock_pubsub.return_value = MagicMock(publish=AsyncMock(return_value="msg-1"))
+
+        mock_invoice_repo = MagicMock()
+        mock_invoice_repo.find_recent_by_file_hash.return_value = None
+        mock_invoice_repo_cls.return_value = mock_invoice_repo
+
+        mock_email_repo = MagicMock()
+        mock_email_repo.get_ingestion_by_message_id.return_value = None
+        mock_email_repo_cls.return_value = mock_email_repo
+
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 1
+        account_repo.record_poll_warning.assert_called_once()
+        warning_args = account_repo.record_poll_warning.call_args[0]
+        assert warning_args[0] == "acct-001"
+        assert "mark-as-read failure" in warning_args[1]
+        account_repo.update_last_polled.assert_not_called()
+        account_repo.record_failure.assert_not_called()
+
+    @pytest.mark.asyncio
     @patch("src.email_intake.PubSubPublisher")
     @patch("src.email_intake.GcsFileStorage")
     @patch("src.email_intake._validate_location_scope")
@@ -495,6 +635,52 @@ class TestProcessAccount:
         mock_build.assert_called_once_with(settings, account_repo, account)
         mock_validate.assert_called_once_with(db, "org-001", "loc-001")
         account_repo.update_last_polled.assert_called_once_with("acct-001")
+
+    @pytest.mark.asyncio
+    @patch("src.email_intake.EmailIngestionRepository")
+    @patch("src.email_intake.InvoiceRepository")
+    @patch("src.email_intake.PubSubPublisher")
+    @patch("src.email_intake.GcsFileStorage")
+    @patch("src.email_intake._validate_location_scope")
+    @patch("src.email_intake._build_gmail_client")
+    async def test_duplicate_unacked_email_keeps_poll_warning(
+        self,
+        mock_build: MagicMock,
+        mock_validate: MagicMock,
+        mock_gcs: MagicMock,
+        mock_pubsub: MagicMock,
+        mock_invoice_repo_cls: MagicMock,
+        mock_email_repo_cls: MagicMock,
+    ) -> None:
+        mock_email_client = MagicMock()
+        mock_email_client.connect = MagicMock()
+        mock_email_client.disconnect = MagicMock()
+        mock_email_client.fetch_invoice_emails = MagicMock(return_value=[_make_email()])
+        mock_email_client.mark_as_read = MagicMock(return_value=False)
+        mock_build.return_value = mock_email_client
+
+        mock_gcs.return_value = MagicMock()
+        mock_pubsub.return_value = MagicMock()
+        mock_invoice_repo_cls.return_value = MagicMock()
+
+        mock_email_repo = MagicMock()
+        mock_email_repo.get_ingestion_by_message_id.return_value = {
+            "id": "ingestion-1",
+            "status": EmailIngestionStatus.completed.value,
+            "mark_read_status": "failed",
+        }
+        mock_email_repo_cls.return_value = mock_email_repo
+
+        settings = _make_settings_mock()
+        db = MagicMock()
+        account_repo = MagicMock()
+        account = _make_account()
+
+        count = await _process_account(settings, db, account_repo, account)
+
+        assert count == 0
+        account_repo.record_poll_warning.assert_called_once()
+        account_repo.update_last_polled.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_location_id_returns_zero(self) -> None:

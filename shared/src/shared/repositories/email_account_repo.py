@@ -1,8 +1,8 @@
 """Repository for email_accounts table (OAuth-connected email accounts).
 
-Handles CRUD for accounts that the email intake worker polls.  Tokens
-are stored encrypted — this repo reads/writes the ciphertext columns
-directly; encryption/decryption is the caller's responsibility.
+Handles CRUD for accounts that the email intake worker polls. Tokens are stored
+encrypted, and this repo reads or writes the ciphertext columns directly.
+Encryption and decryption are the caller's responsibility.
 """
 
 from __future__ import annotations
@@ -28,11 +28,13 @@ class EmailAccountRepository:
         self._db = db
 
     def get_active_accounts(self) -> list[dict[str, Any]]:
-        """Return all active accounts that haven't hit the failure limit."""
+        """Return verified, active accounts that the worker is allowed to poll."""
         response = (
             self._db.client.table(TABLE)
             .select("*")
             .eq("is_active", True)
+            .eq("last_verification_status", "verified")
+            .is_("disconnected_at", "null")
             .lt("consecutive_failures", MAX_CONSECUTIVE_FAILURES)
             .execute()
         )
@@ -47,24 +49,38 @@ class EmailAccountRepository:
         token_expires_at: str,
     ) -> None:
         """Persist refreshed OAuth tokens (already encrypted by the caller)."""
+        timestamp = datetime.now(UTC).isoformat()
         data: dict[str, Any] = {
             "access_token_encrypted": access_token_encrypted,
             "refresh_token_encrypted": refresh_token_encrypted,
             "token_expires_at": token_expires_at,
-            "updated_at": datetime.now(UTC).isoformat(),
+            "updated_at": timestamp,
         }
         self._db.client.table(TABLE).update(data).eq("id", account_id).execute()
         logger.info("Updated tokens for email account %s", account_id)
 
     def update_last_polled(self, account_id: str) -> None:
-        """Record a successful poll — resets failures and updates timestamp."""
+        """Record a healthy poll and clear any transient worker warning state."""
+        timestamp = datetime.now(UTC).isoformat()
         data: dict[str, Any] = {
-            "last_polled_at": datetime.now(UTC).isoformat(),
+            "last_polled_at": timestamp,
             "last_error": None,
             "consecutive_failures": 0,
-            "updated_at": datetime.now(UTC).isoformat(),
+            "updated_at": timestamp,
         }
         self._db.client.table(TABLE).update(data).eq("id", account_id).execute()
+
+    def record_poll_warning(self, account_id: str, warning: str) -> None:
+        """Persist a non-fatal worker warning without disabling the inbox."""
+        timestamp = datetime.now(UTC).isoformat()
+        data: dict[str, Any] = {
+            "last_polled_at": timestamp,
+            "last_error": warning[:500],
+            "consecutive_failures": 0,
+            "updated_at": timestamp,
+        }
+        self._db.client.table(TABLE).update(data).eq("id", account_id).execute()
+        logger.warning("Recorded worker warning for email account %s: %s", account_id, warning)
 
     def record_failure(self, account_id: str, error: str) -> None:
         """Increment the failure counter and auto-deactivate if over the limit."""
@@ -81,10 +97,11 @@ class EmailAccountRepository:
             current = int(row.get("consecutive_failures", 0))
 
         new_count = current + 1
+        timestamp = datetime.now(UTC).isoformat()
         data: dict[str, Any] = {
             "consecutive_failures": new_count,
             "last_error": error[:500],
-            "updated_at": datetime.now(UTC).isoformat(),
+            "updated_at": timestamp,
         }
 
         if new_count >= MAX_CONSECUTIVE_FAILURES:

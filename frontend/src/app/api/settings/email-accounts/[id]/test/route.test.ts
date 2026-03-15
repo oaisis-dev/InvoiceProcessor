@@ -72,6 +72,8 @@ function createEmailAccountBuilder() {
       token_expires_at: "2026-03-14T07:00:00Z",
       is_active: true,
       last_verification_status: "verified",
+      last_error: null,
+      consecutive_failures: 0,
       provider_account_id: "google-user-1",
       provider_metadata: {},
     },
@@ -248,6 +250,8 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
         token_expires_at: "2026-03-14T07:00:00Z",
         is_active: false,
         last_verification_status: "failed",
+        last_error: "Disabled after repeated worker failures",
+        consecutive_failures: 5,
         provider_account_id: "google-user-1",
         provider_metadata: {},
       },
@@ -270,6 +274,8 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
       expect.objectContaining({
         is_active: true,
         last_verification_status: "verified",
+        consecutive_failures: 0,
+        last_error: null,
       })
     );
     expect(mockedWriteAuditLog).toHaveBeenCalledWith(
@@ -279,6 +285,10 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
           new_verification_status: "verified",
           previous_is_active: false,
           new_is_active: true,
+          previous_consecutive_failures: 5,
+          new_consecutive_failures: 0,
+          previous_last_error: "Disabled after repeated worker failures",
+          new_last_error: null,
         }),
       })
     );

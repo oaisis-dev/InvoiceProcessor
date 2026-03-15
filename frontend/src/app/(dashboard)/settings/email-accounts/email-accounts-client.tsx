@@ -40,20 +40,14 @@ import {
   type EmailAccountPayload,
   updateEmailAccount,
 } from "@/lib/api-client";
+import {
+  EMAIL_PROVIDER_META,
+  EMAIL_PROVIDER_OPTIONS,
+  isEmailAccountProvider,
+} from "@/lib/email-provider-catalog";
 import type { EmailAccountProvider, UserRole } from "@/types/database";
 
 type EmailAccountRow = EmailAccountPayload["accounts"][0];
-
-const PROVIDER_META: Record<string, { label: string; badgeClassName: string }> = {
-  google: {
-    label: "Gmail",
-    badgeClassName: "bg-red-100 text-red-700",
-  },
-  microsoft: {
-    label: "Outlook",
-    badgeClassName: "bg-blue-100 text-blue-700",
-  },
-};
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: "You denied access to the email account.",
@@ -231,28 +225,26 @@ function EmptyInboxState({
 
         <div className="flex flex-col gap-2">
           {isOwner ? (
-            <>
+            EMAIL_PROVIDER_OPTIONS.map((provider, index) => (
               <Button
-                onClick={() => onConnect("google")}
+                key={provider.provider}
+                variant={index === 0 ? "default" : "outline"}
+                onClick={() => onConnect(provider.provider)}
                 disabled={connecting}
-                className="h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
+                className={
+                  index === 0
+                    ? "h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
+                    : "h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)] cursor-pointer"
+                }
               >
-                {connecting ? (
+                {connecting && index === 0 ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Mail className="size-4" />
                 )}
-                {connecting ? "Redirecting..." : "Connect Gmail"}
+                {connecting ? "Redirecting..." : provider.connectLabel}
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => onConnect("microsoft")}
-                disabled={connecting}
-                className="h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)] cursor-pointer"
-              >
-                {connecting ? "Redirecting..." : "Connect Outlook"}
-              </Button>
-            </>
+            ))
           ) : (
             <div className="rounded-[var(--radius-md)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Ask an owner to connect the workspace inbox before email uploads can begin.
@@ -279,18 +271,23 @@ function InboxCard({
   const [isEditingFilter, setIsEditingFilter] = useState(false);
   const [subjectFilter, setSubjectFilter] = useState(account.subject_filter);
 
-  const providerMeta = PROVIDER_META[account.provider] ?? {
-    label: account.provider,
-    badgeClassName: "bg-gray-100 text-gray-700",
-  };
+  const providerMeta = isEmailAccountProvider(account.provider)
+    ? EMAIL_PROVIDER_META[account.provider]
+    : {
+        label: account.provider,
+        connectLabel: `Connect ${account.provider}`,
+        badgeClassName: "bg-gray-100 text-gray-700",
+      };
 
   const handleToggleActive = useCallback(() => {
+    const nextActionLabel = isWorkerDisabled(account) ? "re-enabled" : "resumed";
+
     startTransition(async () => {
       try {
         await updateEmailAccount(account.id, {
           is_active: !account.is_active,
         });
-        toast.success(account.is_active ? "Inbox paused." : "Inbox resumed.");
+        toast.success(account.is_active ? "Inbox paused." : `Inbox ${nextActionLabel}.`);
         onUpdated();
       } catch (error) {
         toast.error(
@@ -298,7 +295,7 @@ function InboxCard({
         );
       }
     });
-  }, [account.id, account.is_active, onUpdated]);
+  }, [account, onUpdated]);
 
   const handleSaveFilter = useCallback(() => {
     const trimmed = subjectFilter.trim();
@@ -412,7 +409,11 @@ function InboxCard({
                   ) : (
                     <Power className="size-3.5" />
                   )}
-                  {account.is_active ? "Pause" : "Resume"}
+                  {account.is_active
+                    ? "Pause"
+                    : isWorkerDisabled(account)
+                      ? "Re-enable"
+                      : "Resume"}
                 </Button>
 
                 <AlertDialog>
@@ -579,6 +580,15 @@ function InfoField({
 }
 
 function ConnectionStatusBadge({ account }: { account: EmailAccountRow }) {
+  if (isWorkerDisabled(account)) {
+    return (
+      <Badge variant="outline" className="border-red-200 text-[10px] text-red-700">
+        <AlertCircle className="size-2.5" />
+        Worker disabled
+      </Badge>
+    );
+  }
+
   if (!account.is_active) {
     return (
       <Badge variant="outline" className="border-amber-200 text-[10px] text-amber-700">
@@ -677,7 +687,15 @@ function formatTimestamp(value: string | null) {
   return new Date(value).toLocaleString();
 }
 
+function isWorkerDisabled(account: EmailAccountRow) {
+  return !account.is_active && account.consecutive_failures >= 5 && Boolean(account.last_error);
+}
+
 function describeHealth(account: EmailAccountRow) {
+  if (isWorkerDisabled(account)) {
+    return "Disabled after repeated worker failures";
+  }
+
   if (!account.is_active) {
     return "Paused by owner";
   }

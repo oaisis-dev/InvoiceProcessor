@@ -80,6 +80,9 @@ class EmailIngestion:
     from_email: str
     subject: str
     status: str
+    mark_read_status: str = "pending"
+    mark_read_error: str | None = None
+    marked_read_at: datetime | None = None
     attachment_count: int = 0
     error_message: str | None = None
     received_at: datetime | None = None

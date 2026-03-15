@@ -28,6 +28,8 @@ type EmailAccountRow = {
   token_expires_at: string | null;
   is_active: boolean;
   last_verification_status: string;
+  last_error: string | null;
+  consecutive_failures: number;
   provider_account_id: string | null;
   provider_metadata: Record<string, unknown>;
 };
@@ -59,7 +61,7 @@ export async function POST(_request: Request, props: RouteParams) {
   const { data: account, error: accountError } = await adminSupabase
     .from("email_accounts")
     .select(
-      "id, org_id, location_id, provider, email_address, access_token_encrypted, refresh_token_encrypted, token_expires_at, is_active, last_verification_status, provider_account_id, provider_metadata"
+      "id, org_id, location_id, provider, email_address, access_token_encrypted, refresh_token_encrypted, token_expires_at, is_active, last_verification_status, last_error, consecutive_failures, provider_account_id, provider_metadata"
     )
     .eq("id", id)
     .eq("org_id", context.orgId)
@@ -166,6 +168,11 @@ export async function POST(_request: Request, props: RouteParams) {
     updated_at: verifiedAt,
   };
 
+  if (nextIsActive && !account.is_active) {
+    updates.consecutive_failures = 0;
+    updates.last_error = null;
+  }
+
   const { data: updatedAccount, error: updateError } = await adminSupabase
     .from("email_accounts")
     .update(updates)
@@ -223,6 +230,16 @@ export async function POST(_request: Request, props: RouteParams) {
       new_verification_status: updatedAccount.last_verification_status,
       previous_is_active: account.is_active,
       new_is_active: updatedAccount.is_active,
+      previous_consecutive_failures: account.consecutive_failures,
+      new_consecutive_failures:
+        typeof updatedAccount.consecutive_failures === "number"
+          ? updatedAccount.consecutive_failures
+          : account.consecutive_failures,
+      previous_last_error: account.last_error,
+      new_last_error:
+        typeof updatedAccount.last_error === "string" || updatedAccount.last_error === null
+          ? updatedAccount.last_error
+          : account.last_error,
     },
   });
 

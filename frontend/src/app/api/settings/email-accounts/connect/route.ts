@@ -4,8 +4,8 @@ import { getDefaultLocationForOrg } from "@/lib/default-location";
 import {
   buildProviderAuthorizationUrl,
   createEmailOAuthState,
-  type EmailProvider,
   getEmailProviderConfig,
+  resolveEmailProvider,
 } from "@/lib/email-providers";
 
 /**
@@ -22,10 +22,10 @@ export async function POST(request: NextRequest) {
   if (roleError) return roleError;
 
   const { searchParams } = new URL(request.url);
-  const provider = searchParams.get("provider") as EmailProvider | null;
+  const provider = resolveEmailProvider(searchParams.get("provider"));
   const locationId = searchParams.get("location_id") || null;
 
-  if (provider !== "google" && provider !== "microsoft") {
+  if (!provider) {
     return NextResponse.json(
       { error: { message: "Provider must be either 'google' or 'microsoft'" } },
       { status: 400 }
