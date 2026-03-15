@@ -46,7 +46,7 @@ export function ChatPanel({ messages, isLoading, onSend, onReset, onNavigate }: 
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[var(--bg-card-border)] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-[var(--bg-card-border)] py-3 pl-4 pr-12">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-[var(--primary)]" />
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
