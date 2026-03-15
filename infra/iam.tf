@@ -94,6 +94,27 @@ resource "google_service_account_iam_member" "deployer_act_as_frontend" {
   member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
 }
 
+# --- Admin dashboard service account ---
+
+resource "google_service_account" "admin" {
+  account_id   = "invoice-admin"
+  display_name = "Invoice Admin Dashboard"
+  description  = "Service account for platform admin dashboard on Cloud Run"
+}
+
+resource "google_project_iam_member" "admin_secrets" {
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.admin.email}"
+}
+
+resource "google_service_account_iam_member" "deployer_act_as_admin" {
+  count              = var.github_repo != "" ? 1 : 0
+  service_account_id = google_service_account.admin.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   count                     = var.github_repo != "" ? 1 : 0
   provider                  = google-beta
