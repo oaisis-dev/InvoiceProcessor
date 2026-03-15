@@ -1,0 +1,90 @@
+name: Deploy Admin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "admin/**"
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_CLERK_DOMAIN: ${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }}
+
+  deploy:
+    name: Build & Deploy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build admin image
+        working-directory: admin
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }} \
+            -t ${{ env.REGISTRY }}/invoice-admin:${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-admin:latest \
+            .
+
+      - name: Push admin image
+        run: docker push ${{ env.REGISTRY }}/invoice-admin --all-tags
+
+      - name: Deploy admin to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: invoice-admin
+          image: ${{ env.REGISTRY }}/invoice-admin:${{ github.sha }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=invoice-admin@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
