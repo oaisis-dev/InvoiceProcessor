@@ -127,6 +127,12 @@ resource "google_cloud_run_v2_service" "frontend" {
         value = var.app_url
       }
 
+      # Chat Agent
+      env {
+        name  = "CHAT_AGENT_URL"
+        value = var.chat_agent_url
+      }
+
       # Email OAuth — secrets from Secret Manager
       env {
         name = "GOOGLE_OAUTH_CLIENT_ID"

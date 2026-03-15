@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ChatWidget } from "@/components/chat/chat-widget";
 
 export default async function DashboardLayout({
   children,
@@ -57,6 +58,7 @@ export default async function DashboardLayout({
           <PageTransition>{children}</PageTransition>
         </div>
       </main>
+      <ChatWidget />
     </SidebarProvider>
   );
 }
