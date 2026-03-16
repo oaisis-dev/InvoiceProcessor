@@ -121,6 +121,34 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
 
+      # Billing / Stripe
+      env {
+        name  = "PAYMENT_PROVIDER"
+        value = var.payment_provider
+      }
+      env {
+        name  = "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"
+        value = var.stripe_publishable_key
+      }
+      env {
+        name = "STRIPE_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["stripe-secret-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "STRIPE_WEBHOOK_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["stripe-webhook-secret"].secret_id
+            version = "latest"
+          }
+        }
+      }
+
       # Email OAuth — plain env var
       env {
         name  = "NEXT_PUBLIC_APP_URL"

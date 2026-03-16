@@ -134,6 +134,34 @@ variable "app_url" {
   default     = "https://invoice.openoaisis.com"
 }
 
+# --- Billing / Stripe ---
+
+variable "stripe_secret_key" {
+  description = "Stripe secret key for server-side API calls"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "stripe_webhook_secret" {
+  description = "Stripe webhook signing secret"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "stripe_publishable_key" {
+  description = "Stripe publishable key (NEXT_PUBLIC, embedded in client JS)"
+  type        = string
+  default     = ""
+}
+
+variable "payment_provider" {
+  description = "Payment provider name (stripe, paddle, etc.)"
+  type        = string
+  default     = "stripe"
+}
+
 # --- Chat Agent ---
 
 variable "chat_agent_url" {

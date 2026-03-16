@@ -1,4 +1,4 @@
-import { Building2, Users, FileText, TrendingUp } from "lucide-react";
+import { Building2, Users, FileText, TrendingUp, CreditCard, MessageSquare } from "lucide-react";
 import { getPlatformStats } from "@/lib/queries/stats";
 import { StatCard } from "@/components/stat-card";
 
@@ -37,6 +37,20 @@ export default async function DashboardPage() {
           value={stats.invoices_this_week}
           icon={TrendingUp}
         />
+        {stats.paid_orgs !== undefined && (
+          <StatCard
+            title="Paid Organizations"
+            value={stats.paid_orgs}
+            icon={CreditCard}
+          />
+        )}
+        {stats.pending_contact_requests !== undefined && (
+          <StatCard
+            title="Pending Contact Requests"
+            value={stats.pending_contact_requests}
+            icon={MessageSquare}
+          />
+        )}
       </div>
     </div>
   );

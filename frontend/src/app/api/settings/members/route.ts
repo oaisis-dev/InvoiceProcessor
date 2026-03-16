@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, forbiddenResponse, requireAuthContext } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import {
+  getSubscriptionUsage,
+  canInviteUsers,
+} from "@/lib/billing/enforcement";
 import {
   createOrRefreshInvitation,
   listOrganizationMembers,
@@ -97,6 +101,17 @@ export async function POST(request: NextRequest) {
       },
       { status: 400 }
     );
+  }
+
+  // Subscription enforcement: workspace type + user limit
+  const usage = await getSubscriptionUsage(context.supabase, context.orgId);
+  const inviteCheck = canInviteUsers(usage);
+  if (!inviteCheck.allowed) {
+    const code =
+      usage.workspaceType === "individual"
+        ? "INDIVIDUAL_WORKSPACE"
+        : "USER_LIMIT_REACHED";
+    return forbiddenResponse(code, inviteCheck.reason ?? "Cannot invite users");
   }
 
   try {

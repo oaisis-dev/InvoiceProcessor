@@ -622,8 +622,10 @@ class TestProcessAccount:
     @patch("src.email_intake.GcsFileStorage")
     @patch("src.email_intake._validate_location_scope")
     @patch("src.email_intake._build_gmail_client")
+    @patch("src.email_intake.EmailIntakeWorker._check_subscription_limit", return_value=True)
     async def test_partial_processing_records_poll_warning(
         self,
+        _mock_sub_check: MagicMock,
         mock_build: MagicMock,
         mock_validate: MagicMock,
         mock_gcs: MagicMock,

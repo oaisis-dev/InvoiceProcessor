@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getOrganizationById } from "@/lib/queries/organizations";
+import { requirePlatformAdmin, hasPermission } from "@/lib/authz";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -10,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate, formatCurrency } from "@/lib/format";
+import { SubscriptionSection } from "./subscription-section";
 
 export default async function OrganizationDetailPage({
   params,
@@ -17,6 +19,8 @@ export default async function OrganizationDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const ctx = await requirePlatformAdmin();
+  const canManageBilling = hasPermission(ctx, "manage_billing");
 
   let orgData;
   try {
@@ -55,6 +59,9 @@ export default async function OrganizationDetailPage({
           Created {formatDate(organization.created_at)}
         </p>
       </div>
+
+      {/* Subscription */}
+      <SubscriptionSection orgId={id} canManage={canManageBilling} />
 
       {/* Members */}
       <section>

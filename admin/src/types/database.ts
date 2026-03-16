@@ -54,6 +54,12 @@ export type EmailAccountVerificationStatus =
   | "verified"
   | "failed";
 
+export type SubscriptionTier = "free" | "pro" | "enterprise" | (string & {});
+
+export type SubscriptionStatus = "active" | "past_due" | "canceled";
+
+export type PaymentProviderType = "stripe";
+
 // ---- Row types ------------------------------------------------------------
 
 export type Organization = {
@@ -63,6 +69,14 @@ export type Organization = {
   workspace_type: WorkspaceType;
   logo_url: string | null;
   settings: Record<string, unknown>;
+  plan_id: string | null;
+  payment_customer_id: string | null;
+  payment_subscription_id: string | null;
+  payment_provider: PaymentProviderType | null;
+  subscription_status: SubscriptionStatus;
+  grace_period_end: string | null;
+  monthly_invoice_limit: number;
+  max_users: number;
   created_at: string;
   updated_at: string;
 };
@@ -211,4 +225,45 @@ export type PlatformStats = {
   total_users: number;
   total_invoices: number;
   invoices_this_week: number;
+  paid_orgs?: number;
+  pending_contact_requests?: number;
+};
+
+// ---- Subscription / billing types -----------------------------------------
+
+export type SubscriptionPlan = {
+  id: string;
+  workspace_type: WorkspaceType;
+  tier: SubscriptionTier;
+  display_name: string;
+  monthly_invoice_limit: number;
+  max_users: number;
+  price_cents: number;
+  payment_price_id: string | null;
+  features: string[];
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ContactRequest = {
+  id: string;
+  org_id: string | null;
+  name: string;
+  email: string;
+  message: string | null;
+  status: "pending" | "contacted" | "resolved";
+  created_at: string;
+};
+
+export type SubscriptionUsage = {
+  monthly_invoice_count: number;
+  active_user_count: number;
+  monthly_invoice_limit: number;
+  max_users: number;
+  workspace_type: string;
+  plan_id: string | null;
+  subscription_status: string;
+  grace_period_end: string | null;
 };
