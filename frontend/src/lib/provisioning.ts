@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkspaceType } from "@/types/database";
+import { getFreePlan } from "@/lib/billing/config";
 
 type ProvisionParams = {
   email: string;
@@ -167,12 +168,18 @@ export async function configureProvisionedWorkspace(
   const normalizedName = normalizeWorkspaceName(params.workspaceName);
   const slug = await buildUniqueWorkspaceSlug(supabase, normalizedName);
 
+  // Look up the default free plan for this workspace type
+  const freePlan = await getFreePlan(supabase, params.workspaceType);
+
   const { error } = await supabase
     .from("organizations")
     .update({
       name: normalizedName,
       slug,
       workspace_type: params.workspaceType,
+      plan_id: freePlan.id,
+      monthly_invoice_limit: freePlan.monthly_invoice_limit,
+      max_users: freePlan.max_users,
     })
     .eq("id", params.orgId);
 

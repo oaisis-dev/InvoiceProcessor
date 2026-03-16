@@ -6,6 +6,7 @@ import { DashboardHeader } from "@/components/dashboard-header";
 import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ChatWidget } from "@/components/chat/chat-widget";
+import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 
 export default async function DashboardLayout({
   children,
@@ -55,7 +56,9 @@ export default async function DashboardLayout({
           tabIndex={-1}
           className="flex-1 bg-[var(--bg-page)] p-4 focus:outline-none sm:p-6 lg:p-8"
         >
-          <PageTransition>{children}</PageTransition>
+          <SubscriptionProvider>
+            <PageTransition>{children}</PageTransition>
+          </SubscriptionProvider>
         </div>
       </main>
       <ChatWidget />

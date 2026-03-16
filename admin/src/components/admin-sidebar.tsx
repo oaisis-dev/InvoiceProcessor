@@ -11,6 +11,8 @@ import {
   PanelLeftClose,
   Shield,
   UserCog,
+  CreditCard,
+  MessageSquare,
 } from "lucide-react";
 import {
   Sidebar,
@@ -37,6 +39,8 @@ const navItems: NavItem[] = [
   { title: "Organizations", href: "/organizations", icon: Building2 },
   { title: "Users", href: "/users", icon: Users },
   { title: "Admins", href: "/admins", icon: UserCog },
+  { title: "Subscription Plans", href: "/subscription-plans", icon: CreditCard },
+  { title: "Contact Requests", href: "/contact-requests", icon: MessageSquare },
   { title: "Audit Logs", href: "/audit-logs", icon: ScrollText },
   { title: "System", href: "/system", icon: Cog },
 ];

@@ -7,6 +7,10 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import {
+  getSubscriptionUsage,
+  canUploadInvoices,
+} from "@/lib/billing/enforcement";
 import { uploadToGcs } from "@/lib/gcp/storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
@@ -36,6 +40,19 @@ export async function POST(request: NextRequest) {
     return authResult.error;
   }
   const { context } = authResult;
+
+  // ---------- Subscription enforcement -----------
+  const usage = await getSubscriptionUsage(
+    context.supabase,
+    context.orgId
+  );
+  const uploadCheck = canUploadInvoices(usage);
+  if (!uploadCheck.allowed) {
+    return forbiddenResponse(
+      "SUBSCRIPTION_LIMIT_REACHED",
+      uploadCheck.reason ?? "Upload limit reached"
+    );
+  }
 
   // ---------- Parse multipart form data -----------
   let formData: FormData;

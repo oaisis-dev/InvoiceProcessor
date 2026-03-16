@@ -124,6 +124,7 @@ class EmailIntakeWorker:
         email_account_id: str | None = None,
         dedupe_window_hours: int = 72,
         gcs_bucket_prefix: str = "invoices",
+        db: SupabaseClientManager | None = None,
     ) -> None:
         self._email_client = email_client
         self._storage = storage
@@ -136,6 +137,32 @@ class EmailIntakeWorker:
         self._email_account_id = email_account_id
         self._dedupe_window_hours = dedupe_window_hours
         self._gcs_prefix = gcs_bucket_prefix
+        self._db = db
+
+    def _check_subscription_limit(self) -> bool:
+        """Return True if the org can still upload invoices, False if limit reached."""
+        if self._db is None:
+            return True  # No DB reference — skip check (backwards compat)
+        try:
+            result = self._db.client.rpc(
+                "get_subscription_usage", {"p_org_id": self._org_id}
+            ).execute()
+            rows = result.data
+            if not rows:
+                return True
+            row = rows[0] if isinstance(rows, list) else rows
+            monthly_count = int(row.get("monthly_invoice_count", 0))
+            monthly_limit = int(row.get("monthly_invoice_limit", 9999))
+            status = row.get("subscription_status", "active")
+            grace_end = row.get("grace_period_end")
+            # Soft-blocked: past_due and grace period expired
+            if status == "past_due" and grace_end:
+                if datetime.fromisoformat(grace_end.replace("Z", "+00:00")) <= datetime.now(UTC):
+                    return False
+            return monthly_count < monthly_limit
+        except Exception as exc:
+            logger.warning("Subscription check failed (allowing upload): %s", exc)
+            return True
 
     async def run(self, lookback_days: int) -> EmailPollResult:
         """Execute one polling cycle and return a health-aware result summary."""
@@ -278,6 +305,20 @@ class EmailIntakeWorker:
                                 "Skipped duplicate upload by file hash "
                                 f"(existing invoice {duplicate_invoice_id})"
                             ),
+                        )
+                        continue
+
+                    # Subscription limit check
+                    if not self._check_subscription_limit():
+                        logger.warning(
+                            "Subscription limit reached for org %s — skipping %s",
+                            self._org_id,
+                            attachment.filename,
+                        )
+                        self._email_repo.update_attachment_status(
+                            attachment_id=attachment_id,
+                            status=EmailAttachmentStatus.skipped,
+                            error_message="subscription_limit_reached",
                         )
                         continue
 
@@ -533,6 +574,7 @@ async def _process_account(
             location_id=runtime.location_id,
             email_account_id=runtime.account_id,
             dedupe_window_hours=runtime.dedupe_window_hours,
+            db=db,
         )
 
         result = await worker.run(settings.email_lookback_days)
