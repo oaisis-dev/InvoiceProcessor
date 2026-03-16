@@ -54,6 +54,10 @@ Use these statuses consistently across API, UI, and DB fields.
 
 ## Commands (Reference)
 
+**Pre-commit (all codebases):**
+- Full: `bash scripts/verify-all.sh` (lint + types + tests + build for frontend, admin, workers)
+- Quick: `bash scripts/verify-all.sh --quick` (skips frontend build — faster, still catches real issues)
+
 Workers (from `workers/` and `.github/workflows/ci.yml`); **working directory: `workers/`**:
 - Lint: `ruff check src/ tests/`
 - Type check: `mypy src/`
@@ -63,7 +67,12 @@ Frontend (from `frontend/package.json` and CI); **working directory: `frontend/`
 - Dev: `npm run dev`
 - Lint: `npm run lint`
 - Type check: `npx tsc --noEmit`
+- Tests: `npx vitest run`
 - Build: `npm run build`
+
+Admin (**working directory: `admin/`**):
+- Lint: `npm run lint`
+- Type check: `npx tsc --noEmit`
 
 ## Style and Conventions
 
