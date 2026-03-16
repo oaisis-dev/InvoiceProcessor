@@ -14,10 +14,7 @@ export default async function SystemPage() {
 
   const envInfo = [
     { label: "Node Environment", value: process.env.NODE_ENV ?? "unknown" },
-    {
-      label: "Clerk Domain",
-      value: process.env.NEXT_PUBLIC_CLERK_DOMAIN ?? "not set",
-    },
+    { label: "Auth", value: "Google OAuth" },
     { label: "Supabase URL", value: process.env.SUPABASE_URL ? "configured" : "not set" },
   ];
 

@@ -15,6 +15,8 @@ locals {
     "google-oauth-client-id"     = var.google_oauth_client_id
     "google-oauth-client-secret" = var.google_oauth_client_secret
     "email-token-encryption-key" = var.email_token_encryption_key
+    # Admin Dashboard
+    "admin-auth-secret"      = var.admin_auth_secret
     # Billing / Stripe
     "stripe-secret-key"      = var.stripe_secret_key
     "stripe-webhook-secret"  = var.stripe_webhook_secret

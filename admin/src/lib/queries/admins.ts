@@ -15,7 +15,6 @@ export async function getPlatformAdmins(): Promise<PlatformAdmin[]> {
 }
 
 export async function createPlatformAdmin(admin: {
-  clerk_user_id: string;
   email: string;
   display_name: string | null;
   permissions: PlatformAdminPermission[];

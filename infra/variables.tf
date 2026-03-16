@@ -162,6 +162,21 @@ variable "payment_provider" {
   default     = "stripe"
 }
 
+# --- Admin Dashboard ---
+
+variable "google_oauth_admin_client_id" {
+  description = "Google OAuth Client ID for admin dashboard login"
+  type        = string
+  default     = ""
+}
+
+variable "admin_auth_secret" {
+  description = "JWT signing secret for admin dashboard sessions (base64, 256-bit)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 # --- Chat Agent ---
 
 variable "chat_agent_url" {

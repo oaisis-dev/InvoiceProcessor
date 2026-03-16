@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { getSessionFromCookies } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/admin-sidebar";
@@ -12,16 +12,16 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { userId } = await auth();
-  if (!userId) {
-    redirect("/sign-in");
+  const session = await getSessionFromCookies();
+  if (!session) {
+    redirect("/login");
   }
 
   const supabase = createAdminClient();
   const { data: admin } = await supabase
     .from("platform_admins")
     .select("id, email, display_name, permissions, is_active")
-    .eq("clerk_user_id", userId)
+    .eq("email", session.email)
     .maybeSingle();
 
   if (!admin?.is_active) {
