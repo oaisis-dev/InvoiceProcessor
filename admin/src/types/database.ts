@@ -184,7 +184,6 @@ export type PlatformAdminPermission =
 
 export type PlatformAdmin = {
   id: string;
-  clerk_user_id: string;
   email: string;
   display_name: string | null;
   permissions: PlatformAdminPermission[];

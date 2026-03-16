@@ -1,11 +1,10 @@
 import "server-only";
 
-import { auth } from "@clerk/nextjs/server";
+import { getSessionFromCookies } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { PlatformAdminPermission } from "@/types/database";
 
 export type PlatformAdminContext = {
-  clerkUserId: string;
   adminId: string;
   email: string;
   displayName: string | null;
@@ -13,12 +12,12 @@ export type PlatformAdminContext = {
 };
 
 /**
- * Verify the current Clerk user is a platform admin.
+ * Verify the current user is a platform admin.
  * Returns the admin context or throws an error.
  */
 export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
-  const { userId } = await auth();
-  if (!userId) {
+  const session = await getSessionFromCookies();
+  if (!session) {
     throw new Error("UNAUTHORIZED");
   }
 
@@ -26,7 +25,7 @@ export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
   const { data: admin, error } = await supabase
     .from("platform_admins")
     .select("id, email, display_name, permissions, is_active")
-    .eq("clerk_user_id", userId)
+    .eq("email", session.email)
     .maybeSingle();
 
   if (error) {
@@ -37,7 +36,6 @@ export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
   }
 
   return {
-    clerkUserId: userId,
     adminId: admin.id,
     email: admin.email,
     displayName: admin.display_name,

@@ -33,7 +33,6 @@ const ALL_PERMISSIONS: { value: PlatformAdminPermission; label: string }[] = [
 export function AddAdminButton() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [clerkUserId, setClerkUserId] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [permissions, setPermissions] = useState<PlatformAdminPermission[]>([
@@ -57,7 +56,6 @@ export function AddAdminButton() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clerk_user_id: clerkUserId,
           email,
           display_name: displayName || null,
           permissions,
@@ -71,7 +69,6 @@ export function AddAdminButton() {
 
       toast.success("Admin added successfully");
       setOpen(false);
-      setClerkUserId("");
       setEmail("");
       setDisplayName("");
       setPermissions(["read_orgs", "view_audit_logs"]);
@@ -96,21 +93,10 @@ export function AddAdminButton() {
           <DialogHeader>
             <DialogTitle>Add Platform Admin</DialogTitle>
             <DialogDescription>
-              Add a new platform administrator. Get the Clerk User ID from the
-              Clerk dashboard.
+              Add a new platform administrator by their Google account email.
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="clerk-user-id">Clerk User ID</Label>
-              <Input
-                id="clerk-user-id"
-                placeholder="user_2abc..."
-                value={clerkUserId}
-                onChange={(e) => setClerkUserId(e.target.value)}
-                required
-              />
-            </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input

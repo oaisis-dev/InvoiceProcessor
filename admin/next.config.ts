@@ -1,11 +1,9 @@
 import type { NextConfig } from "next";
 
-const clerkDomains = [
-  "https://*.clerk.accounts.dev",
-  "https://*.clerk.accounts.com",
-  "https://clerk.openoaisis.com",
-  "https://accounts.openoaisis.com",
-  "https://challenges.cloudflare.com",
+const googleDomains = [
+  "https://accounts.google.com",
+  "https://*.gstatic.com",
+  "https://*.google.com",
 ].join(" ");
 
 const contentSecurityPolicy = [
@@ -13,11 +11,11 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  `frame-src 'self' ${clerkDomains}`,
+  `frame-src 'self' ${googleDomains}`,
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${clerkDomains}`,
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${googleDomains}`,
   `connect-src 'self' https: wss:`,
   "worker-src 'self' blob:",
 ].join("; ");

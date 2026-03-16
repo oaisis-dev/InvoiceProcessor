@@ -1,5 +1,5 @@
 # Admin Dashboard — Cloud Run Service
-# Public access -- Clerk handles auth at app level (same as frontend).
+# Public access -- Google OAuth + platform_admins table handles auth at app level.
 
 locals {
   admin_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-admin:latest"
@@ -43,20 +43,16 @@ resource "google_cloud_run_v2_service" "admin" {
         value = "0.0.0.0"
       }
       env {
-        name  = "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
-        value = var.clerk_publishable_key
-      }
-      env {
-        name  = "NEXT_PUBLIC_CLERK_DOMAIN"
-        value = var.clerk_domain
+        name  = "NEXT_PUBLIC_GOOGLE_CLIENT_ID"
+        value = var.google_oauth_admin_client_id
       }
 
       # Secrets from Secret Manager
       env {
-        name = "CLERK_SECRET_KEY"
+        name = "AUTH_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["clerk-secret-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["admin-auth-secret"].secret_id
             version = "latest"
           }
         }
@@ -89,7 +85,7 @@ resource "google_cloud_run_v2_service" "admin" {
   ]
 }
 
-# Allow unauthenticated access -- Clerk handles auth at app level
+# Allow unauthenticated access -- app-level auth via Google OAuth + platform_admins
 resource "google_cloud_run_v2_service_iam_member" "admin_public" {
   name     = google_cloud_run_v2_service.admin.name
   location = var.region

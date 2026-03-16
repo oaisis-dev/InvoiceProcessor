@@ -31,11 +31,8 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { clerk_user_id, email, display_name, permissions } = body;
+    const { email, display_name, permissions } = body;
 
-    if (!clerk_user_id || typeof clerk_user_id !== "string" || !clerk_user_id.trim()) {
-      return NextResponse.json({ error: "clerk_user_id is required" }, { status: 400 });
-    }
     if (!email || typeof email !== "string" || !email.trim()) {
       return NextResponse.json({ error: "email is required" }, { status: 400 });
     }
@@ -44,8 +41,7 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = await createPlatformAdmin({
-      clerk_user_id: clerk_user_id.trim(),
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       display_name: display_name?.trim() || null,
       permissions,
     });
