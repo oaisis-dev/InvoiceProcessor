@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# Pre-commit verification script
+# Runs lint, type-check, and tests for all three codebases.
+# Usage: bash scripts/verify-all.sh [--quick]
+#   --quick  Skip build and perf budget (faster, still catches real issues)
+# ---------------------------------------------------------------------------
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+QUICK=false
+FAILED=0
+RESULTS=()
+
+if [[ "${1:-}" == "--quick" ]]; then
+  QUICK=true
+fi
+
+# -- Helpers ----------------------------------------------------------------
+
+run_step() {
+  local label="$1"
+  shift
+  echo ""
+  echo "========================================"
+  echo "  $label"
+  echo "========================================"
+  if "$@"; then
+    RESULTS+=("PASS  $label")
+  else
+    RESULTS+=("FAIL  $label")
+    FAILED=$((FAILED + 1))
+  fi
+}
+
+# -- Frontend ---------------------------------------------------------------
+
+run_step "Frontend: lint" \
+  bash -c "cd '$ROOT_DIR/frontend' && npm run lint"
+
+run_step "Frontend: type-check" \
+  bash -c "cd '$ROOT_DIR/frontend' && npx tsc --noEmit"
+
+run_step "Frontend: tests" \
+  bash -c "cd '$ROOT_DIR/frontend' && npx vitest run"
+
+if [[ "$QUICK" == false ]]; then
+  # Set placeholder env vars for build if not already set
+  export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-pk_test_placeholder}"
+  export NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-https://placeholder.supabase.co}"
+  export NEXT_PUBLIC_SUPABASE_ANON_KEY="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-placeholder}"
+
+  run_step "Frontend: build" \
+    bash -c "cd '$ROOT_DIR/frontend' && npm run build"
+fi
+
+# -- Admin ------------------------------------------------------------------
+
+run_step "Admin: lint" \
+  bash -c "cd '$ROOT_DIR/admin' && npm run lint"
+
+run_step "Admin: type-check" \
+  bash -c "cd '$ROOT_DIR/admin' && npx tsc --noEmit"
+
+# Admin has no test suite currently
+
+# -- Workers ----------------------------------------------------------------
+
+run_step "Workers: ruff" \
+  bash -c "cd '$ROOT_DIR/workers' && python -m ruff check src/ tests/"
+
+run_step "Workers: mypy" \
+  bash -c "cd '$ROOT_DIR/workers' && python -m mypy src/"
+
+run_step "Workers: tests" \
+  bash -c "cd '$ROOT_DIR/workers' && python -m pytest tests/ -v --tb=short"
+
+# -- Summary ----------------------------------------------------------------
+
+echo ""
+echo "========================================"
+echo "  VERIFICATION SUMMARY"
+echo "========================================"
+for result in "${RESULTS[@]}"; do
+  echo "  $result"
+done
+echo "----------------------------------------"
+
+if [[ $FAILED -gt 0 ]]; then
+  echo "  $FAILED check(s) FAILED -- do NOT commit."
+  echo "========================================"
+  exit 1
+else
+  echo "  All checks passed -- safe to commit."
+  echo "========================================"
+  exit 0
+fi
