@@ -74,6 +74,7 @@ jobs:
           docker build \
             --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
             --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }} \
+            --build-arg NEXT_PUBLIC_ADMIN_URL=${{ secrets.NEXT_PUBLIC_ADMIN_URL }} \
             -t ${{ env.REGISTRY }}/invoice-admin:${{ github.sha }} \
             -t ${{ env.REGISTRY }}/invoice-admin:latest \
             .

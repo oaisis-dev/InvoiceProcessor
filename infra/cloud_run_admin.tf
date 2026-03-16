@@ -1,5 +1,5 @@
 # Admin Dashboard — Cloud Run Service
-# Internal platform admin UI. IAM-restricted (no public access).
+# Public access -- Clerk handles auth at app level (same as frontend).
 
 locals {
   admin_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-admin:latest"
@@ -89,10 +89,10 @@ resource "google_cloud_run_v2_service" "admin" {
   ]
 }
 
-# IAM-restricted access — only specified members can invoke
-resource "google_cloud_run_v2_service_iam_member" "admin_invoker" {
+# Allow unauthenticated access -- Clerk handles auth at app level
+resource "google_cloud_run_v2_service_iam_member" "admin_public" {
   name     = google_cloud_run_v2_service.admin.name
   location = var.region
   role     = "roles/run.invoker"
-  member   = var.admin_invoker_member
+  member   = "allUsers"
 }

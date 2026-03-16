@@ -12,7 +12,7 @@ export default function SignInPage() {
             Sign in to access the administration dashboard
           </p>
         </div>
-        <SignIn afterSignInUrl="/" />
+        <SignIn forceRedirectUrl="/" />
       </div>
     </div>
   );
