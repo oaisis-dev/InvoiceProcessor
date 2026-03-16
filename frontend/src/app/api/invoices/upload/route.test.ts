@@ -39,6 +39,24 @@ const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedUploadToGcs = vi.mocked(uploadToGcs);
 const mockedPublishInvoiceProcessing = vi.mocked(publishInvoiceProcessing);
 
+function createRpcMock() {
+  return vi.fn(async () => ({
+    data: [
+      {
+        monthly_invoice_count: 0,
+        active_user_count: 1,
+        monthly_invoice_limit: 100,
+        max_users: 10,
+        workspace_type: "organization",
+        plan_id: "plan-1",
+        subscription_status: "active",
+        grace_period_end: null,
+      },
+    ],
+    error: null,
+  }));
+}
+
 function createInvoicesBuilder(options?: { duplicateId?: string }) {
   const duplicateId = options?.duplicateId ?? null;
   const selectBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -103,6 +121,7 @@ describe("POST /api/invoices/upload", () => {
             }
             return invoices;
           }),
+          rpc: createRpcMock(),
         },
       } as never,
       error: null,
@@ -142,6 +161,7 @@ describe("POST /api/invoices/upload", () => {
             if (table === "processing_jobs") return processingJobs;
             throw new Error(`Unexpected table ${table}`);
           }),
+          rpc: createRpcMock(),
         },
       } as never,
       error: null,

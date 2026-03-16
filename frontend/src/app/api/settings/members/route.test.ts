@@ -39,7 +39,23 @@ beforeEach(() => {
     context: {
       orgId: "org-1",
       appUserId: "user-1",
-      supabase: {},
+      supabase: {
+        rpc: vi.fn(async () => ({
+          data: [
+            {
+              monthly_invoice_count: 0,
+              active_user_count: 1,
+              monthly_invoice_limit: 100,
+              max_users: 10,
+              workspace_type: "organization",
+              plan_id: "plan-1",
+              subscription_status: "active",
+              grace_period_end: null,
+            },
+          ],
+          error: null,
+        })),
+      },
     } as never,
     error: null,
   });
