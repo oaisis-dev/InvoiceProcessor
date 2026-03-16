@@ -1,5 +1,7 @@
 import { SignIn } from "@clerk/nextjs";
 
+const adminUrl = process.env.NEXT_PUBLIC_ADMIN_URL || "/";
+
 export default function SignInPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)]">
@@ -12,7 +14,7 @@ export default function SignInPage() {
             Sign in to access the administration dashboard
           </p>
         </div>
-        <SignIn forceRedirectUrl="/" />
+        <SignIn forceRedirectUrl={adminUrl} />
       </div>
     </div>
   );
