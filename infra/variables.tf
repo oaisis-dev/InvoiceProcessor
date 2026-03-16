@@ -141,11 +141,3 @@ variable "chat_agent_url" {
   type        = string
   default     = "https://invoice-chat-agent-beta-dxgb6mt2uq-uc.a.run.app"
 }
-
-# --- Admin Dashboard ---
-
-variable "admin_invoker_member" {
-  description = "IAM member allowed to invoke the admin dashboard (e.g. user:sachin@openoaisis.com)"
-  type        = string
-  default     = "user:sachinms@openoaisis.com"
-}
