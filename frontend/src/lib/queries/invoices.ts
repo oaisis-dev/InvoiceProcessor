@@ -418,6 +418,18 @@ export async function getInvoiceSourceCount(source: InvoiceSource): Promise<numb
 }
 
 /**
+ * Get the org's current normalization config version for stale-config detection.
+ */
+export async function getOrgConfigVersion(): Promise<number> {
+  const supabase = await createServerClient();
+  const { data } = await supabase
+    .from("organizations")
+    .select("normalization_config_version")
+    .single();
+  return (data?.normalization_config_version as number) ?? 0;
+}
+
+/**
  * Aggregate dashboard stats using canonical contract fields + UI mapping.
  */
 export async function getDashboardStats(): Promise<UiDashboardStats> {

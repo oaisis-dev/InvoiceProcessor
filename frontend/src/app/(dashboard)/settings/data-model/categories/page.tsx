@@ -42,14 +42,22 @@ export default function CategoriesPage() {
   const [systemCategories, setSystemCategories] = useState<SystemCategory[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [error, setError] = useState<string | null>(null);
+
   const fetchData = useCallback(async () => {
     try {
+      setError(null);
       const [orgRes, sysRes] = await Promise.all([
         fetch("/api/settings/data-model/categories"),
         fetch("/api/settings/data-model/categories/system"),
       ]);
       if (orgRes.ok) setOrgCategories(await orgRes.json());
       if (sysRes.ok) setSystemCategories(await sysRes.json());
+      if (!orgRes.ok && !sysRes.ok) {
+        setError("Failed to load categories. Please try again.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     } finally {
       setLoading(false);
     }
@@ -61,6 +69,10 @@ export default function CategoriesPage() {
 
   if (loading) {
     return <div className="text-sm text-[var(--text-secondary)]">Loading categories...</div>;
+  }
+
+  if (error) {
+    return <div className="text-sm text-red-600">{error}</div>;
   }
 
   const orgCodes = new Set(orgCategories.map((c) => c.code));

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, RefreshCw, Upload } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Invoice } from "@/types/database";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -168,6 +168,15 @@ export const invoiceColumns: ColumnDef<Invoice>[] = [
                         >
                             <AlertTriangle className="size-3" aria-hidden="true" />
                             Dup
+                        </span>
+                    )}
+                    {invoice.needs_reexport && (
+                        <span
+                            className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-800"
+                            title="Re-export needed"
+                        >
+                            <Upload className="size-3" aria-hidden="true" />
+                            Export
                         </span>
                     )}
                 </div>

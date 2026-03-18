@@ -45,14 +45,22 @@ export default function SuggestionsPage() {
   const [catRecs, setCatRecs] = useState<CategoryRecommendation[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [error, setError] = useState<string | null>(null);
+
   const fetchData = useCallback(async () => {
     try {
+      setError(null);
       const [termRes, catRes] = await Promise.all([
         fetch("/api/settings/data-model/suggestions/terms"),
         fetch("/api/settings/data-model/suggestions/categories"),
       ]);
       if (termRes.ok) setTermRecs(await termRes.json());
       if (catRes.ok) setCatRecs(await catRes.json());
+      if (!termRes.ok && !catRes.ok) {
+        setError("Failed to load suggestions. Please try again.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     } finally {
       setLoading(false);
     }
@@ -83,6 +91,10 @@ export default function SuggestionsPage() {
 
   if (loading) {
     return <div className="text-sm text-[var(--text-secondary)]">Loading suggestions...</div>;
+  }
+
+  if (error) {
+    return <div className="text-sm text-red-600">{error}</div>;
   }
 
   const pipelineTerms = termRecs.filter((r) => r.source === "pipeline");

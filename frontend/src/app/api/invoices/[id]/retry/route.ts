@@ -73,6 +73,16 @@ export async function POST(
       duplicate_status: "unchecked",
       duplicate_of: null,
       duplicate_group_id: null,
+      // Normalization columns (Phase 3+)
+      raw_extraction: {},
+      normalized_document: {},
+      normalization_status: "pending",
+      subtotal_amount: null,
+      tax_amount: null,
+      freight_amount: null,
+      shipping_amount: null,
+      discount_amount: null,
+      currency: null,
     })
     .eq("id", id);
 

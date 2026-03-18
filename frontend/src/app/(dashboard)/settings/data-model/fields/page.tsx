@@ -41,15 +41,22 @@ export default function FieldsPage() {
   const [orgFields, setOrgFields] = useState<Field[]>([]);
   const [systemFields, setSystemFields] = useState<SystemField[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchFields = useCallback(async () => {
     try {
+      setError(null);
       const [orgRes, sysRes] = await Promise.all([
         fetch("/api/settings/data-model/fields"),
         fetch("/api/settings/data-model/fields/system"),
       ]);
       if (orgRes.ok) setOrgFields(await orgRes.json());
       if (sysRes.ok) setSystemFields(await sysRes.json());
+      if (!orgRes.ok && !sysRes.ok) {
+        setError("Failed to load fields. Please try again.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     } finally {
       setLoading(false);
     }
@@ -61,6 +68,10 @@ export default function FieldsPage() {
 
   if (loading) {
     return <div className="text-sm text-[var(--text-secondary)]">Loading fields...</div>;
+  }
+
+  if (error) {
+    return <div className="text-sm text-red-600">{error}</div>;
   }
 
   // Fields that have been customized at org level

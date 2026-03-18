@@ -155,6 +155,10 @@ export type Invoice = {
   duplicate_group_id: string | null;
   has_total_mismatch: boolean;
   is_non_invoice: boolean;
+  // Normalization (Phase 3+)
+  normalization_status: "pending" | "completed" | "failed" | "skipped";
+  normalized_with_config_version: number | null;
+  needs_reexport: boolean;
   created_at: string;
   updated_at: string;
 };
