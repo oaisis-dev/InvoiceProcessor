@@ -56,10 +56,8 @@ const PERSONAL_EMAIL_DOMAINS = new Set([
   "protonmail.com",
 ]);
 
-export function getIdentityColumnFromEnv(): "clerk_dev_id" | "clerk_prod_id" {
-  return process.env.CLERK_WEBHOOK_DEFAULT_ENV === "prod"
-    ? "clerk_prod_id"
-    : "clerk_dev_id";
+export function getIdentityColumnFromEnv(): "clerk_prod_id" {
+  return "clerk_prod_id";
 }
 
 export function buildDisplayName(email: string, displayName?: string | null) {
