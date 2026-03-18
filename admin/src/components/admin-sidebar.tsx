@@ -104,7 +104,7 @@ export function AdminSidebar() {
         <button
           type="button"
           onClick={toggleSidebar}
-          className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[12px] bg-white/50 px-4 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-white/70"
+          className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--bg-sidebar)] px-4 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--primary-05)]"
         >
           <PanelLeftClose className="h-4 w-4 shrink-0" />
           <span>Collapse</span>

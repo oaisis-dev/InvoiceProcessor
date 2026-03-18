@@ -30,6 +30,19 @@
   --error: #dc2626;
   --error-10: rgba(220, 38, 38, 0.1);
 
+  /* -- Secondary / Muted / Popover ------------------- */
+  --secondary: #f1f5f9;
+  --muted: #f1f5f9;
+  --muted-foreground: var(--text-secondary);
+  --popover: #ffffff;
+
+  /* -- Chart Colors --------------------------------- */
+  --chart-1: #4f46e5;
+  --chart-2: #6366f1;
+  --chart-3: #64748b;
+  --chart-4: #818cf8;
+  --chart-5: #3730a3;
+
   /* -- Border & Divider ----------------------------- */
   --border-glass: rgba(255, 255, 255, 0.2);
   --border-input: rgba(79, 70, 229, 0.1);
@@ -73,4 +86,57 @@
   --tracking-tight: -0.45px;
   --tracking-normal: -0.15px;
   --tracking-wide: 0.4px;
+}
+
+/* ── Dark Theme ──────────────────────────────────────── */
+.dark {
+  /* -- Brand Colors --------------------------------- */
+  --primary: #6366f1;
+  --primary-foreground: #ffffff;
+  --primary-10: rgba(99, 102, 241, 0.15);
+  --primary-05: rgba(99, 102, 241, 0.08);
+
+  /* -- Page & Surface Colors ------------------------ */
+  --bg-page: #0f172a;
+  --bg-card: rgba(30, 41, 59, 0.7);
+  --bg-card-border: rgba(51, 65, 85, 0.3);
+  --bg-input: rgba(30, 41, 59, 0.5);
+  --bg-sidebar: rgba(15, 23, 42, 0.9);
+  --bg-header: rgba(15, 23, 42, 0.7);
+
+  /* -- Text Colors ---------------------------------- */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+
+  /* -- Secondary / Muted / Popover ------------------- */
+  --secondary: #1e293b;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --popover: #1e293b;
+
+  /* -- Chart Colors --------------------------------- */
+  --chart-1: #818cf8;
+  --chart-2: #6366f1;
+  --chart-3: #94a3b8;
+  --chart-4: #a5b4fc;
+  --chart-5: #4f46e5;
+
+  /* -- Semantic Colors ------------------------------ */
+  --success: #22c55e;
+  --success-10: rgba(34, 197, 94, 0.15);
+  --warning: #fbbf24;
+  --warning-10: rgba(251, 191, 36, 0.15);
+  --error: #ef4444;
+  --error-10: rgba(239, 68, 68, 0.15);
+
+  /* -- Border & Divider ----------------------------- */
+  --border-glass: rgba(51, 65, 85, 0.4);
+  --border-input: rgba(99, 102, 241, 0.2);
+  --border-table: rgba(99, 102, 241, 0.08);
+
+  /* -- Shadows -------------------------------------- */
+  --shadow-card: 0px 10px 15px 0px rgba(0, 0, 0, 0.3),
+    0px 4px 6px 0px rgba(0, 0, 0, 0.2);
+  --shadow-button: 0px 4px 6px 0px rgba(0, 0, 0, 0.3),
+    0px 2px 4px 0px rgba(0, 0, 0, 0.2);
 }

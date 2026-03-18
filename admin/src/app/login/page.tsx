@@ -93,7 +93,7 @@ export default function LoginPage() {
             <p className="text-sm text-[var(--text-secondary)]">Signing in...</p>
           )}
           {error && (
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-[var(--error)]">{error}</p>
           )}
         </div>
       </div>
