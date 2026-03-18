@@ -1,37 +1,31 @@
 variable "project_id" {
   description = "GCP project ID"
   type        = string
-  default     = "gen-lang-client-0217982473"
 }
 
 variable "region" {
   description = "GCP region for all resources"
   type        = string
-  default     = "us-central1"
 }
 
 variable "environment" {
   description = "Environment name (beta, prod)"
   type        = string
-  default     = "beta"
 }
 
 variable "gcs_bucket_name" {
   description = "GCS bucket for invoice PDFs"
   type        = string
-  default     = "invoices_beta"
 }
 
 variable "pubsub_topic_name" {
   description = "Pub/Sub topic for invoice processing"
   type        = string
-  default     = "invoice-processing-beta"
 }
 
 variable "github_repo" {
   description = "GitHub repository (owner/repo) for Workload Identity Federation"
   type        = string
-  default     = ""
 }
 
 # Secrets — passed via tfvars or CLI, never committed
@@ -68,7 +62,6 @@ variable "email_pass" {
 variable "email_intake_org_id" {
   description = "Organization UUID for email intake"
   type        = string
-  default     = "00000000-0000-0000-0000-000000000001"
 }
 
 # --- Frontend (Clerk + Supabase anon) ---
@@ -93,7 +86,6 @@ variable "clerk_publishable_key" {
 variable "clerk_domain" {
   description = "Clerk production domain (e.g. clerk.openoaisis.com)"
   type        = string
-  default     = ""
 }
 
 variable "supabase_anon_key" {
@@ -124,7 +116,6 @@ variable "email_token_encryption_key" {
 variable "app_url" {
   description = "Public app URL for OAuth redirect URIs (e.g. https://openoaisis.com)"
   type        = string
-  default     = "https://invoice.openoaisis.com"
 }
 
 # --- Billing / Stripe ---
@@ -133,26 +124,22 @@ variable "stripe_secret_key" {
   description = "Stripe secret key for server-side API calls"
   type        = string
   sensitive   = true
-  default     = ""
 }
 
 variable "stripe_webhook_secret" {
   description = "Stripe webhook signing secret"
   type        = string
   sensitive   = true
-  default     = ""
 }
 
 variable "stripe_publishable_key" {
   description = "Stripe publishable key (NEXT_PUBLIC, embedded in client JS)"
   type        = string
-  default     = ""
 }
 
 variable "payment_provider" {
   description = "Payment provider name (stripe, paddle, etc.)"
   type        = string
-  default     = "stripe"
 }
 
 # --- Admin Dashboard ---
@@ -160,14 +147,12 @@ variable "payment_provider" {
 variable "google_oauth_admin_client_id" {
   description = "Google OAuth Client ID for admin dashboard login"
   type        = string
-  default     = ""
 }
 
 variable "admin_auth_secret" {
   description = "JWT signing secret for admin dashboard sessions (base64, 256-bit)"
   type        = string
   sensitive   = true
-  default     = ""
 }
 
 # --- Chat Agent ---
@@ -175,5 +160,4 @@ variable "admin_auth_secret" {
 variable "chat_agent_url" {
   description = "URL of the Invoice Chat Agent Cloud Run service"
   type        = string
-  default     = "https://invoice-chat-agent-beta-dxgb6mt2uq-uc.a.run.app"
 }
