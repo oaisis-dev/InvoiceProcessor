@@ -71,21 +71,78 @@ export default function SuggestionsPage() {
   }, [fetchData]);
 
   const handleDismissTerm = async (recId: string) => {
-    const res = await fetch(`/api/settings/data-model/suggestions/terms/${recId}/dismiss`, {
-      method: "POST",
-    });
-    if (res.ok) {
-      setTermRecs((prev) => prev.filter((r) => r.id !== recId));
+    try {
+      const res = await fetch(`/api/settings/data-model/suggestions/terms/${recId}/dismiss`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setTermRecs((prev) => prev.filter((r) => r.id !== recId));
+      } else {
+        setError("Failed to dismiss suggestion.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
+    }
+  };
+
+  const handleResolveTerm = async (rec: TermRecommendation) => {
+    try {
+      const res = await fetch(`/api/settings/data-model/suggestions/terms/${rec.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mapping_id: rec.id,
+          raw_label: rec.raw_label,
+          section_type: rec.section_type,
+          suggested_field_key: rec.suggested_field_key ?? "",
+          vendor_name_pattern: rec.vendor_name ?? null,
+        }),
+      });
+      if (res.ok) {
+        setTermRecs((prev) => prev.filter((r) => r.id !== rec.id));
+      } else {
+        setError("Failed to resolve suggestion.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     }
   };
 
   const handleDismissCategory = async (recId: string) => {
-    const res = await fetch(
-      `/api/settings/data-model/suggestions/categories/${recId}/dismiss`,
-      { method: "POST" }
-    );
-    if (res.ok) {
-      setCatRecs((prev) => prev.filter((r) => r.id !== recId));
+    try {
+      const res = await fetch(
+        `/api/settings/data-model/suggestions/categories/${recId}/dismiss`,
+        { method: "POST" }
+      );
+      if (res.ok) {
+        setCatRecs((prev) => prev.filter((r) => r.id !== recId));
+      } else {
+        setError("Failed to dismiss suggestion.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
+    }
+  };
+
+  const handleResolveCategory = async (rec: CategoryRecommendation) => {
+    try {
+      const res = await fetch(`/api/settings/data-model/suggestions/categories/${rec.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rule_id: rec.id,
+          raw_description: rec.raw_description,
+          suggested_category_code: rec.suggested_category_code ?? "",
+          vendor_name_pattern: rec.vendor_name ?? null,
+        }),
+      });
+      if (res.ok) {
+        setCatRecs((prev) => prev.filter((r) => r.id !== rec.id));
+      } else {
+        setError("Failed to resolve suggestion.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     }
   };
 
@@ -149,7 +206,11 @@ export default function SuggestionsPage() {
                     <TableCell>{r.occurrence_count}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
-                        <Button variant="outline" size="xs">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => handleResolveTerm(r)}
+                        >
                           <Check className="size-3 mr-1" /> Map
                         </Button>
                         <Button
@@ -204,7 +265,11 @@ export default function SuggestionsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
-                        <Button variant="outline" size="xs">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => handleResolveTerm(r)}
+                        >
                           <Check className="size-3 mr-1" /> Approve
                         </Button>
                         <Button
@@ -256,7 +321,11 @@ export default function SuggestionsPage() {
                     <TableCell>{r.occurrence_count}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
-                        <Button variant="outline" size="xs">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => handleResolveCategory(r)}
+                        >
                           <Check className="size-3 mr-1" /> Approve
                         </Button>
                         <Button

@@ -15,12 +15,25 @@ def _svc(request: Request):
     return request.app.state.container.org_recommendation_service
 
 
+def _sys_rec_svc(request: Request):
+    return request.app.state.container.system_recommendation_service
+
+
 class ResolveTermBody(BaseModel):
     mapping_id: str
+    # Context for system recommendation bubble-up
+    raw_label: str = ""
+    section_type: str = "line_item"
+    suggested_field_key: str = ""
+    vendor_name_pattern: str | None = None
 
 
 class ResolveCategoryBody(BaseModel):
     rule_id: str
+    # Context for system recommendation bubble-up
+    raw_description: str = ""
+    suggested_category_code: str = ""
+    vendor_name_pattern: str | None = None
 
 
 # -- Term recommendations -----------------------------------------------------
@@ -54,7 +67,20 @@ async def resolve_term(
     auth: OrgAuthContext = Depends(require_org_auth),
 ):
     svc = _svc(request)
+    if not svc.get_term(auth.org_id, rec_id):
+        raise HTTPException(status_code=404, detail="Recommendation not found")
     result = svc.resolve_term(auth.org_id, rec_id, body.mapping_id)
+
+    # Bubble up to system-level recommendation
+    if body.raw_label and body.suggested_field_key:
+        sys_svc = _sys_rec_svc(request)
+        sys_svc.on_org_term_mapping_created(
+            raw_label=body.raw_label,
+            section_type=body.section_type,
+            suggested_field_key=body.suggested_field_key,
+            vendor_name_pattern=body.vendor_name_pattern,
+        )
+
     return to_dict(result)
 
 
@@ -98,7 +124,19 @@ async def resolve_category(
     auth: OrgAuthContext = Depends(require_org_auth),
 ):
     svc = _svc(request)
+    if not svc.get_category(auth.org_id, rec_id):
+        raise HTTPException(status_code=404, detail="Recommendation not found")
     result = svc.resolve_category(auth.org_id, rec_id, body.rule_id)
+
+    # Bubble up to system-level recommendation
+    if body.raw_description and body.suggested_category_code:
+        sys_svc = _sys_rec_svc(request)
+        sys_svc.on_org_category_rule_created(
+            raw_description=body.raw_description,
+            suggested_category_code=body.suggested_category_code,
+            vendor_name_pattern=body.vendor_name_pattern,
+        )
+
     return to_dict(result)
 
 

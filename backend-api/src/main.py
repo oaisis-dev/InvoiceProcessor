@@ -19,6 +19,7 @@ from src.routes.categories import router as categories_router
 from src.routes.format_options import router as format_options_router
 from src.routes.normalization_settings import router as settings_router
 from src.routes.recommendations import router as recommendations_router
+from src.routes.review import router as review_router
 from src.routes.system.config import router as system_config_router
 from src.routes.system.recommendations import router as system_rec_router
 from src.routes.term_mappings import router as mappings_router
@@ -45,15 +46,17 @@ app.include_router(categories_router)
 app.include_router(settings_router)
 app.include_router(recommendations_router)
 app.include_router(format_options_router)
+app.include_router(review_router)
 
 # System routes (platform admin)
 app.include_router(system_config_router)
 app.include_router(system_rec_router)
 
 # CORS — allow frontend and admin origins
-allowed_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(
-    ","
-)
+allowed_origins = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
+]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
