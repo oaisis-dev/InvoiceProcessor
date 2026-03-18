@@ -193,6 +193,24 @@ class ExtractStep:
             invoice.raw_text, page_texts=invoice.page_texts or None
         )
 
+        # Build and persist raw_extraction for deterministic re-normalization
+        raw_extraction: dict[str, Any] = {
+            "header": {
+                **(result.invoice_info or {}),
+                **({"vendor_name": result.vendor_info.get("name")}
+                   if result.vendor_info.get("name") else {}),
+            },
+            "line_items": list(result.line_items) if result.line_items else [],
+            "summary": {},
+        }
+        # Move total/subtotal/tax into summary if present in invoice_info
+        for key in ("total", "subtotal", "tax", "freight", "shipping", "discount"):
+            val = result.invoice_info.get(key)
+            if val is not None:
+                raw_extraction["summary"][key] = val
+        self._invoice_repo.store_raw_extraction(invoice.id, raw_extraction)
+        invoice.raw_extraction = raw_extraction
+
         # Extract header fields
         vendor_name = result.vendor_info.get("name")
         invoice_number = result.invoice_info.get("number")

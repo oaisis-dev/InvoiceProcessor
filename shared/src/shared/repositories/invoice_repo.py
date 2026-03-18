@@ -179,6 +179,41 @@ class InvoiceRepository:
         ).eq("id", invoice_id).execute()
         logger.info("Invoice %s is_non_invoice -> %s", invoice_id, is_non_invoice)
 
+    # ---- Normalization methods -----------------------------------------------
+
+    def store_raw_extraction(
+        self, invoice_id: str, raw_extraction: dict[str, Any]
+    ) -> None:
+        """Save the raw LLM extraction verbatim for later re-normalization."""
+        self._db.client.table(TABLE).update(
+            {"raw_extraction": raw_extraction}
+        ).eq("id", invoice_id).execute()
+        logger.info("Stored raw_extraction for invoice %s", invoice_id)
+
+    def store_normalization_results(
+        self,
+        invoice_id: str,
+        normalized_document: dict[str, Any],
+        normalization_status: str,
+        config_version: int | None = None,
+        promoted_columns: dict[str, Any] | None = None,
+    ) -> None:
+        """Persist normalization output and promoted columns."""
+        data: dict[str, Any] = {
+            "normalized_document": normalized_document,
+            "normalization_status": normalization_status,
+        }
+        if config_version is not None:
+            data["normalized_with_config_version"] = config_version
+        if promoted_columns:
+            for col, value in promoted_columns.items():
+                data[col] = value
+        self._db.client.table(TABLE).update(data).eq("id", invoice_id).execute()
+        logger.info(
+            "Stored normalization results for invoice %s (status=%s)",
+            invoice_id, normalization_status,
+        )
+
     # ---- Duplicate detection methods ----------------------------------------
 
     def find_duplicates(
@@ -289,4 +324,9 @@ class InvoiceRepository:
             duplicate_group_id=row.get("duplicate_group_id"),
             has_total_mismatch=bool(row.get("has_total_mismatch", False)),
             is_non_invoice=bool(row.get("is_non_invoice", False)),
+            raw_extraction=row.get("raw_extraction") or {},
+            normalized_document=row.get("normalized_document") or {},
+            normalization_status=row.get("normalization_status", "pending"),
+            normalized_with_config_version=row.get("normalized_with_config_version"),
+            needs_reexport=bool(row.get("needs_reexport", False)),
         )
