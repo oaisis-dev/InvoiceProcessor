@@ -13,6 +13,7 @@ import {
   UserCog,
   CreditCard,
   MessageSquare,
+  Database,
 } from "lucide-react";
 import {
   Sidebar,
@@ -42,6 +43,7 @@ const navItems: NavItem[] = [
   { title: "Subscription Plans", href: "/subscription-plans", icon: CreditCard },
   { title: "Contact Requests", href: "/contact-requests", icon: MessageSquare },
   { title: "Audit Logs", href: "/audit-logs", icon: ScrollText },
+  { title: "System Config", href: "/system-config", icon: Database },
   { title: "System", href: "/system", icon: Cog },
 ];
 

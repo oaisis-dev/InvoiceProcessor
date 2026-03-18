@@ -16,11 +16,11 @@ def _svc(request: Request):
 
 
 class PromoteTermBody(BaseModel):
-    promoted_to_id: str
+    promoted_to_id: str | None = None
 
 
 class PromoteCategoryBody(BaseModel):
-    promoted_to_id: str
+    promoted_to_id: str | None = None
 
 
 # -- Term recommendations -----------------------------------------------------

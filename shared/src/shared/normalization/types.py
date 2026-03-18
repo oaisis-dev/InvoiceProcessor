@@ -69,6 +69,7 @@ class MappingResult:
     canonical_field_key: str | None = None
     cast_options: dict[str, Any] = field(default_factory=dict)
     mapping_id: str | None = None
+    source: str = "org"  # "org" or "system_fallback"
 
 
 @dataclass
@@ -91,6 +92,7 @@ class CategoryResult:
     category_id: str | None = None
     category_code: str | None = None
     rule_id: str | None = None
+    source: str = "org"  # "org" or "system_fallback"
 
 
 @dataclass
