@@ -85,15 +85,6 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "CLERK_WEBHOOK_SIGNING_SECRET_DEV"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret-dev"].secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
         name = "SUPABASE_SERVICE_ROLE_KEY"
         value_source {
           secret_key_ref {
