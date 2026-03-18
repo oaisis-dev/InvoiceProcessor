@@ -9,7 +9,6 @@ locals {
     "email-pass"                = var.email_pass
     "clerk-secret-key"          = var.clerk_secret_key
     "clerk-webhook-secret-prod"  = var.clerk_webhook_secret_prod
-    "clerk-webhook-secret-dev"   = var.clerk_webhook_secret_dev
     "supabase-anon-key"         = var.supabase_anon_key
     # Email OAuth
     "google-oauth-client-id"     = var.google_oauth_client_id

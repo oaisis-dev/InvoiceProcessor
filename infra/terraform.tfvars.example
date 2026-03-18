@@ -14,11 +14,11 @@ email_user                = "invoices@example.com"
 email_pass                = "xxxx xxxx xxxx xxxx"
 email_intake_org_id       = "00000000-0000-0000-0000-000000000001"
 
-# Frontend Clerk
+# Frontend — Clerk
 clerk_secret_key          = "sk_live_..."
 clerk_webhook_secret_prod = "whsec_..."
-clerk_webhook_secret_dev  = ""
 clerk_publishable_key     = "pk_live_..."
+clerk_domain              = "clerk.yourdomain.com"
 supabase_anon_key         = "eyJ..."
 
 # Email OAuth
@@ -26,3 +26,16 @@ google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"
 google_oauth_client_secret = "GOCSPX-..."
 email_token_encryption_key = "64-hex-char-aes256-key"
 app_url                    = "https://invoice.openoaisis.com"
+
+# Billing / Stripe
+stripe_secret_key      = "sk_live_..."
+stripe_webhook_secret  = "whsec_..."
+stripe_publishable_key = "pk_live_..."
+payment_provider       = "stripe"
+
+# Admin Dashboard
+google_oauth_admin_client_id = "your-admin-client-id.apps.googleusercontent.com"
+admin_auth_secret            = "base64-encoded-256-bit-secret"
+
+# Chat Agent
+chat_agent_url = "https://invoice-chat-agent-beta-dxgb6mt2uq-uc.a.run.app"
