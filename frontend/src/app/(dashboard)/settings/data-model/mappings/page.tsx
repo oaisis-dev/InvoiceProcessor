@@ -47,14 +47,22 @@ export default function MappingsPage() {
   const [rules, setRules] = useState<CategoryRule[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [error, setError] = useState<string | null>(null);
+
   const fetchData = useCallback(async () => {
     try {
+      setError(null);
       const [mapRes, ruleRes] = await Promise.all([
         fetch("/api/settings/data-model/mappings"),
         fetch("/api/settings/data-model/category-rules"),
       ]);
       if (mapRes.ok) setMappings(await mapRes.json());
       if (ruleRes.ok) setRules(await ruleRes.json());
+      if (!mapRes.ok && !ruleRes.ok) {
+        setError("Failed to load mappings. Please try again.");
+      }
+    } catch {
+      setError("Failed to connect to the server.");
     } finally {
       setLoading(false);
     }
@@ -66,6 +74,10 @@ export default function MappingsPage() {
 
   if (loading) {
     return <div className="text-sm text-[var(--text-secondary)]">Loading mappings...</div>;
+  }
+
+  if (error) {
+    return <div className="text-sm text-red-600">{error}</div>;
   }
 
   return (

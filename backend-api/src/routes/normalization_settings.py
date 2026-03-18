@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from src.auth import OrgAuthContext, require_org_auth
@@ -28,7 +28,7 @@ class UpdateSettingBody(BaseModel):
 @router.get("")
 async def list_settings(
     request: Request,
-    vendor_rule_id: str | None = None,
+    vendor_rule_id: str | None = Query(None),
     auth: OrgAuthContext = Depends(require_org_auth),
 ):
     svc = _svc(request)
@@ -54,7 +54,6 @@ async def create_setting(
 ):
     svc = _svc(request)
     data = body.model_dump(exclude_none=True)
-    data["org_id"] = auth.org_id
     result = svc.create(auth.org_id, data)
     return to_dict(result)
 

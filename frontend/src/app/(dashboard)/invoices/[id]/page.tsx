@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
-import { getInvoiceById } from "@/lib/queries/invoices";
+import { getInvoiceById, getOrgConfigVersion } from "@/lib/queries/invoices";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { BackButton } from "@/components/back-button";
 import { formatDate } from "@/lib/format";
@@ -8,6 +8,7 @@ import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { getDocumentKind } from "@/lib/document-kind";
 import { InvoiceReviewClient } from "./review-client";
 import { InvoiceHistoryTimeline } from "@/components/invoice-history-timeline";
+import { StaleConfigBanner } from "@/components/stale-config-banner";
 
 export default async function InvoiceReviewPage({
   params,
@@ -22,11 +23,19 @@ export default async function InvoiceReviewPage({
     notFound();
   }
 
-  const invoice = await getInvoiceById(id);
+  const [invoice, orgConfigVersion] = await Promise.all([
+    getInvoiceById(id),
+    getOrgConfigVersion(),
+  ]);
 
   if (!invoice) {
     notFound();
   }
+
+  const isStaleConfig =
+    invoice.normalization_status === "completed" &&
+    invoice.normalized_with_config_version != null &&
+    invoice.normalized_with_config_version < orgConfigVersion;
 
   const documentUrl = invoice.stored_path ? `/api/invoices/${id}/pdf` : null;
   const documentKind = getDocumentKind({
@@ -65,6 +74,8 @@ export default async function InvoiceReviewPage({
         </div>
         {/* Actions bar is rendered inside the client component */}
       </div>
+
+      <StaleConfigBanner invoiceId={invoice.id} show={isStaleConfig} />
 
       {/* Client-side interactive content */}
       <InvoiceReviewClient
