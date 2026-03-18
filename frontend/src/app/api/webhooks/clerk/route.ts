@@ -7,57 +7,26 @@ import {
 } from "@/lib/provisioning";
 import { type NextRequest, NextResponse } from "next/server";
 
-type ClerkEnv = "dev" | "prod";
-
-type VerifiedWebhook = {
-  evt: Awaited<ReturnType<typeof verifyWebhook>>;
-  env: ClerkEnv;
-};
-
-function getWebhookSecrets() {
-  const devSecret = process.env.CLERK_WEBHOOK_SIGNING_SECRET_DEV;
-  const prodSecret =
+function getWebhookSecret(): string | undefined {
+  return (
     process.env.CLERK_WEBHOOK_SECRET_PROD ??
-    process.env.CLERK_WEBHOOK_SIGNING_SECRET_PROD;
-  const legacySecret = process.env.CLERK_WEBHOOK_SIGNING_SECRET;
-  const legacyEnv = process.env.CLERK_WEBHOOK_DEFAULT_ENV === "prod" ? "prod" : "dev";
-
-  const entries: Array<{ env: ClerkEnv; secret: string }> = [];
-  if (devSecret) entries.push({ env: "dev", secret: devSecret });
-  if (prodSecret) entries.push({ env: "prod", secret: prodSecret });
-  if (legacySecret) entries.push({ env: legacyEnv, secret: legacySecret });
-
-  return entries;
-}
-
-async function verifyWebhookWithAnySecret(
-  request: NextRequest
-): Promise<VerifiedWebhook | null> {
-  const secrets = getWebhookSecrets();
-  if (secrets.length === 0) return null;
-
-  for (const candidate of secrets) {
-    try {
-      const evt = await verifyWebhook(request.clone(), {
-        signingSecret: candidate.secret,
-      });
-      return { evt, env: candidate.env };
-    } catch {
-      // Try the next configured secret.
-    }
-  }
-
-  return null;
+    process.env.CLERK_WEBHOOK_SIGNING_SECRET_PROD
+  );
 }
 
 export async function POST(request: NextRequest) {
-  let verified: VerifiedWebhook | null = null;
+  const secret = getWebhookSecret();
+  if (!secret) {
+    console.error("Webhook verification failed: no signing secret configured");
+    return NextResponse.json(
+      { error: "Webhook verification failed" },
+      { status: 400 }
+    );
+  }
 
+  let evt: Awaited<ReturnType<typeof verifyWebhook>>;
   try {
-    verified = await verifyWebhookWithAnySecret(request);
-    if (!verified) {
-      throw new Error("No matching webhook signing secret");
-    }
+    evt = await verifyWebhook(request, { signingSecret: secret });
   } catch (err) {
     console.error("Webhook verification failed:", err);
     return NextResponse.json(
@@ -66,8 +35,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { evt, env } = verified;
-  const identityColumn = env === "prod" ? "clerk_prod_id" : "clerk_dev_id";
+  const identityColumn = "clerk_prod_id";
   const supabase = createAdminClient();
 
   try {
@@ -78,7 +46,7 @@ export async function POST(request: NextRequest) {
 
         if (!primaryEmail) {
           console.warn(
-            `Clerk ${env} user.created: No email found for Clerk user ${clerkUserId}`
+            `Clerk user.created: No email found for Clerk user ${clerkUserId}`
           );
           break;
         }
@@ -97,7 +65,7 @@ export async function POST(request: NextRequest) {
 
         if (linkedUser?.error) {
           console.error(
-            `Clerk ${env} user.created: Error linking user by email ${primaryEmail}:`,
+            `Clerk user.created: Error linking user by email ${primaryEmail}:`,
             linkedUser.error
           );
           break;
@@ -110,11 +78,11 @@ export async function POST(request: NextRequest) {
           });
 
           console.log(
-            `Clerk ${env} user.created: Linked Clerk user ${clerkUserId} to existing user ${linkedUser.userId}`
+            `Clerk user.created: Linked Clerk user ${clerkUserId} to existing user ${linkedUser.userId}`
           );
         } else {
           console.log(
-            `Clerk ${env} user.created: No existing workspace found for ${primaryEmail}; waiting for onboarding`
+            `Clerk user.created: No existing workspace found for ${primaryEmail}; waiting for onboarding`
           );
         }
         break;
@@ -134,10 +102,6 @@ export async function POST(request: NextRequest) {
 
         if (Object.keys(updateFields).length === 0) break;
 
-        if (env === "dev") {
-          updateFields.external_id = clerkUserId;
-        }
-
         const { error: updateError } = await supabase
           .from("users")
           .update(updateFields)
@@ -145,12 +109,12 @@ export async function POST(request: NextRequest) {
 
         if (updateError) {
           console.error(
-            `Clerk ${env} user.updated: Error updating user with ${identityColumn} ${clerkUserId}:`,
+            `Clerk user.updated: Error updating user with ${identityColumn} ${clerkUserId}:`,
             updateError
           );
         } else {
           console.log(
-            `Clerk ${env} user.updated: Updated user with ${identityColumn} ${clerkUserId}`
+            `Clerk user.updated: Updated user with ${identityColumn} ${clerkUserId}`
           );
         }
         break;
@@ -165,12 +129,12 @@ export async function POST(request: NextRequest) {
 
         if (updateError) {
           console.error(
-            `Clerk ${env} user.deleted: Error deactivating user with ${identityColumn} ${clerkUserId}:`,
+            `Clerk user.deleted: Error deactivating user with ${identityColumn} ${clerkUserId}:`,
             updateError
           );
         } else {
           console.log(
-            `Clerk ${env} user.deleted: Deactivated user with ${identityColumn} ${clerkUserId}`
+            `Clerk user.deleted: Deactivated user with ${identityColumn} ${clerkUserId}`
           );
         }
         break;
@@ -178,7 +142,7 @@ export async function POST(request: NextRequest) {
 
       default:
         // Unhandled event type — acknowledge receipt
-        console.log(`Clerk ${env} webhook: Unhandled event type ${evt.type}`);
+        console.log(`Clerk webhook: Unhandled event type ${evt.type}`);
     }
   } catch (err) {
     // Log but return 200 to prevent Clerk from retrying

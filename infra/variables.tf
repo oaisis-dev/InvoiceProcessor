@@ -85,13 +85,6 @@ variable "clerk_webhook_secret_prod" {
   sensitive   = true
 }
 
-variable "clerk_webhook_secret_dev" {
-  description = "Clerk webhook signing secret (development Clerk instance)"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
 variable "clerk_publishable_key" {
   description = "Clerk publishable key (NEXT_PUBLIC, not sensitive — embedded in client JS)"
   type        = string
