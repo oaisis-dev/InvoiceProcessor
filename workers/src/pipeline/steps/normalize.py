@@ -1,0 +1,130 @@
+"""Step 9: Deterministic normalization of extracted invoice data.
+
+Reads raw_extraction and org config, runs NormalizationEngine, persists
+normalized_document + promoted columns + line item normalization data.
+Non-blocking: if normalization fails, invoice still reaches ready_for_review.
+"""
+
+from __future__ import annotations
+
+from shared.models import InvoiceRecord
+from shared.normalization.engine import NormalizationEngine
+from shared.normalization.types import OrgConfig
+from shared.repositories.invoice_repo import InvoiceRepository
+from shared.repositories.line_item_repo import LineItemRepository
+from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
+from shared.repositories.org_category_repo import OrgCategoryRepository
+from shared.repositories.org_category_rule_repo import OrgCategoryRuleRepository
+from shared.repositories.org_normalization_settings_repo import (
+    OrgNormalizationSettingsRepository,
+)
+from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
+
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class NormalizeStep:
+    stage_name = "normalization"
+    progress_weight = 5
+
+    def __init__(
+        self,
+        invoice_repo: InvoiceRepository,
+        line_item_repo: LineItemRepository,
+        field_repo: OrgCanonicalFieldRepository,
+        mapping_repo: OrgTermMappingRepository,
+        category_repo: OrgCategoryRepository,
+        rule_repo: OrgCategoryRuleRepository,
+        settings_repo: OrgNormalizationSettingsRepository,
+    ) -> None:
+        self._invoice_repo = invoice_repo
+        self._line_item_repo = line_item_repo
+        self._field_repo = field_repo
+        self._mapping_repo = mapping_repo
+        self._category_repo = category_repo
+        self._rule_repo = rule_repo
+        self._settings_repo = settings_repo
+        self._engine = NormalizationEngine()
+
+    async def should_run(self, invoice: InvoiceRecord) -> bool:
+        # Skip if no raw_extraction (old invoices pre-Phase 3)
+        if not invoice.raw_extraction:
+            return False
+        # Skip if already completed and config version is current
+        if invoice.normalization_status == "completed":
+            return False
+        return True
+
+    async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
+        try:
+            org_config = self._load_org_config(invoice.org_id)
+
+            result = self._engine.normalize(invoice.raw_extraction, org_config)
+
+            # Persist invoice-level normalization results
+            self._invoice_repo.store_normalization_results(
+                invoice_id=invoice.id,
+                normalized_document=result.normalized_document,
+                normalization_status="completed",
+                promoted_columns=result.promoted_columns,
+            )
+
+            # Persist per-line-item normalization data
+            existing_items = self._line_item_repo.get_by_invoice_id(invoice.id)
+            for idx, norm_item in enumerate(result.line_items):
+                if idx < len(existing_items):
+                    self._line_item_repo.update_normalization(
+                        line_item_id=existing_items[idx].id,
+                        normalized_payload=norm_item.normalized_payload,
+                        unresolved_labels=norm_item.unresolved_labels,
+                        excluded_labels=norm_item.excluded_labels,
+                        matched_mapping_ids=norm_item.matched_mapping_ids,
+                    )
+
+            # Update in-memory record
+            invoice.normalized_document = result.normalized_document
+            invoice.normalization_status = "completed"
+
+            logger.info(
+                "Normalization complete for invoice %s: %d line items, "
+                "%d unresolved labels, %d unresolved categories",
+                invoice.id,
+                len(result.line_items),
+                len(result.unresolved_labels),
+                len(result.unresolved_categories),
+            )
+
+        except Exception:
+            logger.exception(
+                "Normalization failed for invoice %s — continuing pipeline",
+                invoice.id,
+            )
+            self._invoice_repo.store_normalization_results(
+                invoice_id=invoice.id,
+                normalized_document={},
+                normalization_status="failed",
+            )
+            invoice.normalization_status = "failed"
+
+        return invoice
+
+    def _load_org_config(self, org_id: str) -> OrgConfig:
+        """Load all org-level normalization config for one invoice."""
+        fields = self._field_repo.list_active(org_id)
+        mappings = self._mapping_repo.list_active(org_id)
+        categories = self._category_repo.list_active(org_id)
+        rules = self._rule_repo.list_active(org_id)
+
+        # Build settings dicts from setting rows
+        org_settings_rows = self._settings_repo.list_org_defaults(org_id)
+        org_settings = {r.setting_key: r.value for r in org_settings_rows}
+
+        return OrgConfig(
+            fields=fields,
+            mappings=mappings,
+            categories=categories,
+            category_rules=rules,
+            org_settings=org_settings,
+        )

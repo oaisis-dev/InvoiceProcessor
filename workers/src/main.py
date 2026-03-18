@@ -17,6 +17,13 @@ from fastapi import FastAPI, Request, Response
 from shared.db import SupabaseClientManager
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
+from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
+from shared.repositories.org_category_repo import OrgCategoryRepository
+from shared.repositories.org_category_rule_repo import OrgCategoryRuleRepository
+from shared.repositories.org_normalization_settings_repo import (
+    OrgNormalizationSettingsRepository,
+)
+from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
 from shared.repositories.processing_job_repo import ProcessingJobRepository
 from shared.repositories.vendor_rule_repo import VendorRuleRepository
 
@@ -29,6 +36,7 @@ from src.pipeline.orchestrator import InvoicePipeline
 from src.pipeline.steps.classify import ClassifyStep
 from src.pipeline.steps.duplicate_check import DuplicateCheckStep
 from src.pipeline.steps.extract import ExtractStep
+from src.pipeline.steps.normalize import NormalizeStep
 from src.pipeline.steps.ocr import OcrStep
 from src.pipeline.steps.repair_pricing import RepairPricingStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
@@ -64,6 +72,11 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     line_item_repo = LineItemRepository(db)
     job_repo = ProcessingJobRepository(db)
     vendor_rule_repo = VendorRuleRepository(db)
+    field_repo = OrgCanonicalFieldRepository(db)
+    mapping_repo = OrgTermMappingRepository(db)
+    category_repo = OrgCategoryRepository(db)
+    rule_repo = OrgCategoryRuleRepository(db)
+    norm_settings_repo = OrgNormalizationSettingsRepository(db)
 
     # Adapters
     storage = GcsFileStorage(
@@ -102,6 +115,11 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         ValidateStep(invoice_repo, line_item_repo),
         RepairPricingStep(extractor, invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo, account_mapper),
+        NormalizeStep(
+            invoice_repo, line_item_repo,
+            field_repo, mapping_repo, category_repo, rule_repo,
+            norm_settings_repo,
+        ),
     ]
 
     return InvoicePipeline(

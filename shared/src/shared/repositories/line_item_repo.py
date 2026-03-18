@@ -47,6 +47,24 @@ class LineItemRepository:
         rows: list[dict[str, Any]] = result.data or []  # type: ignore[assignment]
         return [self._to_model(row) for row in rows]
 
+    def update_normalization(
+        self,
+        line_item_id: str,
+        normalized_payload: dict[str, Any],
+        unresolved_labels: list[str],
+        excluded_labels: list[str],
+        matched_mapping_ids: list[str],
+        normalization_status: str = "completed",
+    ) -> None:
+        """Update normalization columns on a single line item."""
+        self._db.client.table(TABLE).update({
+            "normalized_payload": normalized_payload,
+            "unresolved_labels": unresolved_labels,
+            "excluded_labels": excluded_labels,
+            "matched_mapping_ids": matched_mapping_ids,
+            "normalization_status": normalization_status,
+        }).eq("id", line_item_id).execute()
+
     @staticmethod
     def _to_model(row: dict[str, Any]) -> LineItem:
         return LineItem(
@@ -65,4 +83,10 @@ class LineItemRepository:
             account=row.get("account"),
             sub_account=row.get("sub_account"),
             extra=row.get("extra") or {},
+            raw_payload=row.get("raw_payload") or [],
+            normalized_payload=row.get("normalized_payload") or {},
+            normalization_status=row.get("normalization_status", "pending"),
+            unresolved_labels=row.get("unresolved_labels") or [],
+            excluded_labels=row.get("excluded_labels") or [],
+            matched_mapping_ids=row.get("matched_mapping_ids") or [],
         )
