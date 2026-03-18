@@ -182,6 +182,26 @@ export async function updateInvoice(
 }
 
 /**
+ * Submit reviewer corrections and detect recommendations.
+ * Called after saving invoice edits to create org-level recommendations.
+ */
+export async function saveReviewCorrections(
+  invoiceId: string,
+  data: {
+    vendor_name: string | null;
+    original: Record<string, unknown>;
+    corrected: Record<string, unknown>;
+  }
+): Promise<{ corrections_detected: number; corrections: Array<{ type: string; details: Record<string, unknown> }> }> {
+  const res = await fetch(`/api/invoices/${invoiceId}/save-review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  return handleResponse(res);
+}
+
+/**
  * Export all invoice line items grouped by category. Returns a Blob (Excel file).
  */
 export async function exportByCategory(filters: {

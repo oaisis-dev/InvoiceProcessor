@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { DocumentViewer } from "@/components/document-viewer";
 import { InvoiceMetadataForm } from "@/components/invoice-metadata-form";
@@ -16,7 +16,7 @@ import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
-import { updateInvoice } from "@/lib/api-client";
+import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Save } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
@@ -39,6 +39,9 @@ export function InvoiceReviewClient({
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Snapshot of the invoice at load time — used for correction detection
+  const originalSnapshotRef = useRef(initialInvoice);
 
   // Poll for status updates while invoice is being processed
   const pollingState = useInvoicePolling(
@@ -102,6 +105,28 @@ export function InvoiceReviewClient({
         line_items: updatedWithItems.line_items ?? prev.line_items,
       }));
       setSaveState("saved");
+
+      // Fire correction detection in the background (non-blocking)
+      const orig = originalSnapshotRef.current;
+      saveReviewCorrections(invoice.id, {
+        vendor_name: invoice.vendor_name ?? null,
+        original: {
+          line_items: orig.line_items.map((li) => ({
+            id: li.id,
+            category: li.category,
+            description: li.description,
+          })),
+        },
+        corrected: {
+          line_items: invoice.line_items.map((li) => ({
+            id: li.id,
+            category: li.category,
+            description: li.description,
+          })),
+        },
+      }).catch(() => {
+        // Correction detection is best-effort — don't fail the save
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Save failed";
       setSaveError(message);
