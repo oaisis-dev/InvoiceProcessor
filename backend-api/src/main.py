@@ -14,6 +14,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.dependencies import ServiceContainer
+from src.routes.canonical_fields import router as fields_router
+from src.routes.categories import router as categories_router
+from src.routes.format_options import router as format_options_router
+from src.routes.normalization_settings import router as settings_router
+from src.routes.recommendations import router as recommendations_router
+from src.routes.system.config import router as system_config_router
+from src.routes.system.recommendations import router as system_rec_router
+from src.routes.term_mappings import router as mappings_router
 
 
 @asynccontextmanager
@@ -29,6 +37,18 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# Org routes
+app.include_router(fields_router)
+app.include_router(mappings_router)
+app.include_router(categories_router)
+app.include_router(settings_router)
+app.include_router(recommendations_router)
+app.include_router(format_options_router)
+
+# System routes (platform admin)
+app.include_router(system_config_router)
+app.include_router(system_rec_router)
 
 # CORS — allow frontend and admin origins
 allowed_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(
