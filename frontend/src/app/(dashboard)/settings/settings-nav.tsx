@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Settings2, FileText, Mail, Bell, Shield, Users } from "lucide-react";
+import { Settings2, FileText, Mail, Bell, Shield, Users, Database } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -25,6 +25,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/settings/vendor-rules",
     icon: FileText,
     roles: ["admin", "manager"],
+  },
+  {
+    label: "Data Model",
+    href: "/settings/data-model",
+    icon: Database,
+    roles: ["admin"],
   },
   {
     label: "Email Intake",
@@ -55,7 +61,8 @@ export function SettingsNav({ role }: SettingsNavProps) {
     <GlassCard className="p-[17px]">
       <nav className="flex flex-col gap-2" aria-label="Settings navigation">
         {visibleItems.map(({ label, href, icon: Icon, disabled }) => {
-          const isActive = pathname === href;
+          const isActive =
+            pathname === href || (href !== "/settings" && pathname.startsWith(href));
 
           if (disabled) {
             return (
