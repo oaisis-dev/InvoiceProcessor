@@ -12,12 +12,13 @@ import { usePathname } from "next/navigation";
 const mockUsePathname = vi.mocked(usePathname);
 
 describe("SettingsNav", () => {
-  it("renders all six navigation items for owners", () => {
+  it("renders all seven navigation items for owners", () => {
     render(<SettingsNav role="admin" />);
 
     expect(screen.getByText("General")).toBeInTheDocument();
     expect(screen.getByText("Members")).toBeInTheDocument();
     expect(screen.getByText("Vendor Rules")).toBeInTheDocument();
+    expect(screen.getByText("Data Model")).toBeInTheDocument();
     expect(screen.getByText("Email Intake")).toBeInTheDocument();
     expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Security")).toBeInTheDocument();
@@ -27,7 +28,7 @@ describe("SettingsNav", () => {
     const { container } = render(<SettingsNav role="admin" />);
 
     const icons = container.querySelectorAll("svg");
-    expect(icons).toHaveLength(6);
+    expect(icons).toHaveLength(7);
   });
 
   it("highlights the active nav item based on pathname", () => {
@@ -67,6 +68,9 @@ describe("SettingsNav", () => {
       screen.getByRole("link", { name: /vendor rules/i })
     ).toHaveAttribute("href", "/settings/vendor-rules");
     expect(
+      screen.getByRole("link", { name: /data model/i })
+    ).toHaveAttribute("href", "/settings/data-model");
+    expect(
       screen.getByRole("link", { name: /email intake/i })
     ).toHaveAttribute("href", "/settings/email-accounts");
     expect(screen.queryByRole("link", { name: /notifications/i })).toBeNull();
@@ -99,6 +103,7 @@ describe("SettingsNav", () => {
 
     expect(screen.queryByRole("link", { name: /general/i })).toBeNull();
     expect(screen.queryByRole("link", { name: /members/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /data model/i })).toBeNull();
     expect(
       screen.getByRole("link", { name: /vendor rules/i })
     ).toHaveAttribute("href", "/settings/vendor-rules");
