@@ -1,4 +1,7 @@
-"""FieldMapper -- resolve raw labels to canonical fields using 4 match modes."""
+"""FieldMapper -- resolve raw labels to canonical fields using 4 match modes.
+
+Supports runtime fallback: checks org mappings first, then system mappings.
+"""
 
 from __future__ import annotations
 
@@ -13,15 +16,32 @@ class FieldMapper:
     """Resolve raw labels to canonical fields.
 
     Constructor:
-        mappings: list of OrgTermMapping (or SystemTermMapping) objects
-        fields: list of OrgCanonicalField (or SystemCanonicalField) objects
+        org_mappings: list of OrgTermMapping objects (checked first)
+        org_fields: list of OrgCanonicalField objects
+        system_mappings: list of SystemTermMapping objects (fallback)
+        system_fields: list of SystemCanonicalField objects (fallback)
 
-    Precedence: vendor-specific (higher priority) > global > unresolved
+    Precedence: org vendor-specific > org global > system vendor-specific
+                > system global > unresolved
     """
 
-    def __init__(self, mappings: list[Any], fields: list[Any]) -> None:
-        self._mappings = sorted(mappings, key=lambda m: m.priority, reverse=True)
-        self._field_map: dict[str, Any] = {f.id: f for f in fields}
+    def __init__(
+        self,
+        org_mappings: list[Any],
+        org_fields: list[Any],
+        system_mappings: list[Any] | None = None,
+        system_fields: list[Any] | None = None,
+    ) -> None:
+        self._org_mappings = sorted(org_mappings, key=lambda m: m.priority, reverse=True)
+        self._system_mappings = sorted(
+            system_mappings or [], key=lambda m: m.priority, reverse=True
+        )
+        # Merge field maps — org fields override system fields for same ID
+        self._field_map: dict[str, Any] = {}
+        for f in (system_fields or []):
+            self._field_map[f.id] = f
+        for f in org_fields:
+            self._field_map[f.id] = f
 
     def map_label(
         self,
@@ -31,9 +51,33 @@ class FieldMapper:
     ) -> MappingResult:
         """Resolve a raw label to a canonical field.
 
+        Checks org mappings first, then falls back to system mappings.
         Returns MappingResult with status = "matched", "excluded", or "unresolved".
         """
-        for mapping in self._mappings:
+        # Try org mappings first
+        result = self._match_in(self._org_mappings, raw_label, section_type, vendor_name, "org")
+        if result:
+            return result
+
+        # Fall back to system mappings
+        result = self._match_in(
+            self._system_mappings, raw_label, section_type, vendor_name, "system_fallback"
+        )
+        if result:
+            return result
+
+        return MappingResult(status="unresolved")
+
+    def _match_in(
+        self,
+        mappings: list[Any],
+        raw_label: str,
+        section_type: str,
+        vendor_name: str | None,
+        source: str,
+    ) -> MappingResult | None:
+        """Try to match a raw label against a list of mappings."""
+        for mapping in mappings:
             if not mapping.is_active:
                 continue
             if mapping.section_type != section_type:
@@ -41,9 +85,8 @@ class FieldMapper:
             if not self._matches(raw_label, mapping, vendor_name):
                 continue
 
-            # Match found
             if mapping.is_ignored:
-                return MappingResult(status="excluded", mapping_id=mapping.id)
+                return MappingResult(status="excluded", mapping_id=mapping.id, source=source)
 
             field_obj = self._field_map.get(mapping.canonical_field_id)
             return MappingResult(
@@ -52,13 +95,13 @@ class FieldMapper:
                 canonical_field_key=field_obj.field_key if field_obj else None,
                 cast_options=mapping.cast_options or {},
                 mapping_id=mapping.id,
+                source=source,
             )
 
-        return MappingResult(status="unresolved")
+        return None
 
     def _matches(self, raw_label: str, mapping: Any, vendor_name: str | None) -> bool:
         """Check if a mapping matches the given raw_label and vendor context."""
-        # Vendor filter: if mapping has a vendor pattern, vendor must match
         if mapping.vendor_name_pattern:
             if not vendor_name:
                 return False

@@ -25,6 +25,13 @@ from shared.repositories.org_normalization_settings_repo import (
 )
 from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
 from shared.repositories.processing_job_repo import ProcessingJobRepository
+from shared.repositories.system_canonical_field_repo import SystemCanonicalFieldRepository
+from shared.repositories.system_category_repo import SystemCategoryRepository
+from shared.repositories.system_category_rule_repo import SystemCategoryRuleRepository
+from shared.repositories.system_normalization_settings_repo import (
+    SystemNormalizationSettingsRepository,
+)
+from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
 from shared.repositories.vendor_rule_repo import VendorRuleRepository
 
 from src.adapters.gcs_storage import GcsFileStorage
@@ -78,6 +85,13 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     rule_repo = OrgCategoryRuleRepository(db)
     norm_settings_repo = OrgNormalizationSettingsRepository(db)
 
+    # System repos (for NormalizeStep runtime fallback)
+    sys_field_repo = SystemCanonicalFieldRepository(db)
+    sys_mapping_repo = SystemTermMappingRepository(db)
+    sys_category_repo = SystemCategoryRepository(db)
+    sys_rule_repo = SystemCategoryRuleRepository(db)
+    sys_settings_repo = SystemNormalizationSettingsRepository(db)
+
     # Adapters
     storage = GcsFileStorage(
         settings.gcs_bucket_name,
@@ -119,6 +133,11 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
             invoice_repo, line_item_repo,
             field_repo, mapping_repo, category_repo, rule_repo,
             norm_settings_repo,
+            sys_field_repo=sys_field_repo,
+            sys_mapping_repo=sys_mapping_repo,
+            sys_category_repo=sys_category_repo,
+            sys_rule_repo=sys_rule_repo,
+            sys_settings_repo=sys_settings_repo,
         ),
     ]
 

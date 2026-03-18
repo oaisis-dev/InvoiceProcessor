@@ -51,10 +51,18 @@ class NormalizationEngine:
             NormalizationResult with normalized document, promoted columns,
             and lists of unresolved/excluded items.
         """
-        # Build components
-        field_mapper = FieldMapper(org_config.mappings, org_config.fields)
+        # Build components with runtime fallback (org -> system)
+        field_mapper = FieldMapper(
+            org_mappings=org_config.mappings,
+            org_fields=org_config.fields,
+            system_mappings=system_config.mappings if system_config else None,
+            system_fields=system_config.fields if system_config else None,
+        )
         category_assigner = CategoryAssigner(
-            org_config.category_rules, org_config.categories
+            org_rules=org_config.category_rules,
+            org_categories=org_config.categories,
+            system_rules=system_config.category_rules if system_config else None,
+            system_categories=system_config.categories if system_config else None,
         )
 
         # Resolve base settings (tiers 0-3)
@@ -65,8 +73,9 @@ class NormalizationEngine:
             vendor_settings=org_config.vendor_settings,
         )
 
-        # Build field lookup for type info
-        field_type_map = self._build_field_type_map(org_config.fields)
+        # Build field lookup for type info — merge system + org (org wins)
+        all_fields = list(system_config.fields if system_config else []) + list(org_config.fields)
+        field_type_map = self._build_field_type_map(all_fields)
 
         vendor_name = self._extract_vendor_name(raw_extraction)
 

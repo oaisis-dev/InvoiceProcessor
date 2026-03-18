@@ -1,6 +1,8 @@
 """CategoryAssigner -- assign categories to line items via priority-ordered rules.
 
-Precedence:
+Supports runtime fallback: checks org rules first, then system rules.
+
+Precedence (within each tier):
   vendor item-code exact > vendor description > vendor section
   > global item-code exact > global description > global section
   > unresolved
@@ -16,16 +18,30 @@ from shared.normalization.types import CategoryResult
 
 
 class CategoryAssigner:
-    """Assign categories to normalized line items using org rules.
+    """Assign categories to normalized line items using org rules, falling back to system.
 
     Constructor:
-        rules: list of OrgCategoryRule (or SystemCategoryRule) objects
-        categories: list of OrgCategory (or SystemCategory) objects
+        org_rules: list of OrgCategoryRule objects (checked first)
+        org_categories: list of OrgCategory objects
+        system_rules: list of SystemCategoryRule objects (fallback)
+        system_categories: list of SystemCategory objects (fallback)
     """
 
-    def __init__(self, rules: list[Any], categories: list[Any]) -> None:
-        self._rules = sorted(rules, key=lambda r: r.priority, reverse=True)
-        self._category_map: dict[str, Any] = {c.id: c for c in categories}
+    def __init__(
+        self,
+        org_rules: list[Any],
+        org_categories: list[Any],
+        system_rules: list[Any] | None = None,
+        system_categories: list[Any] | None = None,
+    ) -> None:
+        self._org_rules = sorted(org_rules, key=lambda r: r.priority, reverse=True)
+        self._system_rules = sorted(system_rules or [], key=lambda r: r.priority, reverse=True)
+        # Merge category maps — org overrides system for same ID
+        self._category_map: dict[str, Any] = {}
+        for c in (system_categories or []):
+            self._category_map[c.id] = c
+        for c in org_categories:
+            self._category_map[c.id] = c
 
     def assign(
         self,
@@ -34,29 +50,50 @@ class CategoryAssigner:
     ) -> CategoryResult:
         """Assign a category to a single normalized line item.
 
-        Uses: description, item_code from the normalized payload.
+        Checks org rules first, then falls back to system rules.
         """
+        # Try org rules first
+        result = self._match_in(
+            self._org_rules, line_item_normalized, vendor_name, "org"
+        )
+        if result:
+            return result
+
+        # Fall back to system rules
+        result = self._match_in(
+            self._system_rules, line_item_normalized, vendor_name, "system_fallback"
+        )
+        if result:
+            return result
+
+        return CategoryResult(status="unresolved")
+
+    def _match_in(
+        self,
+        rules: list[Any],
+        line_item_normalized: dict[str, Any],
+        vendor_name: str | None,
+        source: str,
+    ) -> CategoryResult | None:
+        """Try to assign a category from a list of rules."""
         description = str(line_item_normalized.get("description", ""))
         item_code = str(line_item_normalized.get("item_code", ""))
 
-        for rule in self._rules:
+        for rule in rules:
             if not rule.is_active:
                 continue
 
-            # Vendor filter
             if rule.vendor_name_pattern:
                 if not vendor_name:
                     continue
                 if not self._vendor_matches(vendor_name, rule.vendor_name_pattern):
                     continue
 
-            # Match source
             if rule.match_source == "item_code":
                 target = item_code
             elif rule.match_source == "description":
                 target = description
             elif rule.match_source == "section":
-                # Section-level rules match on description as fallback
                 target = description
             else:
                 continue
@@ -68,9 +105,10 @@ class CategoryAssigner:
                     category_id=rule.category_id,
                     category_code=cat.code if cat else None,
                     rule_id=rule.id,
+                    source=source,
                 )
 
-        return CategoryResult(status="unresolved")
+        return None
 
     @staticmethod
     def _matches(target: str, match_value: str, match_mode: str) -> bool:
