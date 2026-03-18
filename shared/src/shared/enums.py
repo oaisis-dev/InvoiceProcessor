@@ -20,6 +20,7 @@ class ProcessingStage(StrEnum):
     duplicate_check = "duplicate_check"
     validation = "validation"
     classification = "classification"
+    normalization = "normalization"
 
 
 class JobStatus(StrEnum):
@@ -46,3 +47,57 @@ class EmailAttachmentStatus(StrEnum):
     queued = "queued"
     skipped = "skipped"
     failed = "failed"
+
+
+class NormalizationStatus(StrEnum):
+    pending = "pending"
+    completed = "completed"
+    failed = "failed"
+    skipped = "skipped"
+
+
+class SectionType(StrEnum):
+    header = "header"
+    line_item = "line_item"
+    summary = "summary"
+
+
+class MatchMode(StrEnum):
+    exact = "exact"
+    contains = "contains"
+    regex = "regex"
+    normalized_exact = "normalized_exact"
+
+
+class MatchSource(StrEnum):
+    description = "description"
+    item_code = "item_code"
+    section = "section"
+
+
+class RecommendationStatus(StrEnum):
+    pending = "pending"
+    resolved = "resolved"
+    dismissed = "dismissed"
+
+
+class SystemRecommendationStatus(StrEnum):
+    pending = "pending"
+    promoted = "promoted"
+    dismissed = "dismissed"
+
+
+class RecommendationType(StrEnum):
+    field_mapping = "field_mapping"
+    setting_hint = "setting_hint"
+    parse_failure = "parse_failure"
+
+
+class RecommendationSource(StrEnum):
+    pipeline = "pipeline"
+    reviewer_correction = "reviewer_correction"
+
+
+class OrgConfigSource(StrEnum):
+    admin = "admin"
+    org_admin_approved = "org_admin_approved"

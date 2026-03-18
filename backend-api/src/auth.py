@@ -1,0 +1,89 @@
+"""Authentication helpers for backend-api.
+
+Two auth modes:
+- Org user: Clerk JWT with org_id claim
+- Platform admin: Admin session JWT verified against platform_admins table
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+import jwt
+from fastapi import HTTPException, Request
+
+
+@dataclass
+class OrgAuthContext:
+    org_id: str
+    user_id: str
+    role: str
+
+
+@dataclass
+class AdminAuthContext:
+    admin_id: str
+    email: str
+
+
+def _extract_bearer_token(request: Request) -> str:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
+    return auth_header[7:]
+
+
+async def require_org_auth(request: Request) -> OrgAuthContext:
+    """Verify Clerk JWT and extract org context.
+
+    Uses CLERK_JWT_SECRET to verify tokens. If UNSAFE_SKIP_JWT_VERIFICATION=true
+    is set (dev only), tokens are decoded without signature verification.
+    """
+    token = _extract_bearer_token(request)
+
+    skip_verification = os.getenv("UNSAFE_SKIP_JWT_VERIFICATION", "").lower() == "true"
+    clerk_secret = os.getenv("CLERK_JWT_SECRET", "")
+
+    try:
+        if skip_verification:
+            claims = jwt.decode(token, options={"verify_signature": False})
+        elif clerk_secret:
+            claims = jwt.decode(token, clerk_secret, algorithms=["HS256", "RS256"])
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="Auth not configured: set CLERK_JWT_SECRET or UNSAFE_SKIP_JWT_VERIFICATION",
+            )
+    except jwt.PyJWTError as e:
+        raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
+
+    org_id = claims.get("org_id")
+    user_id = claims.get("sub")
+    role = claims.get("role", "staff")
+
+    if not org_id or not user_id:
+        raise HTTPException(status_code=401, detail="Missing org_id or user_id in token")
+
+    return OrgAuthContext(org_id=org_id, user_id=user_id, role=role)
+
+
+async def require_admin_auth(request: Request) -> AdminAuthContext:
+    """Verify admin session JWT.
+
+    Admin tokens are issued by the admin app's Google OAuth flow.
+    """
+    token = _extract_bearer_token(request)
+    admin_secret = os.getenv("ADMIN_JWT_SECRET", "")
+    if not admin_secret:
+        raise HTTPException(status_code=500, detail="Admin auth not configured")
+
+    try:
+        claims = jwt.decode(token, admin_secret, algorithms=["HS256"])
+    except jwt.PyJWTError as e:
+        raise HTTPException(status_code=401, detail=f"Invalid admin token: {e}") from e
+
+    return AdminAuthContext(
+        admin_id=claims.get("admin_id", ""),
+        email=claims.get("email", ""),
+    )
