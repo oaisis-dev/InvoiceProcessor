@@ -15,11 +15,11 @@
   --color-primary-10: var(--primary-10);
   --color-primary-05: var(--primary-05);
 
-  --color-secondary: #f1f5f9;
+  --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--text-primary);
 
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: var(--text-secondary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
 
   --color-accent: var(--primary-10);
   --color-accent-foreground: var(--primary);
@@ -30,7 +30,7 @@
   --color-card-foreground: var(--text-primary);
   --color-card-border: var(--bg-card-border);
 
-  --color-popover: #ffffff;
+  --color-popover: var(--popover);
   --color-popover-foreground: var(--text-primary);
 
   --color-border: var(--border-input);
@@ -68,11 +68,11 @@
   --color-sidebar-ring: var(--primary);
 
   /* -- Charts ------------------------------------- */
-  --color-chart-1: #4f46e5;
-  --color-chart-2: #6366f1;
-  --color-chart-3: #64748b;
-  --color-chart-4: #818cf8;
-  --color-chart-5: #3730a3;
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   /* -- Border Radius ------------------------------ */
   --radius-sm: var(--radius-sm);
@@ -91,6 +91,10 @@
 @layer base {
   :root {
     color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
   }
 
   * {

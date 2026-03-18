@@ -381,7 +381,7 @@ export function DeleteAdminButton({
         <Button
           variant="outline"
           size="sm"
-          className="text-red-600 hover:bg-red-50 hover:text-red-700"
+          className="text-[var(--error)] hover:bg-[var(--error-10)] hover:text-[var(--error)]"
           disabled={isSelf}
           title={isSelf ? "Cannot delete yourself" : undefined}
         >

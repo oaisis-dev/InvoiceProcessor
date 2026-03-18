@@ -36,7 +36,7 @@ export function Pagination({ total, perPage = 20 }: PaginationProps) {
           type="button"
           onClick={() => goToPage(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white text-[var(--text-secondary)] hover:bg-[var(--primary-05)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--primary-05)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -44,7 +44,7 @@ export function Pagination({ total, perPage = 20 }: PaginationProps) {
           type="button"
           onClick={() => goToPage(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white text-[var(--text-secondary)] hover:bg-[var(--primary-05)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--primary-05)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
