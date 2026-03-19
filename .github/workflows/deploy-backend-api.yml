@@ -6,6 +6,7 @@ on:
     paths:
       - "backend-api/**"
       - "shared/**"
+      - ".github/workflows/deploy-backend-api.yml"
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
