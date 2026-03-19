@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir /app/shared/
 COPY backend-api/ /app/backend-api/
 RUN pip install --no-cache-dir /app/backend-api/
 
+WORKDIR /app/backend-api
+
 EXPOSE 8080
 
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8080"]
