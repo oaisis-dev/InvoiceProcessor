@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Settings2, FileText, Mail, Bell, Shield, Users, Database } from "lucide-react";
+import { Settings2, FileText, Mail, Bell, Shield, Users, Database, CreditCard } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -37,6 +37,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/settings/email-accounts",
     icon: Mail,
     roles: ["admin", "manager"],
+  },
+  {
+    label: "Billing",
+    href: "/settings/billing",
+    icon: CreditCard,
+    roles: ["admin"],
   },
   {
     label: "Notifications",

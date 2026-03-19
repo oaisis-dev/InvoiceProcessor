@@ -11,11 +11,13 @@ import {
   provisionNewAccount,
 } from "@/lib/provisioning";
 import { listPendingInvitationsForEmail } from "@/lib/organization-members";
-import type { WorkspaceType } from "@/types/database";
+import { getBillingService, getPlanById } from "@/lib/billing/config";
+import type { SubscriptionPlan, WorkspaceType } from "@/types/database";
 
 type OnboardingPayload = {
   workspaceType?: WorkspaceType;
   workspaceName?: string;
+  planId?: string;
 };
 
 async function writeOnboardingAuditLog(
@@ -33,6 +35,26 @@ function badRequest(message: string) {
     { error: { code: "INVALID_ONBOARDING_PAYLOAD", message } },
     { status: 400 }
   );
+}
+
+async function createCheckoutForPaidPlan(
+  supabase: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  plan: SubscriptionPlan,
+  appUrl: string
+): Promise<string | null> {
+  if (!plan.payment_price_id || plan.price_cents === 0) return null;
+
+  const billingService = getBillingService();
+  const { url } = await billingService.createCheckout(
+    supabase,
+    orgId,
+    plan.payment_price_id,
+    `${appUrl}/getting-started?checkout=success`,
+    `${appUrl}/getting-started?checkout=canceled`,
+    { plan_id: plan.id }
+  );
+  return url;
 }
 
 export async function POST(request: Request) {
@@ -55,6 +77,7 @@ export async function POST(request: Request) {
   const workspaceName = typeof body.workspaceName === "string"
     ? normalizeWorkspaceName(body.workspaceName)
     : "";
+  const rawPlanId = typeof body.planId === "string" ? body.planId.trim() : undefined;
 
   if (workspaceType !== "individual" && workspaceType !== "organization") {
     return badRequest("workspaceType must be 'individual' or 'organization'.");
@@ -69,6 +92,22 @@ export async function POST(request: Request) {
   }
 
   const supabase = createAdminClient();
+
+  // Resolve selected plan (if provided)
+  let selectedPlan: SubscriptionPlan | null = null;
+  if (rawPlanId) {
+    selectedPlan = await getPlanById(supabase, rawPlanId);
+    if (!selectedPlan || !selectedPlan.is_active) {
+      selectedPlan = null; // fall back to free plan
+    } else if (selectedPlan.workspace_type !== workspaceType) {
+      return badRequest("Selected plan does not match workspace type.");
+    } else if (selectedPlan.tier === "enterprise") {
+      return badRequest("Enterprise plans require contacting sales.");
+    }
+  }
+
+  const isPaidPlan = selectedPlan !== null && selectedPlan.price_cents > 0 && !!selectedPlan.payment_price_id;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
   const { data: existingUser, error: lookupError } = await supabase
     .from("users")
@@ -93,6 +132,7 @@ export async function POST(request: Request) {
         orgId: existingUser.org_id,
         workspaceName,
         workspaceType,
+        planId: !isPaidPlan ? selectedPlan?.id : undefined,
       });
     } catch (error) {
       return NextResponse.json(
@@ -120,15 +160,28 @@ export async function POST(request: Request) {
       changes: {
         workspace_name: workspaceName,
         workspace_type: workspaceType,
+        selected_plan_id: selectedPlan?.id ?? null,
         source: "getting_started",
         completion_mode: "existing_workspace",
       },
     });
 
+    // For paid plans, create a Stripe Checkout session
+    let checkoutUrl: string | null = null;
+    if (isPaidPlan && selectedPlan) {
+      checkoutUrl = await createCheckoutForPaidPlan(
+        supabase,
+        existingUser.org_id as string,
+        selectedPlan,
+        appUrl
+      );
+    }
+
     return NextResponse.json({
       provisioned: true,
       orgId: existingUser.org_id,
       role: existingUser.role,
+      ...(checkoutUrl ? { checkoutUrl } : {}),
     });
   }
   const clerkUser = await clerk.users.getUser(userId);
@@ -228,6 +281,7 @@ export async function POST(request: Request) {
       orgId: result.orgId,
       workspaceName,
       workspaceType,
+      planId: !isPaidPlan ? selectedPlan?.id : undefined,
     });
   } catch (error) {
     return NextResponse.json(
@@ -255,6 +309,7 @@ export async function POST(request: Request) {
     changes: {
       workspace_name: workspaceName,
       workspace_type: workspaceType,
+      selected_plan_id: selectedPlan?.id ?? null,
       source: "getting_started",
       default_location_id: result.locationId,
     },
@@ -269,15 +324,28 @@ export async function POST(request: Request) {
     changes: {
       workspace_name: workspaceName,
       workspace_type: workspaceType,
+      selected_plan_id: selectedPlan?.id ?? null,
       source: "getting_started",
       completion_mode: "new_workspace",
     },
   });
 
+  // For paid plans, create a Stripe Checkout session
+  let checkoutUrl: string | null = null;
+  if (isPaidPlan && selectedPlan) {
+    checkoutUrl = await createCheckoutForPaidPlan(
+      supabase,
+      result.orgId,
+      selectedPlan,
+      appUrl
+    );
+  }
+
   return NextResponse.json({
     provisioned: true,
     orgId: result.orgId,
     role: "admin",
+    ...(checkoutUrl ? { checkoutUrl } : {}),
   });
 }
 
