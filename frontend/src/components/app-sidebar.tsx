@@ -11,6 +11,7 @@ import {
   Clock,
   Settings,
   PanelLeftClose,
+  Sparkles,
 } from "lucide-react";
 import { LogoIcon } from "@/components/logo";
 import {
@@ -30,6 +31,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useSubscription } from "@/components/subscription/subscription-provider";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -52,6 +54,65 @@ const navItems: NavItem[] = [
 function isActiveRoute(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname.startsWith(href);
+}
+
+function SidebarPlanCard() {
+  const { plan, usage, loading } = useSubscription();
+
+  if (loading || !plan) return null;
+
+  const isFree = plan.tier === "free";
+  const invoiceCount = usage?.monthlyInvoiceCount ?? 0;
+  const invoiceLimit = usage?.monthlyInvoiceLimit ?? plan.monthly_invoice_limit;
+  const usagePercent = invoiceLimit > 0 ? Math.min((invoiceCount / invoiceLimit) * 100, 100) : 0;
+
+  if (!isFree) {
+    // Paid plan — show compact plan badge
+    return (
+      <div className="rounded-[12px] border border-[var(--border-input)] bg-white/60 px-3 py-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+            {plan.display_name}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            {invoiceCount}/{invoiceLimit === -1 ? "\u221E" : invoiceLimit}
+          </span>
+        </div>
+        <div className="mt-1.5 h-1 w-full rounded-full bg-[var(--primary)]/10">
+          <div
+            className="h-1 rounded-full bg-[var(--primary)] transition-all"
+            style={{ width: `${invoiceLimit === -1 ? 0 : usagePercent}%` }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Free plan — show upgrade CTA
+  return (
+    <Link
+      href="/settings/billing"
+      className="group block rounded-[12px] border border-[var(--primary)]/20 bg-gradient-to-br from-[var(--primary)]/5 to-[var(--primary)]/10 px-3 py-3 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+    >
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+        <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+          Upgrade to Pro
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">
+        {invoiceCount}/{invoiceLimit} invoices used. Get more with Pro.
+      </p>
+      <div className="mt-1.5 h-1 w-full rounded-full bg-[var(--primary)]/10">
+        <div
+          className={`h-1 rounded-full transition-all ${
+            usagePercent >= 80 ? "bg-amber-500" : "bg-[var(--primary)]"
+          }`}
+          style={{ width: `${usagePercent}%` }}
+        />
+      </div>
+    </Link>
+  );
 }
 
 export function AppSidebar() {
@@ -130,7 +191,8 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="px-4 pb-4">
+      <SidebarFooter className="px-4 pb-4 space-y-3">
+        <SidebarPlanCard />
         <button
           type="button"
           onClick={toggleSidebar}
