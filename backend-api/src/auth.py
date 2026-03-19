@@ -61,12 +61,17 @@ async def require_org_auth(request: Request) -> OrgAuthContext:
     except jwt.PyJWTError as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
 
-    org_id = claims.get("org_id")
     user_id = claims.get("sub")
-    role = claims.get("role", "staff")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Missing user_id (sub) in token")
 
-    if not org_id or not user_id:
-        raise HTTPException(status_code=401, detail="Missing org_id or user_id in token")
+    # Prefer org_id from JWT claims; fall back to X-Org-Id header set by
+    # the frontend/admin proxy (Clerk session JWTs don't include org_id).
+    org_id = claims.get("org_id") or request.headers.get("X-Org-Id")
+    role = claims.get("role") or request.headers.get("X-User-Role", "staff")
+
+    if not org_id:
+        raise HTTPException(status_code=401, detail="Missing org_id in token or X-Org-Id header")
 
     return OrgAuthContext(org_id=org_id, user_id=user_id, role=role)
 
