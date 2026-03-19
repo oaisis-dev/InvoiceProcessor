@@ -7,6 +7,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/api-client", () => ({
   updateInvoice: vi.fn(),
+  saveReviewCorrections: vi.fn().mockResolvedValue({}),
 }));
 
 import { useRouter } from "next/navigation";
