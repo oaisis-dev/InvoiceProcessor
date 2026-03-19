@@ -94,3 +94,5 @@ jobs:
           image: ${{ env.REGISTRY }}/invoice-frontend:${{ github.sha }}
           region: ${{ env.REGION }}
           flags: "--service-account=invoice-frontend@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          env_vars: |
+            BACKEND_API_URL=${{ secrets.BACKEND_API_URL }}
