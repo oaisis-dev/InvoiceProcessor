@@ -11,9 +11,19 @@ vi.mock("@/hooks/use-mobile", () => ({
   useIsMobile: vi.fn(() => false),
 }));
 
+// Mock subscription provider
+vi.mock("@/components/subscription/subscription-provider", () => ({
+  useSubscription: vi.fn(() => ({
+    plan: null,
+    usage: null,
+    loading: true,
+  })),
+}));
+
 import { AppSidebar } from "./app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "next/navigation";
+import { useSubscription } from "@/components/subscription/subscription-provider";
 
 function renderSidebar(pathname = "/") {
   vi.mocked(usePathname).mockReturnValue(pathname);
@@ -95,5 +105,87 @@ describe("AppSidebar", () => {
     // The sidebar inner element should exist
     const sidebar = document.querySelector("[data-sidebar='sidebar']");
     expect(sidebar).toBeInTheDocument();
+  });
+
+  it("does not render plan card while loading", () => {
+    vi.mocked(useSubscription).mockReturnValue({
+      plan: null,
+      usage: null,
+      loading: true,
+      refreshSubscription: vi.fn(),
+    } as ReturnType<typeof useSubscription>);
+    renderSidebar();
+    expect(screen.queryByText("Upgrade to Pro")).not.toBeInTheDocument();
+  });
+
+  it("renders upgrade CTA for free plan", () => {
+    vi.mocked(useSubscription).mockReturnValue({
+      plan: {
+        id: "plan-1",
+        tier: "free",
+        display_name: "Free",
+        monthly_invoice_limit: 10,
+        max_users: 1,
+        price_cents: 0,
+        workspace_type: "individual",
+        payment_price_id: null,
+        features: [],
+        is_active: true,
+        sort_order: 1,
+        created_at: "",
+        updated_at: "",
+      },
+      usage: {
+        monthlyInvoiceCount: 3,
+        monthlyInvoiceLimit: 10,
+        activeUserCount: 1,
+        maxUsers: 1,
+        workspaceType: "individual",
+        planId: "plan-1",
+        subscriptionStatus: "active",
+        gracePeriodEnd: null,
+      },
+      loading: false,
+      refreshSubscription: vi.fn(),
+    } as ReturnType<typeof useSubscription>);
+    renderSidebar();
+    expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
+    expect(screen.getByText("3/10 invoices used. Get more with Pro.")).toBeInTheDocument();
+  });
+
+  it("renders compact plan badge for paid plan", () => {
+    vi.mocked(useSubscription).mockReturnValue({
+      plan: {
+        id: "plan-2",
+        tier: "pro",
+        display_name: "Pro",
+        monthly_invoice_limit: 100,
+        max_users: 1,
+        price_cents: 3000,
+        workspace_type: "individual",
+        payment_price_id: "price_123",
+        features: [],
+        is_active: true,
+        sort_order: 2,
+        created_at: "",
+        updated_at: "",
+      },
+      usage: {
+        monthlyInvoiceCount: 25,
+        monthlyInvoiceLimit: 100,
+        activeUserCount: 1,
+        maxUsers: 1,
+        workspaceType: "individual",
+        planId: "plan-2",
+        subscriptionStatus: "active",
+        gracePeriodEnd: null,
+      },
+      loading: false,
+      refreshSubscription: vi.fn(),
+    } as ReturnType<typeof useSubscription>);
+    renderSidebar();
+    expect(screen.getByText("Pro")).toBeInTheDocument();
+    expect(screen.getByText("25/100")).toBeInTheDocument();
+    expect(screen.queryByText("Upgrade to Pro")).not.toBeInTheDocument();
   });
 });

@@ -142,9 +142,16 @@ export function GettingStartedClient() {
 
       // Handle Stripe checkout return
       const checkoutStatus = searchParams.get("checkout");
-      if (checkoutStatus === "success" || checkoutStatus === "canceled") {
+      if (checkoutStatus === "success") {
+        sessionStorage.removeItem("checkout_pending");
         await session?.reload();
         router.replace("/invoices");
+        return;
+      }
+      if (checkoutStatus === "canceled") {
+        sessionStorage.removeItem("checkout_pending");
+        await session?.reload();
+        router.replace("/settings/billing");
         return;
       }
 
@@ -165,8 +172,16 @@ export function GettingStartedClient() {
       }
 
       if ("provisioned" in body && body.provisioned) {
+        const hadPendingCheckout = sessionStorage.getItem("checkout_pending");
+        sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        router.replace("/invoices");
+        // If user came back from Stripe without completing payment,
+        // send them to billing settings so they can see their free plan and retry upgrade
+        if (hadPendingCheckout) {
+          router.replace("/settings/billing");
+        } else {
+          router.replace("/invoices");
+        }
         return;
       }
 
@@ -249,6 +264,7 @@ export function GettingStartedClient() {
 
       // For paid plans, redirect to Stripe Checkout
       if ("checkoutUrl" in body && body.checkoutUrl) {
+        sessionStorage.setItem("checkout_pending", "true");
         window.location.href = body.checkoutUrl;
         return;
       }
