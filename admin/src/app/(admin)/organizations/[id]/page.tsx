@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getOrganizationById } from "@/lib/queries/organizations";
+import { getOrganizationById } from "@/lib/api/organizations";
 import { requirePlatformAdmin, hasPermission } from "@/lib/authz";
 import { Badge } from "@/components/ui/badge";
 import {

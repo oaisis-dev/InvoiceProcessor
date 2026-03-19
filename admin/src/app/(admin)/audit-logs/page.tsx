@@ -1,4 +1,4 @@
-import { getAuditLogs } from "@/lib/queries/audit-logs";
+import { getAuditLogs } from "@/lib/api/audit-logs";
 import { Pagination } from "@/components/pagination";
 import { Badge } from "@/components/ui/badge";
 import {

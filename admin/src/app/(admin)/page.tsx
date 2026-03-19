@@ -1,5 +1,5 @@
 import { Building2, Users, FileText, TrendingUp, CreditCard, MessageSquare } from "lucide-react";
-import { getPlatformStats } from "@/lib/queries/stats";
+import { getPlatformStats } from "@/lib/api/stats";
 import { StatCard } from "@/components/stat-card";
 
 export default async function DashboardPage() {

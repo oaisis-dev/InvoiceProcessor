@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import { getSessionFromCookies } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requirePlatformAdmin } from "@/lib/authz";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { AdminHeader } from "@/components/admin-header";
@@ -17,14 +17,15 @@ export default async function AdminLayout({
     redirect("/login");
   }
 
-  const supabase = createAdminClient();
-  const { data: admin } = await supabase
-    .from("platform_admins")
-    .select("id, email, display_name, permissions, is_active")
-    .eq("email", session.email)
-    .maybeSingle();
+  let isAdmin = false;
+  try {
+    await requirePlatformAdmin();
+    isAdmin = true;
+  } catch {
+    // not an active admin
+  }
 
-  if (!admin?.is_active) {
+  if (!isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)]">
         <div className="text-center">

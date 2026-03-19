@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.dependencies import ServiceContainer
+from src.routes.admin import router as admin_router
 from src.routes.canonical_fields import router as fields_router
 from src.routes.categories import router as categories_router
 from src.routes.format_options import router as format_options_router
@@ -51,6 +52,9 @@ app.include_router(review_router)
 # System routes (platform admin)
 app.include_router(system_config_router)
 app.include_router(system_rec_router)
+
+# Admin routes (platform admin panel)
+app.include_router(admin_router)
 
 # CORS — allow frontend and admin origins
 allowed_origins = [
