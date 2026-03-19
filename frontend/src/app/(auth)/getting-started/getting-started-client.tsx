@@ -3,13 +3,14 @@
 import { useClerk } from "@clerk/nextjs";
 import {
   AlertCircle,
-  Building2,
+  Check,
   Loader2,
-  UserRound,
   Users,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import type { SubscriptionPlan } from "@/types/database";
 
 type WorkspaceType = "individual" | "organization";
 
@@ -44,22 +45,6 @@ type OnboardingStatusResponse =
 
 type PageStatus = "loading" | "ready" | "submitting" | "error";
 
-const OPTION_COPY: Record<
-  WorkspaceType,
-  { title: string; description: string; icon: typeof UserRound }
-> = {
-  individual: {
-    title: "Individual",
-    description: "A personal workspace with one default location created automatically.",
-    icon: UserRound,
-  },
-  organization: {
-    title: "Organization",
-    description: "A shared workspace with one default location ready for future team setup.",
-    icon: Building2,
-  },
-};
-
 const ROLE_LABEL: Record<PendingInvitation["role"], string> = {
   admin: "Owner",
   manager: "Manager",
@@ -69,12 +54,17 @@ function formatExpiry(expiresAt: string) {
   return new Date(expiresAt).toLocaleString();
 }
 
+function formatPrice(cents: number): string {
+  if (cents === 0) return "Free";
+  return `$${(cents / 100).toFixed(0)}/mo`;
+}
+
 export function GettingStartedClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { session } = useClerk();
   const [pageStatus, setPageStatus] = useState<PageStatus>("loading");
-  const [workspaceType, setWorkspaceType] = useState<WorkspaceType>("individual");
+  const [tab, setTab] = useState<"individual" | "teams">("individual");
   const [workspaceName, setWorkspaceName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -86,16 +76,77 @@ export function GettingStartedClient() {
   });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Plan selection state
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [plansError, setPlansError] = useState(false);
+
+  const workspaceType: WorkspaceType = tab === "individual" ? "individual" : "organization";
+
+  const filteredPlans = useMemo(
+    () => plans.filter((p) => p.workspace_type === (tab === "individual" ? "individual" : "organization")),
+    [plans, tab]
+  );
+
+  const selectedPlan = useMemo(
+    () => plans.find((p) => p.id === selectedPlanId) ?? null,
+    [plans, selectedPlanId]
+  );
+
+  const isPaidPlan = selectedPlan !== null && selectedPlan.price_cents > 0 && !!selectedPlan.payment_price_id;
+  const isEnterprisePlan = selectedPlan?.tier === "enterprise";
+
   const helperText = useMemo(() => {
-    return workspaceType === "individual"
+    return tab === "individual"
       ? "You can rename this later in settings. A default location will be created automatically."
       : "Choose the name your team should see across invoices, rules, and future member invitations.";
-  }, [workspaceType]);
+  }, [tab]);
+
+  const buttonLabel = useMemo(() => {
+    if (isEnterprisePlan) return "Contact Us";
+    if (isPaidPlan) return "Continue to payment";
+    return "Continue to invoices";
+  }, [isPaidPlan, isEnterprisePlan]);
+
+  // Auto-select free plan when tab changes
+  const autoSelectFreePlan = useCallback(
+    (tabPlans: SubscriptionPlan[]) => {
+      const freePlan = tabPlans.find((p) => p.price_cents === 0 && p.tier !== "enterprise");
+      setSelectedPlanId(freePlan?.id ?? tabPlans[0]?.id ?? null);
+    },
+    []
+  );
+
+  // Fetch plans on mount
+  useEffect(() => {
+    fetch("/api/billing/plans")
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch plans");
+        return res.json();
+      })
+      .then((data) => {
+        const fetchedPlans: SubscriptionPlan[] = data.plans ?? [];
+        setPlans(fetchedPlans);
+        const individualPlans = fetchedPlans.filter((p) => p.workspace_type === "individual");
+        autoSelectFreePlan(individualPlans);
+      })
+      .catch(() => {
+        setPlansError(true);
+      });
+  }, [autoSelectFreePlan]);
 
   const loadStatus = useCallback(async () => {
     try {
       setPageStatus("loading");
       setErrorMessage(null);
+
+      // Handle Stripe checkout return
+      const checkoutStatus = searchParams.get("checkout");
+      if (checkoutStatus === "success" || checkoutStatus === "canceled") {
+        await session?.reload();
+        router.replace("/invoices");
+        return;
+      }
 
       const inviteToken = searchParams.get("invite");
       const url = inviteToken
@@ -129,7 +180,7 @@ export function GettingStartedClient() {
         individual: body.suggestedIndividualWorkspaceName,
         organization: body.suggestedOrganizationWorkspaceName,
       });
-      setWorkspaceType("individual");
+      setTab("individual");
       setWorkspaceName(body.suggestedIndividualWorkspaceName);
       setPendingInvitations(body.pendingInvitations);
       setHighlightedInvitationId(body.highlightedInvitationId);
@@ -149,13 +200,21 @@ export function GettingStartedClient() {
     void loadStatus();
   }, [loadStatus]);
 
-  const handleTypeChange = (nextType: WorkspaceType) => {
-    setWorkspaceType(nextType);
-    setWorkspaceName(suggestions[nextType] || "");
+  const handleTabChange = (nextTab: "individual" | "teams") => {
+    setTab(nextTab);
+    const wsType = nextTab === "individual" ? "individual" : "organization";
+    setWorkspaceName(suggestions[wsType] || "");
+    const tabPlans = plans.filter((p) => p.workspace_type === wsType);
+    autoSelectFreePlan(tabPlans);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (isEnterprisePlan) {
+      window.location.href = "/pricing#contact-form";
+      return;
+    }
 
     if (!workspaceName.trim()) {
       setErrorMessage("Please enter a workspace name to continue.");
@@ -175,16 +234,23 @@ export function GettingStartedClient() {
         body: JSON.stringify({
           workspaceType,
           workspaceName,
+          planId: selectedPlanId,
         }),
       });
 
       const body = (await res.json()) as
-        | { provisioned: true }
+        | { provisioned: true; checkoutUrl?: string }
         | { error?: { message?: string } };
 
       if (!res.ok) {
         const errorBody = body as { error?: { message?: string } };
         throw new Error(errorBody.error?.message ?? "Failed to create workspace.");
+      }
+
+      // For paid plans, redirect to Stripe Checkout
+      if ("checkoutUrl" in body && body.checkoutUrl) {
+        window.location.href = body.checkoutUrl;
+        return;
       }
 
       await session?.reload();
@@ -397,11 +463,11 @@ export function GettingStartedClient() {
           First-time setup
         </p>
         <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Create your workspace
+          Choose your plan
         </h1>
         <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
           Signed in as <span className="font-medium text-[var(--text-primary)]">{email}</span>.
-          Choose how you want Invoice Intelligence to set up your default workspace and location.
+          Select a plan to get started with Invoice Intelligence.
         </p>
       </div>
 
@@ -413,57 +479,117 @@ export function GettingStartedClient() {
       ) : null}
 
       <form className="space-y-8" onSubmit={handleSubmit}>
-        <div className="grid gap-4 md:grid-cols-2">
-          {(["individual", "organization"] as WorkspaceType[]).map((option) => {
-            const config = OPTION_COPY[option];
-            const Icon = config.icon;
-            const selected = option === workspaceType;
-
-            return (
+        {/* Tab switcher */}
+        {!plansError && (
+          <div className="flex justify-center">
+            <div className="inline-flex rounded-2xl border border-[var(--border-input)] p-1">
               <button
-                key={option}
                 type="button"
-                onClick={() => handleTypeChange(option)}
-                className={`rounded-3xl border p-5 text-left transition ${
-                  selected
-                    ? "border-[var(--primary)] bg-[var(--primary-05)] shadow-[0_12px_40px_rgba(37,99,235,0.08)]"
-                    : "border-[var(--border-input)] bg-white hover:border-[var(--primary)]/35"
+                onClick={() => handleTabChange("individual")}
+                className={`rounded-xl px-5 py-2.5 text-sm font-medium transition-colors ${
+                  tab === "individual"
+                    ? "bg-[var(--primary)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="flex size-11 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">
-                    <Icon className="size-5" />
-                  </div>
-                  <div>
-                    <p className="text-base font-semibold text-[var(--text-primary)]">
-                      {config.title}
-                    </p>
-                    <p className="text-xs uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                      {selected ? "Selected" : "Choose"}
-                    </p>
-                  </div>
-                </div>
-                <p className="text-sm leading-6 text-[var(--text-secondary)]">
-                  {config.description}
-                </p>
+                For Individuals
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={() => handleTabChange("teams")}
+                className={`rounded-xl px-5 py-2.5 text-sm font-medium transition-colors ${
+                  tab === "teams"
+                    ? "bg-[var(--primary)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                For Teams
+              </button>
+            </div>
+          </div>
+        )}
 
+        {/* Plan cards */}
+        {!plansError && filteredPlans.length > 0 && (
+          <div className={`grid gap-4 ${filteredPlans.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+            {filteredPlans.map((plan) => {
+              const isSelected = plan.id === selectedPlanId;
+              const isEnterprise = plan.tier === "enterprise";
+
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isEnterprise) {
+                      setSelectedPlanId(plan.id);
+                    }
+                  }}
+                  className={`relative rounded-3xl border p-5 text-left transition ${
+                    isSelected
+                      ? "border-[var(--primary)] bg-[var(--primary-05)] shadow-[0_12px_40px_rgba(37,99,235,0.08)]"
+                      : "border-[var(--border-input)] bg-white hover:border-[var(--primary)]/35"
+                  } ${isEnterprise ? "cursor-default" : ""}`}
+                >
+                  {/* Selected indicator */}
+                  {isSelected && (
+                    <div className="absolute right-4 top-4 flex size-6 items-center justify-center rounded-full bg-[var(--primary)] text-white">
+                      <Check className="size-3.5" />
+                    </div>
+                  )}
+
+                  <div className="mb-3">
+                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                      {plan.display_name}
+                    </p>
+                    <p className="text-2xl font-bold text-[var(--text-primary)]">
+                      {isEnterprise ? "Custom" : formatPrice(plan.price_cents)}
+                    </p>
+                  </div>
+
+                  <ul className="space-y-1.5 text-sm text-[var(--text-secondary)]">
+                    <li>{plan.monthly_invoice_limit === -1 ? "Unlimited" : plan.monthly_invoice_limit} invoices/mo</li>
+                    <li>{plan.max_users === -1 ? "Unlimited" : plan.max_users} user{plan.max_users !== 1 ? "s" : ""}</li>
+                    {(plan.features as string[]).map((feature, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="text-[var(--primary)] mt-0.5 text-xs">&#10003;</span>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {isEnterprise && (
+                    <p className="mt-3 text-xs text-[var(--text-secondary)]">
+                      Contact us for a custom quote
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Fallback: no plans or error — show simple workspace type cards (graceful degradation) */}
+        {(plansError || plans.length === 0) && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            Could not load plans. You will be assigned the free plan by default.
+          </div>
+        )}
+
+        {/* Workspace name */}
         <div className="space-y-3">
           <label
             htmlFor="workspace-name"
             className="text-sm font-medium text-[var(--text-primary)]"
           >
-            {workspaceType === "individual" ? "Personal workspace name" : "Organization name"}
+            {tab === "individual" ? "Personal workspace name" : "Organization name"}
           </label>
           <input
             id="workspace-name"
             value={workspaceName}
             onChange={(event) => setWorkspaceName(event.target.value)}
             placeholder={
-              workspaceType === "individual"
+              tab === "individual"
                 ? `${displayName}'s Workspace`
                 : "Acme Hospitality"
             }
@@ -483,20 +609,22 @@ export function GettingStartedClient() {
 
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-[var(--text-secondary)]">
-            You can review and rename your workspace later in settings.
+            {isPaidPlan
+              ? "You will be redirected to a secure payment page."
+              : "You can review and rename your workspace later in settings."}
           </p>
           <button
             type="submit"
-            disabled={pageStatus === "submitting"}
+            disabled={pageStatus === "submitting" || isEnterprisePlan}
             className="inline-flex min-w-[180px] items-center justify-center gap-2 rounded-2xl bg-[var(--primary)] px-5 py-3 text-sm font-medium text-white transition hover:bg-[var(--primary)]/90 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {pageStatus === "submitting" ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Creating workspace
+                {isPaidPlan ? "Setting up payment" : "Creating workspace"}
               </>
             ) : (
-              "Continue to invoices"
+              buttonLabel
             )}
           </button>
         </div>

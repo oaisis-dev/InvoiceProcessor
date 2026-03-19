@@ -11,6 +11,9 @@ import {
 } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { UploadProgressCard } from "@/components/upload-progress-card";
+import { useSubscription } from "@/components/subscription/subscription-provider";
+import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
+import { LimitReachedDialog } from "@/components/subscription/limit-reached-dialog";
 import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
 import type { InvoiceStatus, ProcessingStage } from "@/types/database";
 import { isTerminalStatus, resolveStatusProgress, stageDescriptions } from "@/lib/invoice-status";
@@ -95,10 +98,12 @@ function resolveProgress(
 // ---------------------------------------------------------------------------
 
 export function UploadSection() {
+  const { usage, refresh: refreshUsage } = useSubscription();
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [trackedUploads, setTrackedUploads] = useState<TrackedUpload[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [limitDialogOpen, setLimitDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pollingGuardRef = useRef(false);
@@ -207,12 +212,30 @@ export function UploadSection() {
     setQueuedFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
+  // ---- Pre-upload limit check ----
+
+  const isAtLimit = usage
+    ? usage.monthlyInvoiceCount >= usage.monthlyInvoiceLimit
+    : false;
+  const isSoftBlocked = usage
+    ? usage.subscriptionStatus === "past_due" &&
+      !!usage.gracePeriodEnd &&
+      new Date(usage.gracePeriodEnd) <= new Date()
+    : false;
+  const isUploadBlocked = isAtLimit || isSoftBlocked;
+
   // ---- Upload handler ----
 
   const handleUpload = useCallback(async () => {
     const filesToUpload = queuedFiles.filter((f) => f.error === null);
 
     if (filesToUpload.length === 0) return;
+
+    // Client-side limit check — show dialog instead of waiting for 403
+    if (isUploadBlocked) {
+      setLimitDialogOpen(true);
+      return;
+    }
 
     setUploadState("uploading");
 
@@ -249,6 +272,7 @@ export function UploadSection() {
       setQueuedFiles((prev) => prev.filter((f) => f.error !== null));
       setUploadState("idle");
 
+      refreshUsage();
       toast.success(
         `${result.uploaded} invoice${result.uploaded === 1 ? "" : "s"} uploaded successfully`
       );
@@ -271,7 +295,7 @@ export function UploadSection() {
         err instanceof Error ? err.message : "Upload failed. Please try again.";
       toast.error(message);
     }
-  }, [queuedFiles]);
+  }, [queuedFiles, isUploadBlocked, refreshUsage]);
 
   const handleReset = useCallback(() => {
     setQueuedFiles([]);
@@ -354,6 +378,8 @@ export function UploadSection() {
   // ---- Render ----
 
   return (
+    <>
+    <UpgradeBanner />
     <GlassCard>
       <GlassCardHeader className="px-8 pt-8">
         <h2 className="text-lg font-semibold leading-7 tracking-tight text-foreground">
@@ -539,5 +565,15 @@ export function UploadSection() {
         )}
       </GlassCardContent>
     </GlassCard>
+    <LimitReachedDialog
+      open={limitDialogOpen}
+      onOpenChange={setLimitDialogOpen}
+      message={
+        isSoftBlocked
+          ? "Your subscription payment is overdue and the grace period has expired. Please update your payment method to continue uploading."
+          : undefined
+      }
+    />
+    </>
   );
 }

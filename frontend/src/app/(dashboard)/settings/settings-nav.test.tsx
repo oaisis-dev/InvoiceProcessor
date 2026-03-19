@@ -12,7 +12,7 @@ import { usePathname } from "next/navigation";
 const mockUsePathname = vi.mocked(usePathname);
 
 describe("SettingsNav", () => {
-  it("renders all seven navigation items for owners", () => {
+  it("renders all eight navigation items for owners", () => {
     render(<SettingsNav role="admin" />);
 
     expect(screen.getByText("General")).toBeInTheDocument();
@@ -20,6 +20,7 @@ describe("SettingsNav", () => {
     expect(screen.getByText("Vendor Rules")).toBeInTheDocument();
     expect(screen.getByText("Data Model")).toBeInTheDocument();
     expect(screen.getByText("Email Intake")).toBeInTheDocument();
+    expect(screen.getByText("Billing")).toBeInTheDocument();
     expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Security")).toBeInTheDocument();
   });
@@ -28,7 +29,7 @@ describe("SettingsNav", () => {
     const { container } = render(<SettingsNav role="admin" />);
 
     const icons = container.querySelectorAll("svg");
-    expect(icons).toHaveLength(7);
+    expect(icons).toHaveLength(8);
   });
 
   it("highlights the active nav item based on pathname", () => {

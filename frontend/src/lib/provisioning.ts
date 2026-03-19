@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkspaceType } from "@/types/database";
-import { getFreePlan } from "@/lib/billing/config";
+import { getFreePlan, getPlanById } from "@/lib/billing/config";
 
 type ProvisionParams = {
   email: string;
@@ -161,13 +161,31 @@ export async function configureProvisionedWorkspace(
     orgId: string;
     workspaceName: string;
     workspaceType: WorkspaceType;
+    planId?: string;
   }
 ) {
   const normalizedName = normalizeWorkspaceName(params.workspaceName);
   const slug = await buildUniqueWorkspaceSlug(supabase, normalizedName);
 
-  // Look up the default free plan for this workspace type
-  const freePlan = await getFreePlan(supabase, params.workspaceType);
+  // Resolve plan: use provided planId if valid + free, otherwise fall back to default free plan
+  let resolvedPlan: Awaited<ReturnType<typeof getFreePlan>>;
+
+  if (params.planId) {
+    const requestedPlan = await getPlanById(supabase, params.planId);
+    if (
+      requestedPlan &&
+      requestedPlan.is_active &&
+      requestedPlan.workspace_type === params.workspaceType &&
+      requestedPlan.price_cents === 0 &&
+      requestedPlan.tier !== "enterprise"
+    ) {
+      resolvedPlan = requestedPlan;
+    } else {
+      resolvedPlan = await getFreePlan(supabase, params.workspaceType);
+    }
+  } else {
+    resolvedPlan = await getFreePlan(supabase, params.workspaceType);
+  }
 
   const { error } = await supabase
     .from("organizations")
@@ -175,9 +193,9 @@ export async function configureProvisionedWorkspace(
       name: normalizedName,
       slug,
       workspace_type: params.workspaceType,
-      plan_id: freePlan.id,
-      monthly_invoice_limit: freePlan.monthly_invoice_limit,
-      max_users: freePlan.max_users,
+      plan_id: resolvedPlan.id,
+      monthly_invoice_limit: resolvedPlan.monthly_invoice_limit,
+      max_users: resolvedPlan.max_users,
     })
     .eq("id", params.orgId);
 

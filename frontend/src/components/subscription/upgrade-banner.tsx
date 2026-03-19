@@ -37,7 +37,7 @@ export function UpgradeBanner() {
           <p className="text-xs text-muted-foreground mt-1">
             Need team access?{" "}
             <Link
-              href="/settings"
+              href="/settings/billing"
               className="underline hover:text-foreground"
             >
               Convert to Organization
@@ -46,7 +46,7 @@ export function UpgradeBanner() {
         )}
       </div>
       <Button size="sm" asChild>
-        <Link href="/pricing">Upgrade</Link>
+        <Link href="/settings/billing">Manage Plan</Link>
       </Button>
     </div>
   );
