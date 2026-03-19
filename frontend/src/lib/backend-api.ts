@@ -3,10 +3,16 @@
  *
  * All data-model routes delegate to backend-api, passing the Clerk JWT
  * for authentication. Business logic lives in shared Python services.
+ *
+ * The Clerk session JWT does not include org_id, so the proxy resolves
+ * the user's org context from Supabase and passes it via X-Org-Id and
+ * X-User-Role headers. The backend-api reads these when the JWT lacks
+ * org_id (see backend-api/src/auth.py require_org_auth).
  */
 
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { requireAuthContext } from "@/lib/authz";
 
 const BACKEND_API_URL =
   process.env.BACKEND_API_URL ?? "http://localhost:8001";
@@ -23,6 +29,10 @@ export async function proxyToBackendApi(
     searchParams?: URLSearchParams;
   } = {}
 ): Promise<NextResponse> {
+  const authResult = await requireAuthContext();
+  if (authResult.error) return authResult.error;
+  const { context } = authResult;
+
   const { getToken } = await auth();
   const token = await getToken();
 
@@ -41,6 +51,8 @@ export async function proxyToBackendApi(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
+    "X-Org-Id": context.orgId,
+    "X-User-Role": context.role,
   };
 
   const fetchOptions: RequestInit = {
