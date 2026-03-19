@@ -83,3 +83,57 @@ export async function proxyToBackendApi(
     );
   }
 }
+
+/**
+ * Fetch data from backend-api and return parsed JSON.
+ * Used by server components and authz (not API routes — those use proxyToBackendApi).
+ */
+export async function fetchFromBackendApi<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    searchParams?: URLSearchParams;
+  } = {}
+): Promise<T> {
+  const session = await getSessionFromCookies();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
+  if (!token) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  let url = `${BACKEND_API_URL}${path}`;
+  if (options.searchParams?.toString()) {
+    url += `?${options.searchParams.toString()}`;
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+
+  const fetchOptions: RequestInit = {
+    method: options.method ?? "GET",
+    headers,
+  };
+
+  if (options.body !== undefined) {
+    fetchOptions.body = JSON.stringify(options.body);
+  }
+
+  const res = await fetch(url, fetchOptions);
+
+  if (!res.ok) {
+    const text = await res.text();
+    if (res.status === 401) throw new Error("UNAUTHORIZED");
+    if (res.status === 403) throw new Error("ACCESS_DENIED: " + text);
+    throw new Error(`Backend API error (${res.status}): ${text}`);
+  }
+
+  return res.json() as Promise<T>;
+}

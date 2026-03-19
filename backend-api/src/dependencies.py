@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 
 from shared.db import SupabaseClientManager
+from shared.repositories.audit_log_repo import AuditLogRepository
+from shared.repositories.contact_request_repo import ContactRequestRepository
 from shared.repositories.format_options_repo import FormatOptionsRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
 from shared.repositories.org_category_recommendation_repo import (
@@ -20,6 +22,11 @@ from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
 from shared.repositories.org_term_recommendation_repo import (
     OrgTermRecommendationRepository,
 )
+from shared.repositories.organization_admin_repo import OrganizationAdminRepository
+from shared.repositories.platform_admin_repo import PlatformAdminRepository
+from shared.repositories.platform_settings_repo import PlatformSettingsRepository
+from shared.repositories.stats_repo import StatsRepository
+from shared.repositories.subscription_admin_repo import SubscriptionAdminRepository
 from shared.repositories.system_canonical_field_repo import (
     SystemCanonicalFieldRepository,
 )
@@ -35,6 +42,7 @@ from shared.repositories.system_term_mapping_repo import SystemTermMappingReposi
 from shared.repositories.system_term_recommendation_repo import (
     SystemTermRecommendationRepository,
 )
+from shared.repositories.user_admin_repo import UserAdminRepository
 from shared.repositories.value_type_repo import ValueTypeRepository
 from shared.services.correction_detection_service import CorrectionDetectionService
 from shared.services.format_options_service import FormatOptionsService
@@ -65,8 +73,28 @@ def _bump_config_version(db: SupabaseClientManager):
 
 
 @dataclass
+class AdminContainer:
+    """Holds admin-specific repositories."""
+
+    platform_admin: PlatformAdminRepository
+    organization: OrganizationAdminRepository
+    user: UserAdminRepository
+    audit_log: AuditLogRepository
+    subscription: SubscriptionAdminRepository
+    platform_settings: PlatformSettingsRepository
+    stats: StatsRepository
+    contact_request: ContactRequestRepository
+
+
+@dataclass
 class ServiceContainer:
     """Holds all wired service instances for the application lifetime."""
+
+    # DB manager (needed by auth for permission loading)
+    db: SupabaseClientManager
+
+    # Admin repos
+    admin: AdminContainer
 
     # Services
     org_field_service: OrgCanonicalFieldService
@@ -108,6 +136,18 @@ class ServiceContainer:
         format_repo = FormatOptionsRepository(db)
         value_type_repo = ValueTypeRepository(db)  # noqa: F841
 
+        # Admin repos
+        admin_container = AdminContainer(
+            platform_admin=PlatformAdminRepository(db),
+            organization=OrganizationAdminRepository(db),
+            user=UserAdminRepository(db),
+            audit_log=AuditLogRepository(db),
+            subscription=SubscriptionAdminRepository(db),
+            platform_settings=PlatformSettingsRepository(db),
+            stats=StatsRepository(db),
+            contact_request=ContactRequestRepository(db),
+        )
+
         # Services
         org_field_svc = OrgCanonicalFieldService(
             org_field_repo, sys_field_repo, bump_config_version=bump
@@ -130,6 +170,8 @@ class ServiceContainer:
         format_svc = FormatOptionsService(format_repo)
 
         return cls(
+            db=db,
+            admin=admin_container,
             org_field_service=org_field_svc,
             org_mapping_service=org_mapping_svc,
             org_category_service=org_category_svc,

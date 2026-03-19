@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUsers } from "@/lib/queries/users";
+import { getUsers } from "@/lib/api/users";
 import { SearchInput } from "@/components/search-input";
 import { Pagination } from "@/components/pagination";
 import { Badge } from "@/components/ui/badge";

@@ -8,10 +8,11 @@ Two auth modes:
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import jwt
 from fastapi import HTTPException, Request
+from shared.repositories.platform_admin_repo import PlatformAdminRepository
 
 
 @dataclass
@@ -25,6 +26,8 @@ class OrgAuthContext:
 class AdminAuthContext:
     admin_id: str
     email: str
+    display_name: str | None = None
+    permissions: list[str] = field(default_factory=list)
 
 
 def _extract_bearer_token(request: Request) -> str:
@@ -87,3 +90,36 @@ async def require_admin_auth(request: Request) -> AdminAuthContext:
         admin_id=claims.get("admin_id", ""),
         email=claims.get("email", ""),
     )
+
+
+async def require_admin_auth_with_permissions(request: Request) -> AdminAuthContext:
+    """Verify admin JWT and load permissions from platform_admins table.
+
+    Returns enriched AdminAuthContext with permissions and display_name.
+    Raises 403 if admin is not found or not active.
+    """
+    ctx = await require_admin_auth(request)
+
+    db = request.app.state.container.db
+    repo = PlatformAdminRepository(db)
+    admin = repo.get_by_email(ctx.email)
+
+    if not admin or not admin.get("is_active", False):
+        raise HTTPException(status_code=403, detail="Not an active platform admin")
+
+    return AdminAuthContext(
+        admin_id=admin["id"],
+        email=admin["email"],
+        display_name=admin.get("display_name"),
+        permissions=admin.get("permissions") or [],
+    )
+
+
+def check_permission(ctx: AdminAuthContext, perm: str) -> None:
+    """Raise 403 if admin lacks the given permission.
+
+    `manage_platform` acts as superadmin and satisfies any permission check.
+    Call this in route handlers after getting ctx from require_admin_auth_with_permissions.
+    """
+    if perm not in ctx.permissions and "manage_platform" not in ctx.permissions:
+        raise HTTPException(status_code=403, detail=f"Missing permission: {perm}")

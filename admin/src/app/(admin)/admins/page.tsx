@@ -1,5 +1,5 @@
 import { requirePlatformAdmin, hasPermission } from "@/lib/authz";
-import { getPlatformAdmins } from "@/lib/queries/admins";
+import { getPlatformAdmins } from "@/lib/api/admins";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,

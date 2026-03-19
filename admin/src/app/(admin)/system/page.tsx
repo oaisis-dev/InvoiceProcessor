@@ -1,4 +1,4 @@
-import { getPlatformSettings } from "@/lib/queries/settings";
+import { getPlatformSettings } from "@/lib/api/settings";
 import {
   Table,
   TableBody,

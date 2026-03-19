@@ -1,6 +1,5 @@
 import { requirePlatformAdmin, hasPermission } from "@/lib/authz";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { listPlans } from "@/lib/queries/subscriptions";
+import { listPlans } from "@/lib/api/subscriptions";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -20,8 +19,7 @@ function formatPrice(cents: number): string {
 export default async function SubscriptionPlansPage() {
   const ctx = await requirePlatformAdmin();
   const canManage = hasPermission(ctx, "manage_plans");
-  const supabase = createAdminClient();
-  const plans = await listPlans(supabase);
+  const plans = await listPlans();
 
   return (
     <div className="space-y-6">

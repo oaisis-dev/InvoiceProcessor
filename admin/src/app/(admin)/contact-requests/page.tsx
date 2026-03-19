@@ -1,5 +1,5 @@
 import { requirePlatformAdmin, hasPermission } from "@/lib/authz";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getContactRequests } from "@/lib/api/contact-requests";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -10,7 +10,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
-import type { ContactRequest } from "@/types/database";
 import { UpdateStatusButton } from "./contact-actions";
 
 const statusVariant: Record<string, "default" | "secondary" | "outline"> = {
@@ -23,14 +22,7 @@ export default async function ContactRequestsPage() {
   const ctx = await requirePlatformAdmin();
   const canManage = hasPermission(ctx, "manage_billing");
 
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("contact_requests")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  const requests = (data ?? []) as ContactRequest[];
+  const requests = await getContactRequests();
 
   return (
     <div className="space-y-6">
