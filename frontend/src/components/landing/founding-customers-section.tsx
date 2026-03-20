@@ -32,10 +32,10 @@ export function FoundingCustomersSection() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-[#27653d]">
             Early Access
           </p>
-          <h2 className="text-3xl font-bold text-white sm:text-4xl">
+          <h2 className="text-3xl font-bold text-gray-900 sm:text-4xl">
             Join our founding customers
           </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-lg text-white/60">
+          <p className="mx-auto mt-4 max-w-2xl text-lg text-gray-600">
             Be among the first restaurants to eliminate invoice headaches
             forever.
           </p>
@@ -46,10 +46,10 @@ export function FoundingCustomersSection() {
         {cards.map((card, index) => (
           <SectionReveal key={card.title} delay={0.03 * index}>
             <div className="landing-glass-card flex flex-col rounded-2xl p-6">
-              <h3 className="mb-3 text-lg font-semibold text-white">
+              <h3 className="mb-3 text-lg font-semibold text-gray-900">
                 {card.title}
               </h3>
-              <p className="mb-6 flex-1 text-sm leading-relaxed text-white/60">
+              <p className="mb-6 flex-1 text-sm leading-relaxed text-gray-600">
                 {card.description}
               </p>
               <a

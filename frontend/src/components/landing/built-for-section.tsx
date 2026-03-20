@@ -35,7 +35,7 @@ export function BuiltForSection() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-[#27653d]">
             Who It&apos;s For
           </p>
-          <h2 className="text-3xl font-bold text-white sm:text-4xl">
+          <h2 className="text-3xl font-bold text-gray-900 sm:text-4xl">
             Built for every kind of kitchen
           </h2>
         </div>
@@ -46,10 +46,10 @@ export function BuiltForSection() {
           <SectionReveal key={type.title} delay={0.03 * index}>
             <div className="landing-glass-card rounded-2xl p-6 text-center">
               <span className="mb-4 block text-4xl">{type.emoji}</span>
-              <h3 className="mb-2 text-lg font-semibold text-white">
+              <h3 className="mb-2 text-lg font-semibold text-gray-900">
                 {type.title}
               </h3>
-              <p className="text-sm leading-relaxed text-white/60">
+              <p className="text-sm leading-relaxed text-gray-600">
                 {type.description}
               </p>
             </div>
