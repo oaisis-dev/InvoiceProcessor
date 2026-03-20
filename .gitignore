@@ -73,3 +73,6 @@ sample_invoices/
 
 # Local pip install target (Windows workaround)
 .pylibs/
+
+# Test evidence screenshots
+.test-evidence/
