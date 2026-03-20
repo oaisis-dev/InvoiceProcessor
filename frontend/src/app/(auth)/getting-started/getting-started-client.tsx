@@ -117,7 +117,8 @@ export function GettingStartedClient() {
     []
   );
 
-  // Fetch plans on mount
+  // Fetch plans on mount; auto-select plan from URL param if present
+  const planParam = searchParams.get("plan");
   useEffect(() => {
     fetch("/api/billing/plans")
       .then((res) => {
@@ -127,13 +128,26 @@ export function GettingStartedClient() {
       .then((data) => {
         const fetchedPlans: SubscriptionPlan[] = data.plans ?? [];
         setPlans(fetchedPlans);
+        // If a plan ID was passed via URL (e.g. from landing page), pre-select it
+        if (planParam) {
+          const matchedPlan = fetchedPlans.find((p) => p.id === planParam);
+          if (matchedPlan) {
+            setSelectedPlanId(matchedPlan.id);
+            // Switch to the correct tab based on the plan's workspace type
+            const wsTab = matchedPlan.workspace_type === "organization" ? "teams" : "individual";
+            if (wsTab !== tab) {
+              setTab(wsTab as "individual" | "teams");
+            }
+            return;
+          }
+        }
         const individualPlans = fetchedPlans.filter((p) => p.workspace_type === "individual");
         autoSelectFreePlan(individualPlans);
       })
       .catch(() => {
         setPlansError(true);
       });
-  }, [autoSelectFreePlan]);
+  }, [autoSelectFreePlan, planParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadStatus = useCallback(async () => {
     try {
@@ -227,7 +241,7 @@ export function GettingStartedClient() {
     event.preventDefault();
 
     if (isEnterprisePlan) {
-      window.location.href = "/pricing#contact-form";
+      window.location.href = "/#pricing";
       return;
     }
 

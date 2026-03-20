@@ -11,8 +11,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     {
       url: BASE_URL,
       lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.3,
+      changeFrequency: "weekly",
+      priority: 1.0,
     },
     {
       url: `${BASE_URL}/sign-in`,
