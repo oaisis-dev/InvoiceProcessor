@@ -75,6 +75,18 @@
   --color-chart-4: #3bb574;
   --color-chart-5: #1a5a36;
 
+  /* ── Landing page brand colors ────────────────── */
+  --color-brand-50: #edfff3;
+  --color-brand-100: #d5ffea;
+  --color-brand-200: #aeffd6;
+  --color-brand-300: #72ffb4;
+  --color-brand-400: #2ffb8a;
+  --color-brand-500: #00e06a;
+  --color-brand-600: #00b955;
+  --color-brand-700: #27653D;
+  --color-brand-800: #1e5031;
+  --color-brand-900: #19422a;
+
   /* ── Border Radius ────────────────────────────── */
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);

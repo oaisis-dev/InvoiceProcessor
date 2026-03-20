@@ -27,7 +27,7 @@ const BASE_URL =
 export const metadata: Metadata = {
   title: "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
   description:
-    "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets. $100/month founding customer pricing.",
+    "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets. $1Free for founding customers.",
   openGraph: {
     title:
       "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
@@ -63,11 +63,11 @@ async function fetchPlans(): Promise<LandingPlan[]> {
       workspace_type: string;
       tier: string;
     }>;
-    // Return only individual non-enterprise plans for the landing page
+    // Return all non-enterprise plans for the landing page
     return plans
       .filter(
         (p) =>
-          p.workspace_type === "individual" && p.tier !== "enterprise"
+          p.tier !== "enterprise"
       )
       .map((p) => ({
         id: p.id,
