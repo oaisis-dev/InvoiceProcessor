@@ -57,6 +57,7 @@ export async function proxyToBackendApi(
   const fetchOptions: RequestInit = {
     method: options.method ?? "GET",
     headers,
+    cache: "no-store",
   };
 
   if (options.body !== undefined) {
@@ -120,6 +121,7 @@ export async function fetchFromBackendApi<T>(
   const fetchOptions: RequestInit = {
     method: options.method ?? "GET",
     headers,
+    cache: "no-store",
   };
 
   if (options.body !== undefined) {

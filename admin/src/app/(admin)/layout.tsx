@@ -21,8 +21,11 @@ export default async function AdminLayout({
   try {
     await requirePlatformAdmin();
     isAdmin = true;
-  } catch {
-    // not an active admin
+  } catch (err) {
+    console.error(
+      "[AdminLayout] requirePlatformAdmin failed:",
+      err instanceof Error ? err.message : err
+    );
   }
 
   if (!isAdmin) {
