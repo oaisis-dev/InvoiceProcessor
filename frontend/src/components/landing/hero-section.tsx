@@ -97,107 +97,91 @@ export function HeroSection() {
           </div>
 
           {/* Right: Dashboard Mock */}
-          <div className="landing-glass-dark relative overflow-hidden rounded-2xl p-6">
-            {/* Window dots */}
-            <div className="mb-4 flex items-center gap-2">
-              <div className="h-3 w-3 rounded-full bg-red-400/80" />
-              <div className="h-3 w-3 rounded-full bg-yellow-400/80" />
-              <div className="h-3 w-3 rounded-full bg-green-400/80" />
-              <span className="ml-3 text-xs text-white/30">
-                InvoiceProcessor Dashboard
-              </span>
-            </div>
-
-            {/* Stat cards */}
-            <div className="mb-4 grid grid-cols-3 gap-3">
-              <div className="rounded-lg bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-white/40">
-                  Monthly COGS
-                </p>
-                <p className="mt-1 text-lg font-bold text-white">$42,847</p>
-              </div>
-              <div className="rounded-lg bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-white/40">
-                  Invoices
-                </p>
-                <p className="mt-1 text-lg font-bold text-white">1,284</p>
-              </div>
-              <div className="rounded-lg bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-white/40">
-                  Errors Caught
-                </p>
-                <p className="mt-1 text-lg font-bold text-[#27653d]">3</p>
-              </div>
-            </div>
-
-            {/* COGS Trend Chart */}
-            <div className="mb-4 rounded-lg bg-white/5 p-4">
-              <p className="mb-2 text-xs text-white/40">COGS Trend</p>
-              <svg
-                className="h-24 w-full"
-                viewBox="0 0 400 100"
-                fill="none"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <linearGradient
-                    id="chart-gradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="0%" stopColor="#27653d" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#27653d" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0 80 Q50 70 100 60 T200 40 T300 50 T400 30 V100 H0 Z"
-                  fill="url(#chart-gradient)"
-                />
-                <path
-                  d="M0 80 Q50 70 100 60 T200 40 T300 50 T400 30"
-                  stroke="#27653d"
-                  strokeWidth="2"
-                  fill="none"
-                />
-              </svg>
-            </div>
-
-            {/* Recent invoices */}
-            <div className="space-y-2">
-              <div className="mock-row flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
-                <div>
-                  <p className="text-sm font-medium text-white/80">
-                    Sysco Foods
-                  </p>
-                  <p className="text-xs text-white/40">INV-2024-1847</p>
+          <div className="relative">
+            <div className="pointer-events-none absolute -inset-8 rounded-3xl bg-gradient-to-br from-[#27653d]/10 via-[#27653d]/5 to-transparent blur-2xl" />
+            <div className="landing-glass-heavy relative p-5">
+              {/* Window chrome */}
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="h-3 w-3 rounded-full bg-red-400/70" />
+                  <div className="h-3 w-3 rounded-full bg-yellow-400/70" />
+                  <div className="h-3 w-3 rounded-full bg-green-400/70" />
                 </div>
-                <span className="text-sm font-semibold text-white">
-                  $3,247.80
+                <span className="text-[11px] font-medium text-gray-600">
+                  Invoice Intelligence Dashboard
                 </span>
               </div>
-              <div className="mock-row flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
-                <div>
-                  <p className="text-sm font-medium text-white/80">
-                    Pacific Fresh
-                  </p>
-                  <p className="text-xs text-white/40">INV-2024-1846</p>
+
+              {/* Stat cards */}
+              <div className="mb-4 grid grid-cols-3 gap-3">
+                <div className="landing-glass-subtle p-3 text-center">
+                  <div className="mb-1 text-[11px] text-gray-600">Monthly COGS</div>
+                  <div className="text-lg font-bold text-gray-800">$42,847</div>
+                  <div className="text-[10px] font-semibold text-green-700">-4.2%</div>
                 </div>
-                <span className="text-sm font-semibold text-white">
-                  $1,856.20
-                </span>
+                <div className="landing-glass-subtle p-3 text-center">
+                  <div className="mb-1 text-[11px] text-gray-600">Invoices</div>
+                  <div className="text-lg font-bold text-gray-800">1,284</div>
+                  <div className="text-[10px] font-semibold text-[#27653d]">Processed</div>
+                </div>
+                <div className="landing-glass-subtle p-3 text-center">
+                  <div className="mb-1 text-[11px] text-gray-600">Errors Caught</div>
+                  <div className="text-lg font-bold text-gray-800">3</div>
+                  <div className="text-[10px] font-semibold text-amber-700">Flagged</div>
+                </div>
               </div>
-              <div className="mock-row flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
-                <div>
-                  <p className="text-sm font-medium text-white/80">
-                    Valley Wine Co.
-                  </p>
-                  <p className="text-xs text-white/40">INV-2024-1845</p>
+
+              {/* COGS Trend Chart */}
+              <div className="landing-glass-subtle mb-4 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-gray-600">COGS Trend -- 6 Months</span>
+                  <span className="landing-glass-subtle rounded-full px-2 py-0.5 text-[10px] font-semibold text-[#27653d]">Food 32%</span>
                 </div>
-                <span className="text-sm font-semibold text-white">
-                  $892.40
-                </span>
+                <svg viewBox="0 0 300 60" className="h-12 w-full">
+                  <defs>
+                    <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="rgba(39,101,61,0.20)" />
+                      <stop offset="100%" stopColor="rgba(39,101,61,0)" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M0,45 Q30,40 60,38 T120,32 T180,28 T240,18 T300,22" fill="none" stroke="#27653D" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M0,45 Q30,40 60,38 T120,32 T180,28 T240,18 T300,22 V60 H0 Z" fill="url(#cg)" />
+                </svg>
+              </div>
+
+              {/* Recent invoices */}
+              <div className="space-y-2">
+                <div className="mb-1 text-[11px] font-medium text-gray-600">Recent Invoices</div>
+                <div className="landing-glass-subtle mock-row flex items-center justify-between rounded-xl p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#27653d]/10 text-[10px] font-bold text-[#27653d]">SF</div>
+                    <div>
+                      <div className="text-xs font-medium text-gray-700">Sysco Foods</div>
+                      <div className="text-[10px] text-gray-500">Feb 22, 2026</div>
+                    </div>
+                  </div>
+                  <div className="text-xs font-semibold text-gray-700">$3,247.80</div>
+                </div>
+                <div className="landing-glass-subtle mock-row flex items-center justify-between rounded-xl p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-green-100 text-[10px] font-bold text-green-700">PF</div>
+                    <div>
+                      <div className="text-xs font-medium text-gray-700">Pacific Fresh</div>
+                      <div className="text-[10px] text-gray-500">Feb 21, 2026</div>
+                    </div>
+                  </div>
+                  <div className="text-xs font-semibold text-gray-700">$1,856.20</div>
+                </div>
+                <div className="landing-glass-subtle mock-row flex items-center justify-between rounded-xl p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-[10px] font-bold text-amber-700">VW</div>
+                    <div>
+                      <div className="text-xs font-medium text-gray-700">Valley Wine Co.</div>
+                      <div className="text-[10px] text-gray-500">Feb 20, 2026</div>
+                    </div>
+                  </div>
+                  <div className="text-xs font-semibold text-gray-700">$892.40</div>
+                </div>
               </div>
             </div>
           </div>

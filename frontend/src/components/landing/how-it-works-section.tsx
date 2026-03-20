@@ -6,11 +6,11 @@ const steps = [
     title: "Upload",
     description:
       "Snap a photo with your phone or drag-and-drop a PDF. Any format works -- even blurry photos from a busy kitchen.",
-    gradientClasses: "from-[#27653d] to-[#1a4a2a]",
+    gradientClasses: "from-[#27653d]/10 to-[#27653d]/20",
     floatClass: "float-gentle",
     icon: (
       <svg
-        className="h-8 w-8 text-white"
+        className="h-8 w-8 text-[#27653d]"
         fill="none"
         stroke="currentColor"
         strokeWidth={1.5}
@@ -29,11 +29,11 @@ const steps = [
     title: "AI Extracts",
     description:
       "Our AI reads every line item, validates quantities and prices, catches math errors, and flags anything suspicious.",
-    gradientClasses: "from-emerald-500 to-emerald-700",
+    gradientClasses: "from-emerald-100 to-emerald-200/60",
     floatClass: "float-gentle-2",
     icon: (
       <svg
-        className="h-8 w-8 text-white"
+        className="h-8 w-8 text-emerald-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={1.5}
@@ -52,11 +52,11 @@ const steps = [
     title: "Export & Use",
     description:
       "Download a clean spreadsheet or sync directly to your accounting system. Your COGS data, organized and accurate.",
-    gradientClasses: "from-sky-500 to-sky-700",
+    gradientClasses: "from-sky-100 to-sky-200/60",
     floatClass: "float-gentle",
     icon: (
       <svg
-        className="h-8 w-8 text-white"
+        className="h-8 w-8 text-sky-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={1.5}

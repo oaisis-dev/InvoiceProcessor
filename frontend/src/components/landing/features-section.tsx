@@ -5,10 +5,10 @@ const features = [
     title: "Instant Capture",
     description:
       "Snap a photo or upload a PDF. Our system accepts any format -- phone pics, scans, emails, even crumpled receipts.",
-    gradientClasses: "from-[#27653d] to-[#1a4a2a]",
+    gradientClasses: "from-[#27653d]/10 to-[#27653d]/20",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-[#27653d]"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
@@ -31,10 +31,10 @@ const features = [
     title: "AI Line-Item Extraction",
     description:
       "Every product, quantity, unit price, and total -- pulled automatically. Even handwritten notes and vendor-specific formats.",
-    gradientClasses: "from-emerald-500 to-emerald-700",
+    gradientClasses: "from-emerald-100 to-emerald-200/50",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-emerald-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
@@ -57,10 +57,10 @@ const features = [
     title: "Math Validation",
     description:
       "Automatic cross-checks on extensions, subtotals, and taxes. Catches overcharges vendors hope you won't notice.",
-    gradientClasses: "from-teal-500 to-teal-700",
+    gradientClasses: "from-teal-100 to-teal-200/50",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-teal-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
@@ -78,10 +78,10 @@ const features = [
     title: "Export-Ready Output",
     description:
       "Download clean CSV or Excel files. Formatted for QuickBooks, Xero, or your own spreadsheets. Zero reformatting needed.",
-    gradientClasses: "from-amber-500 to-amber-700",
+    gradientClasses: "from-amber-100 to-amber-200/50",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-amber-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
@@ -99,10 +99,10 @@ const features = [
     title: "Coming Soon: Email Ingestion",
     description:
       "Forward invoices to your dedicated email address. They'll be processed automatically -- no uploading required.",
-    gradientClasses: "from-sky-500 to-sky-700",
+    gradientClasses: "from-sky-100 to-sky-200/50",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-sky-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
@@ -120,10 +120,10 @@ const features = [
     title: "Coming Soon: QuickBooks & Xero",
     description:
       "One-click sync to your accounting software. Invoices flow directly into your books -- no import/export dance.",
-    gradientClasses: "from-violet-500 to-violet-700",
+    gradientClasses: "from-violet-100 to-violet-200/50",
     icon: (
       <svg
-        className="h-6 w-6 text-white"
+        className="h-6 w-6 text-violet-700"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}
