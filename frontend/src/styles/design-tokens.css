@@ -8,10 +8,10 @@
 
 :root {
   /* ── Brand Colors ─────────────────────────────── */
-  --primary: #217346;
+  --primary: #27653d;
   --primary-foreground: #ffffff;
-  --primary-10: rgba(33, 115, 70, 0.1);
-  --primary-05: rgba(33, 115, 70, 0.05);
+  --primary-10: rgba(39, 101, 61, 0.1);
+  --primary-05: rgba(39, 101, 61, 0.05);
 
   /* ── Page & Surface Colors ────────────────────── */
   --bg-page: #f8faf9;
@@ -26,8 +26,8 @@
   --text-secondary: #6b7c73;
 
   /* ── Semantic Colors ──────────────────────────── */
-  --success: #217346;
-  --success-10: rgba(33, 115, 70, 0.1);
+  --success: #27653d;
+  --success-10: rgba(39, 101, 61, 0.1);
   --warning: #f59e0b;
   --warning-10: rgba(245, 158, 11, 0.1);
   --error: #dc2626;
@@ -35,8 +35,8 @@
 
   /* ── Border & Divider ─────────────────────────── */
   --border-glass: rgba(255, 255, 255, 0.2);
-  --border-input: rgba(33, 115, 70, 0.1);
-  --border-table: rgba(33, 115, 70, 0.05);
+  --border-input: rgba(39, 101, 61, 0.1);
+  --border-table: rgba(39, 101, 61, 0.05);
 
   /* ── Shadows (from Figma GlassCard) ───────────── */
   --shadow-card: 0px 10px 15px 0px rgba(0, 0, 0, 0.1),

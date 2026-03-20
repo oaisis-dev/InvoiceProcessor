@@ -60,8 +60,8 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Collapse")).toBeInTheDocument();
   });
 
-  it("marks Dashboard as active when on root path", () => {
-    renderSidebar("/");
+  it("marks Dashboard as active when on /home path", () => {
+    renderSidebar("/home");
     const dashboardButton = screen.getByText("Dashboard").closest(
       "[data-sidebar='menu-button']"
     );
@@ -94,7 +94,7 @@ describe("AppSidebar", () => {
   it("renders navigation links for enabled items", () => {
     renderSidebar();
     const dashboardLink = screen.getByText("Dashboard").closest("a");
-    expect(dashboardLink).toHaveAttribute("href", "/");
+    expect(dashboardLink).toHaveAttribute("href", "/home");
 
     const invoicesLink = screen.getByText("Invoices").closest("a");
     expect(invoicesLink).toHaveAttribute("href", "/invoices");

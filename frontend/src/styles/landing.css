@@ -1,0 +1,417 @@
+/*
+ * Landing Page Styles
+ * Custom styles for the marketing landing page that can't be expressed as Tailwind classes.
+ * Imported only by the landing page component tree.
+ */
+
+/* ── CSS Variables ─────────────────────────────── */
+:root {
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-bg-heavy: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.06);
+  --glass-blur: 18px;
+  --brand: #27653d;
+  --brand-light: #34a853;
+}
+
+/* ── Ambient Background ────────────────────────── */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(39, 101, 61, 0.06) 0%, transparent 70%),
+    radial-gradient(circle at 20% 80%, rgba(16, 185, 129, 0.04) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(39, 101, 61, 0.03) 0%, transparent 50%),
+    linear-gradient(180deg, #f8faf9 0%, #f0f7f2 50%, #f8faf9 100%);
+}
+
+.ambient-bg .orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  animation: orbFloat 20s ease-in-out infinite;
+}
+
+.ambient-bg .orb-1 {
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(39, 101, 61, 0.08), transparent 70%);
+  top: -100px;
+  left: -100px;
+}
+
+.ambient-bg .orb-2 {
+  width: 350px;
+  height: 350px;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.06), transparent 70%);
+  top: 40%;
+  right: -80px;
+  animation-delay: -5s;
+}
+
+.ambient-bg .orb-3 {
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(52, 168, 83, 0.05), transparent 70%);
+  bottom: 10%;
+  left: 20%;
+  animation-delay: -10s;
+}
+
+.ambient-bg .orb-4 {
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle, rgba(39, 101, 61, 0.06), transparent 70%);
+  top: 60%;
+  right: 30%;
+  animation-delay: -15s;
+}
+
+/* ── Glass Effects ─────────────────────────────── */
+.landing-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+}
+
+.landing-glass-heavy {
+  background: var(--glass-bg-heavy);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+}
+
+.landing-glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.3s, box-shadow 0.3s, background 0.3s;
+}
+
+.landing-glass-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.landing-glass-subtle {
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 14px;
+}
+
+.landing-glass-dark {
+  background: rgba(15, 25, 18, 0.85);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+}
+
+/* ── Navbar Glass ──────────────────────────────── */
+.nav-glass {
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+  transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+
+.nav-glass.scrolled {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(39, 101, 61, 0.08);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+}
+
+/* ── Buttons ───────────────────────────────────── */
+.btn-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 32px;
+  font-weight: 600;
+  font-size: 15px;
+  color: white;
+  background: linear-gradient(135deg, #27653d 0%, #1e5031 100%);
+  border-radius: 14px;
+  box-shadow:
+    0 4px 14px rgba(39, 101, 61, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  transition: transform 0.2s, box-shadow 0.2s;
+  position: relative;
+  overflow: hidden;
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-brand:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 24px rgba(39, 101, 61, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.btn-brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0.12) 55%,
+    transparent 60%
+  );
+  animation: shine 6s linear infinite;
+}
+
+.btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 32px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #27653d;
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(39, 101, 61, 0.15);
+  border-radius: 14px;
+  transition: transform 0.2s, background 0.2s;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-glass:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* ── Gradient Text ─────────────────────────────── */
+.gradient-text {
+  background: linear-gradient(135deg, #27653d 0%, #34a853 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Stats Glow ────────────────────────────────── */
+.stat-glow {
+  text-shadow: 0 0 30px rgba(39, 101, 61, 0.3);
+}
+
+/* ── Shine Animation ───────────────────────────── */
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(255, 255, 255, 0.05) 55%,
+    transparent 60%
+  );
+  animation: shine 6s linear infinite;
+}
+
+/* ── FAQ ───────────────────────────────────────── */
+.faq-answer {
+  max-height: 0;
+  overflow: hidden;
+  padding: 0 20px;
+  transition: max-height 0.35s ease, padding 0.35s ease;
+}
+
+.faq-answer.open {
+  max-height: 500px;
+  padding: 0 20px 20px;
+}
+
+.faq-chevron {
+  transition: transform 0.3s ease;
+}
+
+.faq-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* ── Hamburger Menu ────────────────────────────── */
+.hamburger span {
+  display: block;
+  width: 20px;
+  height: 2px;
+  background: #374151;
+  border-radius: 2px;
+  transition: transform 0.3s, opacity 0.3s;
+}
+
+.hamburger.active span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.hamburger.active span:nth-child(2) {
+  opacity: 0;
+}
+
+.hamburger.active span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+/* ── Animations ────────────────────────────────── */
+@keyframes orbFloat {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(30px, -30px) scale(1.05);
+  }
+  66% {
+    transform: translate(-20px, 20px) scale(0.95);
+  }
+}
+
+@keyframes shine {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes floatGentle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes floatGentle2 {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes slideInRow {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.float-gentle {
+  animation: floatGentle 6s ease-in-out infinite;
+}
+
+.float-gentle-2 {
+  animation: floatGentle2 8s ease-in-out infinite;
+}
+
+.mock-row {
+  animation: slideInRow 0.6s ease both;
+}
+
+/* ── Reduced Motion ───────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ambient-bg .orb,
+  .float-gentle,
+  .float-gentle-2,
+  .mock-row,
+  .btn-brand::after,
+  .shine::after {
+    animation: none;
+  }
+
+  .landing-glass-card:hover {
+    transform: none;
+  }
+
+  .btn-brand:hover,
+  .btn-glass:hover {
+    transform: none;
+  }
+
+  .faq-answer {
+    transition: none;
+  }
+
+  .faq-chevron {
+    transition: none;
+  }
+}
+
+/* ── Form Inputs ───────────────────────────────── */
+.landing-form-input {
+  width: 100%;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  font-size: 14px;
+  color: #1a1f1c;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.landing-form-input:focus {
+  border-color: #27653d;
+  box-shadow: 0 0 0 3px rgba(39, 101, 61, 0.1);
+}
+
+.landing-form-input::placeholder {
+  opacity: 0.4;
+}
+
+/* ── Scrollbar ─────────────────────────────────── */
+.landing-page ::-webkit-scrollbar {
+  width: 8px;
+}
+
+.landing-page ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.landing-page ::-webkit-scrollbar-thumb {
+  background: rgba(39, 101, 61, 0.2);
+  border-radius: 4px;
+}
+
+.landing-page ::-webkit-scrollbar-thumb:hover {
+  background: rgba(39, 101, 61, 0.35);
+}

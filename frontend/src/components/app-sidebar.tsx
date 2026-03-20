@@ -42,7 +42,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { title: "Dashboard", href: "/", icon: LayoutDashboard },
+  { title: "Dashboard", href: "/home", icon: LayoutDashboard },
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
@@ -52,7 +52,6 @@ const navItems: NavItem[] = [
 ];
 
 function isActiveRoute(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
   return pathname.startsWith(href);
 }
 
@@ -122,7 +121,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r border-border-glass">
       <SidebarHeader className="h-16 flex-row items-center gap-3 px-4">
-        <Link href="/" className="flex items-center gap-3">
+        <Link href="/home" className="flex items-center gap-3">
           <LogoIcon className="h-8 w-auto" />
           <span className="text-[16px] font-semibold leading-[24px] text-[var(--text-primary)]">
             Invoice Intelligence

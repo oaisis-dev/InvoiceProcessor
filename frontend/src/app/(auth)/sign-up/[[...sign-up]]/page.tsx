@@ -1,9 +1,19 @@
 import { SignUp } from "@clerk/nextjs";
 
-export default function SignUpPage() {
+interface SignUpPageProps {
+  searchParams: Promise<{ plan?: string }>;
+}
+
+export default async function SignUpPage({ searchParams }: SignUpPageProps) {
+  const { plan } = await searchParams;
+  const redirectUrl = plan
+    ? `/getting-started?plan=${encodeURIComponent(plan)}`
+    : "/getting-started";
+
   return (
     <div className="flex w-[875px] flex-col items-center px-4 py-4">
       <SignUp
+        forceRedirectUrl={redirectUrl}
         appearance={{
           elements: {
             rootBox: "w-full",
