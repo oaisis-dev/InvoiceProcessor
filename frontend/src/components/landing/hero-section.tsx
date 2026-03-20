@@ -8,7 +8,7 @@ export function HeroSection() {
           {/* Left: Copy */}
           <div className="text-center lg:text-left">
             {/* Badge */}
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/80 backdrop-blur-sm">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#27653d]/15 bg-[#27653d]/5 px-4 py-2 text-sm text-gray-700 backdrop-blur-sm">
               <svg
                 className="h-4 w-4 text-[#27653d]"
                 fill="currentColor"
@@ -19,7 +19,7 @@ export function HeroSection() {
               Built Exclusively for Restaurants
             </div>
 
-            <h1 className="mb-6 text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mb-6 text-4xl font-bold leading-tight tracking-tight text-gray-900 sm:text-5xl lg:text-6xl">
               Stop paying people to type.
               <br />
               <span className="gradient-text">
@@ -27,7 +27,7 @@ export function HeroSection() {
               </span>
             </h1>
 
-            <p className="mx-auto mb-8 max-w-xl text-lg text-white/60 lg:mx-0">
+            <p className="mx-auto mb-8 max-w-xl text-lg text-gray-600 lg:mx-0">
               Snap a photo of any food invoice. Our AI extracts every line item,
               validates the math, and exports clean data -- ready for your
               accounting system. No manual entry. No errors. No wasted hours.
@@ -44,7 +44,7 @@ export function HeroSection() {
             </div>
 
             {/* Trust signals */}
-            <div className="flex flex-col items-center gap-4 text-sm text-white/50 sm:flex-row lg:justify-start">
+            <div className="flex flex-col items-center gap-4 text-sm text-gray-500 sm:flex-row lg:justify-start">
               <span className="flex items-center gap-1.5">
                 <svg
                   className="h-4 w-4 text-[#27653d]"
@@ -97,7 +97,7 @@ export function HeroSection() {
           </div>
 
           {/* Right: Dashboard Mock */}
-          <div className="landing-glass-heavy relative overflow-hidden rounded-2xl p-6">
+          <div className="landing-glass-dark relative overflow-hidden rounded-2xl p-6">
             {/* Window dots */}
             <div className="mb-4 flex items-center gap-2">
               <div className="h-3 w-3 rounded-full bg-red-400/80" />

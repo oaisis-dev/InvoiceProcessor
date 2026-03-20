@@ -85,7 +85,7 @@ export function HowItWorksSection() {
           <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-[#27653d]">
             How It Works
           </p>
-          <h2 className="text-3xl font-bold text-white sm:text-4xl">
+          <h2 className="text-3xl font-bold text-gray-900 sm:text-4xl">
             Three steps. That&apos;s it.
           </h2>
         </div>
@@ -98,7 +98,7 @@ export function HowItWorksSection() {
               className={`landing-glass-card ${step.floatClass} relative overflow-hidden rounded-2xl p-8 text-center`}
             >
               {/* Background step number */}
-              <span className="pointer-events-none absolute top-4 right-4 text-7xl font-black text-white/[0.03]">
+              <span className="pointer-events-none absolute top-4 right-4 text-7xl font-black text-gray-900/[0.03]">
                 {step.number}
               </span>
 
@@ -109,10 +109,10 @@ export function HowItWorksSection() {
                 {step.icon}
               </div>
 
-              <h3 className="mb-3 text-xl font-semibold text-white">
+              <h3 className="mb-3 text-xl font-semibold text-gray-900">
                 {step.title}
               </h3>
-              <p className="text-sm leading-relaxed text-white/60">
+              <p className="text-sm leading-relaxed text-gray-600">
                 {step.description}
               </p>
             </div>

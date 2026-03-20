@@ -98,7 +98,7 @@ export function LandingNavbar() {
 
       {/* Mobile dropdown */}
       {mobileOpen && (
-        <div className="border-t border-white/10 px-6 pb-6 md:hidden">
+        <div className="border-t border-gray-200 px-6 pb-6 md:hidden">
           <div className="flex flex-col gap-4 pt-4">
             {NAV_LINKS.map((link) => (
               <a

@@ -58,7 +58,7 @@ export function PricingSection({ plans }: PricingSectionProps) {
                 {VALUE_STACK.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between border-b border-white/10 pb-3"
+                    className="flex items-center justify-between border-b border-gray-200 pb-3"
                   >
                     <span className="text-sm text-[var(--text-secondary)]">
                       {item.label}
