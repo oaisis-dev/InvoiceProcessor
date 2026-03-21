@@ -1,14 +1,16 @@
-"""Notification service — centralizes activity event creation.
+"""Notification service — centralizes activity event creation and dispatch.
 
 Used by backend-api routes and workers to create activity events.
-Pub/Sub dispatch will be added in Phase 2 (dispatcher infrastructure).
+After creating an event, publishes the event ID to Pub/Sub for async dispatch.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
+from notifications.publisher import NoOpNotificationPublisher, NotificationPublisherPort
 from notifications.repositories.activity_event_repo import ActivityEventRepository
 from notifications.repositories.admin_notification_repo import AdminNotificationRepository
 from notifications.repositories.notification_preference_repo import (
@@ -29,16 +31,21 @@ class NotificationService:
         user_notification_repo: UserNotificationRepository,
         notification_preference_repo: NotificationPreferenceRepository,
         admin_notification_repo: AdminNotificationRepository,
+        publisher: NotificationPublisherPort | None = None,
     ) -> None:
         self._events = activity_event_repo
         self._notifications = user_notification_repo
         self._preferences = notification_preference_repo
         self._admin_notifications = admin_notification_repo
+        self._publisher: NotificationPublisherPort = publisher or NoOpNotificationPublisher()
 
     # -- Activity Events --
 
     def append_activity_event(self, event: ActivityEventInput) -> str | None:
-        """Create an activity event. Returns the event ID, or None if deduplicated."""
+        """Create an activity event and publish for async dispatch.
+
+        Returns the event ID, or None if deduplicated.
+        """
         event_id = self._events.append(
             org_id=event.org_id,
             actor_user_id=event.actor_user_id,
@@ -53,7 +60,14 @@ class NotificationService:
         )
         if event_id:
             logger.info("Activity event created: %s (%s)", event_id, event.event_type)
-            # TODO Phase 2: publish event_id to Pub/Sub notification-dispatch topic
+            # Fire-and-forget publish — dispatch failure doesn't block event creation.
+            # Reconciler will pick up any missed events.
+            try:
+                asyncio.get_event_loop().create_task(self._publisher.publish(event_id))
+            except RuntimeError:
+                # No event loop running (sync context) — skip async publish.
+                # Reconciler will handle dispatch.
+                logger.debug("No event loop — skipping async publish for %s", event_id)
         return event_id
 
     def list_events_for_resource(
