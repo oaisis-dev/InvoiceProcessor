@@ -11,9 +11,8 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from shared.db import SupabaseClientManager
-
 from notifications.types import ActivityEventType
+from shared.db import SupabaseClientManager
 
 logger = logging.getLogger(__name__)
 

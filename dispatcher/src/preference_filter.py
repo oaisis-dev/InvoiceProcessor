@@ -8,10 +8,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from notifications.types import NotificationSeverity
 from shared.db import SupabaseClientManager
 
-from notifications.dispatcher.models import RecipientInfo
-from notifications.types import NotificationSeverity
+from src.models import RecipientInfo
 
 logger = logging.getLogger(__name__)
 

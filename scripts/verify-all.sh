@@ -76,6 +76,14 @@ run_step "Workers: mypy" \
 run_step "Workers: tests" \
   bash -c "cd '$ROOT_DIR/workers' && python -m pytest tests/ -v --tb=short"
 
+# -- Dispatcher -------------------------------------------------------------
+
+run_step "Dispatcher: ruff" \
+  bash -c "cd '$ROOT_DIR/dispatcher' && python -m ruff check src/"
+
+run_step "Dispatcher: mypy" \
+  bash -c "cd '$ROOT_DIR/dispatcher' && python -m mypy src/"
+
 # -- Summary ----------------------------------------------------------------
 
 echo ""
