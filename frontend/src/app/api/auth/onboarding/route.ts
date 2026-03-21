@@ -76,7 +76,7 @@ async function createCheckoutForPaidPlan(
     priceId,
     `${appUrl}/getting-started?checkout=success`,
     `${appUrl}/getting-started?checkout=canceled`,
-    { plan_id: plan.id }
+    { org_id: orgId, plan_id: plan.id }
   );
   return url;
 }

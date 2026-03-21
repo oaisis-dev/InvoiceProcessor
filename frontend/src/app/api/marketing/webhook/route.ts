@@ -71,7 +71,17 @@ export async function POST(request: Request) {
           }
         }
 
-        // Count active subscriptions for slot number
+        // Get subscription amount and count active subscriptions for slot number
+        const subId = typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id;
+        let amountLabel = "Unknown";
+        if (subId) {
+          const sub = await stripe.subscriptions.retrieve(subId);
+          const unitAmount = sub.items.data[0]?.price?.unit_amount;
+          if (unitAmount != null) amountLabel = `$${unitAmount / 100}`;
+        }
+
         const subs = await stripe.subscriptions.list({
           status: "active",
           limit: 100,
@@ -79,7 +89,7 @@ export async function POST(request: Request) {
         const slotNumber = subs.data.length;
 
         await sendTelegram(
-          `<b>New II Customer</b>\n${customerName} at ${company}\n${customerEmail}\n$100/month\nFounding slot ${slotNumber}/20 filled`
+          `<b>New II Customer</b>\n${customerName} at ${company}\n${customerEmail}\n${amountLabel}/month\nSlot ${slotNumber} filled`
         );
         break;
       }
