@@ -37,13 +37,13 @@ run_step() {
 # -- Frontend ---------------------------------------------------------------
 
 run_step "Frontend: lint" \
-  bash -c "cd '$ROOT_DIR/frontend' && npm run lint"
+  bash -c "cd '$ROOT_DIR/frontend/client' && npm run lint"
 
 run_step "Frontend: type-check" \
-  bash -c "cd '$ROOT_DIR/frontend' && npx tsc --noEmit"
+  bash -c "cd '$ROOT_DIR/frontend/client' && npx tsc --noEmit"
 
 run_step "Frontend: tests" \
-  bash -c "cd '$ROOT_DIR/frontend' && npx vitest run"
+  bash -c "cd '$ROOT_DIR/frontend/client' && npx vitest run"
 
 if [[ "$QUICK" == false ]]; then
   # Set placeholder env vars for build if not already set
@@ -52,48 +52,48 @@ if [[ "$QUICK" == false ]]; then
   export NEXT_PUBLIC_SUPABASE_ANON_KEY="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-placeholder}"
 
   run_step "Frontend: build" \
-    bash -c "cd '$ROOT_DIR/frontend' && npm run build"
+    bash -c "cd '$ROOT_DIR/frontend/client' && npm run build"
 fi
 
 # -- Admin ------------------------------------------------------------------
 
 run_step "Admin: lint" \
-  bash -c "cd '$ROOT_DIR/admin' && npm run lint"
+  bash -c "cd '$ROOT_DIR/frontend/admin' && npm run lint"
 
 run_step "Admin: type-check" \
-  bash -c "cd '$ROOT_DIR/admin' && npx tsc --noEmit"
+  bash -c "cd '$ROOT_DIR/frontend/admin' && npx tsc --noEmit"
 
 # Admin has no test suite currently
 
 # -- Worker: Invoice Processor ----------------------------------------------
 
 run_step "Invoice Processor: ruff" \
-  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m ruff check src/ tests/"
+  bash -c "cd '$ROOT_DIR/backend/worker-invoice-processor' && python -m ruff check src/ tests/"
 
 run_step "Invoice Processor: mypy" \
-  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m mypy src/"
+  bash -c "cd '$ROOT_DIR/backend/worker-invoice-processor' && python -m mypy src/"
 
 run_step "Invoice Processor: tests" \
-  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m pytest tests/ -v --tb=short"
+  bash -c "cd '$ROOT_DIR/backend/worker-invoice-processor' && python -m pytest tests/ -v --tb=short"
 
 # -- Worker: Email Intake ---------------------------------------------------
 
 run_step "Email Intake: ruff" \
-  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m ruff check src/ tests/"
+  bash -c "cd '$ROOT_DIR/backend/worker-email-intake' && python -m ruff check src/ tests/"
 
 run_step "Email Intake: mypy" \
-  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m mypy src/"
+  bash -c "cd '$ROOT_DIR/backend/worker-email-intake' && python -m mypy src/"
 
 run_step "Email Intake: tests" \
-  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m pytest tests/ -v --tb=short"
+  bash -c "cd '$ROOT_DIR/backend/worker-email-intake' && python -m pytest tests/ -v --tb=short"
 
 # -- Dispatcher -------------------------------------------------------------
 
 run_step "Dispatcher: ruff" \
-  bash -c "cd '$ROOT_DIR/dispatcher' && python -m ruff check src/"
+  bash -c "cd '$ROOT_DIR/backend/dispatcher' && python -m ruff check src/"
 
 run_step "Dispatcher: mypy" \
-  bash -c "cd '$ROOT_DIR/dispatcher' && python -m mypy src/"
+  bash -c "cd '$ROOT_DIR/backend/dispatcher' && python -m mypy src/"
 
 # -- Summary ----------------------------------------------------------------
 

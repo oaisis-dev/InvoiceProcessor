@@ -9,13 +9,13 @@ RUN apt-get update && \
     && rm -rf /var/lib/apt/lists/*
 
 # Install shared package first (better layer caching)
-COPY shared/ /tmp/shared/
+COPY backend/shared/ /tmp/shared/
 RUN pip install --no-cache-dir /tmp/shared && rm -rf /tmp/shared
 
-COPY worker-invoice-processor/requirements-prod.txt .
+COPY backend/worker-invoice-processor/requirements-prod.txt .
 RUN pip install --no-cache-dir -r requirements-prod.txt
 
-COPY worker-invoice-processor/src/ src/
+COPY backend/worker-invoice-processor/src/ src/
 
 ENV PYTHONPATH=/app
 ENV PORT=8080

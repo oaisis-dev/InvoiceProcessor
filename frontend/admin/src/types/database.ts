@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Database row types -- match Supabase/Postgres schema exactly.
-// Copied from frontend/src/types/database.ts + platform admin types.
+// Copied from frontend/client/src/types/database.ts + platform admin types.
 // ---------------------------------------------------------------------------
 
 // ---- Status / enum union types --------------------------------------------

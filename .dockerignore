@@ -3,7 +3,6 @@
 
 frontend/
 infra/
-db/
 .github/
 .git/
 *.md
@@ -16,28 +15,31 @@ __pycache__
 .ruff_cache
 
 # Invoice processor dev-only
-worker-invoice-processor/tests/
-worker-invoice-processor/scripts/
-worker-invoice-processor/sample_invoices/
-worker-invoice-processor/.env
-worker-invoice-processor/.env.*
+backend/worker-invoice-processor/tests/
+backend/worker-invoice-processor/scripts/
+backend/worker-invoice-processor/sample_invoices/
+backend/worker-invoice-processor/.env
+backend/worker-invoice-processor/.env.*
 
 # Email intake dev-only
-worker-email-intake/tests/
-worker-email-intake/.env
-worker-email-intake/.env.*
+backend/worker-email-intake/tests/
+backend/worker-email-intake/.env
+backend/worker-email-intake/.env.*
 
 # MCP server dev-only
-mcp-server/tests/
-mcp-server/.env
-mcp-server/.env.*
+backend/mcp-server/tests/
+backend/mcp-server/.env
+backend/mcp-server/.env.*
 
 # Dispatcher dev-only
-dispatcher/tests/
-dispatcher/.env
-dispatcher/.env.*
+backend/dispatcher/tests/
+backend/dispatcher/.env
+backend/dispatcher/.env.*
 
 # Shared dev-only
-shared/tests/
-shared/.env
-shared/.env.*
+backend/shared/tests/
+backend/shared/.env
+backend/shared/.env.*
+
+# DB migrations (not needed in service images)
+backend/db/

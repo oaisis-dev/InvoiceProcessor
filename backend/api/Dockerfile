@@ -3,11 +3,11 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install shared package first
-COPY shared/ /app/shared/
+COPY backend/shared/ /app/shared/
 RUN pip install --no-cache-dir /app/shared/
 
 # Install backend-api
-COPY backend-api/ /app/backend-api/
+COPY backend/api/ /app/backend-api/
 RUN pip install --no-cache-dir /app/backend-api/
 
 WORKDIR /app/backend-api

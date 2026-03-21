@@ -8,8 +8,8 @@ Run the `.up.sql` files **in order** against your Supabase project using the SQL
 
 ```bash
 # Via psql
-psql "$DATABASE_URL" -f db/migrations/0001_mvp_baseline.up.sql
-psql "$DATABASE_URL" -f db/migrations/0002_add_workers_schema.up.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0001_mvp_baseline.up.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0002_add_workers_schema.up.sql
 # ... continue in order
 ```
 
@@ -20,10 +20,10 @@ Or paste each file's contents into the **Supabase Dashboard > SQL Editor** and e
 Run the `.down.sql` files in **reverse order**:
 
 ```bash
-psql "$DATABASE_URL" -f db/migrations/0008_dashboard_stats_rpc.down.sql
-psql "$DATABASE_URL" -f db/migrations/0007_dashboard_history_query_indexes.down.sql
-psql "$DATABASE_URL" -f db/migrations/0006_add_duplicate_detection.down.sql
-psql "$DATABASE_URL" -f db/migrations/0004_rebrand_to_oaisis.down.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0008_dashboard_stats_rpc.down.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0007_dashboard_history_query_indexes.down.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0006_add_duplicate_detection.down.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0004_rebrand_to_oaisis.down.sql
 # ... continue in reverse
 ```
 
@@ -53,7 +53,7 @@ psql "$DATABASE_URL" -f db/migrations/0004_rebrand_to_oaisis.down.sql
 After applying migrations, seed vendor account mappings:
 
 ```bash
-cd InvoiceProcessor/workers
+cd InvoiceProcessor/backend/worker-invoice-processor
 python scripts/seed_account_mapping.py <csv_path> <org_id> <vendor_name>
 ```
 
