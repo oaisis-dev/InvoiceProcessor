@@ -230,7 +230,7 @@ export async function linkExistingUserIdentity(
     };
   }
 
-  if (!existingUser || !existingUser.is_active) {
+  if (!existingUser) {
     return null;
   }
 
@@ -241,7 +241,10 @@ export async function linkExistingUserIdentity(
     identityRow.clerk_prod_id,
   ].filter((value): value is string => Boolean(value?.trim()));
 
+  // Allow re-linking if the user was deactivated (e.g. deleted from Clerk then re-signed up).
+  // Block re-linking only if the user is active AND already linked to a different Clerk account.
   if (
+    existingUser.is_active &&
     existingIdentityValues.length > 0 &&
     !existingIdentityValues.every((value) => value === params.clerkUserId)
   ) {
@@ -253,9 +256,10 @@ export async function linkExistingUserIdentity(
     };
   }
 
-  const updateFields: Record<string, string> = {
+  const updateFields: Record<string, string | boolean> = {
     external_id: params.clerkUserId,
     [params.identityColumn]: params.clerkUserId,
+    is_active: true,
   };
 
   if (params.displayName.trim()) {
