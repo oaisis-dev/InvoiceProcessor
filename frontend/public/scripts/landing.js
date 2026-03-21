@@ -2,7 +2,7 @@
  * Changes from original:
  * 1. Wrapped in initLanding() for React re-initialization
  * 2. Contact form API URL: /api/contact → /api/marketing/contact
- * 3. startCheckout() → redirect to /sign-up
+ * 3. startCheckout() → direct redirect to /sign-up (no checkout modal)
  */
 
 var _landingInitialized = false;
@@ -80,48 +80,6 @@ function toggleFaq(btn) {
 
 function startCheckout() {
   trackEvent('begin_checkout', { currency: 'USD', value: 100 });
-  openCheckoutModal();
-}
-
-function openCheckoutModal() {
-  var m = document.getElementById('checkoutModal');
-  if (m) {
-    m.classList.add('active');
-    document.body.style.overflow = 'hidden';
-    var input = document.getElementById('ck-email');
-    if (input) setTimeout(function() { input.focus(); }, 100);
-  }
-}
-
-function closeCheckoutModal() {
-  var m = document.getElementById('checkoutModal');
-  if (m) {
-    m.classList.remove('active');
-    document.body.style.overflow = '';
-  }
-}
-
-function submitCheckout() {
-  var email = (document.getElementById('ck-email').value || '').trim().toLowerCase();
-  var name = (document.getElementById('ck-name').value || '').trim();
-  var btn = document.getElementById('ck-submit');
-  var err = document.getElementById('ck-err');
-
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    err.textContent = 'Please enter a valid email address.';
-    err.style.display = 'block';
-    return;
-  }
-  if (!name) {
-    err.textContent = 'Please enter your name.';
-    err.style.display = 'block';
-    return;
-  }
-
-  err.style.display = 'none';
-  btn.disabled = true;
-  btn.textContent = 'Redirecting\u2026';
-  /* Redirect to sign-up (Stripe checkout integration will replace this) */
   window.location.href = '/sign-up';
 }
 

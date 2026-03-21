@@ -42,6 +42,14 @@ function PlanFormFields({
   setPriceCents,
   paymentPriceId,
   setPaymentPriceId,
+  promoPriceDollars,
+  setPromoPriceDollars,
+  promoLabel,
+  setPromoLabel,
+  promoMaxSlots,
+  setPromoMaxSlots,
+  promoPaymentPriceId,
+  setPromoPaymentPriceId,
   features,
   setFeatures,
   sortOrder,
@@ -64,6 +72,14 @@ function PlanFormFields({
   setPriceCents: (v: number) => void;
   paymentPriceId: string;
   setPaymentPriceId: (v: string) => void;
+  promoPriceDollars: number;
+  setPromoPriceDollars: (v: number) => void;
+  promoLabel: string;
+  setPromoLabel: (v: string) => void;
+  promoMaxSlots: number;
+  setPromoMaxSlots: (v: number) => void;
+  promoPaymentPriceId: string;
+  setPromoPaymentPriceId: (v: string) => void;
   features: string;
   setFeatures: (v: string) => void;
   sortOrder: number;
@@ -156,6 +172,51 @@ function PlanFormFields({
           placeholder="price_..."
         />
       </div>
+
+      {/* Promo pricing */}
+      <div className="col-span-2 mt-2 border-t pt-4">
+        <p className="mb-3 text-sm font-medium text-[var(--text-secondary)]">Promotional Pricing</p>
+      </div>
+      <div className="space-y-2">
+        <Label>Promo Price ($)</Label>
+        <Input
+          type="number"
+          value={promoPriceDollars}
+          onChange={(e) => setPromoPriceDollars(Number(e.target.value))}
+          min={0}
+          placeholder="100"
+        />
+        {promoPriceDollars > 0 && (
+          <p className="text-xs text-[var(--text-secondary)]">${promoPriceDollars}/mo</p>
+        )}
+      </div>
+      <div className="space-y-2">
+        <Label>Promo Max Slots</Label>
+        <Input
+          type="number"
+          value={promoMaxSlots}
+          onChange={(e) => setPromoMaxSlots(Number(e.target.value))}
+          min={0}
+          placeholder="20"
+        />
+      </div>
+      <div className="col-span-2 space-y-2">
+        <Label>Promo Label</Label>
+        <Input
+          value={promoLabel}
+          onChange={(e) => setPromoLabel(e.target.value)}
+          placeholder="Founding Customer"
+        />
+      </div>
+      <div className="col-span-2 space-y-2">
+        <Label>Promo Stripe Price ID</Label>
+        <Input
+          value={promoPaymentPriceId}
+          onChange={(e) => setPromoPaymentPriceId(e.target.value)}
+          placeholder="price_..."
+        />
+      </div>
+
       <div className="col-span-2 space-y-2">
         <Label>Features (one per line)</Label>
         <textarea
@@ -191,6 +252,10 @@ export function AddPlanButton() {
   const [maxUsers, setMaxUsers] = useState(1);
   const [priceCents, setPriceCents] = useState(0);
   const [paymentPriceId, setPaymentPriceId] = useState("");
+  const [promoPriceDollars, setPromoPriceDollars] = useState(0);
+  const [promoLabel, setPromoLabel] = useState("");
+  const [promoMaxSlots, setPromoMaxSlots] = useState(0);
+  const [promoPaymentPriceId, setPromoPaymentPriceId] = useState("");
   const [features, setFeatures] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
@@ -212,6 +277,10 @@ export function AddPlanButton() {
           max_users: maxUsers,
           price_cents: priceCents,
           payment_price_id: paymentPriceId.trim() || null,
+          promo_price_dollars: promoPriceDollars || null,
+          promo_label: promoLabel.trim() || null,
+          promo_max_slots: promoMaxSlots || null,
+          promo_payment_price_id: promoPaymentPriceId.trim() || null,
           features: features
             .split("\n")
             .map((f) => f.trim())
@@ -268,6 +337,14 @@ export function AddPlanButton() {
             setPriceCents={setPriceCents}
             paymentPriceId={paymentPriceId}
             setPaymentPriceId={setPaymentPriceId}
+            promoPriceDollars={promoPriceDollars}
+            setPromoPriceDollars={setPromoPriceDollars}
+            promoLabel={promoLabel}
+            setPromoLabel={setPromoLabel}
+            promoMaxSlots={promoMaxSlots}
+            setPromoMaxSlots={setPromoMaxSlots}
+            promoPaymentPriceId={promoPaymentPriceId}
+            setPromoPaymentPriceId={setPromoPaymentPriceId}
             features={features}
             setFeatures={setFeatures}
             sortOrder={sortOrder}
@@ -309,6 +386,16 @@ export function EditPlanButton({ plan }: { plan: SubscriptionPlan }) {
   const [paymentPriceId, setPaymentPriceId] = useState(
     plan.payment_price_id ?? ""
   );
+  const [promoPriceDollars, setPromoPriceDollars] = useState(
+    plan.promo_price_dollars ?? 0
+  );
+  const [promoLabel, setPromoLabel] = useState(plan.promo_label ?? "");
+  const [promoMaxSlots, setPromoMaxSlots] = useState(
+    plan.promo_max_slots ?? 0
+  );
+  const [promoPaymentPriceId, setPromoPaymentPriceId] = useState(
+    plan.promo_payment_price_id ?? ""
+  );
   const [features, setFeatures] = useState(plan.features.join("\n"));
   const [sortOrder, setSortOrder] = useState(plan.sort_order);
   const [isActive, setIsActive] = useState(plan.is_active);
@@ -331,6 +418,10 @@ export function EditPlanButton({ plan }: { plan: SubscriptionPlan }) {
           max_users: maxUsers,
           price_cents: priceCents,
           payment_price_id: paymentPriceId.trim() || null,
+          promo_price_dollars: promoPriceDollars || null,
+          promo_label: promoLabel.trim() || null,
+          promo_max_slots: promoMaxSlots || null,
+          promo_payment_price_id: promoPaymentPriceId.trim() || null,
           features: features
             .split("\n")
             .map((f) => f.trim())
@@ -383,6 +474,14 @@ export function EditPlanButton({ plan }: { plan: SubscriptionPlan }) {
             setPriceCents={setPriceCents}
             paymentPriceId={paymentPriceId}
             setPaymentPriceId={setPaymentPriceId}
+            promoPriceDollars={promoPriceDollars}
+            setPromoPriceDollars={setPromoPriceDollars}
+            promoLabel={promoLabel}
+            setPromoLabel={setPromoLabel}
+            promoMaxSlots={promoMaxSlots}
+            setPromoMaxSlots={setPromoMaxSlots}
+            promoPaymentPriceId={promoPaymentPriceId}
+            setPromoPaymentPriceId={setPromoPaymentPriceId}
             features={features}
             setFeatures={setFeatures}
             sortOrder={sortOrder}
