@@ -149,8 +149,8 @@ describe("AppSidebar", () => {
       refreshSubscription: vi.fn(),
     } as ReturnType<typeof useSubscription>);
     renderSidebar();
-    expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
-    expect(screen.getByText("3/10 invoices used. Get more with Pro.")).toBeInTheDocument();
+    expect(screen.getByText("Upgrade to Business")).toBeInTheDocument();
+    expect(screen.getByText("3/10 invoices used. Upgrade for unlimited.")).toBeInTheDocument();
   });
 
   it("renders compact plan badge for paid plan", () => {

@@ -75,12 +75,21 @@ export function GettingStartedClient() {
       setPageStatus("provisioning");
 
       try {
-        // 1. Fetch the single active plan
+        // 1. Fetch active plans and pick based on stored tier preference
         const plansRes = await fetch("/api/billing/plans");
         if (!plansRes.ok) throw new Error("Failed to load plan information.");
         const plansData = await plansRes.json();
         const plans: SubscriptionPlan[] = plansData.plans ?? [];
-        const plan = plans[0]; // Single active plan
+
+        let storedTier: string | null = null;
+        try {
+          storedTier = sessionStorage.getItem("selected_plan_tier");
+          sessionStorage.removeItem("selected_plan_tier");
+        } catch { /* private browsing */ }
+
+        const plan = storedTier
+          ? plans.find((p) => p.tier === storedTier) ?? plans[0]
+          : plans[0];
 
         if (!plan) {
           throw new Error("No active plan found. Please contact support.");
@@ -143,7 +152,7 @@ export function GettingStartedClient() {
       if (checkoutStatus === "canceled") {
         sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        router.replace("/settings/billing");
+        router.replace("/invoices");
         return;
       }
 
@@ -164,14 +173,9 @@ export function GettingStartedClient() {
       }
 
       if ("provisioned" in body && body.provisioned) {
-        const hadPendingCheckout = sessionStorage.getItem("checkout_pending");
         sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        if (hadPendingCheckout) {
-          router.replace("/settings/billing");
-        } else {
-          router.replace("/invoices");
-        }
+        router.replace("/invoices");
         return;
       }
 
@@ -295,7 +299,7 @@ export function GettingStartedClient() {
         </h2>
         <p className="text-sm text-[var(--text-secondary)]">
           {pageStatus === "provisioning"
-            ? "Preparing your account and payment..."
+            ? "Preparing your account..."
             : "Checking your workspace status and preparing onboarding."}
         </p>
       </div>
