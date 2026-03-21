@@ -16,6 +16,8 @@ locals {
     "email-token-encryption-key" = var.email_token_encryption_key
     # Admin Dashboard
     "admin-auth-secret"      = var.admin_auth_secret
+    # Backend API — Clerk JWT verification (PEM public key)
+    "clerk-jwt-secret"       = var.clerk_jwt_secret
     # Billing / Stripe
     "stripe-secret-key"      = var.stripe_secret_key
     "stripe-webhook-secret"  = var.stripe_webhook_secret

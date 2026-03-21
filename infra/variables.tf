@@ -155,6 +155,12 @@ variable "admin_auth_secret" {
   sensitive   = true
 }
 
+variable "clerk_jwt_secret" {
+  description = "Clerk PEM public key for verifying Clerk-issued JWTs in backend-api"
+  type        = string
+  sensitive   = true
+}
+
 # --- Chat Agent ---
 
 variable "chat_agent_url" {
