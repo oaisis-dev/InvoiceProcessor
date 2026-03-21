@@ -78,8 +78,9 @@ function toggleFaq(btn) {
   if (!isOpen) { ans.classList.add('open'); chev.classList.add('open'); }
 }
 
-function startCheckout() {
-  trackEvent('begin_checkout', { currency: 'USD', value: 100 });
+function startCheckout(tier) {
+  trackEvent('begin_checkout', { currency: 'USD', tier: tier || 'free' });
+  try { sessionStorage.setItem('selected_plan_tier', tier || 'free'); } catch (e) { /* private browsing */ }
   window.location.href = '/sign-up';
 }
 

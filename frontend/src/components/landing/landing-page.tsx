@@ -11,7 +11,7 @@ declare global {
     openModal: (id: string) => void;
     closeModal: (id: string) => void;
     submitContact: () => void;
-    startCheckout: () => void;
+    startCheckout: (tier?: string) => void;
     trackEvent: (event: string, params?: Record<string, unknown>) => void;
   }
 }
@@ -84,8 +84,8 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
                 Upload your invoices. AI extracts every line item, validates the math, and exports bookkeeper-ready spreadsheets. Done.
               </p>
               <div className="flex flex-wrap gap-4">
-                <a href="#pricing" className="btn-brand" data-gtag-event="cta_click" data-gtag-label="start_now" data-gtag-location="hero" data-gtag-target="#pricing">Start Now {"\u2014"} $100/mo</a>
-                <a href="#cta" className="btn-glass" data-gtag-event="cta_click" data-gtag-label="book_demo" data-gtag-location="hero" data-gtag-target="#cta">Book a Demo</a>
+                <button onClick={() => window.startCheckout('free')} className="btn-brand" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="hero">Start Free</button>
+                <button onClick={() => window.startCheckout('pro')} className="btn-glass" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="hero">Start Business {"\u2014"} $100/mo</button>
               </div>
               <div className="flex items-center gap-6 mt-8 text-sm text-gray-600">
                 <span className="flex items-center gap-1.5"><svg className="w-4 h-4 text-brand-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>10-Hour Promise guarantee</span>
@@ -288,41 +288,42 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
       {/* PRICING */}
       <section id="pricing" className="relative z-10 py-20 lg:py-28">
         <div className="section-orb w-80 h-80 bg-brand-200/12 -top-20 left-1/2 -translate-x-1/2" style={{ position: "absolute", filter: "blur(100px)" }}></div>
-        <div className="max-w-6xl mx-auto px-6 relative">
+        <div className="max-w-5xl mx-auto px-6 relative">
           <div className="text-center mb-12 reveal">
-            <span className="glass-subtle inline-block px-4 py-1.5 text-xs font-semibold text-brand-700 tracking-widest uppercase mb-4">Founding Customer Pricing</span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight mb-4">One plan. One price. <span className="gradient-text">Locked for life.</span></h2>
-            <p className="text-gray-600 max-w-md mx-auto font-light">First 20 founding customers only. No complexity, no surprises.</p>
+            <span className="glass-subtle inline-block px-4 py-1.5 text-xs font-semibold text-brand-700 tracking-widest uppercase mb-4">Pricing</span>
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight mb-4">Start free. <span className="gradient-text">Upgrade when ready.</span></h2>
+            <p className="text-gray-600 max-w-md mx-auto font-light">No credit card required. Try Invoice Intelligence with 10 invoices per month, free forever.</p>
           </div>
-          <div className="grid md:grid-cols-3 gap-5 items-start">
-            {/* Value Stack */}
+          <div className="grid md:grid-cols-2 gap-6 items-start max-w-3xl mx-auto">
+            {/* Free Plan */}
             <div className="glass-card p-7 reveal reveal-delay-1">
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">What You&apos;re Getting</h3>
-              <p className="text-xs text-gray-600 mb-4 font-light">Monthly value recovered with Invoice Intelligence</p>
+              <div className="glass-subtle inline-block px-3 py-1 text-[10px] font-bold text-gray-600 tracking-widest uppercase rounded-full mb-3">Free</div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-1">Get Started</h3>
+              <p className="text-xs text-gray-600 mb-4 font-light">Perfect for trying Invoice Intelligence</p>
+              <div className="flex items-baseline gap-1 mb-6"><span className="text-4xl font-bold text-gray-900">$0</span><span className="text-sm text-gray-600">/month</span></div>
+              <button onClick={() => window.startCheckout('free')} className="btn-glass block w-full text-center text-sm !py-3 mb-6" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="pricing_free">Start Free</button>
               <ul className="space-y-3">
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg><span>AP labor saved <span className="font-semibold text-gray-900">$2,000/mo</span></span></li>
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg><span>Invoice errors caught <span className="font-semibold text-gray-900">$200/mo</span></span></li>
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg><span>Late fees avoided <span className="font-semibold text-gray-900">$150/mo</span></span></li>
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg><span>Audit-ready exports <span className="font-semibold text-gray-900">$100/mo</span></span></li>
+                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>10 invoices per month</li>
+                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Up to 2 users</li>
+                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>AI extraction + math validation</li>
+                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Web upload</li>
+                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Excel export</li>
               </ul>
-              <div className="mt-6 pt-4 border-t border-gray-200/60">
-                <div className="text-xs text-gray-600 font-light">Total value recovered</div>
-                <div className="text-2xl font-bold text-gray-900">$1,870{"\u2013"}2,200+<span className="text-sm font-normal text-gray-600">/mo</span></div>
-              </div>
             </div>
-            {/* Founding Customer Offer */}
+            {/* Business Plan — Founding Customer Offer */}
             <div className="relative reveal reveal-delay-2">
               <div className="absolute -inset-[1px] rounded-[21px] bg-gradient-to-b from-brand-400/50 to-brand-700/50 blur-[1px]"></div>
               <div className="glass-heavy p-7 relative" style={{ borderColor: "rgba(39,101,61,0.25)" }}>
                 <div className="glass-subtle inline-block px-3 py-1 text-[10px] font-bold text-brand-700 tracking-widest uppercase rounded-full mb-3">Founding Customer</div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-1">Invoice Intelligence</h3>
+                <h3 className="text-lg font-semibold text-gray-900 mb-1">Business</h3>
                 <p className="text-xs text-gray-600 mb-4 font-light">Locked for life {"\u2014"} this rate never increases</p>
                 <div className="flex items-baseline gap-1 mb-2"><span className="text-4xl font-bold text-gray-900">$100</span><span className="text-sm text-gray-600">/month</span></div>
                 <p className="text-xs text-brand-700 font-semibold mb-6">First 20 founding customers only {"\u2014"} <span id="spotsRemaining">17</span> spots remaining</p>
-                <button onClick={() => window.startCheckout()} className="btn-brand block w-full text-center text-sm !py-3 mb-3" data-gtag-event="cta_click" data-gtag-label="start_now" data-gtag-location="pricing_founding">Start Now {"\u2014"} $100/month</button>
-                <a href="#cta" className="btn-glass block text-center text-sm !py-2.5 mb-6" data-gtag-event="cta_click" data-gtag-label="book_demo_first" data-gtag-location="pricing_founding" data-gtag-target="#cta">Book a Demo First</a>
+                <button onClick={() => window.startCheckout('pro')} className="btn-brand block w-full text-center text-sm !py-3 mb-3" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="pricing_business">Start Now {"\u2014"} $100/month</button>
+                <a href="#cta" className="btn-glass block text-center text-sm !py-2.5 mb-6" data-gtag-event="cta_click" data-gtag-label="book_demo_first" data-gtag-location="pricing_business" data-gtag-target="#cta">Book a Demo First</a>
                 <ul className="space-y-3">
                   <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Unlimited invoices</li>
+                  <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Unlimited users</li>
                   <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>AI extraction + math validation</li>
                   <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Bookkeeper-ready XLSX export</li>
                   <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Direct access to our team</li>
@@ -330,19 +331,18 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
                 </ul>
               </div>
             </div>
-            {/* Guarantee */}
-            <div className="glass-card p-7 reveal reveal-delay-3">
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">The 10-Hour Promise</h3>
-              <p className="text-xs text-gray-600 mb-4 font-light">Our guarantee to every founding customer</p>
-              <div className="glass-subtle p-5 rounded-xl mb-6">
-                <p className="text-sm text-gray-700 leading-relaxed font-light">If you don&apos;t save at least <span className="font-semibold text-gray-900">10 hours of AP labor</span> in your first 30 days, we&apos;ll refund your first month.</p>
-                <p className="text-sm text-gray-700 leading-relaxed font-light mt-3">No questions asked. Keep all your exports.</p>
+          </div>
+          {/* Guarantee row */}
+          <div className="max-w-3xl mx-auto mt-6 reveal reveal-delay-3">
+            <div className="glass-card p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-gray-900 mb-1">The 10-Hour Promise</h3>
+                <p className="text-sm text-gray-600 font-light">If you don&apos;t save at least 10 hours of AP labor in your first 30 days on Business, we&apos;ll refund your first month. No questions asked.</p>
               </div>
-              <ul className="space-y-3">
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Cancel anytime, no fees</li>
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Export your data anytime</li>
-                <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>No credit card to start</li>
-              </ul>
+              <div className="flex items-center gap-4 text-xs text-gray-600 shrink-0">
+                <span className="flex items-center gap-1.5"><svg className="w-4 h-4 text-brand-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Cancel anytime</span>
+                <span className="flex items-center gap-1.5"><svg className="w-4 h-4 text-brand-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Export anytime</span>
+              </div>
             </div>
           </div>
         </div>
@@ -387,13 +387,13 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
             <div className="absolute w-40 h-40 rounded-full bg-brand-200/20 -top-10 -right-10 blur-2xl"></div>
             <div className="absolute w-32 h-32 rounded-full bg-green-200/15 bottom-0 -left-8 blur-2xl"></div>
             <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight mb-4 relative z-10">Ready to stop paying people <span className="gradient-text">to type?</span></h2>
-            <p className="text-gray-600 max-w-lg mx-auto mb-8 font-light relative z-10">We&apos;re onboarding our first 20 founding customers at $100/month {"\u2014"} locked for life. The 10-Hour Promise: save 10+ hours in 30 days or your first month is free.</p>
+            <p className="text-gray-600 max-w-lg mx-auto mb-8 font-light relative z-10">Start free with 10 invoices per month. Ready for more? Founding customers get unlimited invoices at $100/month {"\u2014"} locked for life.</p>
             <div className="flex flex-wrap justify-center gap-4 relative z-10">
-              <button onClick={() => window.startCheckout()} className="btn-brand text-base !px-10" data-gtag-event="cta_click" data-gtag-label="start_now" data-gtag-location="cta_section">Start Now {"\u2014"} $100/month</button>
-              <a href="#" className="btn-glass text-base !px-8" onClick={(e: React.MouseEvent) => { e.preventDefault(); window.openModal("contactModal"); }} data-gtag-event="cta_click" data-gtag-label="book_demo" data-gtag-location="cta_section" data-gtag-target="contactModal">Book a Demo First</a>
+              <button onClick={() => window.startCheckout('free')} className="btn-brand text-base !px-10" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="cta_section">Start Free</button>
+              <button onClick={() => window.startCheckout('pro')} className="btn-glass text-base !px-8" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="cta_section">Start Business {"\u2014"} $100/mo</button>
             </div>
             <div className="flex items-center justify-center gap-3 mt-8 relative z-10">
-              <span className="text-xs text-gray-600 font-medium">Founding customer pricing locked for life. Cancel anytime. No setup fees.</span>
+              <span className="text-xs text-gray-600 font-medium">No credit card for free plan. Founding customer pricing locked for life. Cancel anytime.</span>
             </div>
           </div>
         </div>

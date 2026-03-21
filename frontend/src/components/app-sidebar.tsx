@@ -96,11 +96,11 @@ function SidebarPlanCard() {
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[var(--primary)]" />
         <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-          Upgrade to Pro
+          Upgrade to Business
         </span>
       </div>
       <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">
-        {invoiceCount}/{invoiceLimit} invoices used. Get more with Pro.
+        {invoiceCount}/{invoiceLimit} invoices used. Upgrade for unlimited.
       </p>
       <div className="mt-1.5 h-1 w-full rounded-full bg-[var(--primary)]/10">
         <div
