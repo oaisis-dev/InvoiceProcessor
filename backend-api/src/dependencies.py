@@ -5,6 +5,13 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from notifications.repositories.activity_event_repo import ActivityEventRepository
+from notifications.repositories.admin_notification_repo import AdminNotificationRepository
+from notifications.repositories.notification_preference_repo import (
+    NotificationPreferenceRepository,
+)
+from notifications.repositories.user_notification_repo import UserNotificationRepository
+from notifications.service import NotificationService
 from shared.db import SupabaseClientManager
 from shared.repositories.audit_log_repo import AuditLogRepository
 from shared.repositories.contact_request_repo import ContactRequestRepository
@@ -106,6 +113,7 @@ class ServiceContainer:
     system_recommendation_service: SystemRecommendationService
     correction_detection_service: CorrectionDetectionService
     format_options_service: FormatOptionsService
+    notification_service: NotificationService
 
     @classmethod
     def from_env(cls) -> ServiceContainer:
@@ -169,6 +177,18 @@ class ServiceContainer:
         correction_svc = CorrectionDetectionService(org_rec_svc)
         format_svc = FormatOptionsService(format_repo)
 
+        # Notification repos + service
+        activity_event_repo = ActivityEventRepository(db)
+        user_notification_repo = UserNotificationRepository(db)
+        notification_preference_repo = NotificationPreferenceRepository(db)
+        admin_notification_repo = AdminNotificationRepository(db)
+        notification_svc = NotificationService(
+            activity_event_repo,
+            user_notification_repo,
+            notification_preference_repo,
+            admin_notification_repo,
+        )
+
         return cls(
             db=db,
             admin=admin_container,
@@ -181,4 +201,5 @@ class ServiceContainer:
             system_recommendation_service=sys_rec_svc,
             correction_detection_service=correction_svc,
             format_options_service=format_svc,
+            notification_service=notification_svc,
         )

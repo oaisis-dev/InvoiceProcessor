@@ -19,6 +19,7 @@ from src.routes.canonical_fields import router as fields_router
 from src.routes.categories import router as categories_router
 from src.routes.format_options import router as format_options_router
 from src.routes.normalization_settings import router as settings_router
+from src.routes.notifications import router as notifications_router
 from src.routes.recommendations import router as recommendations_router
 from src.routes.review import router as review_router
 from src.routes.system.config import router as system_config_router
@@ -48,6 +49,7 @@ app.include_router(settings_router)
 app.include_router(recommendations_router)
 app.include_router(format_options_router)
 app.include_router(review_router)
+app.include_router(notifications_router)
 
 # System routes (platform admin)
 app.include_router(system_config_router)

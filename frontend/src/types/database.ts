@@ -3,6 +3,14 @@
 // Source of truth: db/migrations/ (see db/README.md for full index)
 // ---------------------------------------------------------------------------
 
+// Re-export notification types for convenience
+export type {
+  ActivityEvent,
+  UserNotification,
+  NotificationPreference,
+  NotificationDelivery,
+} from "./notifications";
+
 // ---- Status / enum union types --------------------------------------------
 
 export type InvoiceStatus =
