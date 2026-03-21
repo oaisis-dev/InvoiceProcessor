@@ -6,6 +6,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 
 export async function POST(
   _request: NextRequest,
@@ -86,6 +87,19 @@ export async function POST(
     changes: {
       previous_status: invoice.status,
       approved_at: now,
+    },
+  });
+
+  await appendActivityEvent({
+    eventType: "invoice.approved",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      vendor_name: (updated as Record<string, unknown>).vendor_name ?? "",
+      total: (updated as Record<string, unknown>).total_amount ?? "",
     },
   });
 

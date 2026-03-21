@@ -14,6 +14,8 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
+from notifications.publisher import PubSubNotificationPublisher
+from notifications.repositories.activity_event_repo import ActivityEventRepository
 from shared.db import SupabaseClientManager
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
@@ -141,12 +143,18 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         ),
     ]
 
+    # Notification deps (activity events + Pub/Sub publish)
+    activity_event_repo = ActivityEventRepository(db)
+    notification_publisher = PubSubNotificationPublisher(settings.gcp_project_id)
+
     return InvoicePipeline(
         steps,
         invoice_repo,
         job_repo,
         step_timeout=settings.timeout_step,
         stale_lock_minutes=settings.stale_lock_minutes,
+        activity_event_repo=activity_event_repo,
+        notification_publisher=notification_publisher,
     )
 
 
