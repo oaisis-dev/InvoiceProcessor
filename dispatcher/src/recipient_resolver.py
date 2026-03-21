@@ -9,10 +9,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from notifications.types import NotificationPolicy
 from shared.db import SupabaseClientManager
 
-from notifications.dispatcher.models import AdminRecipientInfo, RecipientInfo
-from notifications.types import NotificationPolicy
+from src.models import AdminRecipientInfo, RecipientInfo
 
 logger = logging.getLogger(__name__)
 

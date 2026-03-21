@@ -10,8 +10,9 @@ import html
 import logging
 from typing import Any
 
-from notifications.dispatcher.models import RenderedEmail, RenderedNotification
 from notifications.types import ActivityEventType
+
+from src.models import RenderedEmail, RenderedNotification
 
 logger = logging.getLogger(__name__)
 

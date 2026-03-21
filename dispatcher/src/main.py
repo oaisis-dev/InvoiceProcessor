@@ -22,21 +22,20 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
-
-from shared.db import SupabaseClientManager
-
 from mailer.console_sender import ConsoleEmailSender
 from mailer.port import EmailMessage, EmailSenderPort
-from notifications.dispatcher.cooldown import CooldownChecker
-from notifications.dispatcher.models import AdminRecipientInfo, RecipientInfo
-from notifications.dispatcher.preference_filter import PreferenceFilter
-from notifications.dispatcher.recipient_resolver import RecipientResolver
-from notifications.dispatcher.template_renderer import render_email, render_inapp
 from notifications.repositories.activity_event_repo import ActivityEventRepository
 from notifications.repositories.admin_notification_repo import AdminNotificationRepository
 from notifications.repositories.delivery_repo import DeliveryRepository
 from notifications.repositories.user_notification_repo import UserNotificationRepository
 from notifications.types import NotificationPolicy
+from shared.db import SupabaseClientManager
+
+from src.cooldown import CooldownChecker
+from src.models import AdminRecipientInfo, RecipientInfo
+from src.preference_filter import PreferenceFilter
+from src.recipient_resolver import RecipientResolver
+from src.template_renderer import render_email, render_inapp
 
 logger = logging.getLogger(__name__)
 
@@ -538,7 +537,7 @@ def _load_user_email(app: FastAPI, user_id: str) -> dict[str, Any] | None:
     )
     if response is None or not response.data:
         return None
-    return response.data  # type: ignore[return-value]
+    return response.data  # type: ignore[no-any-return]
 
 
 def _load_admin_email(app: FastAPI, admin_id: str) -> dict[str, Any] | None:
@@ -553,7 +552,7 @@ def _load_admin_email(app: FastAPI, admin_id: str) -> dict[str, Any] | None:
     )
     if response is None or not response.data:
         return None
-    return response.data  # type: ignore[return-value]
+    return response.data  # type: ignore[no-any-return]
 
 
 def _simple_email_html(

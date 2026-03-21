@@ -1,0 +1,86 @@
+name: Deploy Notification Dispatcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dispatcher/**"
+      - "shared/**"
+      - ".github/workflows/deploy-dispatcher.yml"
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dispatcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dispatcher/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ../shared
+          pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check src/
+
+      - name: Type check with mypy
+        run: mypy src/
+
+  deploy:
+    name: Build & Deploy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build dispatcher image
+        run: |
+          docker build \
+            -f dispatcher/Dockerfile \
+            -t ${{ env.REGISTRY }}/notification-dispatcher:${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/notification-dispatcher:latest \
+            .
+
+      - name: Push dispatcher image
+        run: docker push ${{ env.REGISTRY }}/notification-dispatcher --all-tags
+
+      - name: Deploy dispatcher to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: notification-dispatcher
+          image: ${{ env.REGISTRY }}/notification-dispatcher:${{ github.sha }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=notification-dispatcher@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"

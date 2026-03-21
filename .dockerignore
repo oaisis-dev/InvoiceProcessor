@@ -26,3 +26,13 @@ workers/.env.*
 mcp-server/tests/
 mcp-server/.env
 mcp-server/.env.*
+
+# Dispatcher dev-only
+dispatcher/tests/
+dispatcher/.env
+dispatcher/.env.*
+
+# Shared dev-only
+shared/tests/
+shared/.env
+shared/.env.*
