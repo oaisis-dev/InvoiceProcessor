@@ -84,3 +84,8 @@ jobs:
           image: ${{ env.REGISTRY }}/notification-dispatcher:${{ github.sha }}
           region: ${{ env.REGION }}
           flags: "--service-account=notification-dispatcher@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          env_vars: |
+            SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+            EMAIL_PROVIDER=console
+          secrets: |
+            SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest

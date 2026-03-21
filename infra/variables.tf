@@ -159,6 +159,7 @@ variable "clerk_jwt_secret" {
   description = "Clerk PEM public key for verifying Clerk-issued JWTs in backend-api"
   type        = string
   sensitive   = true
+  default     = ""
 }
 
 # --- Notification Dispatcher / Email ---
