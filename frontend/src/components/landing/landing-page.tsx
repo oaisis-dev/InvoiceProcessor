@@ -12,9 +12,6 @@ declare global {
     closeModal: (id: string) => void;
     submitContact: () => void;
     startCheckout: () => void;
-    openCheckoutModal: () => void;
-    closeCheckoutModal: () => void;
-    submitCheckout: () => void;
     trackEvent: (event: string, params?: Record<string, unknown>) => void;
   }
 }
@@ -607,37 +604,6 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
             </div>
             <h2 className="text-xl font-bold text-gray-900 mb-2">Thank You!</h2>
             <p className="text-sm text-gray-600 leading-relaxed max-w-sm mx-auto">Your submission has been received. A member of our team will be contacting you shortly to schedule your demo.</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Checkout Email Modal */}
-      <div id="checkoutModal" className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
-        <div className="modal-panel p-8 sm:p-10" style={{ maxWidth: "440px" }}>
-          <button className="modal-close" onClick={() => window.closeCheckoutModal()} aria-label="Close dialog">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
-          <div className="text-center mb-6">
-            <div className="glass-subtle inline-block px-3 py-1 text-[10px] font-bold text-brand-700 tracking-widest uppercase rounded-full mb-3">Founding Customer</div>
-            <h2 id="checkoutTitle" className="text-xl font-bold text-gray-900 mb-1">Start Your Subscription</h2>
-            <p className="text-sm text-gray-600">$100/month {"\u2014"} locked for life. Cancel anytime.</p>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <label htmlFor="ck-name" className="form-label">Your Name <span className="text-red-600">*</span></label>
-              <input id="ck-name" type="text" className="form-input" placeholder="Jane Smith" required autoComplete="name" />
-            </div>
-            <div>
-              <label htmlFor="ck-email" className="form-label">Business Email <span className="text-red-600">*</span></label>
-              <input id="ck-email" type="email" className="form-input" placeholder="jane@rosemarycafe.com" required autoComplete="email" />
-            </div>
-            <div>
-              <label htmlFor="ck-company" className="form-label">Restaurant / Business Name</label>
-              <input id="ck-company" type="text" className="form-input" placeholder="Rosemary Cafe" autoComplete="organization" />
-            </div>
-            <p id="ck-err" className="text-sm text-red-600" style={{ display: "none" }} role="alert"></p>
-            <button id="ck-submit" type="button" className="btn-brand w-full text-center !rounded-xl !py-3" onClick={() => window.submitCheckout()}>Continue to Checkout</button>
-            <p className="text-xs text-gray-500 text-center">You&apos;ll be redirected to Stripe&apos;s secure checkout. The 10-Hour Promise applies.</p>
           </div>
         </div>
       </div>

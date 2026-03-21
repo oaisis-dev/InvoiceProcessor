@@ -37,6 +37,26 @@ function badRequest(message: string) {
   );
 }
 
+async function resolveCheckoutPriceId(
+  supabase: ReturnType<typeof createAdminClient>,
+  plan: SubscriptionPlan
+): Promise<string | null> {
+  // Check if promo pricing is available
+  if (plan.promo_max_slots && plan.promo_payment_price_id) {
+    const { count } = await supabase
+      .from("organizations")
+      .select("id", { count: "exact", head: true })
+      .eq("plan_id", plan.id)
+      .not("payment_subscription_id", "is", null);
+
+    if ((count ?? 0) < plan.promo_max_slots) {
+      return plan.promo_payment_price_id;
+    }
+  }
+
+  return plan.payment_price_id;
+}
+
 async function createCheckoutForPaidPlan(
   supabase: ReturnType<typeof createAdminClient>,
   orgId: string,
@@ -45,11 +65,14 @@ async function createCheckoutForPaidPlan(
 ): Promise<string | null> {
   if (!plan.payment_price_id || plan.price_cents === 0) return null;
 
+  const priceId = await resolveCheckoutPriceId(supabase, plan);
+  if (!priceId) return null;
+
   const billingService = getBillingService();
   const { url } = await billingService.createCheckout(
     supabase,
     orgId,
-    plan.payment_price_id,
+    priceId,
     `${appUrl}/getting-started?checkout=success`,
     `${appUrl}/getting-started?checkout=canceled`,
     { plan_id: plan.id }
