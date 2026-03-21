@@ -24,6 +24,35 @@ class UserNotificationRepository:
             rows, on_conflict="activity_event_id,recipient_user_id", ignore_duplicates=True
         ).execute()
 
+    def get_by_id(self, notification_id: str) -> dict[str, Any] | None:
+        """Fetch a single notification by ID."""
+        response = (
+            self._db.client.table(TABLE)
+            .select("*")
+            .eq("id", notification_id)
+            .maybe_single()
+            .execute()
+        )
+        if response is None or not response.data:
+            return None
+        return response.data  # type: ignore[return-value]
+
+    def find_id_by_event_and_user(
+        self, event_id: str, user_id: str
+    ) -> str | None:
+        """Find the notification ID for a given event + user pair."""
+        response = (
+            self._db.client.table(TABLE)
+            .select("id")
+            .eq("activity_event_id", event_id)
+            .eq("recipient_user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        if response is None or not response.data:
+            return None
+        return response.data.get("id")  # type: ignore[union-attr]
+
     def list_for_user(
         self,
         user_id: str,

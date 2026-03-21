@@ -86,6 +86,12 @@ class ActivityEventRepository:
             {"notification_status": "dispatched", "processed_at": "now()"}
         ).eq("id", event_id).execute()
 
+    def mark_skipped(self, event_id: str) -> None:
+        """Mark an event as skipped (e.g. cooldown suppressed)."""
+        self._db.client.table(TABLE).update(
+            {"notification_status": "skipped", "processed_at": "now()"}
+        ).eq("id", event_id).execute()
+
     def mark_failed(self, event_id: str, error: str) -> None:
         """Mark an event as failed with an error message."""
         self._db.client.table(TABLE).update(
