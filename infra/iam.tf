@@ -31,6 +31,27 @@ resource "google_project_iam_member" "worker_run_invoker" {
   member  = "serviceAccount:${google_service_account.worker.email}"
 }
 
+# --- Notification Dispatcher service account ---
+
+resource "google_service_account" "dispatcher" {
+  account_id   = "notification-dispatcher"
+  display_name = "Notification Dispatcher"
+  description  = "Service account for notification dispatcher Cloud Run service"
+}
+
+resource "google_project_iam_member" "dispatcher_secrets" {
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.dispatcher.email}"
+}
+
+resource "google_service_account_iam_member" "deployer_act_as_dispatcher" {
+  count              = var.github_repo != "" ? 1 : 0
+  service_account_id = google_service_account.dispatcher.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
+}
+
 # --- GitHub Actions Workload Identity Federation ---
 
 resource "google_service_account" "github_deployer" {

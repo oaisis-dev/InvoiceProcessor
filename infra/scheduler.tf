@@ -18,3 +18,23 @@ resource "google_cloud_scheduler_job" "email_intake" {
 
   depends_on = [google_project_service.apis]
 }
+
+# Cloud Scheduler — notification reconciler every 2 minutes
+resource "google_cloud_scheduler_job" "notification_reconcile" {
+  name        = "notification-reconcile"
+  description = "Picks up stale pending/processing notification events every 2 minutes"
+  schedule    = "*/2 * * * *"
+  time_zone   = "America/New_York"
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.dispatcher.uri}/reconcile"
+
+    oidc_token {
+      service_account_email = google_service_account.dispatcher.email
+      audience              = google_cloud_run_v2_service.dispatcher.uri
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
