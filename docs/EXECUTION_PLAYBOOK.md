@@ -26,7 +26,7 @@ An issue is done only when:
 
 ## 3. Required QA Gates
 
-**Workers (run in `workers/`):**
+**Invoice Processor (run in `worker-invoice-processor/`):**
 - `ruff check src/ tests/`
 - `mypy src/`
 - `python3 -m pytest tests/ -v --tb=short`

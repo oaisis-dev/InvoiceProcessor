@@ -92,7 +92,7 @@ Each audit entry includes the actor, timestamp, and a `changes` payload with the
 
 ## Pipeline Integration
 
-The classification step (`workers/src/pipeline/steps/classify.py`) applies vendor rules via:
+The classification step (`worker-invoice-processor/src/pipeline/steps/classify.py`) applies vendor rules via:
 
 1. `ClassifyStep.execute()` runs LLM classification on all line items.
 2. If the invoice has a `vendor_name`, it calls `AccountMapper.apply_mapping()`.

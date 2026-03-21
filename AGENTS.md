@@ -4,15 +4,17 @@ This file guides coding agents working in this repository. Keep changes small an
 
 ## Repo Overview
 
-- `workers/`: FastAPI invoice processing pipeline (Python 3.12). Event-driven: Pub/Sub trigger, GCS storage, Supabase persistence. Deployed to Cloud Run.
+- `worker-invoice-processor/`: FastAPI invoice processing pipeline (Python 3.12). Event-driven: Pub/Sub trigger, GCS storage, Supabase persistence. Deployed to Cloud Run.
+- `worker-email-intake/`: Email intake worker (Python 3.12). Cloud Run Job (cron) that polls email accounts, extracts PDF attachments, uploads to GCS, and publishes Pub/Sub messages.
+- `dispatcher/`: Notification dispatch service — renders and delivers in-app + email notifications.
 - `frontend/`: Next.js App Router UI (TypeScript, Tailwind, shadcn/ui).
 - `db/`: SQL migrations for Supabase (shared by frontend and workers).
 - `docs/`: Product/architecture context, including `docs/PRD.md`.
-- `.github/workflows/ci.yml`: CI for frontend and workers.
+- `.github/workflows/ci.yml`: CI for frontend, workers, and dispatcher.
 
 ## Build, Lint, Test Commands
 
-### Workers (Python 3.12) — working directory: `workers/`
+### Invoice Processor (Python 3.12) — working directory: `worker-invoice-processor/`
 
 - Install deps:
   - `python3 -m pip install --upgrade pip`
@@ -28,6 +30,19 @@ This file guides coding agents working in this repository. Keep changes small an
   - `python3 -m pytest tests/unit/test_orchestrator.py -v --tb=short`
 - Single test by name:
   - `python3 -m pytest tests/ -k "test_process_invoice" -v --tb=short`
+
+### Email Intake (Python 3.12) — working directory: `worker-email-intake/`
+
+- Install deps:
+  - `python3 -m pip install --upgrade pip`
+  - `pip install -e ../shared`
+  - `pip install -e ".[dev]"`
+- Lint:
+  - `ruff check src/ tests/`
+- Type check:
+  - `mypy src/`
+- Tests (all):
+  - `python3 -m pytest tests/ -v --tb=short`
 
 ### Frontend (Next.js) — working directory: `frontend/`
 
@@ -45,15 +60,16 @@ This file guides coding agents working in this repository. Keep changes small an
 ### CI (reference)
 
 See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
-- Workers: Python 3.12, ruff, mypy, pytest (working directory `workers/`).
+- Invoice Processor: Python 3.12, ruff, mypy, pytest (working directory `worker-invoice-processor/`).
+- Email Intake: Python 3.12, ruff, mypy, pytest (working directory `worker-email-intake/`).
 - Frontend: Node 22, npm ci, eslint, tsc, next build.
 
 ## Code Style and Conventions
 
-### Python (workers)
+### Python (worker-invoice-processor, worker-email-intake)
 
 - Formatting/linting via Ruff:
-  - Line length 100 (`workers/pyproject.toml`).
+  - Line length 100 (see each service's `pyproject.toml`).
   - Select: E, F, I, W, UP.
 - Type checking via mypy:
   - `ignore_missing_imports = true` (expect some third-party libs without stubs).
@@ -92,7 +108,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 
 ## Editing Guidelines
 
-- Respect existing folder boundaries: workers Python code stays in `workers/`, UI in `frontend/`, shared DB migrations in `db/`.
+- Respect existing folder boundaries: invoice processor code in `worker-invoice-processor/`, email intake code in `worker-email-intake/`, UI in `frontend/`, shared DB migrations in `db/`.
 - Keep functions single-purpose; avoid cross-module coupling.
 - Do not introduce new linters/formatters without updating CI and configs.
 - Prefer small, reversible changes; keep API surface stable when possible.
@@ -112,25 +128,28 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 ## Secrets & Config
 
 - Do not commit `.env` or credentials.
-- Workers: `workers/.env.example` documents env vars (Supabase, GCP, GCS, Pub/Sub, Gemini, email intake).
+- Workers: `worker-invoice-processor/.env.example` documents env vars (Supabase, GCP, GCS, Pub/Sub, Gemini).
+- Email Intake: `worker-email-intake/.env.example` documents env vars (Supabase, GCP, email OAuth/IMAP).
 - Frontend: `frontend/.env.local.example` documents Clerk, Supabase, `NEXT_PUBLIC_API_URL`, and related frontend env vars.
 
 ## Where to Look First
 
-- Pipeline orchestration: `workers/src/pipeline/orchestrator.py`
-- Pipeline steps: `workers/src/pipeline/steps/` (rotate_pdf, ocr, extract, duplicate_check, validate, classify)
-- OCR & LLM: `workers/src/adapters/google_vision_ocr.py`, `workers/src/adapters/gemini_llm.py`
-- Storage: `workers/src/adapters/gcs_storage.py`
-- DB access: `workers/src/repositories/` (invoice_repo, line_item_repo, processing_job_repo, vendor_rule_repo, email_ingestion_repo)
-- Worker entry: `workers/src/main.py`
-- Email intake (cron): `workers/src/email_intake.py`
+- Pipeline orchestration: `worker-invoice-processor/src/pipeline/orchestrator.py`
+- Pipeline steps: `worker-invoice-processor/src/pipeline/steps/` (rotate_pdf, ocr, extract, duplicate_check, validate, classify)
+- OCR & LLM: `worker-invoice-processor/src/adapters/google_vision_ocr.py`, `worker-invoice-processor/src/adapters/gemini_llm.py`
+- Storage: `worker-invoice-processor/src/adapters/gcs_storage.py`
+- DB access: `worker-invoice-processor/src/repositories/` (invoice_repo, line_item_repo, processing_job_repo, vendor_rule_repo)
+- Worker entry: `worker-invoice-processor/src/main.py`
+- Email intake entry: `worker-email-intake/src/main.py`
+- Email providers: `worker-email-intake/src/email_provider_strategy.py`
 - Frontend API routes: `frontend/src/app/api/`
 - UI pages: `frontend/src/app/`
 - DB migrations: `db/migrations/`, `db/README.md`
 
 ## If You Add Tests
 
-- Workers: place under `workers/tests/` (unit/ and integration/) and follow pytest naming.
+- Invoice Processor: place under `worker-invoice-processor/tests/` (unit/ and integration/) and follow pytest naming.
+- Email Intake: place under `worker-email-intake/tests/` (unit/) and follow pytest naming.
 - Frontend: test infrastructure exists; add component/integration tests as needed and wire tooling/CI if extending.
 
 ## Notes on Missing Rules

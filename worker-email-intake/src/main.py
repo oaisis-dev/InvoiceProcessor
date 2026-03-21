@@ -15,7 +15,7 @@ Duplicate prevention:
 - DB message_id dedupe prevents re-processing the same email.
 
 Usage:
-    python -m src.email_intake
+    python -m src.main
 """
 
 from __future__ import annotations

@@ -10,7 +10,7 @@ CURRENT="$(pwd)"
 while IFS= read -r WT; do
   [ -z "$WT" ] && continue
   [ "$WT" = "$CURRENT" ] && continue
-  for F in .env .env.local workers/.env workers/.env.local frontend/.env frontend/.env.local; do
+  for F in .env .env.local worker-invoice-processor/.env worker-invoice-processor/.env.local worker-email-intake/.env worker-email-intake/.env.local frontend/.env frontend/.env.local; do
     if [ -f "$WT/$F" ] && [ ! -f "$CURRENT/$F" ]; then
       mkdir -p "$(dirname "$CURRENT/$F")"
       cp "$WT/$F" "$CURRENT/$F"
@@ -18,7 +18,7 @@ while IFS= read -r WT; do
   done
 done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
 
-cd workers
+cd worker-invoice-processor
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
@@ -38,7 +38,7 @@ CURRENT="$(pwd)"
 while IFS= read -r WT; do
   [ -z "$WT" ] && continue
   [ "$WT" = "$CURRENT" ] && continue
-  for F in .env .env.local workers/.env workers/.env.local frontend/.env frontend/.env.local; do
+  for F in .env .env.local worker-invoice-processor/.env worker-invoice-processor/.env.local worker-email-intake/.env worker-email-intake/.env.local frontend/.env frontend/.env.local; do
     if [ -f "$WT/$F" ] && [ ! -f "$CURRENT/$F" ]; then
       mkdir -p "$(dirname "$CURRENT/$F")"
       cp "$WT/$F" "$CURRENT/$F"
@@ -46,7 +46,7 @@ while IFS= read -r WT; do
   done
 done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
 
-cd workers
+cd worker-invoice-processor
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
@@ -57,11 +57,11 @@ npm ci
 '''
 
 [[actions]]
-name = "Run Workers"
+name = "Run Invoice Processor"
 icon = "run"
 command = '''
 set -euo pipefail
-cd workers
+cd worker-invoice-processor
 . .venv/bin/activate
 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 '''
@@ -76,11 +76,11 @@ npm run dev
 '''
 
 [[actions]]
-name = "Verify Workers"
+name = "Verify Invoice Processor"
 icon = "test"
 command = '''
 set -euo pipefail
-cd workers
+cd worker-invoice-processor
 . .venv/bin/activate
 ruff check src/ tests/
 mypy src/
@@ -103,8 +103,12 @@ name = "Verify All"
 icon = "test"
 command = '''
 set -euo pipefail
-cd workers
+cd worker-invoice-processor
 . .venv/bin/activate
+ruff check src/ tests/
+mypy src/
+python -m pytest tests/ -v --tb=short
+cd ../worker-email-intake
 ruff check src/ tests/
 mypy src/
 python -m pytest tests/ -v --tb=short
@@ -115,7 +119,7 @@ npm run build
 '''
 
 [[actions]]
-name = "Run App (Workers + Frontend)"
+name = "Run App (Invoice Processor + Frontend)"
 icon = "run"
 command = '''
 set -euo pipefail
@@ -126,7 +130,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 (
-  cd workers
+  cd worker-invoice-processor
   . .venv/bin/activate
   uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 ) &

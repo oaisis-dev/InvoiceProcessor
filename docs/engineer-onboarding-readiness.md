@@ -35,7 +35,7 @@ Before an engineer starts implementation, make sure all of this is true:
 - Vercel access granted
 - Access path for secrets/API keys confirmed
 - Local `frontend/` runs
-- Local `workers/` tests run
+- Local `worker-invoice-processor/` and `worker-email-intake/` tests run
 - Engineer has read:
   - `AGENTS.md`
   - `docs/PRD.md`
@@ -219,7 +219,7 @@ Expected values include:
 
 ### 4.2 Worker env values
 
-See `workers/.env.example`
+See `worker-invoice-processor/.env.example` and `worker-email-intake/.env.example`
 
 Expected values include:
 
@@ -265,10 +265,10 @@ Frontend:
 
 Workers:
 
-- `workers/src/main.py`
-- `workers/src/email_intake.py`
-- `workers/src/pipeline/orchestrator.py`
-- `workers/src/pipeline/steps/`
+- `worker-invoice-processor/src/main.py`
+- `worker-email-intake/src/main.py`
+- `worker-invoice-processor/src/pipeline/orchestrator.py`
+- `worker-invoice-processor/src/pipeline/steps/`
 
 Database:
 
@@ -474,7 +474,7 @@ npm run build
 
 ### 10.2 Workers
 
-From `workers/`:
+From `worker-invoice-processor/`:
 
 ```bash
 ruff check src/ tests/

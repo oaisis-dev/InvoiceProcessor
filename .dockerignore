@@ -15,12 +15,17 @@ __pycache__
 .mypy_cache
 .ruff_cache
 
-# Workers dev-only
-workers/tests/
-workers/scripts/
-workers/sample_invoices/
-workers/.env
-workers/.env.*
+# Invoice processor dev-only
+worker-invoice-processor/tests/
+worker-invoice-processor/scripts/
+worker-invoice-processor/sample_invoices/
+worker-invoice-processor/.env
+worker-invoice-processor/.env.*
+
+# Email intake dev-only
+worker-email-intake/tests/
+worker-email-intake/.env
+worker-email-intake/.env.*
 
 # MCP server dev-only
 mcp-server/tests/
