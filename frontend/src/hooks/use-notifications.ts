@@ -13,6 +13,7 @@ import { toast } from "sonner";
 export function useNotifications(options?: {
   category?: NotificationCategory;
   unreadOnly?: boolean;
+  limit?: number;
 }) {
   const supabase = useSupabase();
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
@@ -25,6 +26,7 @@ export function useNotifications(options?: {
       const result = await getNotifications({
         category: options?.category,
         unread_only: options?.unreadOnly,
+        limit: options?.limit,
       });
       if (isMountedRef.current) {
         setNotifications(result.data);
@@ -36,7 +38,7 @@ export function useNotifications(options?: {
         setIsLoading(false);
       }
     }
-  }, [options?.category, options?.unreadOnly]);
+  }, [options?.category, options?.unreadOnly, options?.limit]);
 
   // Initial fetch
   useEffect(() => {

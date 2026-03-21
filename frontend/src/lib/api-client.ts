@@ -570,11 +570,13 @@ export async function getNotifications(params?: {
   cursor?: string;
   category?: string;
   unread_only?: boolean;
+  limit?: number;
 }): Promise<NotificationListResponse> {
   const searchParams = new URLSearchParams();
   if (params?.cursor) searchParams.set("cursor", params.cursor);
   if (params?.category) searchParams.set("category", params.category);
   if (params?.unread_only) searchParams.set("unread_only", "true");
+  if (params?.limit) searchParams.set("limit", String(params.limit));
 
   const qs = searchParams.toString();
   const res = await fetch(`/api/notifications${qs ? `?${qs}` : ""}`, {
