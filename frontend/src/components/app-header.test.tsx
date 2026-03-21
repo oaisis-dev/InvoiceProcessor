@@ -33,4 +33,9 @@ describe("AppHeader", () => {
     render(<AppHeader title="Dashboard" subtitle="Overview" />);
     expect(screen.getByTestId("clerk-user-button")).toBeInTheDocument();
   });
+
+  it("renders the NotificationBell", () => {
+    render(<AppHeader title="Dashboard" subtitle="Overview" />);
+    expect(screen.getByTestId("notification-bell")).toBeInTheDocument();
+  });
 });

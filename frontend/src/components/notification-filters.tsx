@@ -6,6 +6,7 @@ import type { NotificationCategory } from "@/types/notifications";
 export type NotificationFilter =
   | "all"
   | "unread"
+  | "critical"
   | NotificationCategory;
 
 const FILTER_OPTIONS: { value: NotificationFilter; label: string }[] = [
@@ -14,6 +15,7 @@ const FILTER_OPTIONS: { value: NotificationFilter; label: string }[] = [
   { value: "invoice", label: "Invoices" },
   { value: "member", label: "Members" },
   { value: "system", label: "System" },
+  { value: "critical", label: "Critical" },
 ];
 
 interface NotificationFiltersProps {

@@ -28,15 +28,21 @@ export function NotificationSheet({ open, onOpenChange }: NotificationSheetProps
   const [filter, setFilter] = useState<NotificationFilter>("all");
 
   const category: NotificationCategory | undefined =
-    filter !== "all" && filter !== "unread"
+    filter !== "all" && filter !== "unread" && filter !== "critical"
       ? (filter as NotificationCategory)
       : undefined;
   const unreadOnly = filter === "unread";
 
-  const { notifications, isLoading, refetch } = useNotifications({
+  const { notifications: rawNotifications, isLoading, refetch } = useNotifications({
     category,
     unreadOnly,
+    limit: 20,
   });
+
+  // Client-side severity filter for "critical"
+  const notifications = filter === "critical"
+    ? rawNotifications.filter((n) => n.severity === "critical")
+    : rawNotifications;
   const { refresh: refreshCount } = useUnreadCount();
 
   const handleMarkRead = useCallback(
@@ -103,13 +109,20 @@ export function NotificationSheet({ open, onOpenChange }: NotificationSheetProps
           />
         </div>
 
-        <div className="border-t border-[var(--border-glass)] px-4 py-3">
+        <div className="flex items-center justify-between border-t border-[var(--border-glass)] px-4 py-3">
           <Link
-            href="/settings/notifications"
+            href="/notifications"
             onClick={() => onOpenChange(false)}
             className="text-xs text-[var(--primary)] hover:underline"
           >
-            Notification preferences
+            View all
+          </Link>
+          <Link
+            href="/settings/notifications"
+            onClick={() => onOpenChange(false)}
+            className="text-xs text-[var(--text-secondary)] hover:underline"
+          >
+            Preferences
           </Link>
         </div>
       </SheetContent>
