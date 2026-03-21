@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: frontend/client
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: frontend/client/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: worker-invoice-processor
+        working-directory: backend/worker-invoice-processor
     steps:
       - uses: actions/checkout@v4
 
@@ -63,7 +63,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: worker-invoice-processor/requirements.txt
+          cache-dependency-path: backend/worker-invoice-processor/requirements.txt
 
       - name: Install dependencies
         run: |
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: worker-email-intake
+        working-directory: backend/worker-email-intake
     steps:
       - uses: actions/checkout@v4
 
@@ -94,7 +94,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: worker-email-intake/pyproject.toml
+          cache-dependency-path: backend/worker-email-intake/pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -116,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: dispatcher
+        working-directory: backend/dispatcher
     steps:
       - uses: actions/checkout@v4
 
@@ -125,7 +125,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: dispatcher/pyproject.toml
+          cache-dependency-path: backend/dispatcher/pyproject.toml
 
       - name: Install dependencies
         run: |

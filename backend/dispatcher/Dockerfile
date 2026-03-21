@@ -3,11 +3,11 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install shared package first (layer caching)
-COPY shared/ /app/shared/
+COPY backend/shared/ /app/shared/
 RUN pip install --no-cache-dir /app/shared/
 
 # Install dispatcher
-COPY dispatcher/ /app/dispatcher/
+COPY backend/dispatcher/ /app/dispatcher/
 RUN pip install --no-cache-dir /app/dispatcher/
 
 WORKDIR /app/dispatcher

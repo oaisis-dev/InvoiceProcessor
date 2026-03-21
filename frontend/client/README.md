@@ -9,7 +9,7 @@ Next.js App Router frontend for the end-to-end invoice workflow: upload, status 
 
 ## Environment Variables
 
-Copy `frontend/.env.local.example` to `frontend/.env.local` and fill in the values below:
+Copy `.env.local.example` to `.env.local` and fill in the values below:
 
 ```bash
 # Clerk auth
@@ -41,7 +41,7 @@ GOOGLE_APPLICATION_CREDENTIALS=
 
 ## Local Development
 
-From `frontend/`:
+From `frontend/client/`:
 
 ```bash
 npm ci
@@ -52,7 +52,7 @@ App runs at `http://localhost:3000`.
 
 ## Quality Gates
 
-From `frontend/`:
+From `frontend/client/`:
 
 ```bash
 npm test
