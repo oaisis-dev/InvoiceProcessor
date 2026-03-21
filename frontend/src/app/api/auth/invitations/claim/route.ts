@@ -1,6 +1,7 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEventAdmin } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
@@ -84,6 +85,37 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("Failed to write invite acceptance audit log:", error);
     }
+
+    await appendActivityEventAdmin({
+      orgId: claimed.orgId,
+      actorUserId: claimed.memberId,
+      eventType: "member.invite_accepted",
+      category: "member",
+      severity: "info",
+      resourceType: "organization_invitation",
+      resourceId: claimed.invitationId,
+      notificationPolicy: "owners_only",
+      payload: {
+        member_email: primaryEmail,
+        role: claimed.role,
+      },
+    });
+
+    // Platform-level event: notify platform admins of new user signup
+    await appendActivityEventAdmin({
+      orgId: null,
+      actorUserId: claimed.memberId,
+      eventType: "platform.user_signup",
+      category: "platform",
+      severity: "info",
+      resourceType: "user",
+      resourceId: claimed.memberId,
+      notificationPolicy: "platform_admins",
+      payload: {
+        user_email: primaryEmail,
+        org_id: claimed.orgId,
+      },
+    });
 
     return NextResponse.json({
       provisioned: true,

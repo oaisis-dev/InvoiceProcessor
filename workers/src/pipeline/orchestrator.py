@@ -5,6 +5,15 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from notifications.publisher import NoOpNotificationPublisher, NotificationPublisherPort
+from notifications.repositories.activity_event_repo import ActivityEventRepository
+from notifications.types import (
+    ActivityEventInput,
+    ActivityEventType,
+    NotificationCategory,
+    NotificationPolicy,
+    NotificationSeverity,
+)
 from shared.enums import InvoiceStatus
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.processing_job_repo import ProcessingJobRepository
@@ -36,12 +45,18 @@ class InvoicePipeline:
         job_repo: ProcessingJobRepository,
         step_timeout: float = 300.0,
         stale_lock_minutes: int = 15,
+        activity_event_repo: ActivityEventRepository | None = None,
+        notification_publisher: NotificationPublisherPort | None = None,
     ) -> None:
         self._steps = steps
         self._invoice_repo = invoice_repo
         self._job_repo = job_repo
         self._step_timeout = step_timeout
         self._stale_lock_minutes = stale_lock_minutes
+        self._activity_event_repo = activity_event_repo
+        self._notification_publisher: NotificationPublisherPort = (
+            notification_publisher or NoOpNotificationPublisher()
+        )
 
     async def process(
         self, invoice_id: str, org_id: str, attempt: int = 1
@@ -115,6 +130,17 @@ class InvoicePipeline:
             self._job_repo.complete(job_id)
             progress.complete(invoice_id)
             logger.info("Invoice %s processing completed successfully", invoice_id)
+            await self._emit_activity_event(
+                org_id,
+                ActivityEventType.invoice_ready_for_review,
+                NotificationSeverity.info,
+                NotificationPolicy.uploader_or_managers,
+                invoice_id,
+                {
+                    "vendor_name": getattr(invoice, "vendor_name", "") or "",
+                    "total": str(getattr(invoice, "total_amount", "") or ""),
+                },
+            )
 
         except InvoiceValidationError as exc:
             # 8. Validation error — set ready_for_review with error message
@@ -127,6 +153,17 @@ class InvoicePipeline:
             self._invoice_repo.set_processed_at(invoice_id)
             self._job_repo.complete(job_id)
             progress.complete(invoice_id)
+            await self._emit_activity_event(
+                org_id,
+                ActivityEventType.invoice_needs_attention,
+                NotificationSeverity.warning,
+                NotificationPolicy.uploader_or_managers,
+                invoice_id,
+                {
+                    "vendor_name": getattr(invoice, "vendor_name", "") or "",
+                    "error_summary": str(exc)[:200],
+                },
+            )
 
         except RetryableError as exc:
             # 9. Transient error — set status to queued, re-raise for Pub/Sub retry
@@ -146,6 +183,17 @@ class InvoicePipeline:
                     invoice_id, InvoiceStatus.failed, error_message=str(exc)
                 )
                 self._job_repo.fail(job_id, str(exc))
+                await self._emit_activity_event(
+                    org_id,
+                    ActivityEventType.invoice_processing_failed,
+                    NotificationSeverity.critical,
+                    NotificationPolicy.uploader_or_managers,
+                    invoice_id,
+                    {
+                        "error_summary": str(exc)[:200],
+                        "invoice_id": invoice_id,
+                    },
+                )
             except Exception as db_exc:
                 logger.error(
                     "Failed to record error for invoice %s: %s",
@@ -155,3 +203,47 @@ class InvoicePipeline:
                 raise RetryableError(
                     f"Original: {exc}; DB also failed: {db_exc}"
                 ) from exc
+
+    async def _emit_activity_event(
+        self,
+        org_id: str,
+        event_type: ActivityEventType,
+        severity: NotificationSeverity,
+        policy: NotificationPolicy,
+        invoice_id: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Fire-and-forget activity event creation + Pub/Sub publish."""
+        if self._activity_event_repo is None:
+            return
+        try:
+            event = ActivityEventInput(
+                org_id=org_id,
+                actor_user_id=None,
+                event_type=event_type,
+                category=NotificationCategory.invoice,
+                severity=severity,
+                resource_type="invoice",
+                resource_id=invoice_id,
+                notification_policy=policy,
+                payload=payload,
+            )
+            event_id = self._activity_event_repo.append(
+                org_id=event.org_id,
+                actor_user_id=event.actor_user_id,
+                event_type=event.event_type,
+                category=event.category,
+                severity=event.severity,
+                resource_type=event.resource_type,
+                resource_id=event.resource_id,
+                notification_policy=event.notification_policy,
+                payload=event.payload,
+            )
+            if event_id:
+                logger.info("Activity event created: %s (%s)", event_id, event_type)
+                try:
+                    await self._notification_publisher.publish(event_id)
+                except Exception:
+                    logger.debug("Publish failed for %s — reconciler will handle", event_id)
+        except Exception as exc:
+            logger.error("Failed to emit activity event for %s: %s", invoice_id, exc)

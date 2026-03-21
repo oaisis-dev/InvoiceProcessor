@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import {
   deactivateMember,
   updateMemberRole,
@@ -74,6 +75,20 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    await appendActivityEvent({
+      eventType: "member.role_changed",
+      category: "member",
+      severity: "info",
+      resourceType: "user",
+      resourceId: result.member.id,
+      notificationPolicy: "owners_and_affected",
+      payload: {
+        member_email: result.member.email ?? "",
+        previous_role: result.previousRole,
+        new_role: result.member.role,
+      },
+    });
+
     return NextResponse.json({ member: result.member });
   } catch (error) {
     const message =
@@ -129,6 +144,19 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
         previous_role: result.previousRole,
         previous_is_active: result.previousIsActive,
         new_is_active: result.member.is_active,
+      },
+    });
+
+    await appendActivityEvent({
+      eventType: "member.deactivated",
+      category: "member",
+      severity: "warning",
+      resourceType: "user",
+      resourceId: result.member.id,
+      notificationPolicy: "owners_and_affected",
+      payload: {
+        member_email: result.member.email ?? "",
+        previous_role: result.previousRole,
       },
     });
 
