@@ -12,10 +12,10 @@ RUN apt-get update && \
 COPY shared/ /tmp/shared/
 RUN pip install --no-cache-dir /tmp/shared && rm -rf /tmp/shared
 
-COPY workers/requirements-prod.txt .
+COPY worker-invoice-processor/requirements-prod.txt .
 RUN pip install --no-cache-dir -r requirements-prod.txt
 
-COPY workers/src/ src/
+COPY worker-invoice-processor/src/ src/
 
 ENV PYTHONPATH=/app
 ENV PORT=8080

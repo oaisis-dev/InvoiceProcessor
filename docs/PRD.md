@@ -92,7 +92,8 @@ Restaurant operators receive vendor invoices as PDFs (often scanned images), the
 The active repo now contains both the product frontend and the processing workers:
 
 - `frontend/`: Next.js App Router application with Clerk auth, Supabase access, upload/review/export flows, and settings surfaces.
-- `workers/`: Python FastAPI/worker code for OCR, extraction, classification, persistence, and email intake.
+- `worker-invoice-processor/`: Python FastAPI/worker code for OCR, extraction, classification, and persistence.
+- `worker-email-intake/`: Python email intake worker (Cloud Run Job) for polling email accounts and queuing invoice attachments.
 - `db/`: Supabase/Postgres migrations for organizations, locations, users, invoices, audit logs, email intake, and auth identity support.
 
 **Current runtime tech stack**:
@@ -112,11 +113,11 @@ The active repo now contains both the product frontend and the processing worker
 | `frontend/src/app/` | Dashboard, upload, settings, auth, and API route surfaces |
 | `frontend/src/app/api/webhooks/clerk/route.ts` | Clerk identity linking webhook |
 | `frontend/src/lib/authz.ts` | Current app-user authz resolution and location scoping |
-| `workers/src/main.py` | Worker service entry point |
-| `workers/src/email_intake.py` | Email intake worker/job entry point |
-| `workers/src/pipeline/orchestrator.py` | Sequential processing pipeline |
-| `workers/src/pipeline/steps/` | OCR, extraction, validation, classification, duplicate handling |
-| `workers/src/repositories/` | Supabase/Postgres data access layer |
+| `worker-invoice-processor/src/main.py` | Invoice processor service entry point |
+| `worker-email-intake/src/main.py` | Email intake worker/job entry point |
+| `worker-invoice-processor/src/pipeline/orchestrator.py` | Sequential processing pipeline |
+| `worker-invoice-processor/src/pipeline/steps/` | OCR, extraction, validation, classification, duplicate handling |
+| `worker-invoice-processor/src/repositories/` | Supabase/Postgres data access layer |
 | `db/migrations/` | Canonical schema and follow-on migrations |
 
 ### 2.2 What Does NOT Exist Yet
@@ -1115,7 +1116,7 @@ name: Deploy Workers
 on:
   push:
     branches: [main]
-    paths: ['workers/**']
+    paths: ['worker-invoice-processor/**']
 
 jobs:
   deploy:
@@ -1131,7 +1132,7 @@ jobs:
 
       - name: Build and push
         run: |
-          gcloud builds submit workers/ \
+          gcloud builds submit worker-invoice-processor/ \
             --tag gcr.io/${{ vars.GCP_PROJECT_ID }}/invoice-api:${{ github.sha }}
 
       - name: Deploy to Cloud Run

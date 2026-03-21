@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from src.domain.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
-from src.email_intake import (
+from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
+from src.main import (
     EmailIntakeWorker,
     _build_gmail_client,
     _build_microsoft_client,
@@ -559,11 +559,11 @@ class TestBuildMicrosoftClient:
 
 class TestProcessAccount:
     @pytest.mark.asyncio
-    @patch("src.email_intake.EmailSenderRepository")
-    @patch("src.email_intake.PubSubPublisher")
-    @patch("src.email_intake.GcsFileStorage")
-    @patch("src.email_intake._validate_location_scope")
-    @patch("src.email_intake._build_gmail_client")
+    @patch("src.main.EmailSenderRepository")
+    @patch("src.main.PubSubPublisher")
+    @patch("src.main.GcsFileStorage")
+    @patch("src.main._validate_location_scope")
+    @patch("src.main._build_gmail_client")
     async def test_success_polls_and_updates_last_polled(
         self,
         mock_build: MagicMock,
@@ -615,14 +615,14 @@ class TestProcessAccount:
         account_repo.record_failure.assert_not_called()
 
     @pytest.mark.asyncio
-    @patch("src.email_intake.EmailSenderRepository")
-    @patch("src.email_intake.EmailIngestionRepository")
-    @patch("src.email_intake.InvoiceRepository")
-    @patch("src.email_intake.PubSubPublisher")
-    @patch("src.email_intake.GcsFileStorage")
-    @patch("src.email_intake._validate_location_scope")
-    @patch("src.email_intake._build_gmail_client")
-    @patch("src.email_intake.EmailIntakeWorker._check_subscription_limit", return_value=True)
+    @patch("src.main.EmailSenderRepository")
+    @patch("src.main.EmailIngestionRepository")
+    @patch("src.main.InvoiceRepository")
+    @patch("src.main.PubSubPublisher")
+    @patch("src.main.GcsFileStorage")
+    @patch("src.main._validate_location_scope")
+    @patch("src.main._build_gmail_client")
+    @patch("src.main.EmailIntakeWorker._check_subscription_limit", return_value=True)
     async def test_partial_processing_records_poll_warning(
         self,
         _mock_sub_check: MagicMock,
@@ -676,11 +676,11 @@ class TestProcessAccount:
         account_repo.record_failure.assert_not_called()
 
     @pytest.mark.asyncio
-    @patch("src.email_intake.EmailSenderRepository")
-    @patch("src.email_intake.PubSubPublisher")
-    @patch("src.email_intake.GcsFileStorage")
-    @patch("src.email_intake._validate_location_scope")
-    @patch("src.email_intake._build_microsoft_client")
+    @patch("src.main.EmailSenderRepository")
+    @patch("src.main.PubSubPublisher")
+    @patch("src.main.GcsFileStorage")
+    @patch("src.main._validate_location_scope")
+    @patch("src.main._build_microsoft_client")
     async def test_microsoft_provider_polls_and_updates_last_polled(
         self,
         mock_build: MagicMock,
@@ -717,13 +717,13 @@ class TestProcessAccount:
         account_repo.update_last_polled.assert_called_once_with("acct-001")
 
     @pytest.mark.asyncio
-    @patch("src.email_intake.EmailSenderRepository")
-    @patch("src.email_intake.EmailIngestionRepository")
-    @patch("src.email_intake.InvoiceRepository")
-    @patch("src.email_intake.PubSubPublisher")
-    @patch("src.email_intake.GcsFileStorage")
-    @patch("src.email_intake._validate_location_scope")
-    @patch("src.email_intake._build_gmail_client")
+    @patch("src.main.EmailSenderRepository")
+    @patch("src.main.EmailIngestionRepository")
+    @patch("src.main.InvoiceRepository")
+    @patch("src.main.PubSubPublisher")
+    @patch("src.main.GcsFileStorage")
+    @patch("src.main._validate_location_scope")
+    @patch("src.main._build_gmail_client")
     async def test_duplicate_unacked_email_keeps_poll_warning(
         self,
         mock_build: MagicMock,
@@ -782,7 +782,7 @@ class TestProcessAccount:
         assert count == 0
 
     @pytest.mark.asyncio
-    @patch("src.email_intake._build_gmail_client", side_effect=RuntimeError("decrypt fail"))
+    @patch("src.main._build_gmail_client", side_effect=RuntimeError("decrypt fail"))
     async def test_exception_records_failure(self, mock_build: MagicMock) -> None:
         settings = _make_settings_mock()
         db = MagicMock()

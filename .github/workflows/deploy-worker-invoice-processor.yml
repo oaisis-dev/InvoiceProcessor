@@ -1,10 +1,10 @@
-name: Deploy Workers
+name: Deploy Invoice Processor
 
 on:
   push:
     branches: [main]
     paths:
-      - "workers/**"
+      - "worker-invoice-processor/**"
       - "shared/**"
 
 env:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: workers
+        working-directory: worker-invoice-processor
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: workers/requirements.txt
+          cache-dependency-path: worker-invoice-processor/requirements.txt
 
       - name: Install dependencies
         run: |
@@ -72,25 +72,13 @@ jobs:
       - name: Build processing worker image
         run: |
           docker build \
-            -f workers/Dockerfile \
+            -f worker-invoice-processor/Dockerfile \
             -t ${{ env.REGISTRY }}/invoice-worker:${{ github.sha }} \
             -t ${{ env.REGISTRY }}/invoice-worker:latest \
             .
 
       - name: Push processing worker image
         run: docker push ${{ env.REGISTRY }}/invoice-worker --all-tags
-
-      # Build and push email intake
-      - name: Build email intake image
-        run: |
-          docker build \
-            -f workers/Dockerfile.email-intake \
-            -t ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/email-intake:latest \
-            .
-
-      - name: Push email intake image
-        run: docker push ${{ env.REGISTRY }}/email-intake --all-tags
 
       # Deploy processing worker to Cloud Run
       - name: Deploy processing worker
@@ -99,10 +87,3 @@ jobs:
           service: invoice-worker
           image: ${{ env.REGISTRY }}/invoice-worker:${{ github.sha }}
           region: ${{ env.REGION }}
-
-      # Deploy email intake job
-      - name: Deploy email intake job
-        run: |
-          gcloud run jobs update email-intake \
-            --image ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
-            --region ${{ env.REGION }}

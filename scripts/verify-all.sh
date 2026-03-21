@@ -65,16 +65,27 @@ run_step "Admin: type-check" \
 
 # Admin has no test suite currently
 
-# -- Workers ----------------------------------------------------------------
+# -- Worker: Invoice Processor ----------------------------------------------
 
-run_step "Workers: ruff" \
-  bash -c "cd '$ROOT_DIR/workers' && python -m ruff check src/ tests/"
+run_step "Invoice Processor: ruff" \
+  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m ruff check src/ tests/"
 
-run_step "Workers: mypy" \
-  bash -c "cd '$ROOT_DIR/workers' && python -m mypy src/"
+run_step "Invoice Processor: mypy" \
+  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m mypy src/"
 
-run_step "Workers: tests" \
-  bash -c "cd '$ROOT_DIR/workers' && python -m pytest tests/ -v --tb=short"
+run_step "Invoice Processor: tests" \
+  bash -c "cd '$ROOT_DIR/worker-invoice-processor' && python -m pytest tests/ -v --tb=short"
+
+# -- Worker: Email Intake ---------------------------------------------------
+
+run_step "Email Intake: ruff" \
+  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m ruff check src/ tests/"
+
+run_step "Email Intake: mypy" \
+  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m mypy src/"
+
+run_step "Email Intake: tests" \
+  bash -c "cd '$ROOT_DIR/worker-email-intake' && python -m pytest tests/ -v --tb=short"
 
 # -- Dispatcher -------------------------------------------------------------
 

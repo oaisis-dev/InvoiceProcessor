@@ -1,0 +1,86 @@
+name: Deploy Email Intake
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "worker-email-intake/**"
+      - "shared/**"
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker-email-intake
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker-email-intake/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ../shared
+          pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check src/ tests/
+
+      - name: Type check with mypy
+        run: mypy src/
+
+      - name: Run tests
+        run: python -m pytest tests/ -v --tb=short
+
+  deploy:
+    name: Build & Deploy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build email intake image
+        run: |
+          docker build \
+            -f worker-email-intake/Dockerfile \
+            -t ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/email-intake:latest \
+            .
+
+      - name: Push email intake image
+        run: docker push ${{ env.REGISTRY }}/email-intake --all-tags
+
+      - name: Update email intake Cloud Run Job
+        run: |
+          gcloud run jobs update email-intake \
+            --image ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
+            --region ${{ env.REGION }}
