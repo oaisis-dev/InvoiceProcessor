@@ -442,6 +442,10 @@ export type SubscriptionPlan = {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  promo_price_dollars: number | null;
+  promo_label: string | null;
+  promo_max_slots: number | null;
+  promo_payment_price_id: string | null;
 };
 
 export type ContactRequest = {
