@@ -46,6 +46,7 @@ export default async function SubscriptionPlansPage() {
               <TableHead className="text-right">Users</TableHead>
               <TableHead className="text-right">Price</TableHead>
               <TableHead>Stripe Price ID</TableHead>
+              <TableHead className="text-right">Promo</TableHead>
               <TableHead>Status</TableHead>
               {canManage && (
                 <TableHead className="text-right">Actions</TableHead>
@@ -56,7 +57,7 @@ export default async function SubscriptionPlansPage() {
             {plans.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={canManage ? 9 : 8}
+                  colSpan={canManage ? 10 : 9}
                   className="h-24 text-center text-[var(--text-secondary)]"
                 >
                   No subscription plans configured.
@@ -98,6 +99,20 @@ export default async function SubscriptionPlansPage() {
                   </TableCell>
                   <TableCell className="max-w-[160px] truncate text-sm text-[var(--text-secondary)]">
                     {plan.payment_price_id ?? "--"}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {plan.promo_price_dollars != null ? (
+                      <span className="text-sm">
+                        ${plan.promo_price_dollars}/mo
+                        {plan.promo_max_slots != null && (
+                          <span className="ml-1 text-[var(--text-secondary)]">
+                            ({plan.promo_max_slots} slots)
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      "--"
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge
