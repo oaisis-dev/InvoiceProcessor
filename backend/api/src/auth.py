@@ -61,9 +61,14 @@ async def require_org_auth(request: Request) -> OrgAuthContext:
     except jwt.PyJWTError as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
 
-    user_id = claims.get("sub")
-    if not user_id:
+    clerk_user_id = claims.get("sub")
+    if not clerk_user_id:
         raise HTTPException(status_code=401, detail="Missing user_id (sub) in token")
+
+    # Prefer internal user UUID from X-User-Id header (set by frontend proxy
+    # after resolving Clerk external ID → users.id). Fall back to JWT sub
+    # (Clerk external ID) for backwards compatibility.
+    user_id = request.headers.get("X-User-Id") or clerk_user_id
 
     # Prefer org_id from JWT claims; fall back to X-Org-Id header set by
     # the frontend/admin proxy (Clerk session JWTs don't include org_id).
