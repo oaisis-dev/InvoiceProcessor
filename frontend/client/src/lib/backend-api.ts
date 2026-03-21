@@ -52,6 +52,7 @@ export async function proxyToBackendApi(
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
     "X-Org-Id": context.orgId,
+    "X-User-Id": context.appUserId,
     "X-User-Role": context.role,
   };
 
