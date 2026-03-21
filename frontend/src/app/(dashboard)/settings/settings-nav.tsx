@@ -48,7 +48,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Notifications",
     href: "/settings/notifications",
     icon: Bell,
-    disabled: true,
   },
   { label: "Security", href: "/settings/security", icon: Shield, disabled: true },
 ];
