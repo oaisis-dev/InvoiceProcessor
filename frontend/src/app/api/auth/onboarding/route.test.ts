@@ -530,7 +530,7 @@ describe("POST /api/auth/onboarding", () => {
       "price_stripe_123",
       expect.stringContaining("/getting-started?checkout=success"),
       expect.stringContaining("/getting-started?checkout=canceled"),
-      { plan_id: "plan-pro-ind" }
+      { org_id: "org-1", plan_id: "plan-pro-ind" }
     );
   });
 
