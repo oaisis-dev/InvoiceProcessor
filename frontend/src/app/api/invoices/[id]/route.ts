@@ -6,6 +6,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { computeHasMismatch, parseInvoiceCharges } from "@/lib/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteFromGcs } from "@/lib/gcp/storage";
@@ -252,6 +253,18 @@ export async function PUT(
     },
   });
 
+  await appendActivityEvent({
+    eventType: "invoice.corrected",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      updated_fields: Object.keys(updates),
+    },
+  });
+
   const { data: updated, error: refetchError } = await supabase
     .from("invoices")
     .select("*, invoice_line_items(*)")
@@ -346,6 +359,18 @@ export async function DELETE(
       vendor_name: existing.vendor_name,
       invoice_number: existing.invoice_number,
       original_filename: existing.original_filename,
+    },
+  });
+
+  await appendActivityEvent({
+    eventType: "invoice.deleted",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      vendor_name: existing.vendor_name ?? "",
     },
   });
 

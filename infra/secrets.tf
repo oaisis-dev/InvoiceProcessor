@@ -21,6 +21,10 @@ locals {
     # Billing / Stripe
     "stripe-secret-key"      = var.stripe_secret_key
     "stripe-webhook-secret"  = var.stripe_webhook_secret
+    # Notification Dispatcher / Brevo
+    "brevo-api-key"          = var.brevo_api_key
+    "brevo-sender-email"     = var.brevo_sender_email
+    "brevo-sender-name"      = var.brevo_sender_name
   }
 }
 

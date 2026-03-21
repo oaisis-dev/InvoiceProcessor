@@ -1,6 +1,7 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEventAdmin } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { declineInvitation } from "@/lib/organization-members";
 
@@ -81,6 +82,21 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("Failed to write invite decline audit log:", error);
     }
+
+    await appendActivityEventAdmin({
+      orgId: invitation.org_id,
+      actorUserId: null,
+      eventType: "member.invite_declined",
+      category: "member",
+      severity: "info",
+      resourceType: "organization_invitation",
+      resourceId: invitation.id,
+      notificationPolicy: "owners_only",
+      payload: {
+        member_email: invitation.email,
+        role: invitation.role,
+      },
+    });
 
     return NextResponse.json({ invitation });
   } catch (error) {

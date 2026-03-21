@@ -38,3 +38,43 @@ resource "google_pubsub_subscription" "worker_push" {
 
   depends_on = [google_project_service.apis]
 }
+
+# --- Notification dispatch topic + push subscription ---
+
+resource "google_pubsub_topic" "notification_dispatch" {
+  name = "notification-dispatch"
+
+  message_retention_duration = "86400s" # 24 hours
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_pubsub_subscription" "dispatcher_push" {
+  name  = "notification-dispatch-push"
+  topic = google_pubsub_topic.notification_dispatch.id
+
+  ack_deadline_seconds = 30 # lightweight dispatch — 30s is sufficient
+
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.dispatcher.uri}/dispatch"
+
+    oidc_token {
+      service_account_email = google_service_account.dispatcher.email
+    }
+
+    attributes = {
+      x-goog-version = "v1"
+    }
+  }
+
+  retry_policy {
+    minimum_backoff = "10s"
+    maximum_backoff = "300s"
+  }
+
+  expiration_policy {
+    ttl = "" # never expires
+  }
+
+  depends_on = [google_project_service.apis]
+}

@@ -74,20 +74,20 @@ describe("SettingsNav", () => {
     expect(
       screen.getByRole("link", { name: /email intake/i })
     ).toHaveAttribute("href", "/settings/email-accounts");
-    expect(screen.queryByRole("link", { name: /notifications/i })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /notifications/i })
+    ).toHaveAttribute("href", "/settings/notifications");
     expect(screen.queryByRole("link", { name: /security/i })).toBeNull();
 
     const disabledItems = container.querySelectorAll("[aria-disabled='true']");
-    expect(disabledItems).toHaveLength(2);
+    expect(disabledItems).toHaveLength(1);
   });
 
   it("shows disabled state and tooltip triggers for coming-soon items", () => {
     const { container } = render(<SettingsNav role="admin" />);
 
-    expect(screen.getByText("Notifications")).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    // Notifications is now an active link, only Security is disabled
+    expect(screen.getByRole("link", { name: /notifications/i })).toBeInTheDocument();
     expect(screen.getByText("Security")).toHaveAttribute(
       "aria-disabled",
       "true"
@@ -96,7 +96,7 @@ describe("SettingsNav", () => {
     const tooltipTriggers = container.querySelectorAll(
       "[data-slot='tooltip-trigger']"
     );
-    expect(tooltipTriggers).toHaveLength(2);
+    expect(tooltipTriggers).toHaveLength(1);
   });
 
   it("shows only manager-allowed settings destinations", () => {
@@ -112,7 +112,9 @@ describe("SettingsNav", () => {
       "href",
       "/settings/email-accounts"
     );
-    expect(screen.getByText("Notifications")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /notifications/i })
+    ).toHaveAttribute("href", "/settings/notifications");
     expect(screen.getByText("Security")).toBeInTheDocument();
   });
 

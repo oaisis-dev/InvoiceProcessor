@@ -555,3 +555,85 @@ export async function deactivateOrganizationMember(id: string): Promise<void> {
   });
   await handleResponse<void>(res);
 }
+
+// ---- Notification mutations ------------------------------------------------
+
+import type {
+  UserNotification,
+  NotificationListResponse,
+  UnreadCountResponse,
+  NotificationPreference,
+  PreferencesResponse,
+} from "@/types/notifications";
+
+export async function getNotifications(params?: {
+  cursor?: string;
+  category?: string;
+  unread_only?: boolean;
+}): Promise<NotificationListResponse> {
+  const searchParams = new URLSearchParams();
+  if (params?.cursor) searchParams.set("cursor", params.cursor);
+  if (params?.category) searchParams.set("category", params.category);
+  if (params?.unread_only) searchParams.set("unread_only", "true");
+
+  const qs = searchParams.toString();
+  const res = await fetch(`/api/notifications${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+  });
+  return handleResponse<NotificationListResponse>(res);
+}
+
+export async function getUnreadCount(): Promise<UnreadCountResponse> {
+  const res = await fetch("/api/notifications/unread-count", { method: "GET" });
+  return handleResponse<UnreadCountResponse>(res);
+}
+
+export async function markNotificationsRead(
+  ids: string[]
+): Promise<void> {
+  const res = await fetch("/api/notifications/mark-read", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  await handleResponse<void>(res);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  const res = await fetch("/api/notifications/mark-all-read", {
+    method: "POST",
+  });
+  await handleResponse<void>(res);
+}
+
+export async function dismissNotifications(
+  ids: string[]
+): Promise<void> {
+  const res = await fetch("/api/notifications/dismiss", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  await handleResponse<void>(res);
+}
+
+export async function getNotificationPreferences(): Promise<PreferencesResponse> {
+  const res = await fetch("/api/notifications/preferences", { method: "GET" });
+  return handleResponse<PreferencesResponse>(res);
+}
+
+export async function updateNotificationPreference(
+  preference: Pick<
+    NotificationPreference,
+    "category" | "in_app_enabled" | "email_enabled" | "minimum_severity"
+  >
+): Promise<{ data: NotificationPreference }> {
+  const res = await fetch("/api/notifications/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(preference),
+  });
+  return handleResponse<{ data: NotificationPreference }>(res);
+}
+
+export type { UserNotification, NotificationPreference };
