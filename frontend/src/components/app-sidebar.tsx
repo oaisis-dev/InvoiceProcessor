@@ -31,6 +31,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { BetaBadge } from "@/components/beta-badge";
 import { useSubscription } from "@/components/subscription/subscription-provider";
 import type { LucideIcon } from "lucide-react";
 
@@ -123,9 +124,12 @@ export function AppSidebar() {
       <SidebarHeader className="h-16 flex-row items-center gap-3 px-4">
         <Link href="/home" className="flex items-center gap-3">
           <LogoIcon className="h-8 w-auto" />
-          <span className="text-[16px] font-semibold leading-[24px] text-[var(--text-primary)]">
-            Invoice Intelligence
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-[16px] font-semibold leading-[24px] text-[var(--text-primary)]">
+              Invoice Intelligence
+            </span>
+            <BetaBadge />
+          </div>
         </Link>
       </SidebarHeader>
 

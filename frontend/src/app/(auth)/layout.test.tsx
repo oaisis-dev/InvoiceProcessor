@@ -8,6 +8,16 @@ describe("AuthLayout", () => {
     expect(screen.getByText("Test content")).toBeInTheDocument();
   });
 
+  it("renders the beta badge with the brand lockup", () => {
+    render(
+      <AuthLayout>
+        <span>child</span>
+      </AuthLayout>
+    );
+
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+  });
+
   it("has the page background color", () => {
     render(
       <AuthLayout>
