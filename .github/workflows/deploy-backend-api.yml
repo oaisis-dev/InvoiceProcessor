@@ -89,6 +89,6 @@ jobs:
             SUPABASE_URL=${{ secrets.SUPABASE_URL }}
             CORS_ORIGINS=https://www.invoiceoaisis.com,https://admin.invoiceoaisis.com
           secrets: |
-            SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest
-            CLERK_JWT_SECRET=CLERK_JWT_SECRET:latest
-            ADMIN_JWT_SECRET=ADMIN_JWT_SECRET:latest
+            SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest
+            CLERK_JWT_SECRET=clerk-jwt-secret:latest
+            ADMIN_JWT_SECRET=admin-auth-secret:latest

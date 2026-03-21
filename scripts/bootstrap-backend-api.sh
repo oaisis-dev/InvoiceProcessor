@@ -28,7 +28,7 @@ fi
 echo ""
 echo "==> Step 2: Secret Manager secrets"
 MISSING_SECRETS=()
-for SECRET_NAME in SUPABASE_SERVICE_ROLE_KEY CLERK_JWT_SECRET ADMIN_JWT_SECRET; do
+for SECRET_NAME in supabase-service-role-key clerk-jwt-secret admin-auth-secret; do
   if ! gcloud secrets describe "$SECRET_NAME" &>/dev/null 2>&1; then
     MISSING_SECRETS+=("$SECRET_NAME")
     echo "    MISSING: $SECRET_NAME"
@@ -64,7 +64,7 @@ gcloud run deploy "$SERVICE" \
   --platform managed \
   --allow-unauthenticated \
   --set-env-vars "SUPABASE_URL=https://fxyqdiomwtzrdhcpgeak.supabase.co,CORS_ORIGINS=https://www.invoiceoaisis.com" \
-  --set-secrets "SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,CLERK_JWT_SECRET=CLERK_JWT_SECRET:latest,ADMIN_JWT_SECRET=ADMIN_JWT_SECRET:latest" \
+  --set-secrets "SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest,CLERK_JWT_SECRET=clerk-jwt-secret:latest,ADMIN_JWT_SECRET=admin-auth-secret:latest" \
   --port 8080 \
   --memory 512Mi \
   --min-instances 0 \
