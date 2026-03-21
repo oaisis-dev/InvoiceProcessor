@@ -187,17 +187,36 @@ export class BillingService {
     event: Extract<BillingEvent, { type: "subscription_activated" }>
   ): Promise<void> {
     const planId = event.metadata?.plan_id;
+    const orgIdFromMetadata = event.metadata?.org_id;
     const convertWorkspace =
       event.metadata?.convert_workspace === "true";
 
-    // Find org by customer ID
-    const { data: org } = await supabase
+    // Find org by customer ID, fall back to org_id from checkout metadata
+    let org: { id: string; workspace_type: string } | null = null;
+
+    const { data: orgByCustomer } = await supabase
       .from("organizations")
       .select("id, workspace_type")
       .eq("payment_customer_id", event.customerId)
       .single();
 
-    if (!org) return;
+    org = orgByCustomer;
+
+    if (!org && orgIdFromMetadata) {
+      const { data: orgByMetadata } = await supabase
+        .from("organizations")
+        .select("id, workspace_type")
+        .eq("id", orgIdFromMetadata)
+        .single();
+      org = orgByMetadata;
+    }
+
+    if (!org) {
+      console.error(
+        `[billing-webhook] handleActivated: no org found for customer=${event.customerId}, metadata org_id=${orgIdFromMetadata}`
+      );
+      return;
+    }
 
     const updates: Record<string, unknown> = {
       payment_subscription_id: event.subscriptionId,
@@ -247,7 +266,12 @@ export class BillingService {
       .eq("payment_customer_id", event.customerId)
       .single();
 
-    if (!org) return;
+    if (!org) {
+      console.error(
+        `[billing-webhook] handleCanceled: no org found for customer=${event.customerId}`
+      );
+      return;
+    }
 
     const freePlan = await getFreePlan(supabase, org.workspace_type);
 
