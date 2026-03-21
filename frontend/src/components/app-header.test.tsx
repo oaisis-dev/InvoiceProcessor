@@ -11,6 +11,11 @@ vi.mock("@clerk/nextjs", () => ({
   UserButton: () => <div data-testid="clerk-user-button">UserButton</div>,
 }));
 
+// Mock NotificationBell since it depends on Supabase/Clerk context
+vi.mock("@/components/notification-bell", () => ({
+  NotificationBell: () => <div data-testid="notification-bell">NotificationBell</div>,
+}));
+
 import { AppHeader } from "./app-header";
 
 describe("AppHeader", () => {

@@ -1,12 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
-import { GET } from "./route";
 
 vi.mock("@/lib/authz", () => ({
   requireAuthContext: vi.fn(),
   assertLocationAccess: vi.fn(),
 }));
 
+// Mock createAdminClient for activity_events dual-read
+const mockAdminFrom = vi.fn();
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: mockAdminFrom,
+  }),
+}));
+
+import { GET } from "./route";
 import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
@@ -15,6 +23,13 @@ const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
 beforeEach(() => {
   vi.clearAllMocks();
   mockedAssertLocationAccess.mockReturnValue(null);
+
+  // Default: activity_events returns empty
+  const activityBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
+  activityBuilder.select = vi.fn(() => activityBuilder);
+  activityBuilder.eq = vi.fn(() => activityBuilder);
+  activityBuilder.order = vi.fn(async () => ({ data: [], error: null }));
+  mockAdminFrom.mockReturnValue(activityBuilder);
 });
 
 describe("GET /api/invoices/[id]/history", () => {

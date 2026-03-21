@@ -6,6 +6,7 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
+import { appendActivityEvent } from "@/lib/activity-events";
 
 export async function POST(
   _request: NextRequest,
@@ -125,6 +126,18 @@ export async function POST(
       { status: 500 }
     );
   }
+
+  await appendActivityEvent({
+    eventType: "invoice.retry_requested",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      attempt: nextAttempt,
+    },
+  });
 
   revalidatePath("/invoices");
   revalidatePath("/");

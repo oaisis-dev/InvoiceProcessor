@@ -1,6 +1,7 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEventAdmin } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
@@ -335,6 +336,23 @@ export async function POST(request: Request) {
       selected_plan_id: selectedPlan?.id ?? null,
       source: "getting_started",
       default_location_id: result.locationId,
+    },
+  });
+
+  await appendActivityEventAdmin({
+    orgId: null,
+    actorUserId: result.userId,
+    eventType: "platform.org_created",
+    category: "platform",
+    severity: "info",
+    resourceType: "organization",
+    resourceId: result.orgId,
+    notificationPolicy: "platform_admins",
+    payload: {
+      org_name: workspaceName,
+      user_email: primaryEmail,
+      workspace_type: workspaceType,
+      org_id: result.orgId,
     },
   });
 

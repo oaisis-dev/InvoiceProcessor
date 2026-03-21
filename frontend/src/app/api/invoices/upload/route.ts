@@ -7,6 +7,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import {
   getSubscriptionUsage,
   canUploadInvoices,
@@ -320,6 +321,17 @@ export async function POST(request: NextRequest) {
   }
 
   if (createdIds.length > 0) {
+    await appendActivityEvent({
+      eventType: "invoice.upload_batch_started",
+      category: "invoice",
+      severity: "info",
+      notificationPolicy: "actor_only",
+      payload: {
+        count: createdIds.length,
+        source: "web_upload",
+      },
+    });
+
     revalidatePath("/invoices");
     revalidatePath("/");
   }

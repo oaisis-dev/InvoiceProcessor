@@ -1,6 +1,7 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
+import { NotificationBell } from "@/components/notification-bell";
 
 interface AppHeaderProps {
   title: string;
@@ -39,28 +40,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
         </div>
         */}
 
-        {/* TODO: Uncomment when notifications feature is implemented
-        <motion.div
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.98 }}
-          transition={motionTransitions.feedback}
-        >
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="relative size-9 rounded-[var(--radius-sm)] hover:bg-white/50"
-            aria-label="Notifications"
-          >
-            <Bell className="h-4 w-4 text-[var(--text-secondary)]" />
-            <span
-              data-testid="notification-dot"
-              aria-hidden="true"
-              className="absolute left-6 top-1 h-2 w-2 rounded-full bg-[var(--primary)]"
-            />
-          </Button>
-        </motion.div>
-        */}
+        <NotificationBell />
 
         <UserButton
           appearance={{

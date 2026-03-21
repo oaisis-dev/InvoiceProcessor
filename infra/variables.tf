@@ -161,6 +161,33 @@ variable "clerk_jwt_secret" {
   sensitive   = true
 }
 
+# --- Notification Dispatcher / Email ---
+
+variable "email_provider" {
+  description = "Email provider for notification delivery (brevo or console)"
+  type        = string
+  default     = "console"
+}
+
+variable "brevo_api_key" {
+  description = "Brevo transactional email API key"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "brevo_sender_email" {
+  description = "Brevo sender email address"
+  type        = string
+  default     = ""
+}
+
+variable "brevo_sender_name" {
+  description = "Brevo sender display name"
+  type        = string
+  default     = "Invoice Intelligence"
+}
+
 # --- Chat Agent ---
 
 variable "chat_agent_url" {

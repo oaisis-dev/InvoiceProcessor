@@ -10,6 +10,7 @@ import {
   requireAuthContext,
 } from "@/lib/authz";
 import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
 import { parseInvoiceCharges } from "@/lib/mismatch";
 
@@ -151,6 +152,20 @@ export async function POST(
       re_export: isReExport,
       destination,
       destination_source: destinationResolution.source,
+    },
+  });
+
+  await appendActivityEvent({
+    eventType: "invoice.exported",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      vendor_name: invoice.vendor_name ?? "",
+      total: invoice.total_amount ?? "",
+      export_target: destination,
     },
   });
 
