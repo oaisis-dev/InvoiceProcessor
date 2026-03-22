@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
+
 import Script from "next/script";
 import { Outfit, DM_Serif_Display } from "next/font/google";
 import { LandingPage } from "@/components/landing/landing-page";
@@ -84,9 +84,6 @@ async function fetchPlans(): Promise<LandingPlan[]> {
 
 export default async function RootPage() {
   const { userId } = await auth();
-  if (userId) {
-    redirect("/home");
-  }
 
   const plans = await fetchPlans();
 
@@ -131,7 +128,7 @@ export default async function RootPage() {
         `}
       </Script>
 
-      <LandingPage plans={plans} />
+      <LandingPage plans={plans} isAuthenticated={!!userId} />
     </div>
   );
 }

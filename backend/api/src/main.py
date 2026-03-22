@@ -20,6 +20,7 @@ from src.routes.categories import router as categories_router
 from src.routes.format_options import router as format_options_router
 from src.routes.normalization_settings import router as settings_router
 from src.routes.notifications import router as notifications_router
+from src.routes.public.contact import router as public_contact_router
 from src.routes.recommendations import router as recommendations_router
 from src.routes.review import router as review_router
 from src.routes.system.config import router as system_config_router
@@ -57,6 +58,9 @@ app.include_router(system_rec_router)
 
 # Admin routes (platform admin panel)
 app.include_router(admin_router)
+
+# Public routes (no auth)
+app.include_router(public_contact_router, prefix="/api/public", tags=["public"])
 
 # CORS — allow frontend and admin origins
 allowed_origins = [

@@ -14,8 +14,22 @@ terraform {
 
   backend "gcs" {
     bucket = "invoice-intel-tf-state"
-    prefix = "terraform/state"
+    # prefix set per-environment via CLI:
+    #   terraform init -backend-config="prefix=terraform/staging"
+    #   terraform init -backend-config="prefix=terraform/production"
   }
+}
+
+# --- Environment-aware naming ---
+locals {
+  # Empty for production (keeps current names), "-staging" for staging
+  name_suffix = var.environment == "production" ? "" : "-${var.environment}"
+  # Short suffix for service account IDs (30-char limit)
+  sa_suffix = var.environment == "production" ? "" : "-stg"
+  # Prefix for Secret Manager secret IDs
+  secret_prefix = var.environment == "production" ? "" : "${var.environment}-"
+  # Docker image tag — matches CI/CD: <environment>-latest
+  image_tag = "${var.environment}-latest"
 }
 
 provider "google" {

@@ -3,11 +3,11 @@
 # Agents authenticate via Cloud Run IAM (run.invoker).
 
 locals {
-  mcp_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-mcp:latest"
+  mcp_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-mcp:${local.image_tag}"
 }
 
 resource "google_service_account" "mcp_server" {
-  account_id   = "invoice-mcp"
+  account_id   = "invoice-mcp${local.sa_suffix}"
   display_name = "Invoice MCP Server"
   description  = "Service account for MCP server on Cloud Run"
 }
@@ -19,7 +19,7 @@ resource "google_project_iam_member" "mcp_secrets" {
 }
 
 resource "google_cloud_run_v2_service" "mcp_server" {
-  name     = "invoice-mcp"
+  name     = "invoice-mcp${local.name_suffix}"
   location = var.region
 
   template {
@@ -27,7 +27,7 @@ resource "google_cloud_run_v2_service" "mcp_server" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 3
+      max_instance_count = var.max_instances_default
     }
 
     timeout = "300s"
@@ -55,7 +55,7 @@ resource "google_cloud_run_v2_service" "mcp_server" {
         name = "SUPABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
             version = "latest"
           }
         }
@@ -64,7 +64,7 @@ resource "google_cloud_run_v2_service" "mcp_server" {
         name = "SUPABASE_SERVICE_ROLE_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
             version = "latest"
           }
         }

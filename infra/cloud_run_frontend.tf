@@ -2,11 +2,11 @@
 # Serves the Next.js app with Clerk auth, Supabase queries, GCS uploads
 
 locals {
-  frontend_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-frontend:latest"
+  frontend_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-frontend:${local.image_tag}"
 }
 
 resource "google_cloud_run_v2_service" "frontend" {
-  name     = "invoice-frontend"
+  name     = "invoice-frontend${local.name_suffix}"
   location = var.region
 
   template {
@@ -14,7 +14,7 @@ resource "google_cloud_run_v2_service" "frontend" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 3
+      max_instance_count = var.max_instances_frontend
     }
 
     timeout = "60s"
@@ -70,7 +70,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "CLERK_SECRET_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["clerk-secret-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-secret-key"].secret_id
             version = "latest"
           }
         }
@@ -79,7 +79,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "CLERK_WEBHOOK_SECRET_PROD"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["clerk-webhook-secret-prod"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-webhook-secret-prod"].secret_id
             version = "latest"
           }
         }
@@ -88,7 +88,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "SUPABASE_SERVICE_ROLE_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
             version = "latest"
           }
         }
@@ -97,7 +97,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "NEXT_PUBLIC_SUPABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
             version = "latest"
           }
         }
@@ -106,7 +106,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "NEXT_PUBLIC_SUPABASE_ANON_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-anon-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-anon-key"].secret_id
             version = "latest"
           }
         }
@@ -125,7 +125,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "STRIPE_SECRET_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["stripe-secret-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}stripe-secret-key"].secret_id
             version = "latest"
           }
         }
@@ -134,7 +134,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "STRIPE_WEBHOOK_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["stripe-webhook-secret"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}stripe-webhook-secret"].secret_id
             version = "latest"
           }
         }
@@ -157,7 +157,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "GOOGLE_OAUTH_CLIENT_ID"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["google-oauth-client-id"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}google-oauth-client-id"].secret_id
             version = "latest"
           }
         }
@@ -166,7 +166,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "GOOGLE_OAUTH_CLIENT_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["google-oauth-client-secret"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}google-oauth-client-secret"].secret_id
             version = "latest"
           }
         }
@@ -175,7 +175,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name = "EMAIL_TOKEN_ENCRYPTION_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["email-token-encryption-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-token-encryption-key"].secret_id
             version = "latest"
           }
         }

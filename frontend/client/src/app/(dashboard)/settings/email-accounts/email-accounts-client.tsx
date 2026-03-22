@@ -14,7 +14,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
-  WandSparkles,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -189,8 +188,7 @@ export function EmailAccountsClient({ role }: { role: UserRole | null }) {
               </Badge>
             </div>
             <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-              The connected inbox lives on your default location so we can expand to
-              multi-location intake later without changing ownership again.
+              Connect a dedicated billing inbox to monitor and process approved invoice senders automatically.
             </p>
           </div>
           {!isOwner ? (
@@ -350,10 +348,6 @@ function InboxCard({
                 <ConnectionStatusBadge account={account} />
                 <VerificationStatusBadge account={account} />
               </div>
-              <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-                This inbox is attached to <span className="font-medium text-[var(--text-primary)]">{account.location?.name ?? "the default location"}</span>
-                {account.location?.is_default ? " (default location)." : "."}
-              </p>
             </div>
           </div>
 
@@ -406,7 +400,7 @@ function InboxCard({
             <p className="text-sm font-medium text-[var(--text-primary)]">
               {senderPolicy.mode === "discovery"
                 ? "Monitoring candidate invoice senders"
-                : `Processing approved senders (${senderPolicy.effective_scope} scope)`}
+                : "Processing approved senders"}
             </p>
           </InfoField>
           <InfoField label="Last verified"><p className="text-sm font-medium text-[var(--text-primary)]">{formatTimestamp(account.last_verified_at)}</p></InfoField>
@@ -453,30 +447,19 @@ function SenderGovernanceCard({
             <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">Email settings is canonical</Badge>
           </div>
           <p className="max-w-3xl text-sm text-[var(--text-secondary)]">
-            Location senders override organization senders when the location list has entries. If both lists are empty, the inbox stays in discovery mode and only recommends candidate senders for owner approval.
+            If both lists are empty, the inbox stays in discovery mode and only recommends candidate senders for owner approval.
           </p>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-2">
-          <AllowedSenderList
-            title="Organization allowlist"
-            description="Used when the current inbox location has no override."
-            emptyMessage="No organization-level sender approvals yet."
-            scope="org"
-            isOwner={isOwner}
-            senders={senderPolicy.org_allowed_senders}
-            onUpdated={onUpdated}
-          />
-          <AllowedSenderList
-            title={`${senderPolicy.default_location.name} allowlist`}
-            description="When this list has at least one sender, it overrides the organization list."
-            emptyMessage="No location-level sender approvals yet."
-            scope="location"
-            isOwner={isOwner}
-            senders={senderPolicy.location_allowed_senders}
-            onUpdated={onUpdated}
-          />
-        </div>
+        <AllowedSenderList
+          title="Allowed senders"
+          description="Only emails from approved senders will be processed."
+          emptyMessage="No approved senders yet."
+          scope="location"
+          isOwner={isOwner}
+          senders={deduplicateSenders([...senderPolicy.org_allowed_senders, ...senderPolicy.location_allowed_senders])}
+          onUpdated={onUpdated}
+        />
 
         <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 p-4">
           <div className="flex items-start justify-between gap-3">
@@ -635,13 +618,9 @@ function RecommendationRow({
       </div>
       {isOwner ? (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={isPending} onClick={() => runAction("approve_org", "Sender added to the organization allowlist.")} className="h-9 px-3 text-xs cursor-pointer">
-            <ShieldCheck className="size-3.5" />
-            Add to org
-          </Button>
-          <Button variant="outline" size="sm" disabled={isPending} onClick={() => runAction("approve_location", "Sender added to the location allowlist.")} className="h-9 px-3 text-xs cursor-pointer">
-            <WandSparkles className="size-3.5" />
-            Add to location
+          <Button variant="outline" size="sm" disabled={isPending} onClick={() => runAction("approve_location", "Sender approved.")} className="h-9 px-3 text-xs cursor-pointer">
+            <Plus className="size-3.5" />
+            Add
           </Button>
           <Button variant="ghost" size="sm" disabled={isPending} onClick={() => runAction("dismiss", "Sender recommendation dismissed.")} className="h-9 px-3 text-xs text-[var(--text-secondary)] cursor-pointer">
             Dismiss
@@ -660,7 +639,7 @@ function StageBanner({ senderPolicy }: { senderPolicy: SenderPolicy }) {
   if (senderPolicy.mode === "discovery") {
     return <MessageBanner tone="warning" icon={<ShieldAlert className="size-4 shrink-0" />} message="Connected and monitoring for candidate invoice senders. No invoices will be processed until at least one sender is approved." />;
   }
-  return <MessageBanner tone="info" icon={<ShieldCheck className="size-4 shrink-0" />} message={`Processing approved senders only. The current ${senderPolicy.effective_scope} allowlist is active.`} />;
+  return <MessageBanner tone="info" icon={<ShieldCheck className="size-4 shrink-0" />} message="Processing approved senders only." />;
 }
 
 function InfoField({ label, children }: { label: string; children: ReactNode }) {
@@ -714,6 +693,16 @@ function MessageBanner({
         ? "border-emerald-200 bg-emerald-50 text-emerald-700"
         : "border-amber-200 bg-amber-50 text-amber-800";
   return <div className={`flex items-start gap-2 rounded-[var(--radius-md)] border p-3 text-sm ${className}`}>{icon}<span>{message}</span></div>;
+}
+
+function deduplicateSenders(senders: SenderPolicy["org_allowed_senders"]) {
+  const seen = new Set<string>();
+  return senders.filter((s) => {
+    const key = s.email_address.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function formatTimestamp(value: string | null) {

@@ -2,11 +2,11 @@
 # Runs on cron schedule, polls IMAP for invoice emails
 
 locals {
-  intake_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/email-intake:latest"
+  intake_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/email-intake:${local.image_tag}"
 }
 
 resource "google_cloud_run_v2_job" "email_intake" {
-  name     = "email-intake"
+  name     = "email-intake${local.name_suffix}"
   location = var.region
 
   template {
@@ -59,7 +59,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "SUPABASE_URL"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
               version = "latest"
             }
           }
@@ -68,7 +68,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "SUPABASE_SERVICE_ROLE_KEY"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
               version = "latest"
             }
           }
@@ -77,7 +77,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "GEMINI_API_KEY"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["gemini-api-key"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}gemini-api-key"].secret_id
               version = "latest"
             }
           }
@@ -86,7 +86,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "EMAIL_USER"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["email-user"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-user"].secret_id
               version = "latest"
             }
           }
@@ -95,7 +95,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "EMAIL_PASS"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["email-pass"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-pass"].secret_id
               version = "latest"
             }
           }
@@ -106,7 +106,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "GOOGLE_OAUTH_CLIENT_ID"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["google-oauth-client-id"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}google-oauth-client-id"].secret_id
               version = "latest"
             }
           }
@@ -115,7 +115,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "GOOGLE_OAUTH_CLIENT_SECRET"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["google-oauth-client-secret"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}google-oauth-client-secret"].secret_id
               version = "latest"
             }
           }
@@ -124,7 +124,7 @@ resource "google_cloud_run_v2_job" "email_intake" {
           name = "EMAIL_TOKEN_ENCRYPTION_KEY"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["email-token-encryption-key"].secret_id
+              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-token-encryption-key"].secret_id
               version = "latest"
             }
           }
