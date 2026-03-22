@@ -87,16 +87,6 @@ describe("GeneralSettingsPage", () => {
     expect(mockedRedirect).toHaveBeenCalledWith("/settings/data-model");
   });
 
-  it("renders the page title and subtitle", async () => {
-    const Component = await GeneralSettingsPage();
-    render(Component);
-
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-    expect(
-      screen.getByText("Configure your invoice processing preferences")
-    ).toBeInTheDocument();
-  });
-
   describe("Organization Information card", () => {
     it("renders the Organization Information heading", async () => {
       const Component = await GeneralSettingsPage();

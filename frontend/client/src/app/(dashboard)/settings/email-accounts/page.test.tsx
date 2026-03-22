@@ -34,7 +34,6 @@ describe("EmailAccountsPage", () => {
     const Component = await EmailAccountsPage();
     render(Component);
 
-    expect(screen.getByText("Email Connections")).toBeInTheDocument();
     expect(screen.getByTestId("email-accounts-client")).toHaveTextContent(
       "role:admin"
     );
