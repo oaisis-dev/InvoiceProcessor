@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   AlertCircle,
   Info,
+  X,
 } from "lucide-react";
 
 const CATEGORY_ICONS: Record<string, typeof FileText> = {
@@ -32,6 +33,12 @@ const SEVERITY_COLORS: Record<string, string> = {
   info: "text-blue-500",
   warning: "text-amber-500",
   critical: "text-red-500",
+};
+
+const SEVERITY_LABELS: Record<string, string> = {
+  info: "Info",
+  warning: "Warning",
+  critical: "Critical",
 };
 
 function timeAgo(dateStr: string): string {
@@ -63,6 +70,7 @@ export function NotificationItem({
   const CategoryIcon = CATEGORY_ICONS[notification.category] ?? FileText;
   const SeverityIcon = SEVERITY_ICONS[notification.severity] ?? Info;
   const severityColor = SEVERITY_COLORS[notification.severity] ?? "text-blue-500";
+  const severityLabel = SEVERITY_LABELS[notification.severity] ?? "Info";
   const href = getNotificationHref(notification);
 
   const handleClick = () => {
@@ -89,11 +97,11 @@ export function NotificationItem({
         "flex gap-3 px-4 py-3 transition-colors",
         href ? "cursor-pointer" : "cursor-default",
         notification.is_unread
-          ? "bg-blue-50/50 hover:bg-blue-50/80"
-          : "hover:bg-black/[0.02]"
+          ? "border-l-2 border-l-[var(--primary)] bg-blue-50/50 hover:bg-blue-50/80"
+          : "border-l-2 border-l-transparent hover:bg-black/[0.02]"
       )}
     >
-      {/* Icon */}
+      {/* Category icon */}
       <div className="flex-shrink-0 pt-0.5">
         <div
           className={cn(
@@ -107,21 +115,16 @@ export function NotificationItem({
 
       {/* Content */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <p
-            className={cn(
-              "text-sm leading-snug",
-              notification.is_unread
-                ? "font-semibold text-[var(--text-primary)]"
-                : "font-medium text-[var(--text-secondary)]"
-            )}
-          >
-            {notification.title}
-          </p>
-          <SeverityIcon
-            className={cn("h-3.5 w-3.5 flex-shrink-0 mt-0.5", severityColor)}
-          />
-        </div>
+        <p
+          className={cn(
+            "text-sm leading-snug",
+            notification.is_unread
+              ? "font-semibold text-[var(--text-primary)]"
+              : "font-medium text-[var(--text-secondary)]"
+          )}
+        >
+          {notification.title}
+        </p>
         {notification.body && (
           <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)] line-clamp-2">
             {notification.body}
@@ -131,9 +134,15 @@ export function NotificationItem({
           <span className="text-[11px] text-[var(--text-secondary)]/70">
             {timeAgo(notification.created_at)}
           </span>
-          {notification.is_unread && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
-          )}
+          <span
+            className={cn("inline-flex items-center gap-0.5 text-[11px]", severityColor)}
+            title={severityLabel}
+          >
+            <SeverityIcon className="h-3 w-3" />
+            {notification.severity !== "info" && (
+              <span className="font-medium">{severityLabel}</span>
+            )}
+          </span>
         </div>
       </div>
 
@@ -145,10 +154,11 @@ export function NotificationItem({
             e.stopPropagation();
             onDismiss(notification.id);
           }}
-          className="flex-shrink-0 self-start p-1 text-[var(--text-secondary)]/50 hover:text-[var(--text-secondary)] transition-colors"
+          className="flex-shrink-0 self-center flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)]/50 hover:text-[var(--text-secondary)] hover:bg-black/[0.06] transition-colors"
+          title="Dismiss"
           aria-label="Dismiss notification"
         >
-          <span className="text-xs">&times;</span>
+          <X className="h-3.5 w-3.5" />
         </button>
       )}
     </div>

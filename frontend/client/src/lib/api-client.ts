@@ -554,7 +554,7 @@ export async function markNotificationsRead(
   const res = await fetch("/api/notifications/mark-read", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ notification_ids: ids }),
   });
   await handleResponse<void>(res);
 }
@@ -572,7 +572,7 @@ export async function dismissNotifications(
   const res = await fetch("/api/notifications/dismiss", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ notification_ids: ids }),
   });
   await handleResponse<void>(res);
 }
