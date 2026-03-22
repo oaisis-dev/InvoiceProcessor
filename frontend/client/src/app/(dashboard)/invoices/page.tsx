@@ -97,18 +97,8 @@ export default async function InvoicesPage({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Page header */}
-      <SectionReveal>
-        <h1 className="text-2xl font-semibold leading-8 tracking-wide text-foreground">
-          All Invoices
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground text-pretty">
-          View and manage all invoices across your organization
-        </p>
-      </SectionReveal>
-
       {/* Filter bar */}
-      <SectionReveal delay={0.03}>
+      <SectionReveal>
         <GlassCard>
           <GlassCardContent className="px-6 py-4">
             <InvoiceFilters />
@@ -119,7 +109,7 @@ export default async function InvoicesPage({
       {/* Review recommendations */}
       {(recommendations.duplicates.length > 0 ||
         recommendations.mismatches.length > 0) && (
-        <SectionReveal delay={0.04}>
+        <SectionReveal delay={0.02}>
           <ReviewRecommendations
             duplicates={recommendations.duplicates}
             mismatches={recommendations.mismatches}
@@ -136,7 +126,7 @@ export default async function InvoicesPage({
           action={{ label: "Upload Invoices", href: "/upload" }}
         />
       ) : (
-        <SectionReveal delay={0.05}>
+        <SectionReveal delay={0.03}>
           <GlassCard>
           <div className="p-6">
             <Table>

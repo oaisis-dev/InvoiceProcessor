@@ -104,31 +104,6 @@ export function EmailInboxClient({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
-            Email Inbox
-          </h1>
-          <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
-            Emails received by the automated intake system
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleRefresh}
-          disabled={isPending}
-          className="gap-2"
-        >
-          <RefreshCw
-            className={`size-4 ${isPending ? "animate-spin" : ""}`}
-            aria-hidden="true"
-          />
-          Refresh
-        </Button>
-      </div>
-
       {/* Connection status */}
       <EmailConnectionBanner />
 
@@ -168,24 +143,39 @@ export function EmailInboxClient({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <form onSubmit={handleSearchSubmit} className="relative max-w-xs flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-secondary"
-              aria-hidden="true"
-            />
-            <Input
-              type="text"
-              name="email_inbox_search"
-              autoComplete="off"
-              inputMode="search"
-              spellCheck={false}
-              placeholder="Search by sender or subject…"
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
-              aria-label="Search emails by sender or subject"
-              className="h-9 w-full border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary focus-visible:border-primary focus-visible:ring-primary/30"
-            />
-          </form>
+          <div className="flex items-center gap-3">
+            <form onSubmit={handleSearchSubmit} className="relative max-w-xs flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-secondary"
+                aria-hidden="true"
+              />
+              <Input
+                type="text"
+                name="email_inbox_search"
+                autoComplete="off"
+                inputMode="search"
+                spellCheck={false}
+                placeholder="Search by sender or subject…"
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+                aria-label="Search emails by sender or subject"
+                className="h-9 w-full border-border-input bg-white pl-10 pr-3 text-[14px] leading-[20px] tracking-[-0.15px] text-text-primary placeholder:text-text-secondary focus-visible:border-primary focus-visible:ring-primary/30"
+              />
+            </form>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isPending}
+              className="gap-2"
+            >
+              <RefreshCw
+                className={`size-4 ${isPending ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </Button>
+          </div>
         </div>
       </GlassCard>
 
