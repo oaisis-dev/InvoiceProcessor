@@ -2,6 +2,7 @@ import { Mail } from "lucide-react";
 import { getEmailIngestions } from "@/lib/queries/email-inbox";
 import { EmptyState } from "@/components/empty-state";
 import { EmailInboxClient } from "@/components/email-inbox-client";
+import { EmailConnectionBanner } from "@/components/email-connection-banner";
 import type { EmailIngestionStatus, EmailIngestionFilters } from "@/types/database";
 
 const VALID_STATUSES: EmailIngestionStatus[] = [
@@ -65,6 +66,7 @@ export default async function EmailInboxPage({
             Emails received by the automated intake system
           </p>
         </div>
+        <EmailConnectionBanner />
         <EmptyState
           icon={<Mail className="size-6 text-muted-foreground" />}
           title="No emails yet"
