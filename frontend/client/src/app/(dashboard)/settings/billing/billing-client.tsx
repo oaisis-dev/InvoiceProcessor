@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { CreditCard, ExternalLink, ArrowUpRight, Users, FileText } from "lucide-react";
 import { toast } from "sonner";
 
 import { useSubscription } from "@/components/subscription/subscription-provider";
+import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";
 import { UsageMeter } from "@/components/subscription/usage-meter";
 import { ConvertWorkspaceDialog } from "@/components/subscription/convert-workspace-dialog";
 import {
@@ -20,6 +20,7 @@ export function BillingClient() {
   const { usage, plan, loading, refresh } = useSubscription();
   const [portalLoading, setPortalLoading] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
+  const { startUpgrade, loading: upgradeLoading } = useUpgradeCheckout();
 
   async function openPortal() {
     setPortalLoading(true);
@@ -151,24 +152,17 @@ export function BillingClient() {
         <GlassCardContent className="px-6 py-6">
           <div className="flex flex-wrap gap-3">
             {isFreePlan && (
-              <Button asChild>
-                <Link href="/pricing">
-                  <ArrowUpRight className="size-4" />
-                  Upgrade Plan
-                </Link>
+              <Button onClick={startUpgrade} disabled={upgradeLoading}>
+                <ArrowUpRight className="size-4" />
+                {upgradeLoading ? "Redirecting..." : "Upgrade Plan"}
               </Button>
             )}
 
             {isPaid && (
-              <>
-                <Button onClick={openPortal} disabled={portalLoading}>
-                  <ExternalLink className="size-4" />
-                  {portalLoading ? "Opening..." : "Manage Billing"}
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link href="/pricing">View Plans</Link>
-                </Button>
-              </>
+              <Button onClick={openPortal} disabled={portalLoading}>
+                <ExternalLink className="size-4" />
+                {portalLoading ? "Opening..." : "Manage Billing"}
+              </Button>
             )}
 
             {isIndividual && (
