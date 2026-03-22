@@ -42,7 +42,7 @@ resource "google_pubsub_subscription" "worker_push" {
 # --- Notification dispatch topic + push subscription ---
 
 resource "google_pubsub_topic" "notification_dispatch" {
-  name = "notification-dispatch"
+  name = "notification-dispatch${local.name_suffix}"
 
   message_retention_duration = "86400s" # 24 hours
 
@@ -50,7 +50,7 @@ resource "google_pubsub_topic" "notification_dispatch" {
 }
 
 resource "google_pubsub_subscription" "dispatcher_push" {
-  name  = "notification-dispatch-push"
+  name  = "notification-dispatch${local.name_suffix}-push"
   topic = google_pubsub_topic.notification_dispatch.id
 
   ack_deadline_seconds = 30 # lightweight dispatch — 30s is sufficient

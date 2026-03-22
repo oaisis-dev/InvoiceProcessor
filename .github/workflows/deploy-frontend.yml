@@ -2,15 +2,26 @@ name: Deploy Frontend
 
 on:
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
   push:
     branches: [main]
     paths:
       - "frontend/client/**"
+      - ".github/workflows/deploy-frontend.yml"
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -48,7 +59,7 @@ jobs:
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -57,6 +68,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -80,8 +101,8 @@ jobs:
             --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }} \
             --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
-            -t ${{ env.REGISTRY }}/invoice-frontend:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-frontend:latest \
+            -t ${{ env.REGISTRY }}/invoice-frontend:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-frontend:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push frontend image
@@ -90,9 +111,9 @@ jobs:
       - name: Deploy frontend to Cloud Run
         uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: invoice-frontend
-          image: ${{ env.REGISTRY }}/invoice-frontend:${{ github.sha }}
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.REGISTRY }}/invoice-frontend:${{ env.ENVIRONMENT }}-${{ github.sha }}
           region: ${{ env.REGION }}
-          flags: "--service-account=invoice-frontend@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          flags: "--service-account=invoice-frontend${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
             BACKEND_API_URL=${{ secrets.BACKEND_API_URL }}

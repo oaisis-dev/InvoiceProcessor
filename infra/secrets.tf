@@ -2,29 +2,29 @@
 
 locals {
   secrets = {
-    "supabase-url"              = var.supabase_url
-    "supabase-service-role-key" = var.supabase_service_role_key
-    "gemini-api-key"            = var.gemini_api_key
-    "email-user"                = var.email_user
-    "email-pass"                = var.email_pass
-    "clerk-secret-key"          = var.clerk_secret_key
-    "clerk-webhook-secret-prod"  = var.clerk_webhook_secret_prod
-    "supabase-anon-key"         = var.supabase_anon_key
+    "${local.secret_prefix}supabase-url"              = var.supabase_url
+    "${local.secret_prefix}supabase-service-role-key" = var.supabase_service_role_key
+    "${local.secret_prefix}gemini-api-key"            = var.gemini_api_key
+    "${local.secret_prefix}email-user"                = var.email_user
+    "${local.secret_prefix}email-pass"                = var.email_pass
+    "${local.secret_prefix}clerk-secret-key"          = var.clerk_secret_key
+    "${local.secret_prefix}clerk-webhook-secret-prod"  = var.clerk_webhook_secret_prod
+    "${local.secret_prefix}supabase-anon-key"         = var.supabase_anon_key
     # Email OAuth
-    "google-oauth-client-id"     = var.google_oauth_client_id
-    "google-oauth-client-secret" = var.google_oauth_client_secret
-    "email-token-encryption-key" = var.email_token_encryption_key
+    "${local.secret_prefix}google-oauth-client-id"     = var.google_oauth_client_id
+    "${local.secret_prefix}google-oauth-client-secret" = var.google_oauth_client_secret
+    "${local.secret_prefix}email-token-encryption-key" = var.email_token_encryption_key
     # Admin Dashboard
-    "admin-auth-secret"      = var.admin_auth_secret
+    "${local.secret_prefix}admin-auth-secret"      = var.admin_auth_secret
     # Backend API — Clerk JWT verification (PEM public key)
-    "clerk-jwt-secret"       = var.clerk_jwt_secret
+    "${local.secret_prefix}clerk-jwt-secret"       = var.clerk_jwt_secret
     # Billing / Stripe
-    "stripe-secret-key"      = var.stripe_secret_key
-    "stripe-webhook-secret"  = var.stripe_webhook_secret
+    "${local.secret_prefix}stripe-secret-key"      = var.stripe_secret_key
+    "${local.secret_prefix}stripe-webhook-secret"  = var.stripe_webhook_secret
     # Notification Dispatcher / Brevo
-    "brevo-api-key"          = var.brevo_api_key
-    "brevo-sender-email"     = var.brevo_sender_email
-    "brevo-sender-name"      = var.brevo_sender_name
+    "${local.secret_prefix}brevo-api-key"          = var.brevo_api_key
+    "${local.secret_prefix}brevo-sender-email"     = var.brevo_sender_email
+    "${local.secret_prefix}brevo-sender-name"      = var.brevo_sender_name
   }
 }
 

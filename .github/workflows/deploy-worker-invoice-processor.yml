@@ -6,11 +6,23 @@ on:
     paths:
       - "backend/worker-invoice-processor/**"
       - "backend/shared/**"
+      - ".github/workflows/deploy-worker-invoice-processor.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -45,7 +57,7 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -54,6 +66,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=invoice-worker" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-worker-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -73,8 +95,8 @@ jobs:
         run: |
           docker build \
             -f backend/worker-invoice-processor/Dockerfile \
-            -t ${{ env.REGISTRY }}/invoice-worker:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-worker:latest \
+            -t ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push processing worker image
@@ -84,6 +106,7 @@ jobs:
       - name: Deploy processing worker
         uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: invoice-worker
-          image: ${{ env.REGISTRY }}/invoice-worker:${{ github.sha }}
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-${{ github.sha }}
           region: ${{ env.REGION }}
+          flags: "--service-account=invoice-worker${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
