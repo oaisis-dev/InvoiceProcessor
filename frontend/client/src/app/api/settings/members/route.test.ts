@@ -6,10 +6,6 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/organization-members", () => ({
   createOrRefreshInvitation: vi.fn(),
   listOrganizationMembers: vi.fn(),
@@ -17,7 +13,6 @@ vi.mock("@/lib/organization-members", () => ({
 }));
 
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import {
   createOrRefreshInvitation,
   listOrganizationMembers,
@@ -27,7 +22,6 @@ import { GET, POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateOrRefreshInvitation = vi.mocked(createOrRefreshInvitation);
 const mockedListOrganizationMembers = vi.mocked(listOrganizationMembers);
 const mockedListOrganizationPendingInvitations = vi.mocked(listOrganizationPendingInvitations);
@@ -117,26 +111,7 @@ describe("/api/settings/members", () => {
         }),
       })
     );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "member_invited",
-        resourceId: "invite-1",
-      })
-    );
-    expect(mockedWriteAuditLog.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({
-        changes: expect.objectContaining({
-          email: "manager@example.com",
-          role: "manager",
-        }),
-      })
-    );
-    expect(
-      (mockedWriteAuditLog.mock.calls[0]?.[0] as { changes?: Record<string, unknown> })
-        .changes?.invite_url
-    ).toBeUndefined();
   });
-
 
   it("POST returns a conflict when the email already belongs to another workspace", async () => {
     mockedCreateOrRefreshInvitation.mockRejectedValue(

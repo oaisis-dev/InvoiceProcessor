@@ -7,10 +7,6 @@ vi.mock("@/lib/authz", () => ({
   assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -20,13 +16,11 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 
 type QueryResult = {
   data: unknown;
@@ -91,12 +85,6 @@ describe("POST /api/invoices/[id]/approve", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "invoice_approved",
-        resourceId: "inv-1",
-      })
-    );
   });
 
   it("returns role guard response when non-manager/admin attempts approve", async () => {

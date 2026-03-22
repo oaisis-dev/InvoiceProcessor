@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, forbiddenResponse, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import {
   getSubscriptionUsage,
   canInviteUsers,
@@ -122,12 +122,13 @@ export async function POST(request: NextRequest) {
       invitedByUserId: context.appUserId,
     });
 
-    await writeAuditLog({
-      context,
-      action: wasRefreshed ? "member_invite_resent" : "member_invited",
-      resourceType: "organization_invitation",
-      resourceId: invitation.id,
-      changes: {
+    await appendActivityEvent({
+      eventType: wasRefreshed ? "member.invite_resent" : "member.invited",
+      category: "member",
+      severity: "info",
+      resourceType: "member",
+      notificationPolicy: "none",
+      payload: {
         email,
         role,
       },

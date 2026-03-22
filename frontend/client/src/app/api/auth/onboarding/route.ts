@@ -1,6 +1,5 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEventAdmin } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -20,16 +19,6 @@ type OnboardingPayload = {
   workspaceName?: string;
   planId?: string;
 };
-
-async function writeOnboardingAuditLog(
-  payload: Parameters<typeof writeAuditLog>[0]
-) {
-  try {
-    await writeAuditLog(payload);
-  } catch (error) {
-    console.error("Failed to write onboarding audit log:", error);
-  }
-}
 
 function badRequest(message: string) {
   return NextResponse.json(
@@ -175,13 +164,14 @@ export async function POST(request: Request) {
       publicMetadata: { org_id: existingUser.org_id },
     });
 
-    await writeOnboardingAuditLog({
+    await appendActivityEventAdmin({
       orgId: existingUser.org_id as string,
-      userId: existingUser.id as string,
-      action: "onboarding_completed",
-      resourceType: "organization",
-      resourceId: existingUser.org_id as string,
-      changes: {
+      actorUserId: existingUser.id as string,
+      eventType: "system.onboarding_completed",
+      category: "system",
+      severity: "info",
+      notificationPolicy: "none",
+      payload: {
         workspace_name: workspaceName,
         workspace_type: workspaceType,
         selected_plan_id: selectedPlan?.id ?? null,
@@ -243,13 +233,14 @@ export async function POST(request: Request) {
       publicMetadata: { org_id: linkedUser.orgId },
     });
 
-    await writeOnboardingAuditLog({
+    await appendActivityEventAdmin({
       orgId: linkedUser.orgId,
-      userId: linkedUser.userId,
-      action: "onboarding_completed",
-      resourceType: "organization",
-      resourceId: linkedUser.orgId,
-      changes: {
+      actorUserId: linkedUser.userId,
+      eventType: "system.onboarding_completed",
+      category: "system",
+      severity: "info",
+      notificationPolicy: "none",
+      payload: {
         workspace_name: null,
         workspace_type: null,
         source: "getting_started",
@@ -324,13 +315,14 @@ export async function POST(request: Request) {
     publicMetadata: { org_id: result.orgId },
   });
 
-  await writeOnboardingAuditLog({
+  await appendActivityEventAdmin({
     orgId: result.orgId,
-    userId: result.userId,
-    action: "workspace_created",
-    resourceType: "organization",
-    resourceId: result.orgId,
-    changes: {
+    actorUserId: result.userId,
+    eventType: "system.workspace_created",
+    category: "system",
+    severity: "info",
+    notificationPolicy: "none",
+    payload: {
       workspace_name: workspaceName,
       workspace_type: workspaceType,
       selected_plan_id: selectedPlan?.id ?? null,
@@ -356,13 +348,14 @@ export async function POST(request: Request) {
     },
   });
 
-  await writeOnboardingAuditLog({
+  await appendActivityEventAdmin({
     orgId: result.orgId,
-    userId: result.userId,
-    action: "onboarding_completed",
-    resourceType: "organization",
-    resourceId: result.orgId,
-    changes: {
+    actorUserId: result.userId,
+    eventType: "system.onboarding_completed",
+    category: "system",
+    severity: "info",
+    notificationPolicy: "none",
+    payload: {
       workspace_name: workspaceName,
       workspace_type: workspaceType,
       selected_plan_id: selectedPlan?.id ?? null,

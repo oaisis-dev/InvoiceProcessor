@@ -31,6 +31,9 @@ class RecipientResolver:
         policy = event["notification_policy"]
         org_id = event.get("org_id")
 
+        if policy == NotificationPolicy.none:
+            return []
+
         if policy == NotificationPolicy.platform_admins or not org_id:
             return []
 

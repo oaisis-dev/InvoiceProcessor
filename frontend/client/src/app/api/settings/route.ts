@@ -4,7 +4,7 @@ import {
 } from "@/lib/settings/export-routing";
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, type AuthContext, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 
 async function getOrgContext(context: AuthContext) {
   const { data: organization, error: orgError } = await context.supabase
@@ -216,12 +216,12 @@ export async function PUT(request: NextRequest) {
       ? parseOrgSettings(updated.settings as Record<string, unknown>)
       : previousSettings;
 
-  await writeAuditLog({
-    context,
-    action: "settings_updated",
-    resourceType: "organization",
-    resourceId: context.orgId,
-    changes: {
+  await appendActivityEvent({
+    eventType: "system.settings_updated",
+    category: "system",
+    severity: "info",
+    notificationPolicy: "none",
+    payload: {
       updated_fields: Object.keys(updates),
       previous_name: orgContext.organization.name,
       new_name: updated.name,

@@ -3,7 +3,6 @@
 from fastapi import APIRouter
 
 from src.routes.admin.admins import router as admins_router
-from src.routes.admin.audit_logs import router as audit_logs_router
 from src.routes.admin.contact_requests import router as contact_requests_router
 from src.routes.admin.me import router as me_router
 from src.routes.admin.notifications import router as notifications_router
@@ -19,7 +18,6 @@ router.include_router(me_router)
 router.include_router(admins_router)
 router.include_router(organizations_router)
 router.include_router(users_router)
-router.include_router(audit_logs_router)
 router.include_router(subscriptions_router)
 router.include_router(settings_router)
 router.include_router(stats_router)

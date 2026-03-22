@@ -5,7 +5,6 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEvent } from "@/lib/activity-events";
 
 export async function POST(
@@ -78,17 +77,6 @@ export async function POST(
       { status: 500 }
     );
   }
-
-  await writeAuditLog({
-    context,
-    action: "invoice_approved",
-    resourceType: "invoice",
-    resourceId: id,
-    changes: {
-      previous_status: invoice.status,
-      approved_at: now,
-    },
-  });
 
   await appendActivityEvent({
     eventType: "invoice.approved",

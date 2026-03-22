@@ -13,7 +13,6 @@ from notifications.repositories.notification_preference_repo import (
 from notifications.repositories.user_notification_repo import UserNotificationRepository
 from notifications.service import NotificationService
 from shared.db import SupabaseClientManager
-from shared.repositories.audit_log_repo import AuditLogRepository
 from shared.repositories.contact_request_repo import ContactRequestRepository
 from shared.repositories.format_options_repo import FormatOptionsRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
@@ -86,7 +85,6 @@ class AdminContainer:
     platform_admin: PlatformAdminRepository
     organization: OrganizationAdminRepository
     user: UserAdminRepository
-    audit_log: AuditLogRepository
     subscription: SubscriptionAdminRepository
     platform_settings: PlatformSettingsRepository
     stats: StatsRepository
@@ -149,7 +147,6 @@ class ServiceContainer:
             platform_admin=PlatformAdminRepository(db),
             organization=OrganizationAdminRepository(db),
             user=UserAdminRepository(db),
-            audit_log=AuditLogRepository(db),
             subscription=SubscriptionAdminRepository(db),
             platform_settings=PlatformSettingsRepository(db),
             stats=StatsRepository(db),

@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 
 /**
  * Compute a stable lock key from the composite business key.
@@ -115,13 +115,14 @@ export async function POST(
         .update({ duplicate_status: "none" })
         .eq("id", id);
 
-      // Audit log
-      await writeAuditLog({
-        context,
-        action: "invoice_corrected",
+      await appendActivityEvent({
+        eventType: "invoice.duplicate_check_requested",
+        category: "invoice",
+        severity: "info",
         resourceType: "invoice",
         resourceId: id,
-        changes: {
+        notificationPolicy: "none",
+        payload: {
           correction_type: "duplicate_check_manual",
           previous_duplicate_status: invoice.duplicate_status,
           result: "none",
@@ -181,13 +182,14 @@ export async function POST(
       }
     }
 
-    // Audit log
-    await writeAuditLog({
-      context,
-      action: "invoice_corrected",
+    await appendActivityEvent({
+      eventType: "invoice.duplicate_check_requested",
+      category: "invoice",
+      severity: "info",
       resourceType: "invoice",
       resourceId: id,
-      changes: {
+      notificationPolicy: "none",
+      payload: {
         correction_type: "duplicate_check_manual",
         previous_duplicate_status: invoice.duplicate_status,
         result: "suspected",

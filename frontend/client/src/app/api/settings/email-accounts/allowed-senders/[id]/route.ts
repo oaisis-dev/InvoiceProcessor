@@ -1,18 +1,8 @@
 import { NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 
 type RouteParams = { params: Promise<{ id: string }> };
-
-async function writeSenderAuditLog(
-  params: Parameters<typeof writeAuditLog>[0]
-): Promise<void> {
-  try {
-    await writeAuditLog(params);
-  } catch (error) {
-    console.error("Failed to write allowed sender audit log", error);
-  }
-}
 
 export async function DELETE(_request: Request, props: RouteParams) {
   const { id } = await props.params;
@@ -58,12 +48,13 @@ export async function DELETE(_request: Request, props: RouteParams) {
     );
   }
 
-  await writeSenderAuditLog({
-    context,
-    action: "email_allowed_sender_removed",
+  await appendActivityEvent({
+    eventType: "email.allowed_sender_removed",
+    category: "email",
+    severity: "info",
     resourceType: "email_allowed_sender",
-    resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       email_address: sender.email_address,
       location_id: sender.location_id,
       scope: sender.location_id ? "location" : "org",

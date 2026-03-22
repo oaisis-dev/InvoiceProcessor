@@ -5,17 +5,12 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(() => null),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/organization-members", () => ({
   createOrRefreshInvitation: vi.fn(),
   revokeInvitation: vi.fn(),
 }));
 
 import { requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import {
   createOrRefreshInvitation,
   revokeInvitation,
@@ -23,7 +18,6 @@ import {
 import { PATCH } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateOrRefreshInvitation = vi.mocked(createOrRefreshInvitation);
 const mockedRevokeInvitation = vi.mocked(revokeInvitation);
 
@@ -68,9 +62,6 @@ describe("PATCH /api/settings/members/invitations/[id]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "member_invite_revoked" })
-    );
   });
 
   it("refreshes an invitation link", async () => {
@@ -93,20 +84,5 @@ describe("PATCH /api/settings/members/invitations/[id]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "member_invite_resent" })
-    );
-    expect(mockedWriteAuditLog.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({
-        changes: expect.objectContaining({
-          email: "manager@example.com",
-          role: "manager",
-        }),
-      })
-    );
-    expect(
-      (mockedWriteAuditLog.mock.calls[0]?.[0] as { changes?: Record<string, unknown> })
-        .changes?.invite_url
-    ).toBeUndefined();
   });
 });

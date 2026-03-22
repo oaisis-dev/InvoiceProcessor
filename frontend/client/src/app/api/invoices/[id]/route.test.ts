@@ -8,10 +8,6 @@ vi.mock("@/lib/authz", () => ({
   assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -21,12 +17,10 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -97,12 +91,6 @@ describe("PUT /api/invoices/[id]", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "invoice_corrected",
-        resourceId: "inv-1",
-      })
-    );
   });
 
   it("requires manager/admin role when cancelling invoice", async () => {

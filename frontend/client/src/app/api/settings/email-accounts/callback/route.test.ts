@@ -5,10 +5,6 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
@@ -23,7 +19,6 @@ vi.mock("@/lib/default-location", () => ({
 }));
 
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getDefaultLocationForOrg,
@@ -34,7 +29,6 @@ import { GET } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
 const mockedSyncDefaultLocationInboxEmail = vi.mocked(syncDefaultLocationInboxEmail);
@@ -102,7 +96,6 @@ beforeEach(() => {
     error: null,
   });
   mockedAssertRole.mockReturnValue(null);
-  mockedWriteAuditLog.mockResolvedValue(undefined);
 
   mockedGetDefaultLocationForOrg.mockResolvedValue({
     id: "loc-default",
@@ -258,11 +251,6 @@ describe("GET /api/settings/email-accounts/callback", () => {
       expect.anything(),
       "loc-default",
       "billing@example.com"
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "email_account_connected",
-      })
     );
   });
 

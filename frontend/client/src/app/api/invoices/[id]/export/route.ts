@@ -9,7 +9,6 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEvent } from "@/lib/activity-events";
 import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
 import { parseInvoiceCharges } from "@/lib/mismatch";
@@ -140,20 +139,6 @@ export async function POST(
       { status: 500 }
     );
   }
-
-  await writeAuditLog({
-    context,
-    action: "invoice_exported",
-    resourceType: "invoice",
-    resourceId: id,
-    changes: {
-      exported_at: now,
-      previous_status: invoice.status,
-      re_export: isReExport,
-      destination,
-      destination_source: destinationResolution.source,
-    },
-  });
 
   await appendActivityEvent({
     eventType: "invoice.exported",

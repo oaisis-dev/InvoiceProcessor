@@ -7,16 +7,10 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 
 function createOrganizationsBuilder() {
   let mode: "fetch" | "update" = "fetch";
@@ -153,16 +147,6 @@ describe("/api/settings", () => {
     expect(response.status).toBe(200);
     expect(organizations.getUpdatedPayload()).toEqual(
       expect.objectContaining({ name: "Updated Org" })
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "settings_updated",
-        resourceId: "org-1",
-        changes: expect.objectContaining({
-          previous_name: "OAISIS",
-          new_name: "Updated Org",
-        }),
-      })
     );
   });
 

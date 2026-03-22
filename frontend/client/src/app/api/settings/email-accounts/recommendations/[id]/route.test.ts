@@ -6,18 +6,12 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import * as senderRecommendations from "@/lib/email-sender-recommendations";
 import { PATCH } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedApproveSenderRecommendations = vi.spyOn(
   senderRecommendations,
   "approveSenderRecommendations"
@@ -170,16 +164,6 @@ describe("/api/settings/email-accounts/recommendations/[id]", () => {
         recommendation: expect.objectContaining({ status: "approved" }),
       })
     );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "email_sender_recommendation_approved",
-        resourceId: "rec-1",
-        changes: expect.objectContaining({
-          approved_scope: "org",
-          sender_email: "ap@vendor.com",
-        }),
-      })
-    );
   });
 
   it("dismisses a recommendation", async () => {
@@ -252,44 +236,6 @@ describe("/api/settings/email-accounts/recommendations/[id]", () => {
     expect(response.status).toBe(400);
   });
 
-  it("keeps the approve response successful if audit logging fails", async () => {
-    const recommendation = createRecommendationRow("loc-1");
-    const allowedSenders = createAllowedSendersTable();
-    const recommendationTable = createRecommendationsTable(recommendation);
-    mockedRequireAuthContext.mockResolvedValue({
-      context: {
-        orgId: "org-1",
-        appUserId: "user-1",
-        role: "admin",
-        supabase: {
-          from: vi.fn((table: string) => {
-            if (table === "email_sender_recommendations") return recommendationTable;
-            if (table === "email_allowed_senders") return allowedSenders;
-            throw new Error(`Unexpected table ${table}`);
-          }),
-        },
-      } as never,
-      error: null,
-    });
-    mockedWriteAuditLog.mockRejectedValueOnce(new Error("audit down"));
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/email-accounts/recommendations/rec-1", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "approve_org" }),
-      }) as never,
-      { params: Promise.resolve({ id: "rec-1" }) }
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(
-      expect.objectContaining({
-        sender: expect.objectContaining({ id: "sender-1" }),
-      })
-    );
-  });
-
   it("keeps a location recommendation pending when org approval is blocked by a location override", async () => {
     const recommendation = createRecommendationRow("loc-1");
     const allowedSenders = createAllowedSendersTable(["loc-1"]);
@@ -323,11 +269,6 @@ describe("/api/settings/email-accounts/recommendations/[id]", () => {
     await expect(response.json()).resolves.toEqual(
       expect.objectContaining({
         recommendation: expect.objectContaining({ status: "pending" }),
-      })
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changes: expect.objectContaining({ blocked_by_location_override: true }),
       })
     );
   });

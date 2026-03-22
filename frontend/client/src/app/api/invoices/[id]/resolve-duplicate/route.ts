@@ -5,7 +5,7 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 
 export async function PATCH(
   request: NextRequest,
@@ -82,12 +82,14 @@ export async function PATCH(
     }
   }
 
-  await writeAuditLog({
-    context,
-    action: "invoice_corrected",
+  await appendActivityEvent({
+    eventType: "invoice.duplicate_resolved",
+    category: "invoice",
+    severity: "info",
     resourceType: "invoice",
     resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       correction_type: "duplicate_resolution",
       duplicate_action: action,
       previous_duplicate_status: invoice.duplicate_status,

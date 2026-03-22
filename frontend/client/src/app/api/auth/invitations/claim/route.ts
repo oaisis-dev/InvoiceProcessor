@@ -1,6 +1,5 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEventAdmin } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -69,22 +68,6 @@ export async function POST(request: Request) {
     await clerk.users.updateUserMetadata(userId, {
       publicMetadata: { org_id: claimed.orgId },
     });
-
-    try {
-      await writeAuditLog({
-        orgId: claimed.orgId,
-        userId: claimed.memberId,
-        action: "member_invite_accepted",
-        resourceType: "organization_invitation",
-        resourceId: claimed.invitationId,
-        changes: {
-          role: claimed.role,
-          source: "getting_started",
-        },
-      });
-    } catch (error) {
-      console.error("Failed to write invite acceptance audit log:", error);
-    }
 
     await appendActivityEventAdmin({
       orgId: claimed.orgId,
