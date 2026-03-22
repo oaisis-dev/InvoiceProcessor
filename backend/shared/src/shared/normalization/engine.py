@@ -154,9 +154,16 @@ class NormalizationEngine:
             if cat_result.status == "matched":
                 normalized_payload["category"] = cat_result.category_code
             elif cat_result.status == "unresolved":
-                desc = str(normalized_payload.get("description", ""))
-                if desc:
-                    all_unresolved_categories.append(desc)
+                # Try to look up account info for existing LLM-assigned category
+                existing_category = str(normalized_payload.get("category", ""))
+                if existing_category:
+                    cat_result = category_assigner.lookup_account_by_code(
+                        existing_category
+                    )
+                else:
+                    desc = str(normalized_payload.get("description", ""))
+                    if desc:
+                        all_unresolved_categories.append(desc)
 
             normalized_items.append(
                 NormalizedLineItem(
