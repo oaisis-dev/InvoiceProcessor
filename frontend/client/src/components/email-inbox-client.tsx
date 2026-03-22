@@ -11,6 +11,7 @@ import { useEmailIngestions } from "@/hooks/use-email-ingestions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { EmailConnectionBanner } from "@/components/email-connection-banner";
 import type {
   EmailIngestionWithAttachments,
   EmailIngestionStatus,
@@ -127,6 +128,9 @@ export function EmailInboxClient({
           Refresh
         </Button>
       </div>
+
+      {/* Connection status */}
+      <EmailConnectionBanner />
 
       {/* Real-time banner */}
       {newEmails.length > 0 && (
