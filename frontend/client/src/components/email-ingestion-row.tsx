@@ -37,6 +37,13 @@ const attachmentStatusConfig: Record<
   failed: { label: "Failed", variant: "error" },
 };
 
+/** Invoice statuses that indicate processing has completed successfully. */
+const PROCESSED_INVOICE_STATUSES = new Set([
+  "ready_for_review",
+  "approved",
+  "exported",
+]);
+
 function AttachmentRow({
   attachment,
   isLast,
@@ -44,8 +51,25 @@ function AttachmentRow({
   attachment: EmailAttachmentWithInvoice;
   isLast: boolean;
 }) {
-  const statusCfg = attachmentStatusConfig[attachment.status];
   const hasInvoice = attachment.invoice_id !== null && attachment.invoice !== null;
+
+  // Derive effective display status from the linked invoice when the
+  // attachment DB status is still "queued" (the pipeline never updates it).
+  let statusCfg: { label: string; variant: "success" | "warning" | "error" };
+  if (attachment.status === "queued" && hasInvoice) {
+    const invoiceStatus = attachment.invoice!.status;
+    if (PROCESSED_INVOICE_STATUSES.has(invoiceStatus)) {
+      statusCfg = { label: "Processed", variant: "success" };
+    } else if (invoiceStatus === "processing") {
+      statusCfg = { label: "Processing", variant: "warning" };
+    } else if (invoiceStatus === "failed") {
+      statusCfg = { label: "Failed", variant: "error" };
+    } else {
+      statusCfg = attachmentStatusConfig[attachment.status];
+    }
+  } else {
+    statusCfg = attachmentStatusConfig[attachment.status];
+  }
   const translatedError = useMemo(
     () =>
       attachment.status === "failed" && attachment.error_message
