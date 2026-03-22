@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import Script from "next/script";
 import { BetaBadge } from "@/components/beta-badge";
 import "@/styles/landing.css";
@@ -28,9 +29,10 @@ export interface LandingPlan {
 
 interface LandingPageProps {
   plans: LandingPlan[];
+  isAuthenticated?: boolean;
 }
 
-export function LandingPage({ plans: _plans }: LandingPageProps) {
+export function LandingPage({ plans: _plans, isAuthenticated = false }: LandingPageProps) {
   useEffect(() => {
     window.dispatchEvent(new Event("landing:init"));
   }, []);
@@ -57,7 +59,14 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
             <a href="#how-it-works" className="text-sm font-medium text-gray-600 hover:text-brand-700 transition-colors">How It Works</a>
             <a href="#pricing" className="text-sm font-medium text-gray-600 hover:text-brand-700 transition-colors">Pricing</a>
             <a href="#faq" className="text-sm font-medium text-gray-600 hover:text-brand-700 transition-colors">FAQ</a>
-            <a href="#cta" className="btn-brand text-sm !py-2.5 !px-6 !rounded-xl" data-gtag-event="cta_click" data-gtag-label="get_started" data-gtag-location="nav" data-gtag-target="#pricing">Get Started</a>
+            {isAuthenticated ? (
+              <Link href="/home" className="btn-brand text-sm !py-2.5 !px-6 !rounded-xl" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="nav">Go to Dashboard</Link>
+            ) : (
+              <>
+                <Link href="/sign-in" className="text-sm font-medium text-gray-600 hover:text-brand-700 transition-colors">Login</Link>
+                <a href="#cta" className="btn-brand text-sm !py-2.5 !px-6 !rounded-xl" data-gtag-event="cta_click" data-gtag-label="get_started" data-gtag-location="nav" data-gtag-target="#pricing">Get Started</a>
+              </>
+            )}
           </div>
           <button id="menuBtn" className="hamburger md:hidden flex flex-col gap-[5px] p-2 shrink-0" aria-label="Menu"><span></span><span></span><span></span></button>
         </div>
@@ -67,7 +76,14 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
             <a href="#how-it-works" className="text-sm font-medium text-gray-600 py-2 mobile-link">How It Works</a>
             <a href="#pricing" className="text-sm font-medium text-gray-600 py-2 mobile-link">Pricing</a>
             <a href="#faq" className="text-sm font-medium text-gray-600 py-2 mobile-link">FAQ</a>
-            <a href="#cta" className="btn-brand text-sm text-center !py-2.5 mt-1" data-gtag-event="cta_click" data-gtag-label="get_started" data-gtag-location="mobile_menu" data-gtag-target="#pricing">Get Started</a>
+            {isAuthenticated ? (
+              <Link href="/home" className="btn-brand text-sm text-center !py-2.5 mt-1" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="mobile_menu">Go to Dashboard</Link>
+            ) : (
+              <>
+                <Link href="/sign-in" className="text-sm font-medium text-gray-600 py-2 mobile-link">Login</Link>
+                <a href="#cta" className="btn-brand text-sm text-center !py-2.5 mt-1" data-gtag-event="cta_click" data-gtag-label="get_started" data-gtag-location="mobile_menu" data-gtag-target="#pricing">Get Started</a>
+              </>
+            )}
           </div>
         </div>
       </nav>
@@ -88,8 +104,14 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
                 Upload your invoices. AI extracts every line item, validates the math, and exports bookkeeper-ready spreadsheets. Done.
               </p>
               <div className="flex flex-wrap gap-4">
-                <button onClick={() => window.startCheckout('free')} className="btn-brand" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="hero">Start Free</button>
-                <button onClick={() => window.startCheckout('pro')} className="btn-glass" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="hero">Start Business {"\u2014"} $100/mo</button>
+                {isAuthenticated ? (
+                  <Link href="/home" className="btn-brand" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="hero">Go to Dashboard</Link>
+                ) : (
+                  <>
+                    <button onClick={() => window.startCheckout('free')} className="btn-brand" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="hero">Start Free</button>
+                    <button onClick={() => window.startCheckout('pro')} className="btn-glass" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="hero">Start Business {"\u2014"} $100/mo</button>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-6 mt-8 text-sm text-gray-600">
                 <span className="flex items-center gap-1.5"><svg className="w-4 h-4 text-brand-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>10-Hour Promise guarantee</span>
@@ -255,7 +277,11 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200/50 flex items-center justify-center mb-5"><svg className="w-6 h-6 text-brand-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg></div>
               <h3 className="text-lg font-semibold text-gray-900 mb-2">Want to be one of 20?</h3>
               <p className="text-sm text-gray-600 leading-relaxed font-light mb-5">Founding customers get $100/month pricing locked for life, direct access to our team, and input on the product roadmap.</p>
-              <button onClick={() => window.startCheckout()} className="btn-brand text-sm !py-2.5 !px-6" data-gtag-event="cta_click" data-gtag-label="start_now" data-gtag-location="founding_customers">Start Now {"\u2014"} $100/mo</button>
+              {isAuthenticated ? (
+                <Link href="/home" className="btn-brand text-sm !py-2.5 !px-6" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="founding_customers">Go to Dashboard</Link>
+              ) : (
+                <button onClick={() => window.startCheckout()} className="btn-brand text-sm !py-2.5 !px-6" data-gtag-event="cta_click" data-gtag-label="start_now" data-gtag-location="founding_customers">Start Now {"\u2014"} $100/mo</button>
+              )}
             </div>
             <div className="glass-card p-6 reveal reveal-delay-2 text-center flex flex-col items-center justify-center">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-100 to-amber-200/50 flex items-center justify-center mb-5"><svg className="w-6 h-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
@@ -305,7 +331,11 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
               <h3 className="text-lg font-semibold text-gray-900 mb-1">Get Started</h3>
               <p className="text-xs text-gray-600 mb-4 font-light">Perfect for trying Invoice Intelligence</p>
               <div className="flex items-baseline gap-1 mb-6"><span className="text-4xl font-bold text-gray-900">$0</span><span className="text-sm text-gray-600">/month</span></div>
-              <button onClick={() => window.startCheckout('free')} className="btn-glass block w-full text-center text-sm !py-3 mb-6" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="pricing_free">Start Free</button>
+              {isAuthenticated ? (
+                <Link href="/home" className="btn-glass block w-full text-center text-sm !py-3 mb-6" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="pricing_free">Go to Dashboard</Link>
+              ) : (
+                <button onClick={() => window.startCheckout('free')} className="btn-glass block w-full text-center text-sm !py-3 mb-6" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="pricing_free">Start Free</button>
+              )}
               <ul className="space-y-3">
                 <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>10 invoices per month</li>
                 <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Up to 2 users</li>
@@ -323,7 +353,11 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
                 <p className="text-xs text-gray-600 mb-4 font-light">Locked for life {"\u2014"} this rate never increases</p>
                 <div className="flex items-baseline gap-1 mb-2"><span className="text-4xl font-bold text-gray-900">$100</span><span className="text-sm text-gray-600">/month</span></div>
                 <p className="text-xs text-brand-700 font-semibold mb-6">First 20 founding customers only {"\u2014"} <span id="spotsRemaining">17</span> spots remaining</p>
-                <button onClick={() => window.startCheckout('pro')} className="btn-brand block w-full text-center text-sm !py-3 mb-3" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="pricing_business">Start Now {"\u2014"} $100/month</button>
+                {isAuthenticated ? (
+                  <Link href="/home" className="btn-brand block w-full text-center text-sm !py-3 mb-3" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="pricing_business">Go to Dashboard</Link>
+                ) : (
+                  <button onClick={() => window.startCheckout('pro')} className="btn-brand block w-full text-center text-sm !py-3 mb-3" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="pricing_business">Start Now {"\u2014"} $100/month</button>
+                )}
                 <a href="#cta" className="btn-glass block text-center text-sm !py-2.5 mb-6" data-gtag-event="cta_click" data-gtag-label="book_demo_first" data-gtag-location="pricing_business" data-gtag-target="#cta">Book a Demo First</a>
                 <ul className="space-y-3">
                   <li className="flex items-start gap-2.5 text-sm text-gray-600"><svg className="w-4 h-4 text-brand-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>Unlimited invoices</li>
@@ -393,8 +427,14 @@ export function LandingPage({ plans: _plans }: LandingPageProps) {
             <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight mb-4 relative z-10">Ready to stop paying people <span className="gradient-text">to type?</span></h2>
             <p className="text-gray-600 max-w-lg mx-auto mb-8 font-light relative z-10">Start free with 10 invoices per month. Ready for more? Founding customers get unlimited invoices at $100/month {"\u2014"} locked for life.</p>
             <div className="flex flex-wrap justify-center gap-4 relative z-10">
-              <button onClick={() => window.startCheckout('free')} className="btn-brand text-base !px-10" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="cta_section">Start Free</button>
-              <button onClick={() => window.startCheckout('pro')} className="btn-glass text-base !px-8" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="cta_section">Start Business {"\u2014"} $100/mo</button>
+              {isAuthenticated ? (
+                <Link href="/home" className="btn-brand text-base !px-10" data-gtag-event="cta_click" data-gtag-label="go_to_dashboard" data-gtag-location="cta_section">Go to Dashboard</Link>
+              ) : (
+                <>
+                  <button onClick={() => window.startCheckout('free')} className="btn-brand text-base !px-10" data-gtag-event="cta_click" data-gtag-label="start_free" data-gtag-location="cta_section">Start Free</button>
+                  <button onClick={() => window.startCheckout('pro')} className="btn-glass text-base !px-8" data-gtag-event="cta_click" data-gtag-label="start_business" data-gtag-location="cta_section">Start Business {"\u2014"} $100/mo</button>
+                </>
+              )}
             </div>
             <div className="flex items-center justify-center gap-3 mt-8 relative z-10">
               <span className="text-xs text-gray-600 font-medium">No credit card for free plan. Founding customer pricing locked for life. Cancel anytime.</span>
