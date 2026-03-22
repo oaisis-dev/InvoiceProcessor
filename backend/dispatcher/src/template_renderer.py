@@ -2,6 +2,9 @@
 
 Produces in-app notification text (title/body/cta_url) and email content
 (subject/html_body) for each activity event type.
+
+Email CTAs use generic /n/{resource_type}/{resource_id} or /n/{category}
+redirect URLs — the frontend owns the route mapping (lib/notification-routes.ts).
 """
 
 from __future__ import annotations
@@ -17,121 +20,94 @@ from src.models import RenderedEmail, RenderedNotification
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# CTA URL patterns — relative paths resolved by the frontend
-# ---------------------------------------------------------------------------
-_INVOICE_CTA = "/invoices/{invoice_id}/review"
-_SETTINGS_CTA = "/settings"
-_MEMBERS_CTA = "/settings/members"
-
-# ---------------------------------------------------------------------------
 # In-app notification templates
 # {key} placeholders are filled from event payload + metadata
 # ---------------------------------------------------------------------------
-_INAPP_TEMPLATES: dict[str, dict[str, str | None]] = {
+_INAPP_TEMPLATES: dict[str, dict[str, str]] = {
     # -- Invoice events --
     ActivityEventType.invoice_upload_batch_started: {
         "title": "Upload started",
         "body": "{count} invoice(s) queued for processing",
-        "cta_url": None,
     },
     ActivityEventType.invoice_ready_for_review: {
         "title": "Invoice ready for review",
         "body": "{vendor_name} — ${total}",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_processing_failed: {
         "title": "Invoice processing failed",
         "body": "{error_summary}",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_needs_attention: {
         "title": "Invoice needs attention",
         "body": "{vendor_name} — validation issues found",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_approved: {
         "title": "Invoice approved",
         "body": "{vendor_name} — ${total}",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_exported: {
         "title": "Invoice exported",
         "body": "{vendor_name} exported to {export_target}",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_retry_requested: {
         "title": "Invoice retry requested",
         "body": "Reprocessing {vendor_name}",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_corrected: {
         "title": "Invoice corrected",
         "body": "{vendor_name} — corrections saved",
-        "cta_url": _INVOICE_CTA,
     },
     ActivityEventType.invoice_deleted: {
         "title": "Invoice deleted",
         "body": "{vendor_name} was removed",
-        "cta_url": None,
     },
     # -- Member events --
     ActivityEventType.member_invite_accepted: {
         "title": "New team member",
         "body": "{member_email} joined the workspace",
-        "cta_url": _MEMBERS_CTA,
     },
     ActivityEventType.member_invite_declined: {
         "title": "Invite declined",
         "body": "{member_email} declined the invitation",
-        "cta_url": _MEMBERS_CTA,
     },
     ActivityEventType.member_role_changed: {
         "title": "Member role updated",
         "body": "{member_email} is now {new_role}",
-        "cta_url": _MEMBERS_CTA,
     },
     ActivityEventType.member_deactivated: {
         "title": "Member deactivated",
         "body": "{member_email} was removed from the workspace",
-        "cta_url": _MEMBERS_CTA,
     },
     # -- Email inbox events --
     ActivityEventType.email_inbox_verification_failed: {
         "title": "Email inbox verification failed",
         "body": "Could not verify {inbox_email}",
-        "cta_url": _SETTINGS_CTA,
     },
     ActivityEventType.email_inbox_auto_paused: {
         "title": "Email inbox paused",
         "body": "{inbox_email} was auto-paused due to errors",
-        "cta_url": _SETTINGS_CTA,
     },
     ActivityEventType.email_inbox_disconnected: {
         "title": "Email inbox disconnected",
         "body": "{inbox_email} lost connection",
-        "cta_url": _SETTINGS_CTA,
     },
     # -- System events --
     ActivityEventType.system_config_updated: {
         "title": "System configuration updated",
         "body": "{config_area} settings were changed",
-        "cta_url": _SETTINGS_CTA,
     },
     # -- Platform events (admin inbox) --
     ActivityEventType.platform_user_signup: {
         "title": "New user signup",
         "body": "{user_email} created an account",
-        "cta_url": "/organizations/{org_id}",
     },
     ActivityEventType.platform_org_created: {
         "title": "New organization created",
         "body": "{org_name} workspace created by {user_email}",
-        "cta_url": "/organizations/{org_id}",
     },
     ActivityEventType.platform_subscription_changed: {
         "title": "Subscription changed",
         "body": "{org_name} changed to {new_plan}",
-        "cta_url": "/organizations/{org_id}",
     },
 }
 
@@ -141,8 +117,30 @@ _INAPP_TEMPLATES: dict[str, dict[str, str | None]] = {
 _EMAIL_SUBJECT_PREFIX = "[Invoice Intelligence] "
 
 
+def _build_cta_url(
+    resource_type: str | None,
+    resource_id: str | None,
+    category: str | None,
+) -> str | None:
+    """Build a generic /n/ redirect URL for email CTAs.
+
+    Uses /n/{resource_type}/{resource_id} when a resource is present,
+    otherwise falls back to /n/{category}. The frontend redirect page
+    resolves these to actual routes.
+    """
+    if resource_type and resource_id:
+        return f"/n/{resource_type}/{resource_id}"
+    if category:
+        return f"/n/{category}"
+    return None
+
+
 def render_inapp(
-    event_type: str, payload: dict[str, Any], resource_id: str | None = None
+    event_type: str,
+    payload: dict[str, Any],
+    resource_type: str | None = None,
+    resource_id: str | None = None,
+    category: str | None = None,
 ) -> RenderedNotification:
     """Render in-app notification content for an event."""
     template = _INAPP_TEMPLATES.get(event_type)
@@ -150,14 +148,12 @@ def render_inapp(
         logger.warning("No in-app template for event type: %s", event_type)
         return RenderedNotification(title=event_type, body=None, cta_url=None)
 
-    # Build substitution context from payload + resource_id
+    # Build substitution context from payload
     ctx = dict(payload)
-    if resource_id:
-        ctx.setdefault("invoice_id", resource_id)
 
     title = _safe_format(str(template["title"]), ctx)
     body = _safe_format(str(template["body"]), ctx) if template.get("body") else None
-    cta_url = _safe_format(str(template["cta_url"]), ctx) if template.get("cta_url") else None
+    cta_url = _build_cta_url(resource_type, resource_id, category)
 
     return RenderedNotification(title=title, body=body, cta_url=cta_url)
 
@@ -165,14 +161,16 @@ def render_inapp(
 def render_email(
     event_type: str,
     payload: dict[str, Any],
+    resource_type: str | None = None,
     resource_id: str | None = None,
+    category: str | None = None,
     app_url: str = "",
 ) -> RenderedEmail:
     """Render email content for an event.
 
     Uses the in-app template for subject/body and wraps in a minimal HTML layout.
     """
-    inapp = render_inapp(event_type, payload, resource_id)
+    inapp = render_inapp(event_type, payload, resource_type, resource_id, category)
 
     subject = f"{_EMAIL_SUBJECT_PREFIX}{inapp.title}"
     body_text = inapp.body or inapp.title

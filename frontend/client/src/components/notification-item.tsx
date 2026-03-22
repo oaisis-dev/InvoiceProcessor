@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { getNotificationHref } from "@/lib/notification-routes";
 import type { UserNotification } from "@/types/notifications";
 import {
   FileText,
@@ -57,24 +59,18 @@ export function NotificationItem({
   onMarkRead,
   onDismiss,
 }: NotificationItemProps) {
+  const router = useRouter();
   const CategoryIcon = CATEGORY_ICONS[notification.category] ?? FileText;
   const SeverityIcon = SEVERITY_ICONS[notification.severity] ?? Info;
   const severityColor = SEVERITY_COLORS[notification.severity] ?? "text-blue-500";
+  const href = getNotificationHref(notification);
 
   const handleClick = () => {
     if (notification.is_unread && onMarkRead) {
       onMarkRead(notification.id);
     }
-    if (notification.cta_url) {
-      // Only navigate to same-origin URLs to prevent open redirect
-      try {
-        const url = new URL(notification.cta_url, window.location.origin);
-        if (url.origin === window.location.origin) {
-          window.location.href = url.href;
-        }
-      } catch {
-        // Invalid URL — ignore
-      }
+    if (href) {
+      router.push(href);
     }
   };
 
@@ -91,7 +87,7 @@ export function NotificationItem({
       }}
       className={cn(
         "flex gap-3 px-4 py-3 transition-colors",
-        notification.cta_url ? "cursor-pointer" : "cursor-default",
+        href ? "cursor-pointer" : "cursor-default",
         notification.is_unread
           ? "bg-blue-50/50 hover:bg-blue-50/80"
           : "hover:bg-black/[0.02]"
