@@ -66,7 +66,7 @@ export function NotificationSheet({ open, onOpenChange }: NotificationSheetProps
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-[400px] sm:w-[440px] p-0 flex flex-col">
         <SheetHeader className="px-4 pt-4 pb-3 border-b border-[var(--border-glass)]">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between pr-8">
             <SheetTitle className="text-base">Notifications</SheetTitle>
             <button
               type="button"
