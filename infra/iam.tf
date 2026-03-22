@@ -136,6 +136,27 @@ resource "google_service_account_iam_member" "deployer_act_as_admin" {
   member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
 }
 
+# --- Backend API service account ---
+
+resource "google_service_account" "backend_api" {
+  account_id   = "backend-api${local.sa_suffix}"
+  display_name = "Backend API"
+  description  = "Service account for backend API on Cloud Run"
+}
+
+resource "google_project_iam_member" "backend_api_secrets" {
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.backend_api.email}"
+}
+
+resource "google_service_account_iam_member" "deployer_act_as_backend_api" {
+  count              = var.github_repo != "" ? 1 : 0
+  service_account_id = google_service_account.backend_api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   count                     = var.github_repo != "" ? 1 : 0
   provider                  = google-beta
