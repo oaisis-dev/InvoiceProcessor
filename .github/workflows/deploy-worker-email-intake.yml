@@ -6,11 +6,23 @@ on:
     paths:
       - "backend/worker-email-intake/**"
       - "backend/shared/**"
+      - ".github/workflows/deploy-worker-email-intake.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -45,7 +57,7 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -54,6 +66,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "JOB_NAME=email-intake" >> $GITHUB_ENV
+          else
+            echo "JOB_NAME=email-intake-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -72,8 +92,8 @@ jobs:
         run: |
           docker build \
             -f backend/worker-email-intake/Dockerfile \
-            -t ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/email-intake:latest \
+            -t ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push email intake image
@@ -81,6 +101,6 @@ jobs:
 
       - name: Update email intake Cloud Run Job
         run: |
-          gcloud run jobs update email-intake \
-            --image ${{ env.REGISTRY }}/email-intake:${{ github.sha }} \
+          gcloud run jobs update ${{ env.JOB_NAME }} \
+            --image ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-${{ github.sha }} \
             --region ${{ env.REGION }}
