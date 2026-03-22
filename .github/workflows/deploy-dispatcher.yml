@@ -7,11 +7,22 @@ on:
       - "backend/dispatcher/**"
       - "backend/shared/**"
       - ".github/workflows/deploy-dispatcher.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -43,7 +54,7 @@ jobs:
         run: mypy src/
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -52,6 +63,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=notification-dispatcher" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=notification-dispatcher-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=${{ env.ENVIRONMENT }}-" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -70,8 +93,8 @@ jobs:
         run: |
           docker build \
             -f backend/dispatcher/Dockerfile \
-            -t ${{ env.REGISTRY }}/notification-dispatcher:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/notification-dispatcher:latest \
+            -t ${{ env.REGISTRY }}/notification-dispatcher:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/notification-dispatcher:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push dispatcher image
@@ -80,12 +103,12 @@ jobs:
       - name: Deploy dispatcher to Cloud Run
         uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: notification-dispatcher
-          image: ${{ env.REGISTRY }}/notification-dispatcher:${{ github.sha }}
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.REGISTRY }}/notification-dispatcher:${{ env.ENVIRONMENT }}-${{ github.sha }}
           region: ${{ env.REGION }}
-          flags: "--service-account=notification-dispatcher@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          flags: "--service-account=notification-dispatcher${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
             EMAIL_PROVIDER=console
           secrets: |
-            SUPABASE_URL=supabase-url:latest
-            SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest
+            SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
+            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-service-role-key:latest

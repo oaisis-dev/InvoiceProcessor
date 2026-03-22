@@ -9,8 +9,13 @@ variable "region" {
 }
 
 variable "environment" {
-  description = "Environment name (beta, prod)"
+  description = "Environment name (staging, production)"
   type        = string
+
+  validation {
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "Environment must be 'staging' or 'production'."
+  }
 }
 
 variable "gcs_bucket_name" {
@@ -194,4 +199,24 @@ variable "brevo_sender_name" {
 variable "chat_agent_url" {
   description = "URL of the Invoice Chat Agent Cloud Run service"
   type        = string
+}
+
+# --- Scaling ---
+
+variable "max_instances_worker" {
+  description = "Max Cloud Run instances for processing worker"
+  type        = number
+  default     = 5
+}
+
+variable "max_instances_frontend" {
+  description = "Max Cloud Run instances for frontend"
+  type        = number
+  default     = 3
+}
+
+variable "max_instances_default" {
+  description = "Max Cloud Run instances for other services (admin, dispatcher, mcp)"
+  type        = number
+  default     = 3
 }

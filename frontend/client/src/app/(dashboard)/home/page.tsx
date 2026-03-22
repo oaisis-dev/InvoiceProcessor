@@ -290,24 +290,14 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Page heading */}
-      <SectionReveal>
-        <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
-          Dashboard
-        </h1>
-        <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary text-pretty">
-          Overview of your invoice processing pipeline
-        </p>
-      </SectionReveal>
-
       {/* Stat cards */}
-      <SectionReveal delay={0.03}>
+      <SectionReveal>
         <StatsGrid stats={stats} />
       </SectionReveal>
 
       {/* Duplicate alert — shown only when there are suspected duplicates */}
       {stats.suspected_duplicates > 0 && (
-        <SectionReveal delay={0.05}>
+        <SectionReveal delay={0.03}>
           <GlassCard className="border-amber-200 bg-amber-50/50 p-[25px]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -341,12 +331,12 @@ export default async function DashboardPage() {
       )}
 
       {/* Quick actions + email summary */}
-      <SectionReveal delay={0.06}>
+      <SectionReveal delay={0.04}>
         <QuickActionsCard emailCount={stats.email_invoices} />
       </SectionReveal>
 
       {/* Recent invoices table */}
-      <SectionReveal delay={0.08}>
+      <SectionReveal delay={0.06}>
         <RecentInvoicesTable invoices={recentInvoices} />
       </SectionReveal>
     </div>

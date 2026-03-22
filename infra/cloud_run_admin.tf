@@ -2,11 +2,11 @@
 # Public access -- Google OAuth + platform_admins table handles auth at app level.
 
 locals {
-  admin_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-admin:latest"
+  admin_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-admin:${local.image_tag}"
 }
 
 resource "google_cloud_run_v2_service" "admin" {
-  name     = "invoice-admin"
+  name     = "invoice-admin${local.name_suffix}"
   location = var.region
 
   template {
@@ -14,7 +14,7 @@ resource "google_cloud_run_v2_service" "admin" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 2
+      max_instance_count = var.max_instances_default
     }
 
     timeout = "60s"
@@ -52,7 +52,7 @@ resource "google_cloud_run_v2_service" "admin" {
         name = "AUTH_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["admin-auth-secret"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}admin-auth-secret"].secret_id
             version = "latest"
           }
         }
@@ -61,7 +61,7 @@ resource "google_cloud_run_v2_service" "admin" {
         name = "SUPABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
             version = "latest"
           }
         }
@@ -70,7 +70,7 @@ resource "google_cloud_run_v2_service" "admin" {
         name = "SUPABASE_SERVICE_ROLE_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
             version = "latest"
           }
         }

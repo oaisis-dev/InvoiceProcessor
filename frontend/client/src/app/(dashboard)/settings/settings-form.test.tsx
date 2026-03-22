@@ -28,12 +28,6 @@ const mockOrg: Organization = {
   settings: {
     default_export_format: "xlsx",
     auto_approve_threshold: 90,
-    email_notifications: {
-      on_upload: true,
-      on_approval: true,
-      on_export: false,
-      on_failure: true,
-    },
     export_routing: {
       mode: "org_wide",
       org_default_destination: "gsheets://default",

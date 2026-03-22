@@ -7,6 +7,7 @@ export default function SignInPage() {
       className="flex w-[875px] flex-col items-center px-4 py-4"
     >
       <SignIn
+        forceRedirectUrl="/home"
         appearance={{
           elements: {
             rootBox: "w-full",

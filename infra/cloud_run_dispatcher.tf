@@ -3,11 +3,11 @@
 # Reconciliation triggered by Cloud Scheduler at POST /reconcile
 
 locals {
-  dispatcher_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/notification-dispatcher:latest"
+  dispatcher_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/notification-dispatcher:${local.image_tag}"
 }
 
 resource "google_cloud_run_v2_service" "dispatcher" {
-  name     = "notification-dispatcher"
+  name     = "notification-dispatcher${local.name_suffix}"
   location = var.region
 
   template {
@@ -15,7 +15,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 3
+      max_instance_count = var.max_instances_default
     }
 
     timeout = "30s"
@@ -53,7 +53,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
         name = "SUPABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-url"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
             version = "latest"
           }
         }
@@ -62,7 +62,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
         name = "SUPABASE_SERVICE_ROLE_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["supabase-service-role-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
             version = "latest"
           }
         }
@@ -71,7 +71,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
         name = "BREVO_API_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["brevo-api-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}brevo-api-key"].secret_id
             version = "latest"
           }
         }
@@ -80,7 +80,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
         name = "BREVO_SENDER_EMAIL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["brevo-sender-email"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}brevo-sender-email"].secret_id
             version = "latest"
           }
         }
@@ -89,7 +89,7 @@ resource "google_cloud_run_v2_service" "dispatcher" {
         name = "BREVO_SENDER_NAME"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["brevo-sender-name"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}brevo-sender-name"].secret_id
             version = "latest"
           }
         }

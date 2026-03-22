@@ -21,12 +21,6 @@ const mockOrg: Organization = {
   settings: {
     default_export_format: "xlsx",
     auto_approve_threshold: 95,
-    email_notifications: {
-      on_upload: true,
-      on_approval: true,
-      on_export: false,
-      on_failure: true,
-    },
     export_routing: {
       mode: "org_wide",
       org_default_destination: "gsheets://finance/main",
@@ -87,16 +81,6 @@ describe("GeneralSettingsPage", () => {
     expect(mockedRedirect).toHaveBeenCalledWith("/settings/data-model");
   });
 
-  it("renders the page title and subtitle", async () => {
-    const Component = await GeneralSettingsPage();
-    render(Component);
-
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-    expect(
-      screen.getByText("Configure your invoice processing preferences")
-    ).toBeInTheDocument();
-  });
-
   describe("Organization Information card", () => {
     it("renders the Organization Information heading", async () => {
       const Component = await GeneralSettingsPage();
@@ -140,32 +124,6 @@ describe("GeneralSettingsPage", () => {
       const input = screen.getByLabelText("Auto-Approve Threshold (%)");
       expect(input).toBeInTheDocument();
       expect(input).toHaveValue(95);
-    });
-  });
-
-  describe("Email Notifications card", () => {
-    it("renders the Email Notifications heading", async () => {
-      const Component = await GeneralSettingsPage();
-      render(Component);
-      expect(screen.getByText("Email Notifications")).toBeInTheDocument();
-    });
-
-    it("renders notification toggle labels", async () => {
-      const Component = await GeneralSettingsPage();
-      render(Component);
-
-      expect(screen.getByText("Invoice Uploaded")).toBeInTheDocument();
-      expect(screen.getByText("Invoice Approved")).toBeInTheDocument();
-      expect(screen.getByText("Invoice Exported")).toBeInTheDocument();
-      expect(screen.getByText("Processing Failed")).toBeInTheDocument();
-    });
-
-    it("renders switches for notification toggles", async () => {
-      const Component = await GeneralSettingsPage();
-      render(Component);
-
-      const switches = screen.getAllByRole("switch");
-      expect(switches.length).toBe(4);
     });
   });
 

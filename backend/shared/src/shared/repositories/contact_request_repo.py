@@ -14,6 +14,27 @@ class ContactRequestRepository:
     def __init__(self, db: SupabaseClientManager) -> None:
         self._db = db
 
+    def create(
+        self,
+        name: str,
+        email: str,
+        message: str | None,
+        business_name: str | None,
+        demo_requested: bool,
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "name": name,
+            "email": email,
+            "message": message,
+            "business_name": business_name,
+            "demo_requested": demo_requested,
+            "status": "pending",
+        }
+        response = self._db.client.table("contact_requests").insert(data).execute()
+        result: dict[str, Any] = response.data[0]  # type: ignore[assignment]
+        logger.info("Contact request created: %s", result.get("id"))
+        return result
+
     def list_all(self) -> list[dict[str, Any]]:
         response = (
             self._db.client.table("contact_requests")

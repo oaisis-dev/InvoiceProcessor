@@ -1,7 +1,7 @@
 # Cloud Scheduler — triggers email intake job every 5 minutes
 
 resource "google_cloud_scheduler_job" "email_intake" {
-  name        = "email-intake-trigger"
+  name        = "email-intake-trigger${local.name_suffix}"
   description = "Triggers email intake Cloud Run Job every 5 minutes"
   schedule    = "*/5 * * * *"
   time_zone   = "America/New_York"
@@ -21,7 +21,7 @@ resource "google_cloud_scheduler_job" "email_intake" {
 
 # Cloud Scheduler — notification reconciler every 2 minutes
 resource "google_cloud_scheduler_job" "notification_reconcile" {
-  name        = "notification-reconcile"
+  name        = "notification-reconcile${local.name_suffix}"
   description = "Picks up stale pending/processing notification events every 2 minutes"
   schedule    = "*/2 * * * *"
   time_zone   = "America/New_York"

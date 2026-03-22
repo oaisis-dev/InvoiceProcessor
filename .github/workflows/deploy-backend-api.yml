@@ -7,11 +7,22 @@ on:
       - "backend/api/**"
       - "backend/shared/**"
       - ".github/workflows/deploy-backend-api.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -44,7 +55,7 @@ jobs:
         run: mypy src/
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -53,6 +64,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=backend-api" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=backend-api-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=${{ env.ENVIRONMENT }}-" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -71,8 +94,8 @@ jobs:
         run: |
           docker build \
             -f backend/api/Dockerfile \
-            -t ${{ env.REGISTRY }}/backend-api:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/backend-api:latest \
+            -t ${{ env.REGISTRY }}/backend-api:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/backend-api:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push backend-api image
@@ -81,15 +104,15 @@ jobs:
       - name: Deploy backend-api to Cloud Run
         uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: backend-api
-          image: ${{ env.REGISTRY }}/backend-api:${{ github.sha }}
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.REGISTRY }}/backend-api:${{ env.ENVIRONMENT }}-${{ github.sha }}
           region: ${{ env.REGION }}
-          flags: "--service-account=backend-api@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
             SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-            CORS_ORIGINS=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com
+            CORS_ORIGINS="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com"
             CLERK_DOMAIN=clerk.openoaisis.com
-            CLERK_AUTHORIZED_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com
+            CLERK_AUTHORIZED_PARTIES="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com"
           secrets: |
-            SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest
-            ADMIN_JWT_SECRET=admin-auth-secret:latest
+            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-service-role-key:latest
+            ADMIN_JWT_SECRET=${{ env.SECRET_PREFIX }}admin-auth-secret:latest

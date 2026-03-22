@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from mailer.console_sender import ConsoleEmailSender
+from mailer.port import EmailSenderPort
 from notifications.repositories.activity_event_repo import ActivityEventRepository
 from notifications.repositories.admin_notification_repo import AdminNotificationRepository
 from notifications.repositories.notification_preference_repo import (
@@ -112,6 +114,7 @@ class ServiceContainer:
     correction_detection_service: CorrectionDetectionService
     format_options_service: FormatOptionsService
     notification_service: NotificationService
+    email_sender: EmailSenderPort
 
     @classmethod
     def from_env(cls) -> ServiceContainer:
@@ -186,6 +189,20 @@ class ServiceContainer:
             admin_notification_repo,
         )
 
+        # Email sender (same pattern as dispatcher)
+        email_provider = os.environ.get("EMAIL_PROVIDER", "console")
+        email_sender: EmailSenderPort
+        if email_provider == "brevo":
+            from mailer.brevo_sender import BrevoEmailSender
+
+            email_sender = BrevoEmailSender(
+                api_key=os.environ["BREVO_API_KEY"],
+                sender_email=os.environ["BREVO_SENDER_EMAIL"],
+                sender_name=os.environ.get("BREVO_SENDER_NAME", "Invoice Intelligence"),
+            )
+        else:
+            email_sender = ConsoleEmailSender()
+
         return cls(
             db=db,
             admin=admin_container,
@@ -199,4 +216,5 @@ class ServiceContainer:
             correction_detection_service=correction_svc,
             format_options_service=format_svc,
             notification_service=notification_svc,
+            email_sender=email_sender,
         )

@@ -22,15 +22,6 @@ export default function DataModelLayout({
   return (
     <div className="space-y-6">
       <SectionReveal>
-        <h1 className="text-2xl font-semibold text-[var(--text-primary)]">
-          Data Model
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)] mt-1">
-          Configure how invoice fields, categories, and mappings are normalized.
-        </p>
-      </SectionReveal>
-
-      <SectionReveal delay={0.03}>
         <nav className="flex gap-1 border-b border-[var(--border)]">
           {TABS.map(({ label, href }) => {
             const isActive =
@@ -53,7 +44,7 @@ export default function DataModelLayout({
         </nav>
       </SectionReveal>
 
-      <SectionReveal delay={0.06}>{children}</SectionReveal>
+      <SectionReveal delay={0.03}>{children}</SectionReveal>
     </div>
   );
 }

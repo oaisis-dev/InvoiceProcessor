@@ -58,14 +58,6 @@ export default async function EmailInboxPage({
   if (emails.length === 0 && page === 1 && !status && !search) {
     return (
       <div className="flex flex-col gap-6">
-        <div>
-          <h1 className="text-[24px] font-semibold leading-[32px] tracking-[0.07px] text-text-primary">
-            Email Inbox
-          </h1>
-          <p className="mt-1 text-[14px] leading-[20px] tracking-[-0.15px] text-text-secondary">
-            Emails received by the automated intake system
-          </p>
-        </div>
         <EmailConnectionBanner />
         <EmptyState
           icon={<Mail className="size-6 text-muted-foreground" />}

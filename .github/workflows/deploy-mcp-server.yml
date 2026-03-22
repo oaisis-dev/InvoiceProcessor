@@ -7,12 +7,23 @@ on:
       - "backend/shared/**"
       - "backend/mcp-server/**"
       - ".dockerignore"
+      - ".github/workflows/deploy-mcp-server.yml"
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
   REGION: us-central1
   REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
 
 jobs:
   test:
@@ -42,7 +53,7 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
   deploy:
-    name: Build & Deploy
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -51,6 +62,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=invoice-mcp" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-mcp-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+          fi
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -69,8 +90,8 @@ jobs:
         run: |
           docker build \
             -f backend/mcp-server/Dockerfile \
-            -t ${{ env.REGISTRY }}/invoice-mcp:${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-mcp:latest \
+            -t ${{ env.REGISTRY }}/invoice-mcp:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-mcp:${{ env.ENVIRONMENT }}-latest \
             .
 
       - name: Push MCP server image
@@ -79,6 +100,7 @@ jobs:
       - name: Deploy MCP server
         uses: google-github-actions/deploy-cloudrun@v2
         with:
-          service: invoice-mcp
-          image: ${{ env.REGISTRY }}/invoice-mcp:${{ github.sha }}
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.REGISTRY }}/invoice-mcp:${{ env.ENVIRONMENT }}-${{ github.sha }}
           region: ${{ env.REGION }}
+          flags: "--service-account=invoice-mcp${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
