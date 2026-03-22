@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from shared.db import SupabaseClientManager
@@ -86,7 +87,7 @@ class DeliveryRepository:
             .lt("retry_count", max_retries)
             .gte(
                 "created_at",
-                f"now() - interval '{max_age_hours} hours'",
+                (datetime.now(UTC) - timedelta(hours=max_age_hours)).isoformat(),
             )
             .order("created_at")
             .limit(limit)

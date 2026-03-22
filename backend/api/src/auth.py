@@ -1,18 +1,40 @@
 """Authentication helpers for backend-api.
 
 Two auth modes:
-- Org user: Clerk JWT with org_id claim
+- Org user: Clerk JWT verified via JWKS endpoint (standard OIDC)
 - Platform admin: Admin session JWT verified against platform_admins table
 """
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 
 import jwt
 from fastapi import HTTPException, Request
 from shared.repositories.platform_admin_repo import PlatformAdminRepository
+
+logger = logging.getLogger(__name__)
+
+# Module-level JWKS client — initialized lazily on first use.
+_jwks_client: jwt.PyJWKClient | None = None
+
+
+def _get_jwks_client() -> jwt.PyJWKClient:
+    """Return a cached PyJWKClient for the Clerk JWKS endpoint."""
+    global _jwks_client  # noqa: PLW0603
+    if _jwks_client is None:
+        clerk_domain = os.environ.get("CLERK_DOMAIN", "")
+        if not clerk_domain:
+            raise HTTPException(
+                status_code=500,
+                detail="Auth not configured: set CLERK_DOMAIN",
+            )
+        jwks_url = f"https://{clerk_domain}/.well-known/jwks.json"
+        _jwks_client = jwt.PyJWKClient(jwks_url, cache_keys=True)
+        logger.info("Initialized JWKS client: %s", jwks_url)
+    return _jwks_client
 
 
 @dataclass
@@ -40,33 +62,39 @@ def _extract_bearer_token(request: Request) -> str:
 async def require_org_auth(request: Request) -> OrgAuthContext:
     """Verify Clerk JWT and extract org context.
 
-    Uses CLERK_JWT_SECRET to verify tokens. If UNSAFE_SKIP_JWT_VERIFICATION=true
-    is set (dev only), tokens are decoded without signature verification.
+    Uses Clerk's JWKS endpoint to fetch signing keys for RS256 verification.
+    Validates the azp (authorized parties) claim per Clerk best practices.
+    If UNSAFE_SKIP_JWT_VERIFICATION=true is set (dev only), tokens are decoded
+    without signature verification.
     """
     token = _extract_bearer_token(request)
 
     skip_verification = os.getenv("UNSAFE_SKIP_JWT_VERIFICATION", "").lower() == "true"
-    clerk_secret = os.getenv("CLERK_JWT_SECRET", "")
 
     try:
         if skip_verification:
             claims = jwt.decode(token, options={"verify_signature": False})
-        elif clerk_secret:
-            claims = jwt.decode(token, clerk_secret, algorithms=["HS256", "RS256"])
         else:
-            raise HTTPException(
-                status_code=500,
-                detail="Auth not configured: set CLERK_JWT_SECRET or UNSAFE_SKIP_JWT_VERIFICATION",
-            )
+            jwks_client = _get_jwks_client()
+            signing_key = jwks_client.get_signing_key_from_jwt(token)
+            claims = jwt.decode(token, signing_key.key, algorithms=["RS256"])
     except jwt.PyJWTError as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
+
+    # Validate authorized parties (azp) — prevents CSRF per Clerk docs.
+    authorized_parties_str = os.environ.get("CLERK_AUTHORIZED_PARTIES", "")
+    if authorized_parties_str:
+        authorized_parties = [p.strip() for p in authorized_parties_str.split(",") if p.strip()]
+        azp = claims.get("azp")
+        if azp and authorized_parties and azp not in authorized_parties:
+            raise HTTPException(status_code=401, detail="Unauthorized party")
 
     clerk_user_id = claims.get("sub")
     if not clerk_user_id:
         raise HTTPException(status_code=401, detail="Missing user_id (sub) in token")
 
     # Prefer internal user UUID from X-User-Id header (set by frontend proxy
-    # after resolving Clerk external ID → users.id). Fall back to JWT sub
+    # after resolving Clerk external ID -> users.id). Fall back to JWT sub
     # (Clerk external ID) for backwards compatibility.
     user_id = request.headers.get("X-User-Id") or clerk_user_id
 
