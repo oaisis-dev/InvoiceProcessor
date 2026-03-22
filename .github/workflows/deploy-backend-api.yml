@@ -87,9 +87,9 @@ jobs:
           flags: "--service-account=backend-api@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
             SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-            CORS_ORIGINS=https://www.invoiceoaisis.com,https://admin.invoiceoaisis.com
+            CORS_ORIGINS=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com
             CLERK_DOMAIN=clerk.openoaisis.com
-            CLERK_AUTHORIZED_PARTIES=https://www.invoiceoaisis.com,https://admin.invoiceoaisis.com
+            CLERK_AUTHORIZED_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com
           secrets: |
             SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key:latest
             ADMIN_JWT_SECRET=admin-auth-secret:latest
