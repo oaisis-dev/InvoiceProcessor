@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";
 
 export function LimitReachedDialog({
   open,
@@ -21,6 +20,8 @@ export function LimitReachedDialog({
   onOpenChange: (open: boolean) => void;
   message?: string;
 }) {
+  const { startUpgrade, loading } = useUpgradeCheckout();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -35,8 +36,8 @@ export function LimitReachedDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button asChild>
-            <Link href="/pricing">View Plans</Link>
+          <Button onClick={startUpgrade} disabled={loading}>
+            {loading ? "Redirecting..." : "Upgrade Plan"}
           </Button>
         </DialogFooter>
       </DialogContent>

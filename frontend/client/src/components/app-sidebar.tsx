@@ -34,6 +34,7 @@ import {
 import { BetaBadge } from "@/components/beta-badge";
 import { useSubscription } from "@/components/subscription/subscription-provider";
 import { useUnreadCountContext } from "@/components/unread-count-provider";
+import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -59,6 +60,7 @@ function isActiveRoute(pathname: string, href: string): boolean {
 
 function SidebarPlanCard() {
   const { plan, usage, loading } = useSubscription();
+  const { startUpgrade, loading: upgradeLoading } = useUpgradeCheckout();
 
   if (loading || !plan) return null;
 
@@ -91,14 +93,15 @@ function SidebarPlanCard() {
 
   // Free plan — show upgrade CTA
   return (
-    <Link
-      href="/settings/billing"
-      className="group block rounded-[12px] border border-[var(--primary)]/20 bg-gradient-to-br from-[var(--primary)]/5 to-[var(--primary)]/10 px-3 py-3 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
+    <button
+      onClick={startUpgrade}
+      disabled={upgradeLoading}
+      className="group block w-full text-left rounded-[12px] border border-[var(--primary)]/20 bg-gradient-to-br from-[var(--primary)]/5 to-[var(--primary)]/10 px-3 py-3 transition hover:border-[var(--primary)]/40 hover:shadow-sm disabled:opacity-70 disabled:cursor-not-allowed"
     >
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[var(--primary)]" />
         <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-          Upgrade to Business
+          {upgradeLoading ? "Redirecting..." : "Upgrade to Business"}
         </span>
       </div>
       <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">
@@ -112,7 +115,7 @@ function SidebarPlanCard() {
           style={{ width: `${usagePercent}%` }}
         />
       </div>
-    </Link>
+    </button>
   );
 }
 
