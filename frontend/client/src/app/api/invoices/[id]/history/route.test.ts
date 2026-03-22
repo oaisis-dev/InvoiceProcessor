@@ -6,12 +6,9 @@ vi.mock("@/lib/authz", () => ({
   assertLocationAccess: vi.fn(),
 }));
 
-// Mock createAdminClient for activity_events dual-read
-const mockAdminFrom = vi.fn();
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({
-    from: mockAdminFrom,
-  }),
+const mockProxyToBackendApi = vi.fn();
+vi.mock("@/lib/backend-api", () => ({
+  proxyToBackendApi: (...args: unknown[]) => mockProxyToBackendApi(...args),
 }));
 
 import { GET } from "./route";
@@ -23,17 +20,10 @@ const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
 beforeEach(() => {
   vi.clearAllMocks();
   mockedAssertLocationAccess.mockReturnValue(null);
-
-  // Default: activity_events returns empty
-  const activityBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
-  activityBuilder.select = vi.fn(() => activityBuilder);
-  activityBuilder.eq = vi.fn(() => activityBuilder);
-  activityBuilder.order = vi.fn(async () => ({ data: [], error: null }));
-  mockAdminFrom.mockReturnValue(activityBuilder);
 });
 
 describe("GET /api/invoices/[id]/history", () => {
-  it("returns chronological invoice history with actor details", async () => {
+  it("proxies to backend-api activity-events endpoint", async () => {
     const invoicesBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
     invoicesBuilder.select = vi.fn(() => invoicesBuilder);
     invoicesBuilder.eq = vi.fn(() => invoicesBuilder);
@@ -42,65 +32,71 @@ describe("GET /api/invoices/[id]/history", () => {
       error: null,
     }));
 
-    const auditLogsBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
-    auditLogsBuilder.select = vi.fn(() => auditLogsBuilder);
-    auditLogsBuilder.eq = vi.fn(() => auditLogsBuilder);
-    auditLogsBuilder.order = vi.fn(async () => ({
-      data: [
+    mockedRequireAuthContext.mockResolvedValue({
+      context: {
+        orgId: "org-1",
+        supabase: {
+          from: vi.fn(() => invoicesBuilder),
+        },
+      } as never,
+      error: null,
+    });
+
+    const proxyResponse = NextResponse.json({
+      events: [
         {
-          id: "a1",
-          user_id: "user-1",
+          id: "e1",
           action: "invoice_uploaded",
-          resource_type: "invoice",
-          resource_id: "inv-1",
-          changes: {},
           created_at: "2026-02-17T10:00:00Z",
         },
-        {
-          id: "a2",
-          user_id: "user-1",
-          action: "invoice_approved",
-          resource_type: "invoice",
-          resource_id: "inv-1",
-          changes: {},
-          created_at: "2026-02-17T10:05:00Z",
-        },
       ],
-      error: null,
-    }));
+    });
+    mockProxyToBackendApi.mockResolvedValue(proxyResponse);
 
-    const usersBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
-    usersBuilder.select = vi.fn(() => usersBuilder);
-    usersBuilder.in = vi.fn(async () => ({
-      data: [{ id: "user-1", email: "ops@example.com", display_name: "Ops" }],
-      error: null,
+    const response = await GET(new Request("http://localhost") as never, {
+      params: Promise.resolve({ id: "inv-1" }),
+    });
+
+    expect(response).toBe(proxyResponse);
+    expect(mockProxyToBackendApi).toHaveBeenCalledWith(
+      "/api/org/activity-events/by-resource",
+      {
+        searchParams: expect.any(URLSearchParams),
+      }
+    );
+
+    // Verify the search params passed to the proxy
+    const callArgs = mockProxyToBackendApi.mock.calls[0];
+    const searchParams = callArgs[1].searchParams as URLSearchParams;
+    expect(searchParams.get("resource_type")).toBe("invoice");
+    expect(searchParams.get("resource_id")).toBe("inv-1");
+  });
+
+  it("returns 404 when invoice not found", async () => {
+    const invoicesBuilder: Record<string, ReturnType<typeof vi.fn>> = {};
+    invoicesBuilder.select = vi.fn(() => invoicesBuilder);
+    invoicesBuilder.eq = vi.fn(() => invoicesBuilder);
+    invoicesBuilder.single = vi.fn(async () => ({
+      data: null,
+      error: { message: "Not found" },
     }));
 
     mockedRequireAuthContext.mockResolvedValue({
       context: {
         orgId: "org-1",
         supabase: {
-          from: vi.fn((table: string) => {
-            if (table === "invoices") return invoicesBuilder;
-            if (table === "audit_logs") return auditLogsBuilder;
-            if (table === "users") return usersBuilder;
-            throw new Error(`Unexpected table: ${table}`);
-          }),
+          from: vi.fn(() => invoicesBuilder),
         },
       } as never,
       error: null,
     });
 
     const response = await GET(new Request("http://localhost") as never, {
-      params: Promise.resolve({ id: "inv-1" }),
+      params: Promise.resolve({ id: "inv-999" }),
     });
-    const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.history).toHaveLength(2);
-    expect(body.history[0].action).toBe("invoice_uploaded");
-    expect(body.history[1].action).toBe("invoice_approved");
-    expect(body.history[0].actor.email).toBe("ops@example.com");
+    expect(response.status).toBe(404);
+    expect(mockProxyToBackendApi).not.toHaveBeenCalled();
   });
 
   it("returns location guard response when location access fails", async () => {
@@ -130,5 +126,6 @@ describe("GET /api/invoices/[id]/history", () => {
     });
 
     expect(response.status).toBe(403);
+    expect(mockProxyToBackendApi).not.toHaveBeenCalled();
   });
 });

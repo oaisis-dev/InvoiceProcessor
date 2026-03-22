@@ -6,23 +6,17 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
 }));
 
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { getDefaultLocationForOrg } from "@/lib/default-location";
 import * as senderRecommendations from "@/lib/email-sender-recommendations";
 import { POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
 const mockedApproveSenderRecommendations = vi.spyOn(
   senderRecommendations,
@@ -131,16 +125,6 @@ describe("/api/settings/email-accounts/allowed-senders", () => {
         location_id: null,
       }),
     });
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "email_allowed_sender_added",
-        resourceId: "sender-1",
-        changes: expect.objectContaining({
-          scope: "org",
-          email_address: "billing@vendor.com",
-        }),
-      })
-    );
   });
 
   it("returns the role guard response for managers", async () => {
@@ -188,8 +172,6 @@ describe("/api/settings/email-accounts/allowed-senders", () => {
       } as never,
       error: null,
     });
-    mockedWriteAuditLog.mockRejectedValueOnce(new Error("audit down"));
-
     const response = await POST(
       new Request("http://localhost/api/settings/email-accounts/allowed-senders", {
         method: "POST",

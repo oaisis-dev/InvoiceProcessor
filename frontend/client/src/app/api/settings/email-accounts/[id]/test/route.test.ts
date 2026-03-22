@@ -5,10 +5,6 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/crypto", () => ({
   decryptToken: vi.fn((value: string) => value.replace("encrypted:", "")),
   encryptToken: vi.fn((value: string) => `encrypted:${value}`),
@@ -31,7 +27,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import {
   fetchMailboxIdentity,
   refreshAccessToken,
@@ -47,7 +42,6 @@ import { POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedShouldRefreshAccessToken = vi.mocked(shouldRefreshAccessToken);
 const mockedRefreshAccessToken = vi.mocked(refreshAccessToken);
@@ -126,7 +120,6 @@ beforeEach(() => {
     error: null,
   });
   mockedAssertRole.mockReturnValue(null);
-  mockedWriteAuditLog.mockResolvedValue(undefined);
   mockedShouldRefreshAccessToken.mockReturnValue(false);
   mockedFetchMailboxIdentity.mockResolvedValue({
     emailAddress: "billing@example.com",
@@ -169,17 +162,6 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
       expect.objectContaining({
         last_verification_status: "verified",
         last_verification_error: null,
-      })
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "email_account_tested",
-        changes: expect.objectContaining({
-          previous_verification_status: "verified",
-          new_verification_status: "verified",
-          previous_is_active: true,
-          new_is_active: true,
-        }),
       })
     );
   });
@@ -276,20 +258,6 @@ describe("POST /api/settings/email-accounts/[id]/test", () => {
         last_verification_status: "verified",
         consecutive_failures: 0,
         last_error: null,
-      })
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changes: expect.objectContaining({
-          previous_verification_status: "failed",
-          new_verification_status: "verified",
-          previous_is_active: false,
-          new_is_active: true,
-          previous_consecutive_failures: 5,
-          new_consecutive_failures: 0,
-          previous_last_error: "Disabled after repeated worker failures",
-          new_last_error: null,
-        }),
       })
     );
   });

@@ -8,10 +8,6 @@ vi.mock("@/lib/authz", () => ({
   assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -21,12 +17,10 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 
 function createInvoicesBuilder(invoiceStatus = "approved") {
   let mode: "fetch" | "update" = "fetch";
@@ -126,12 +120,6 @@ describe("POST /api/invoices/[id]/export", () => {
 
     expect(invoicesState.getUpdatePayload()).toEqual(
       expect.objectContaining({ status: "exported" })
-    );
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "invoice_exported",
-        resourceId: "inv-1",
-      })
     );
   });
 

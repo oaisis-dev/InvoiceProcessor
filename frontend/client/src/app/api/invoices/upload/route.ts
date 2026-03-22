@@ -6,7 +6,6 @@ import {
   forbiddenResponse,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEvent } from "@/lib/activity-events";
 import {
   getSubscriptionUsage,
@@ -175,12 +174,13 @@ export async function POST(request: NextRequest) {
         duplicateUploadedAt: duplicateRows[0]?.uploaded_at,
       });
 
-      await writeAuditLog({
-        context,
-        action: "invoice_upload_skipped_duplicate",
+      await appendActivityEvent({
+        eventType: "invoice.upload_skipped_duplicate",
+        category: "invoice",
+        severity: "info",
         resourceType: "invoice",
-        resourceId: duplicateOf,
-        changes: {
+        notificationPolicy: "none",
+        payload: {
           file_name: file.name,
           duplicate_of: duplicateOf,
           location_id: targetLocationId,
@@ -283,19 +283,6 @@ export async function POST(request: NextRequest) {
       });
       continue;
     }
-
-    await writeAuditLog({
-      context,
-      action: "invoice_uploaded",
-      resourceType: "invoice",
-      resourceId: invoiceId,
-      changes: {
-        file_name: file.name,
-        location_id: targetLocationId,
-        file_hash: fileHash,
-        source: "web_upload",
-      },
-    });
 
     createdIds.push(invoiceId);
     results.push({

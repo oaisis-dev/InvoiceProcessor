@@ -9,10 +9,6 @@ vi.mock("@/lib/authz", () => ({
   ),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -29,13 +25,11 @@ import {
   assertLocationAccess,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { uploadToGcs } from "@/lib/gcp/storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedUploadToGcs = vi.mocked(uploadToGcs);
 const mockedPublishInvoiceProcessing = vi.mocked(publishInvoiceProcessing);
 
@@ -136,11 +130,6 @@ describe("POST /api/invoices/upload", () => {
     expect(body.results[0].status).toBe("skipped_duplicate");
     expect(mockedUploadToGcs).not.toHaveBeenCalled();
     expect(mockedPublishInvoiceProcessing).not.toHaveBeenCalled();
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "invoice_upload_skipped_duplicate",
-      })
-    );
   });
 
   it("queues non-duplicate uploads and records invoice_uploaded audit", async () => {
@@ -175,10 +164,5 @@ describe("POST /api/invoices/upload", () => {
     expect(body.results[0].status).toBe("queued");
     expect(mockedUploadToGcs).toHaveBeenCalledOnce();
     expect(mockedPublishInvoiceProcessing).toHaveBeenCalledOnce();
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "invoice_uploaded",
-      })
-    );
   });
 });

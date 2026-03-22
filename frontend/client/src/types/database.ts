@@ -204,18 +204,6 @@ export type ProcessingJob = {
   created_at: string;
 };
 
-export type AuditLog = {
-  id: string;
-  org_id: string;
-  user_id: string | null;
-  action: string;
-  resource_type: string;
-  resource_id: string | null;
-  changes: Record<string, unknown> | null;
-  ip_address: string | null;
-  created_at: string;
-};
-
 export type OrganizationInvitation = {
   id: string;
   org_id: string;

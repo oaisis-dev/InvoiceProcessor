@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { decryptToken, encryptToken } from "@/lib/crypto";
 import {
   fetchMailboxIdentity,
@@ -216,12 +216,13 @@ export async function POST(_request: Request, props: RouteParams) {
     }
   }
 
-  await writeAuditLog({
-    context,
-    action: "email_account_tested",
+  await appendActivityEvent({
+    eventType: "email.account_tested",
+    category: "email",
+    severity: "info",
     resourceType: "email_account",
-    resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       provider: account.provider,
       email_address: updatedAccount.email_address,
       result: verificationStatus,

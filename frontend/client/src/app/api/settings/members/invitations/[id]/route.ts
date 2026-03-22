@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import {
   createOrRefreshInvitation,
   revokeInvitation,
@@ -75,12 +75,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         );
       }
 
-      await writeAuditLog({
-        context,
-        action: "member_invite_revoked",
-        resourceType: "organization_invitation",
-        resourceId: invitation.id,
-        changes: {
+      await appendActivityEvent({
+        eventType: "member.invite_revoked",
+        category: "member",
+        severity: "info",
+        resourceType: "member",
+        notificationPolicy: "none",
+        payload: {
           email: invitation.email,
           role: invitation.role,
         },
@@ -119,12 +120,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       invitedByUserId: context.appUserId,
     });
 
-    await writeAuditLog({
-      context,
-      action: "member_invite_resent",
-      resourceType: "organization_invitation",
-      resourceId: invitation.id,
-      changes: {
+    await appendActivityEvent({
+      eventType: "member.invite_resent",
+      category: "member",
+      severity: "info",
+      resourceType: "member",
+      notificationPolicy: "none",
+      payload: {
         email: invitation.email,
         role: invitation.role,
       },

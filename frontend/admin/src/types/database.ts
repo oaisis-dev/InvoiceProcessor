@@ -135,18 +135,6 @@ export type Invoice = {
   updated_at: string;
 };
 
-export type AuditLog = {
-  id: string;
-  org_id: string;
-  user_id: string | null;
-  action: string;
-  resource_type: string;
-  resource_id: string | null;
-  changes: Record<string, unknown> | null;
-  ip_address: string | null;
-  created_at: string;
-};
-
 export type EmailAccount = {
   id: string;
   org_id: string;
@@ -211,12 +199,6 @@ export type OrganizationWithCounts = Organization & {
 
 export type UserWithOrg = User & {
   organization: Pick<Organization, "name" | "slug">;
-};
-
-export type AuditLogWithContext = AuditLog & {
-  user_email?: string | null;
-  user_display_name?: string | null;
-  org_name?: string | null;
 };
 
 export type PlatformStats = {

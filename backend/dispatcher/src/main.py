@@ -233,7 +233,16 @@ async def _dispatch_event(app: FastAPI, event_id: str) -> None:
         payload = event.get("payload") or {}
         policy = event["notification_policy"]
 
-        # 3. Cooldown check
+        # 3. Audit-only events (none policy) — skip notification dispatch
+        if policy == NotificationPolicy.none:
+            event_repo.mark_skipped(event_id)
+            logger.info(
+                "dispatch.audit_only event_id=%s event_type=%s",
+                event_id, event_type,
+            )
+            return
+
+        # 4. Cooldown check
         if cooldown.should_suppress(event):
             event_repo.mark_skipped(event_id)
             logger.info(

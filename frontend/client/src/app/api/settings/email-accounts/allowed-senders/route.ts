@@ -1,19 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 import { getDefaultLocationForOrg } from "@/lib/default-location";
 import { approveSenderRecommendations } from "@/lib/email-sender-recommendations";
 import { normalizeEmailAddress } from "@/lib/email-sender-governance";
-
-async function writeSenderAuditLog(
-  params: Parameters<typeof writeAuditLog>[0]
-): Promise<void> {
-  try {
-    await writeAuditLog(params);
-  } catch (error) {
-    console.error("Failed to write allowed sender audit log", error);
-  }
-}
 
 async function syncSenderRecommendations(
   params: Parameters<typeof approveSenderRecommendations>[0]
@@ -122,12 +112,13 @@ export async function POST(request: NextRequest) {
     locationId,
   });
 
-  await writeSenderAuditLog({
-    context,
-    action: "email_allowed_sender_added",
+  await appendActivityEvent({
+    eventType: "email.allowed_sender_added",
+    category: "email",
+    severity: "info",
     resourceType: "email_allowed_sender",
-    resourceId: senderRow?.id ?? null,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       scope: body.scope,
       email_address: normalizedEmail,
       location_id: locationId,

@@ -1,20 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { assertRole, requireAuthContext } from "@/lib/authz";
 import { approveSenderRecommendations } from "@/lib/email-sender-recommendations";
 import { normalizeEmailAddress } from "@/lib/email-sender-governance";
 
 type RouteParams = { params: Promise<{ id: string }> };
-
-async function writeRecommendationAuditLog(
-  params: Parameters<typeof writeAuditLog>[0]
-): Promise<void> {
-  try {
-    await writeAuditLog(params);
-  } catch (error) {
-    console.error("Failed to write sender recommendation audit log", error);
-  }
-}
 
 async function syncSenderRecommendations(
   params: Parameters<typeof approveSenderRecommendations>[0]
@@ -97,12 +87,13 @@ export async function PATCH(request: NextRequest, props: RouteParams) {
       );
     }
 
-    await writeRecommendationAuditLog({
-      context,
-      action: "email_sender_recommendation_dismissed",
+    await appendActivityEvent({
+      eventType: "email.sender_recommendation_dismissed",
+      category: "email",
+      severity: "info",
       resourceType: "email_sender_recommendation",
-      resourceId: id,
-      changes: {
+      notificationPolicy: "none",
+      payload: {
         sender_email: normalizedEmail,
         location_id: recommendation.location_id,
       },
@@ -164,12 +155,13 @@ export async function PATCH(request: NextRequest, props: RouteParams) {
     );
   }
 
-  await writeRecommendationAuditLog({
-    context,
-    action: "email_sender_recommendation_approved",
+  await appendActivityEvent({
+    eventType: "email.sender_recommendation_approved",
+    category: "email",
+    severity: "info",
     resourceType: "email_sender_recommendation",
-    resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       sender_email: normalizedEmail,
       approved_scope: senderScope,
       approved_sender_id: sender?.id ?? null,

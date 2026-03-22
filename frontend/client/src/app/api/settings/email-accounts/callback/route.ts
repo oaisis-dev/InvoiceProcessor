@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/crypto";
 import {
@@ -232,22 +232,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
-  try {
-    await writeAuditLog({
-      context,
-      action: "email_account_connected",
-      resourceType: "email_account",
-      resourceId: savedAccount.id,
-      changes: {
-        provider: savedAccount.provider,
-        email_address: savedAccount.email_address,
-        verification_status: savedAccount.last_verification_status,
-        verification_error: savedAccount.last_verification_error,
-      },
-    });
-  } catch (error) {
-    console.error("Failed to write email account audit log:", error);
-  }
+  await appendActivityEvent({
+    eventType: "email.account_connected",
+    category: "email",
+    severity: "info",
+    resourceType: "email_account",
+    notificationPolicy: "none",
+    payload: {
+      provider: savedAccount.provider,
+      email_address: savedAccount.email_address,
+      verification_status: savedAccount.last_verification_status,
+      verification_error: savedAccount.last_verification_error,
+    },
+  });
 
   settingsUrl.searchParams.set("success", "connected");
   settingsUrl.searchParams.set("email", mailboxIdentity.emailAddress);

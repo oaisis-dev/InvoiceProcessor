@@ -5,7 +5,6 @@ import {
   assertRole,
   requireAuthContext,
 } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
 import { appendActivityEvent } from "@/lib/activity-events";
 import { computeHasMismatch, parseInvoiceCharges } from "@/lib/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -240,19 +239,6 @@ export async function PUT(
     }
   }
 
-  await writeAuditLog({
-    context,
-    action: "invoice_corrected",
-    resourceType: "invoice",
-    resourceId: id,
-    changes: {
-      previous_status: existing.status,
-      new_status: shouldCancelInvoice ? "cancelled" : existing.status,
-      updated_fields: Object.keys(updates),
-      line_items_replaced: lineItemsProvided,
-    },
-  });
-
   await appendActivityEvent({
     eventType: "invoice.corrected",
     category: "invoice",
@@ -347,20 +333,6 @@ export async function DELETE(
   if (locationError) {
     return locationError;
   }
-
-  // Audit BEFORE delete so we have a record regardless of outcome
-  await writeAuditLog({
-    context,
-    action: "invoice_deleted",
-    resourceType: "invoice",
-    resourceId: id,
-    changes: {
-      status: existing.status,
-      vendor_name: existing.vendor_name,
-      invoice_number: existing.invoice_number,
-      original_filename: existing.original_filename,
-    },
-  });
 
   await appendActivityEvent({
     eventType: "invoice.deleted",

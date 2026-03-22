@@ -5,22 +5,16 @@ vi.mock("@/lib/authz", () => ({
   assertRole: vi.fn(() => null),
 }));
 
-vi.mock("@/lib/audit-log", () => ({
-  writeAuditLog: vi.fn(),
-}));
-
 vi.mock("@/lib/organization-members", () => ({
   deactivateMember: vi.fn(),
   updateMemberRole: vi.fn(),
 }));
 
-import { writeAuditLog } from "@/lib/audit-log";
 import { requireAuthContext } from "@/lib/authz";
 import { deactivateMember, updateMemberRole } from "@/lib/organization-members";
 import { DELETE, PATCH } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
-const mockedWriteAuditLog = vi.mocked(writeAuditLog);
 const mockedDeactivateMember = vi.mocked(deactivateMember);
 const mockedUpdateMemberRole = vi.mocked(updateMemberRole);
 
@@ -56,15 +50,6 @@ describe("/api/settings/members/[id]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "member_role_updated",
-        changes: expect.objectContaining({
-          previous_role: "manager",
-          new_role: "admin",
-        }),
-      })
-    );
   });
 
   it("DELETE deactivates a member", async () => {
@@ -87,17 +72,6 @@ describe("/api/settings/members/[id]", () => {
     );
 
     expect(response.status).toBe(204);
-    expect(mockedWriteAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "member_deactivated",
-        changes: expect.objectContaining({
-          email: "manager@example.com",
-          previous_role: "manager",
-          previous_is_active: true,
-          new_is_active: false,
-        }),
-      })
-    );
   });
 
   it("returns a last-owner guard response", async () => {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertRole, requireAuthContext } from "@/lib/authz";
-import { writeAuditLog } from "@/lib/audit-log";
+import { appendActivityEvent } from "@/lib/activity-events";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
@@ -189,19 +189,13 @@ export async function PUT(request: NextRequest, props: RouteParams) {
     }
   }
 
-  const auditAction =
-    updates.is_active === false
-      ? "email_account_paused"
-      : updates.is_active === true
-        ? "email_account_resumed"
-        : "email_account_updated";
-
-  await writeAuditLog({
-    context,
-    action: auditAction,
+  await appendActivityEvent({
+    eventType: "email.account_updated",
+    category: "email",
+    severity: "info",
     resourceType: "email_account",
-    resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       updated_fields: Object.keys(updates).filter((k) => k !== "updated_at"),
       provider: currentAccount.provider,
       email_address: currentAccount.email_address,
@@ -313,12 +307,13 @@ export async function DELETE(_request: NextRequest, props: RouteParams) {
     }
   }
 
-  await writeAuditLog({
-    context,
-    action: "email_account_disconnected",
+  await appendActivityEvent({
+    eventType: "email.account_disconnected",
+    category: "email",
+    severity: "info",
     resourceType: "email_account",
-    resourceId: id,
-    changes: {
+    notificationPolicy: "none",
+    payload: {
       email_address: (account as Record<string, unknown>).email_address,
       provider: (account as Record<string, unknown>).provider,
     },

@@ -1,17 +1,20 @@
 /**
- * Activity event helpers — dual-write alongside existing audit_logs.
+ * Activity event helpers — single source of truth for audit + notifications.
  *
  * Two variants:
  * - appendActivityEvent(): for routes that use requireAuthContext() —
  *   proxies through backend-api which handles DB write + Pub/Sub publish.
- * - appendActivityEventAdmin(): for routes that use raw auth() + admin
- *   client (claim, decline, onboarding) — calls Supabase RPC directly.
+ * - appendActivityEventAdmin(): for routes without standard auth context
+ *   (claim, decline, onboarding) — calls backend-api internal endpoint.
  *
  * Both are fire-and-forget: failures are logged, never block the caller.
  */
 
 import { proxyToBackendApi } from "@/lib/backend-api";
-import { createAdminClient } from "@/lib/supabase/admin";
+
+const BACKEND_API_URL =
+  process.env.BACKEND_API_URL ?? "http://localhost:8001";
+const INTERNAL_API_KEY = process.env.INTERNAL_API_KEY ?? "";
 
 type ActivityEventParams = {
   eventType: string;
@@ -60,7 +63,7 @@ type AdminActivityEventParams = ActivityEventParams & {
 };
 
 /**
- * Create an activity event via admin Supabase client (RPC).
+ * Create an activity event via backend-api internal endpoint.
  * For routes without standard auth context (claim, decline, onboarding).
  * Fire-and-forget — never throws.
  */
@@ -68,20 +71,28 @@ export async function appendActivityEventAdmin(
   params: AdminActivityEventParams
 ): Promise<string | null> {
   try {
-    const adminSupabase = createAdminClient();
-    const { data } = await adminSupabase.rpc("append_activity_event", {
-      p_org_id: params.orgId ?? null,
-      p_actor_user_id: params.actorUserId ?? null,
-      p_event_type: params.eventType,
-      p_category: params.category,
-      p_severity: params.severity,
-      p_resource_type: params.resourceType ?? null,
-      p_resource_id: params.resourceId ?? null,
-      p_notification_policy: params.notificationPolicy,
-      p_payload: params.payload ?? {},
-      p_dedupe_key: params.dedupeKey ?? null,
+    const res = await fetch(`${BACKEND_API_URL}/api/internal/activity-events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Key": INTERNAL_API_KEY,
+      },
+      body: JSON.stringify({
+        org_id: params.orgId ?? null,
+        actor_user_id: params.actorUserId ?? null,
+        event_type: params.eventType,
+        category: params.category,
+        severity: params.severity,
+        resource_type: params.resourceType ?? null,
+        resource_id: params.resourceId ?? null,
+        notification_policy: params.notificationPolicy,
+        payload: params.payload ?? {},
+        dedupe_key: params.dedupeKey ?? null,
+      }),
     });
-    return (data as string) ?? null;
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data.activity_event_id as string) ?? null;
   } catch (error) {
     console.error("Failed to append activity event (admin):", error);
     return null;
