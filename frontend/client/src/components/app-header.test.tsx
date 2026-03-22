@@ -18,7 +18,7 @@ vi.mock("@/components/notification-bell", () => ({
 
 // Mock useSidebar since it requires SidebarProvider context
 vi.mock("@/components/ui/sidebar", () => ({
-  useSidebar: () => ({ open: true, toggleSidebar: vi.fn() }),
+  useSidebar: () => ({ open: true, isMobile: false, toggleSidebar: vi.fn() }),
 }));
 
 import { AppHeader } from "./app-header";
