@@ -58,15 +58,15 @@ export function ChatWidget() {
 
       {/* Backdrop */}
       {open && (
-        <div className="fixed inset-0 z-40 bg-black/40" />
+        <div className="fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)} />
       )}
 
       {/* Side drawer */}
       <div
         ref={drawerRef}
-        className="fixed top-0 right-0 z-50 h-full border-l bg-background shadow-xl transition-transform duration-300 ease-in-out"
+        className="fixed top-0 right-0 z-50 h-full max-w-full border-l bg-background shadow-xl transition-transform duration-300 ease-in-out"
         style={{
-          width: `${width}px`,
+          width: `min(${width}px, 100vw)`,
           transform: open ? "translateX(0)" : "translateX(100%)",
         }}
       >

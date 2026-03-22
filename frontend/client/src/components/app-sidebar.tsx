@@ -121,7 +121,7 @@ function SidebarPlanCard() {
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const { toggleSidebar, open: sidebarOpen } = useSidebar();
+  const { toggleSidebar, open: sidebarOpen, isMobile } = useSidebar();
   const { count: unreadCount } = useUnreadCountContext();
 
   return (
@@ -189,7 +189,7 @@ export function AppSidebar() {
                       <Link href={item.href}>
                         <span className="relative shrink-0">
                           <Icon className="h-5 w-5" />
-                          {showBadge && !sidebarOpen && (
+                          {showBadge && !sidebarOpen && !isMobile && (
                             <span
                               aria-hidden="true"
                               className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ${
@@ -203,7 +203,7 @@ export function AppSidebar() {
                         <span className="text-[14px] font-medium leading-[20px] tracking-[var(--tracking-normal)]">
                           {item.title}
                         </span>
-                        {showBadge && sidebarOpen && (
+                        {showBadge && (sidebarOpen || isMobile) && (
                           <span className={`ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium leading-none ${
                             active
                               ? "bg-white text-[var(--primary)]"
@@ -230,7 +230,7 @@ export function AppSidebar() {
           className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[12px] bg-white/50 px-4 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-white/70"
         >
           <PanelLeftClose className="h-4 w-4 shrink-0" />
-          <span>Collapse</span>
+          <span>{isMobile ? "Close" : "Collapse"}</span>
         </button>
       </SidebarFooter>
     </Sidebar>

@@ -12,12 +12,12 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ title, subtitle }: AppHeaderProps) {
-  const { open, toggleSidebar } = useSidebar();
+  const { open, isMobile, toggleSidebar } = useSidebar();
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-[var(--border-glass)] bg-[var(--bg-header)] px-8">
+    <header className="flex h-16 items-center justify-between border-b border-[var(--border-glass)] bg-[var(--bg-header)] px-4 sm:px-8">
       <div className="flex items-center gap-3">
-        {!open && (
+        {(isMobile || !open) && (
           <Button
             variant="ghost"
             size="icon"
