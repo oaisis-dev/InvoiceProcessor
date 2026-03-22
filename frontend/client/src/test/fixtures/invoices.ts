@@ -5,7 +5,6 @@ import type {
   DashboardStats,
   ProcessingJob,
   ProcessingJobWithInvoice,
-  VendorRule,
   Organization,
 } from "@/types/database";
 
@@ -305,40 +304,3 @@ export const mockFailedProcessingJob: ProcessingJobWithInvoice = {
   },
 };
 
-export const mockVendorRule: VendorRule = {
-  id: "vr_001",
-  org_id: "org_001",
-  vendor_name: "Sysco Foods",
-  is_active: true,
-  field_mappings: { description: "item_name", unit_price: "price" },
-  category_overrides: { "BEEF-001": "Protein" },
-  approved_emails: ["invoices@sysco.com", "billing@sysco.com"],
-  created_at: "2025-01-15T00:00:00Z",
-  updated_at: "2025-01-15T00:00:00Z",
-};
-
-export const mockVendorRules: VendorRule[] = [
-  mockVendorRule,
-  {
-    id: "vr_002",
-    org_id: "org_001",
-    vendor_name: "US Foods",
-    is_active: true,
-    field_mappings: {},
-    category_overrides: {},
-    approved_emails: ["invoicing@usfoods.com"],
-    created_at: "2025-02-01T00:00:00Z",
-    updated_at: "2025-02-01T00:00:00Z",
-  },
-  {
-    id: "vr_003",
-    org_id: "org_001",
-    vendor_name: "Ben E. Keith (Inactive)",
-    is_active: false,
-    field_mappings: {},
-    category_overrides: {},
-    approved_emails: [],
-    created_at: "2025-03-01T00:00:00Z",
-    updated_at: "2025-03-01T00:00:00Z",
-  },
-];

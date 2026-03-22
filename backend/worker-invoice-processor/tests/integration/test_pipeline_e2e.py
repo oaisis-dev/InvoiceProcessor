@@ -24,7 +24,6 @@ from src.pipeline.steps.ocr import OcrStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
 from src.pipeline.steps.validate import ValidateStep
 from src.ports.ocr import OcrResult
-from src.vendors.account_mapping import AccountMapper
 
 
 def _make_envelope(payload: dict) -> dict:
@@ -81,7 +80,6 @@ def mock_repos():
     invoice_repo = MagicMock()
     line_item_repo = MagicMock()
     job_repo = MagicMock()
-    vendor_rule_repo = MagicMock()
 
     # Invoice repo defaults
     invoice = _make_invoice()
@@ -108,10 +106,7 @@ def mock_repos():
     ]
     line_item_repo.has_classified_items.return_value = False
 
-    # Vendor rule repo — no mapping configured
-    vendor_rule_repo.get_account_mapping.return_value = {}
-
-    return invoice_repo, line_item_repo, job_repo, vendor_rule_repo
+    return invoice_repo, line_item_repo, job_repo
 
 
 @pytest.fixture
@@ -142,14 +137,13 @@ def mock_ocr_provider():
 @pytest.fixture
 def pipeline_and_repos(mock_repos, mock_storage, mock_ocr_provider):
     """Wire up a real pipeline with mocked dependencies."""
-    invoice_repo, line_item_repo, job_repo, vendor_rule_repo = mock_repos
+    invoice_repo, line_item_repo, job_repo = mock_repos
 
     # Real LLM adapters in test mode (return deterministic stubs)
     from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
 
     extractor = GeminiLlmExtractor(api_key="fake-key", test_mode=True)
     classifier = GeminiLlmClassifier(api_key="fake-key", test_mode=True)
-    account_mapper = AccountMapper(vendor_rule_repo)
 
     # Wire up real pipeline steps with mocked deps
     steps = [
@@ -157,7 +151,7 @@ def pipeline_and_repos(mock_repos, mock_storage, mock_ocr_provider):
         OcrStep(mock_storage, mock_ocr_provider, invoice_repo),
         ExtractStep(extractor, invoice_repo, line_item_repo),
         ValidateStep(invoice_repo, line_item_repo),
-        ClassifyStep(classifier, line_item_repo, account_mapper),
+        ClassifyStep(classifier, line_item_repo),
     ]
 
     pipeline = InvoicePipeline(steps, invoice_repo, job_repo)

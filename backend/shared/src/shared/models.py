@@ -311,7 +311,7 @@ class OrgNormalizationSetting:
     org_id: str
     setting_key: str
     value: str
-    vendor_rule_id: str | None = None
+    vendor_name_pattern: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

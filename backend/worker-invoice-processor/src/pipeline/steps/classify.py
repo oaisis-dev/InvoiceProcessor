@@ -1,4 +1,8 @@
-"""Step 5: Classification + account mapping of line items."""
+"""Step 5: Classification of line items.
+
+Account mapping (category -> GL account/sub_account) is handled by NormalizeStep
+using org_categories.default_account/default_sub_account.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,6 @@ from shared.repositories.line_item_repo import LineItemRepository
 
 from src.ports.llm import LlmClassifier
 from src.utils.logging import get_logger
-from src.vendors.account_mapping import AccountMapper
 
 logger = get_logger(__name__)
 
@@ -22,11 +25,9 @@ class ClassifyStep:
         self,
         classifier: LlmClassifier,
         line_item_repo: LineItemRepository,
-        account_mapper: AccountMapper,
     ) -> None:
         self._classifier = classifier
         self._line_item_repo = line_item_repo
-        self._account_mapper = account_mapper
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
         if invoice.is_non_invoice:
@@ -51,7 +52,7 @@ class ClassifyStep:
         # Classify
         classification = await self._classifier.classify_items(items_for_llm)
 
-        # Apply classification and account mapping
+        # Apply classification
         classified_items: list[dict[str, Any]] = []
         for item in items:
             code = item.item_code or f"ITEM-{item.sort_order}"
@@ -69,12 +70,6 @@ class ClassifyStep:
                 "tax_amount": item.tax_amount,
                 "category": category,
             })
-
-        # Apply account mapping from vendor_rules DB
-        if invoice.vendor_name:
-            classified_items = self._account_mapper.apply_mapping(
-                classified_items, invoice.org_id, invoice.vendor_name
-            )
 
         # Persist classified items back to DB
         self._line_item_repo.bulk_upsert(invoice.id, classified_items)

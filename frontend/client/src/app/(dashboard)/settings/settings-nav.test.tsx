@@ -12,14 +12,13 @@ import { usePathname } from "next/navigation";
 const mockUsePathname = vi.mocked(usePathname);
 
 describe("SettingsNav", () => {
-  it("renders all eight navigation items for owners", () => {
+  it("renders all seven navigation items for owners", () => {
     render(<SettingsNav role="admin" />);
 
     expect(screen.getByText("General")).toBeInTheDocument();
     expect(screen.getByText("Members")).toBeInTheDocument();
-    expect(screen.getByText("Vendor Rules")).toBeInTheDocument();
     expect(screen.getByText("Data Model")).toBeInTheDocument();
-    expect(screen.getByText("Email Intake")).toBeInTheDocument();
+    expect(screen.getByText("Email Connections")).toBeInTheDocument();
     expect(screen.getByText("Billing")).toBeInTheDocument();
     expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Security")).toBeInTheDocument();
@@ -29,7 +28,7 @@ describe("SettingsNav", () => {
     const { container } = render(<SettingsNav role="admin" />);
 
     const icons = container.querySelectorAll("svg");
-    expect(icons).toHaveLength(8);
+    expect(icons).toHaveLength(7);
   });
 
   it("highlights the active nav item based on pathname", () => {
@@ -39,23 +38,23 @@ describe("SettingsNav", () => {
     const generalLink = screen.getByRole("link", { name: /general/i });
     expect(generalLink).toHaveAttribute("data-active", "true");
 
-    const vendorLink = screen.getByRole("link", { name: /vendor rules/i });
-    expect(vendorLink).toHaveAttribute("data-active", "false");
+    const dataModelLink = screen.getByRole("link", { name: /data model/i });
+    expect(dataModelLink).toHaveAttribute("data-active", "false");
   });
 
-  it("highlights vendor rules when on vendor rules path", () => {
-    mockUsePathname.mockReturnValue("/settings/vendor-rules");
+  it("highlights data model when on data model path", () => {
+    mockUsePathname.mockReturnValue("/settings/data-model");
     render(<SettingsNav role="admin" />);
 
-    const vendorLink = screen.getByRole("link", { name: /vendor rules/i });
-    expect(vendorLink).toHaveAttribute("data-active", "true");
+    const dataModelLink = screen.getByRole("link", { name: /data model/i });
+    expect(dataModelLink).toHaveAttribute("data-active", "true");
 
     const generalLink = screen.getByRole("link", { name: /general/i });
     expect(generalLink).toHaveAttribute("data-active", "false");
   });
 
   it("has correct href attributes for enabled nav items", () => {
-    const { container } = render(<SettingsNav role="admin" />);
+    render(<SettingsNav role="admin" />);
 
     expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute(
       "href",
@@ -66,19 +65,17 @@ describe("SettingsNav", () => {
       "/settings/members"
     );
     expect(
-      screen.getByRole("link", { name: /vendor rules/i })
-    ).toHaveAttribute("href", "/settings/vendor-rules");
-    expect(
       screen.getByRole("link", { name: /data model/i })
     ).toHaveAttribute("href", "/settings/data-model");
     expect(
-      screen.getByRole("link", { name: /email intake/i })
+      screen.getByRole("link", { name: /email connections/i })
     ).toHaveAttribute("href", "/settings/email-accounts");
     expect(
       screen.getByRole("link", { name: /notifications/i })
     ).toHaveAttribute("href", "/settings/notifications");
     expect(screen.queryByRole("link", { name: /security/i })).toBeNull();
 
+    const { container } = render(<SettingsNav role="admin" />);
     const disabledItems = container.querySelectorAll("[aria-disabled='true']");
     expect(disabledItems).toHaveLength(1);
   });
@@ -105,10 +102,7 @@ describe("SettingsNav", () => {
     expect(screen.queryByRole("link", { name: /general/i })).toBeNull();
     expect(screen.queryByRole("link", { name: /members/i })).toBeNull();
     expect(screen.queryByRole("link", { name: /data model/i })).toBeNull();
-    expect(
-      screen.getByRole("link", { name: /vendor rules/i })
-    ).toHaveAttribute("href", "/settings/vendor-rules");
-    expect(screen.getByRole("link", { name: /email intake/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /email connections/i })).toHaveAttribute(
       "href",
       "/settings/email-accounts"
     );

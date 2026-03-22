@@ -5,7 +5,7 @@ import { MembersClient } from "./members-client";
 export default async function MembersSettingsPage() {
   const role = await getCurrentUserRole();
   if (role !== "admin") {
-    redirect("/settings/vendor-rules");
+    redirect("/settings/data-model");
   }
 
   return <MembersClient />;

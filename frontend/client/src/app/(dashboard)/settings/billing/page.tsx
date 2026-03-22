@@ -6,7 +6,7 @@ import { BillingClient } from "./billing-client";
 export default async function BillingSettingsPage() {
   const role = await getCurrentUserRole();
   if (role !== "admin") {
-    redirect("/settings/vendor-rules");
+    redirect("/settings/data-model");
   }
 
   return (

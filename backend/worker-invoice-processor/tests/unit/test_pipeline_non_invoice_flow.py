@@ -92,7 +92,7 @@ class TestNonInvoiceMenuFlow:
         _, line_item_repo = _mock_repos()
         menu_invoice.is_non_invoice = True
 
-        step = ClassifyStep(MagicMock(), line_item_repo, MagicMock())
+        step = ClassifyStep(MagicMock(), line_item_repo)
         assert await step.should_run(menu_invoice) is False
 
     @pytest.mark.asyncio
@@ -111,7 +111,7 @@ class TestNonInvoiceMenuFlow:
         steps = [
             ("verification", VerifyDocumentStep(invoice_repo)),
             ("duplicate_check", DuplicateCheckStep(invoice_repo)),
-            ("classify", ClassifyStep(MagicMock(), line_item_repo, MagicMock())),
+            ("classify", ClassifyStep(MagicMock(), line_item_repo)),
             ("validate", ValidateStep(invoice_repo, line_item_repo)),
         ]
 
@@ -190,7 +190,7 @@ class TestLowConfidenceInvoiceFlow:
         steps = [
             ("verification", VerifyDocumentStep(invoice_repo)),
             ("duplicate_check", DuplicateCheckStep(invoice_repo)),
-            ("classify", ClassifyStep(MagicMock(), line_item_repo, MagicMock())),
+            ("classify", ClassifyStep(MagicMock(), line_item_repo)),
             ("validate", ValidateStep(invoice_repo, line_item_repo)),
         ]
 
@@ -232,7 +232,7 @@ class TestHeuristicFallbackFlow:
         steps = [
             ("verification", VerifyDocumentStep(invoice_repo)),
             ("duplicate_check", DuplicateCheckStep(invoice_repo)),
-            ("classify", ClassifyStep(MagicMock(), line_item_repo, MagicMock())),
+            ("classify", ClassifyStep(MagicMock(), line_item_repo)),
             ("validate", ValidateStep(invoice_repo, line_item_repo)),
         ]
 
@@ -281,7 +281,7 @@ class TestNormalInvoiceFlow:
 
         verify_step = VerifyDocumentStep(invoice_repo)
         dup_step = DuplicateCheckStep(invoice_repo)
-        classify_step = ClassifyStep(MagicMock(), line_item_repo, MagicMock())
+        classify_step = ClassifyStep(MagicMock(), line_item_repo)
         validate_step = ValidateStep(invoice_repo, line_item_repo)
 
         # Verification should run and NOT flag

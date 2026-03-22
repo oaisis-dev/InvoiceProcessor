@@ -5,7 +5,6 @@ import type {
   Location,
   Organization,
   UserRole,
-  VendorRule,
 } from "@/types/database";
 
 export type SettingsLocation = Pick<Location, "id" | "name" | "is_active">;
@@ -103,21 +102,3 @@ export async function getCurrentUserRole(): Promise<UserRole | null> {
   return (data?.role as UserRole | undefined) ?? null;
 }
 
-/**
- * Fetch all vendor rules for the current org, sorted by vendor name.
- * RLS ensures only the caller's org rows are returned.
- */
-export async function getVendorRules(): Promise<VendorRule[]> {
-  const supabase = await createServerClient();
-
-  const { data, error } = await supabase
-    .from("vendor_rules")
-    .select("*")
-    .order("vendor_name", { ascending: true });
-
-  if (error) {
-    throw new Error(`Failed to fetch vendor rules: ${error.message}`);
-  }
-
-  return (data ?? []) as VendorRule[];
-}
