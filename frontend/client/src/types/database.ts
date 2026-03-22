@@ -191,18 +191,6 @@ export type InvoiceLineItem = {
   updated_at: string;
 };
 
-export type VendorRule = {
-  id: string;
-  org_id: string;
-  vendor_name: string;
-  is_active: boolean;
-  field_mappings: Record<string, unknown>;
-  category_overrides: Record<string, unknown>;
-  approved_emails: string[];
-  created_at: string;
-  updated_at: string;
-};
-
 export type ProcessingJob = {
   id: string;
   invoice_id: string;

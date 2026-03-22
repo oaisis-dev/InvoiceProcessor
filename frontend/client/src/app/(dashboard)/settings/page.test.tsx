@@ -80,11 +80,11 @@ beforeEach(() => {
 });
 
 describe("GeneralSettingsPage", () => {
-  it("redirects managers to vendor rules", async () => {
+  it("redirects managers to data model", async () => {
     mockedGetCurrentUserRole.mockResolvedValue("manager");
 
     await expect(GeneralSettingsPage()).rejects.toThrow("NEXT_REDIRECT");
-    expect(mockedRedirect).toHaveBeenCalledWith("/settings/vendor-rules");
+    expect(mockedRedirect).toHaveBeenCalledWith("/settings/data-model");
   });
 
   it("renders the page title and subtitle", async () => {

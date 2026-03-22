@@ -94,16 +94,24 @@ class NormalizeStep:
                 promoted_columns=result.promoted_columns,
             )
 
-            # Persist per-line-item normalization data
+            # Persist per-line-item normalization data (including account mapping)
             existing_items = self._line_item_repo.get_by_invoice_id(invoice.id)
             for idx, norm_item in enumerate(result.line_items):
                 if idx < len(existing_items):
+                    account: int | None = None
+                    sub_account: int | None = None
+                    if norm_item.category:
+                        account = norm_item.category.default_account
+                        sub_account = norm_item.category.default_sub_account
+
                     self._line_item_repo.update_normalization(
                         line_item_id=existing_items[idx].id,
                         normalized_payload=norm_item.normalized_payload,
                         unresolved_labels=norm_item.unresolved_labels,
                         excluded_labels=norm_item.excluded_labels,
                         matched_mapping_ids=norm_item.matched_mapping_ids,
+                        account=account,
+                        sub_account=sub_account,
                     )
 
             # Update in-memory record

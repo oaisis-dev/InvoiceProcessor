@@ -10,6 +10,8 @@ class MockCategory:
     id: str
     code: str
     display_name: str = ""
+    default_account: int | None = None
+    default_sub_account: int | None = None
 
 
 @dataclass
@@ -99,6 +101,50 @@ class TestInactive:
         rules = [MockRule(id="r1", category_id="c1", match_value="beef", is_active=False)]
         assigner = CategoryAssigner(rules, cats)
         result = assigner.assign({"description": "Beef Patties"})
+        assert result.status == "unresolved"
+
+
+class TestAccountMapping:
+    def test_matched_category_includes_account(self):
+        cats = [MockCategory(id="c1", code="COS-SEAFOOD",
+                             default_account=5100, default_sub_account=10)]
+        rules = [MockRule(id="r1", category_id="c1", match_value="shrimp")]
+        assigner = CategoryAssigner(rules, cats)
+        result = assigner.assign({"description": "Fresh Gulf Shrimp 16/20"})
+        assert result.status == "matched"
+        assert result.default_account == 5100
+        assert result.default_sub_account == 10
+
+    def test_matched_category_with_no_account(self):
+        cats = [MockCategory(id="c1", code="COS-OTHER")]
+        rules = [MockRule(id="r1", category_id="c1", match_value="towels")]
+        assigner = CategoryAssigner(rules, cats)
+        result = assigner.assign({"description": "Paper Towels"})
+        assert result.status == "matched"
+        assert result.default_account is None
+        assert result.default_sub_account is None
+
+    def test_lookup_account_by_code(self):
+        cats = [MockCategory(id="c1", code="COS-MEAT",
+                             default_account=5100, default_sub_account=20)]
+        assigner = CategoryAssigner([], cats)
+        result = assigner.lookup_account_by_code("COS-MEAT")
+        assert result.status == "matched"
+        assert result.default_account == 5100
+        assert result.default_sub_account == 20
+
+    def test_lookup_account_by_code_case_insensitive(self):
+        cats = [MockCategory(id="c1", code="COS-MEAT",
+                             default_account=5100, default_sub_account=20)]
+        assigner = CategoryAssigner([], cats)
+        result = assigner.lookup_account_by_code("cos-meat")
+        assert result.status == "matched"
+        assert result.default_account == 5100
+
+    def test_lookup_account_by_code_not_found(self):
+        cats = [MockCategory(id="c1", code="COS-MEAT")]
+        assigner = CategoryAssigner([], cats)
+        result = assigner.lookup_account_by_code("COS-UNKNOWN")
         assert result.status == "unresolved"
 
 

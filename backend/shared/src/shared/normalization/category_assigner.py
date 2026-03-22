@@ -106,9 +106,25 @@ class CategoryAssigner:
                     category_code=cat.code if cat else None,
                     rule_id=rule.id,
                     source=source,
+                    default_account=getattr(cat, "default_account", None) if cat else None,
+                    default_sub_account=getattr(cat, "default_sub_account", None) if cat else None,
                 )
 
         return None
+
+    def lookup_account_by_code(self, category_code: str) -> CategoryResult:
+        """Look up account info for a category code (e.g. LLM-assigned) without rule matching."""
+        for cat in self._category_map.values():
+            if cat.code and cat.code.lower() == category_code.lower():
+                return CategoryResult(
+                    status="matched",
+                    category_id=cat.id,
+                    category_code=cat.code,
+                    source="category_lookup",
+                    default_account=getattr(cat, "default_account", None),
+                    default_sub_account=getattr(cat, "default_sub_account", None),
+                )
+        return CategoryResult(status="unresolved")
 
     @staticmethod
     def _matches(target: str, match_value: str, match_mode: str) -> bool:

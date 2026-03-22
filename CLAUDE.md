@@ -17,7 +17,7 @@ Reference: `docs/PRD.md`.
 ## Architecture Summary
 
 - **Backend API** (`backend/api/`): FastAPI service (Cloud Run) — org-level config, normalization, recommendations, notifications, admin panel.
-- **Invoice Processor** (`backend/worker-invoice-processor/`): FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → account mapping; results stored in Supabase.
+- **Invoice Processor** (`backend/worker-invoice-processor/`): FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → normalize (account mapping via org_categories); results stored in Supabase.
 - **Email Intake** (`backend/worker-email-intake/`): Cloud Run Job (cron) that polls email accounts (OAuth or legacy IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, and publishes Pub/Sub messages to trigger processing.
 - **Dispatcher** (`backend/dispatcher/`): Notification dispatch service — renders and delivers in-app + email notifications for activity events.
 - **MCP Server** (`backend/mcp-server/`): MCP server for AI tool integration.
@@ -31,7 +31,7 @@ Key invoice processor files:
 - `backend/worker-invoice-processor/src/pipeline/steps/*.py`: rotate_pdf, ocr, extract, duplicate_check, validate, classify.
 - `backend/worker-invoice-processor/src/adapters/google_vision_ocr.py`, `backend/worker-invoice-processor/src/adapters/gemini_llm.py`: OCR + LLM.
 - `backend/worker-invoice-processor/src/adapters/gcs_storage.py`: GCS file storage.
-- `backend/worker-invoice-processor/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job, vendor_rule).
+- `backend/worker-invoice-processor/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job).
 
 Key email intake files:
 - `backend/worker-email-intake/src/main.py`: entry point — multi-account orchestration + legacy IMAP fallback.
@@ -41,7 +41,7 @@ Key email intake files:
 
 Key frontend folders:
 - `frontend/client/src/app/`: App Router pages.
-- `frontend/client/src/app/api/`: Next.js API routes (invoices, vendor-rules, settings, webhooks).
+- `frontend/client/src/app/api/`: Next.js API routes (invoices, settings, data-model, webhooks).
 - `frontend/client/src/components/`: shared UI, shadcn/ui components.
 
 Database:
@@ -50,7 +50,7 @@ Database:
 ## MVP Scope (v1)
 
 In scope:
-- Dashboard, All Invoices, Upload Modal, Processing History, General Settings, Vendor Rules, Auth (Clerk/WorkOS).
+- Dashboard, All Invoices, Upload Modal, Processing History, General Settings, Data Model (categories, fields, mappings), Auth (Clerk/WorkOS).
 
 Deferred:
 - Email Inbox UI, R365/InfoSync OAuth UI, advanced admin features.
@@ -113,7 +113,7 @@ TypeScript/React:
 
 **Frontend (Next.js API routes)** — see `frontend/client/src/app/api/`:
 - Invoices: upload, get/update by id, approve, export, retry, pdf, duplicate check/resolve.
-- Vendor rules: list, get/update by id.
+- Data Model: categories, fields, mappings, category-rules (CRUD via backend-api proxy).
 - Settings: get/update.
 - Webhooks: Clerk.
 
@@ -121,7 +121,7 @@ Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` fo
 
 ## Data and Storage
 
-- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, vendor rules, email ingestions. Migrations in `backend/db/migrations/`; apply in order (see `backend/db/README.md`).
+- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (categories, fields, mappings, normalization settings), email ingestions. Migrations in `backend/db/migrations/`; apply in order (see `backend/db/README.md`).
 - **GCS** for stored PDFs (upload and email intake).
 - Do not change persistence layer without explicit request; align with existing code.
 

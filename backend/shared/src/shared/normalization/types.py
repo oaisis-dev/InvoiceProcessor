@@ -93,6 +93,8 @@ class CategoryResult:
     category_code: str | None = None
     rule_id: str | None = None
     source: str = "org"  # "org" or "system_fallback"
+    default_account: int | None = None
+    default_sub_account: int | None = None
 
 
 @dataclass

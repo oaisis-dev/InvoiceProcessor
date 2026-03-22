@@ -34,9 +34,9 @@ class OrgNormalizationSettingsService:
         return self._repo.list_org_defaults(org_id)
 
     def list_vendor_overrides(
-        self, org_id: str, vendor_rule_id: str
+        self, org_id: str, vendor_name_pattern: str
     ) -> list[OrgNormalizationSetting]:
-        return self._repo.list_vendor_overrides(org_id, vendor_rule_id)
+        return self._repo.list_vendor_overrides(org_id, vendor_name_pattern)
 
     def list_all(self, org_id: str) -> list[OrgNormalizationSetting]:
         return self._repo.list_all(org_id)

@@ -29,8 +29,8 @@ class SettingsResolver:
 
         Tier 0: NormalizationDefaults (code)
         Tier 1: system_settings (from system_normalization_settings)
-        Tier 2: org_settings (from org_normalization_settings WHERE vendor_rule_id IS NULL)
-        Tier 3: vendor_settings (from org_normalization_settings WHERE vendor_rule_id = X)
+        Tier 2: org_settings (org_normalization_settings WHERE vendor_name_pattern IS NULL)
+        Tier 3: vendor_settings (org_normalization_settings WHERE vendor_name_pattern = X)
 
         Higher tiers override lower. Empty/None values are skipped.
         """

@@ -64,35 +64,3 @@ test("@smoke invoice review actions are available", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("@smoke vendor rules create/edit/delete interactions", async ({ page }) => {
-  await page.goto("/settings/vendor-rules");
-  await expect(
-    page.getByRole("heading", { name: "Vendor Rules", level: 1 })
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Add Rule" }).click();
-  await expect(page.getByRole("button", { name: "Create Rule" })).toBeVisible();
-
-  await page.getByLabel("Vendor Name Pattern").fill("Playwright Vendor");
-  await page.getByLabel("Category").fill("Produce");
-  await page.getByRole("button", { name: "Cancel" }).click();
-
-  const editButton = page.getByRole("button", { name: /^Edit / }).first();
-  if ((await editButton.count()) > 0) {
-    await editButton.click();
-    await expect(page.getByRole("button", { name: "Update Rule" })).toBeVisible();
-    await page.getByRole("button", { name: "Cancel" }).click();
-  }
-
-  const deleteButton = page.getByRole("button", { name: /^Delete / }).first();
-  if ((await deleteButton.count()) > 0) {
-    await deleteButton.click();
-    await expect(
-      page.getByRole("dialog", { name: "Delete Vendor Rule" })
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Delete Vendor Rule" })
-    ).not.toBeVisible();
-  }
-});

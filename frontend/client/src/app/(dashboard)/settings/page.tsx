@@ -9,7 +9,7 @@ import { SectionReveal } from "@/components/ui/section-reveal";
 export default async function GeneralSettingsPage() {
   const role = await getCurrentUserRole();
   if (role !== "admin") {
-    redirect("/settings/vendor-rules");
+    redirect("/settings/data-model");
   }
 
   const { organization, locations } = await getOrgSettingsBundle();

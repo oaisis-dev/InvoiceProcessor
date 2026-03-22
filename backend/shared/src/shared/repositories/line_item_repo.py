@@ -55,15 +55,20 @@ class LineItemRepository:
         excluded_labels: list[str],
         matched_mapping_ids: list[str],
         normalization_status: str = "completed",
+        account: int | None = None,
+        sub_account: int | None = None,
     ) -> None:
         """Update normalization columns on a single line item."""
-        self._db.client.table(TABLE).update({
+        data: dict[str, Any] = {
             "normalized_payload": normalized_payload,
             "unresolved_labels": unresolved_labels,
             "excluded_labels": excluded_labels,
             "matched_mapping_ids": matched_mapping_ids,
             "normalization_status": normalization_status,
-        }).eq("id", line_item_id).execute()
+            "account": account,
+            "sub_account": sub_account,
+        }
+        self._db.client.table(TABLE).update(data).eq("id", line_item_id).execute()
 
     @staticmethod
     def _to_model(row: dict[str, Any]) -> LineItem:

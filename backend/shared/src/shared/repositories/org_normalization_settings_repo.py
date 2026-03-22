@@ -15,25 +15,38 @@ class OrgNormalizationSettingsRepository:
         self._db = db
 
     def list_org_defaults(self, org_id: str) -> list[OrgNormalizationSetting]:
-        """Return Tier 2 settings (vendor_rule_id IS NULL)."""
+        """Return Tier 2 settings (vendor_name_pattern IS NULL)."""
         response = (
             self._db.client.table(TABLE)
             .select("*")
             .eq("org_id", org_id)
-            .is_("vendor_rule_id", "null")
+            .is_("vendor_name_pattern", "null")
             .execute()
         )
         return [self._to_model(r) for r in (response.data or [])]
 
     def list_vendor_overrides(
-        self, org_id: str, vendor_rule_id: str
+        self, org_id: str, vendor_name_pattern: str
     ) -> list[OrgNormalizationSetting]:
-        """Return Tier 3 settings for a specific vendor rule."""
+        """Return Tier 3 settings for a specific vendor name pattern."""
         response = (
             self._db.client.table(TABLE)
             .select("*")
             .eq("org_id", org_id)
-            .eq("vendor_rule_id", vendor_rule_id)
+            .eq("vendor_name_pattern", vendor_name_pattern)
+            .execute()
+        )
+        return [self._to_model(r) for r in (response.data or [])]
+
+    def list_all_vendor_overrides(
+        self, org_id: str
+    ) -> list[OrgNormalizationSetting]:
+        """Return all Tier 3 settings (vendor_name_pattern IS NOT NULL)."""
+        response = (
+            self._db.client.table(TABLE)
+            .select("*")
+            .eq("org_id", org_id)
+            .not_.is_("vendor_name_pattern", "null")
             .execute()
         )
         return [self._to_model(r) for r in (response.data or [])]
@@ -65,7 +78,7 @@ class OrgNormalizationSettingsRepository:
     def upsert(self, data: dict[str, Any]) -> OrgNormalizationSetting:
         response = (
             self._db.client.table(TABLE)
-            .upsert(data, on_conflict="org_id,setting_key")
+            .upsert(data, on_conflict="org_id,vendor_name_pattern,setting_key")
             .execute()
         )
         return self._to_model(response.data[0])
@@ -98,7 +111,7 @@ class OrgNormalizationSettingsRepository:
             org_id=row["org_id"],
             setting_key=row["setting_key"],
             value=row["value"],
-            vendor_rule_id=row.get("vendor_rule_id"),
+            vendor_name_pattern=row.get("vendor_name_pattern"),
             created_at=row.get("created_at"),
             updated_at=row.get("updated_at"),
         )

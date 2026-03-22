@@ -7,9 +7,6 @@ import {
   exportInvoice,
   updateInvoice,
   updateOrgSettings,
-  createVendorRule,
-  updateVendorRule,
-  deleteVendorRule,
 } from "./api-client";
 
 // ---------------------------------------------------------------------------
@@ -283,76 +280,6 @@ describe("updateOrgSettings", () => {
       body: JSON.stringify({ name: "New Name" }),
     });
     expect(result).toEqual(payload);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// createVendorRule
-// ---------------------------------------------------------------------------
-
-describe("createVendorRule", () => {
-  it("sends POST to /api/settings/vendor-rules", async () => {
-    const newRule = {
-      org_id: "org_001",
-      vendor_name: "New Vendor",
-      is_active: true,
-      field_mappings: {},
-      category_overrides: {},
-      approved_emails: ["new@vendor.com"],
-    };
-    const created = { id: "vr_new", ...newRule, created_at: "now", updated_at: "now" };
-    mockFetch.mockResolvedValue(jsonResponse(created));
-
-    const result = await createVendorRule(newRule);
-
-    expect(mockFetch).toHaveBeenCalledWith("/api/settings/vendor-rules", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newRule),
-    });
-    expect(result).toEqual(created);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// updateVendorRule
-// ---------------------------------------------------------------------------
-
-describe("updateVendorRule", () => {
-  it("sends PUT to /api/settings/vendor-rules/{id}", async () => {
-    const updated = { id: "vr_001", vendor_name: "Updated" };
-    mockFetch.mockResolvedValue(jsonResponse(updated));
-
-    const result = await updateVendorRule("vr_001", { vendor_name: "Updated" });
-
-    expect(mockFetch).toHaveBeenCalledWith("/api/settings/vendor-rules/vr_001", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vendor_name: "Updated" }),
-    });
-    expect(result).toEqual(updated);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// deleteVendorRule
-// ---------------------------------------------------------------------------
-
-describe("deleteVendorRule", () => {
-  it("sends DELETE to /api/settings/vendor-rules/{id}", async () => {
-    mockFetch.mockResolvedValue(jsonResponse(undefined, 204));
-
-    await deleteVendorRule("vr_001");
-
-    expect(mockFetch).toHaveBeenCalledWith("/api/settings/vendor-rules/vr_001", {
-      method: "DELETE",
-    });
-  });
-
-  it("throws ApiError on failure", async () => {
-    mockFetch.mockResolvedValue(errorResponse(404));
-
-    await expect(deleteVendorRule("vr_nonexistent")).rejects.toThrow(ApiError);
   });
 });
 

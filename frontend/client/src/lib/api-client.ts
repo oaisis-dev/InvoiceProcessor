@@ -5,7 +5,6 @@ import type {
   ProcessingStage,
   Location,
   Organization,
-  VendorRule,
   EmailAllowedSender,
   EmailSenderRecommendation,
 } from "@/types/database";
@@ -280,47 +279,6 @@ export async function updateOrgSettings(
     body: JSON.stringify(data),
   });
   return handleResponse<SettingsPayload>(res);
-}
-
-// ---- Vendor rule mutations ------------------------------------------------
-
-/**
- * Create a new vendor rule.
- */
-export async function createVendorRule(
-  data: Omit<VendorRule, "id" | "created_at" | "updated_at">
-): Promise<VendorRule> {
-  const res = await fetch("/api/settings/vendor-rules", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  return handleResponse<VendorRule>(res);
-}
-
-/**
- * Update an existing vendor rule.
- */
-export async function updateVendorRule(
-  id: string,
-  data: Partial<VendorRule>
-): Promise<VendorRule> {
-  const res = await fetch(`/api/settings/vendor-rules/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  return handleResponse<VendorRule>(res);
-}
-
-/**
- * Delete a vendor rule.
- */
-export async function deleteVendorRule(id: string): Promise<void> {
-  const res = await fetch(`/api/settings/vendor-rules/${id}`, {
-    method: "DELETE",
-  });
-  await handleResponse<void>(res);
 }
 
 // ---- Email account mutations ------------------------------------------------

@@ -34,7 +34,6 @@ from shared.repositories.system_normalization_settings_repo import (
     SystemNormalizationSettingsRepository,
 )
 from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
-from shared.repositories.vendor_rule_repo import VendorRuleRepository
 
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
@@ -52,7 +51,6 @@ from src.pipeline.steps.rotate_pdf import RotatePdfStep
 from src.pipeline.steps.validate import ValidateStep
 from src.pipeline.steps.verify_document import VerifyDocumentStep
 from src.utils.logging import get_logger, setup_logging
-from src.vendors.account_mapping import AccountMapper
 
 logger = get_logger(__name__)
 
@@ -80,7 +78,6 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     invoice_repo = InvoiceRepository(db)
     line_item_repo = LineItemRepository(db)
     job_repo = ProcessingJobRepository(db)
-    vendor_rule_repo = VendorRuleRepository(db)
     field_repo = OrgCanonicalFieldRepository(db)
     mapping_repo = OrgTermMappingRepository(db)
     category_repo = OrgCategoryRepository(db)
@@ -119,8 +116,6 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
     )
-    account_mapper = AccountMapper(vendor_rule_repo)
-
     # Pipeline steps
     steps = [
         RotatePdfStep(storage, invoice_repo),
@@ -130,7 +125,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         DuplicateCheckStep(invoice_repo),
         ValidateStep(invoice_repo, line_item_repo),
         RepairPricingStep(extractor, invoice_repo, line_item_repo),
-        ClassifyStep(classifier, line_item_repo, account_mapper),
+        ClassifyStep(classifier, line_item_repo),
         NormalizeStep(
             invoice_repo, line_item_repo,
             field_repo, mapping_repo, category_repo, rule_repo,

@@ -39,7 +39,7 @@ def _make_deps(
     line_items: list[LineItem] | None = None,
     classification: dict[str, str] | None = None,
     has_classified: bool = False,
-) -> tuple[AsyncMock, MagicMock, MagicMock]:
+) -> tuple[AsyncMock, MagicMock]:
     classifier = AsyncMock()
     classifier.classify_items.return_value = classification or {"SKU-100": "COS-SEAFOOD"}
 
@@ -50,31 +50,28 @@ def _make_deps(
     )
     line_item_repo.has_classified_items.return_value = has_classified
 
-    account_mapper = MagicMock()
-    account_mapper.apply_mapping.side_effect = lambda items, org, vendor: items
-
-    return classifier, line_item_repo, account_mapper
+    return classifier, line_item_repo
 
 
 class TestClassifyStep:
     @pytest.mark.asyncio
     async def test_should_run_true_when_not_classified(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps()
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        classifier, line_item_repo = _make_deps()
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
         assert await step.should_run(invoice) is True
 
     @pytest.mark.asyncio
     async def test_should_run_false_when_already_classified(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps(has_classified=True)
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        classifier, line_item_repo = _make_deps(has_classified=True)
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
         assert await step.should_run(invoice) is False
 
     @pytest.mark.asyncio
     async def test_classifies_and_persists(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps()
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        classifier, line_item_repo = _make_deps()
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
 
         await step.execute(invoice)
@@ -87,8 +84,8 @@ class TestClassifyStep:
 
     @pytest.mark.asyncio
     async def test_no_items_skips_classification(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps(line_items=[])
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        classifier, line_item_repo = _make_deps(line_items=[])
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
 
         result = await step.execute(invoice)
@@ -98,37 +95,14 @@ class TestClassifyStep:
         assert result is invoice
 
     @pytest.mark.asyncio
-    async def test_applies_account_mapping_when_vendor_present(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps()
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
-        invoice = _make_invoice(vendor_name="Acme Corp")
-
-        await step.execute(invoice)
-
-        account_mapper.apply_mapping.assert_called_once()
-        call_args = account_mapper.apply_mapping.call_args
-        assert call_args[0][1] == "org-001"
-        assert call_args[0][2] == "Acme Corp"
-
-    @pytest.mark.asyncio
-    async def test_skips_mapping_when_no_vendor(self) -> None:
-        classifier, line_item_repo, account_mapper = _make_deps()
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
-        invoice = _make_invoice(vendor_name=None)
-
-        await step.execute(invoice)
-
-        account_mapper.apply_mapping.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_uses_fallback_item_code(self) -> None:
         """Items without item_code use ITEM-{sort_order} as fallback."""
         item = _make_line_item(item_code=None, sort_order=3)
         classification = {"ITEM-3": "COS-MEAT"}
-        classifier, line_item_repo, account_mapper = _make_deps(
+        classifier, line_item_repo = _make_deps(
             line_items=[item], classification=classification,
         )
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
 
         await step.execute(invoice)
@@ -143,8 +117,8 @@ class TestClassifyStep:
     async def test_preserves_tax_amount(self) -> None:
         """tax_amount must survive the classify step's bulk_upsert."""
         item = _make_line_item(tax_amount=6.73)
-        classifier, line_item_repo, account_mapper = _make_deps(line_items=[item])
-        step = ClassifyStep(classifier, line_item_repo, account_mapper)
+        classifier, line_item_repo = _make_deps(line_items=[item])
+        step = ClassifyStep(classifier, line_item_repo)
         invoice = _make_invoice()
 
         await step.execute(invoice)

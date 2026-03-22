@@ -18,7 +18,7 @@ def _svc(request: Request):
 class CreateSettingBody(BaseModel):
     setting_key: str
     value: str
-    vendor_rule_id: str | None = None
+    vendor_name_pattern: str | None = None
 
 
 class UpdateSettingBody(BaseModel):
@@ -28,12 +28,12 @@ class UpdateSettingBody(BaseModel):
 @router.get("")
 async def list_settings(
     request: Request,
-    vendor_rule_id: str | None = Query(None),
+    vendor_name_pattern: str | None = Query(None),
     auth: OrgAuthContext = Depends(require_org_auth),
 ):
     svc = _svc(request)
-    if vendor_rule_id:
-        settings = svc.list_vendor_overrides(auth.org_id, vendor_rule_id)
+    if vendor_name_pattern:
+        settings = svc.list_vendor_overrides(auth.org_id, vendor_name_pattern)
     else:
         settings = svc.list_all(auth.org_id)
     return [to_dict(s) for s in settings]

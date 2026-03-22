@@ -10,7 +10,6 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/history": { title: "History", subtitle: "View processing history and logs" },
   "/notifications": { title: "Notifications", subtitle: "View all notifications" },
   "/settings": { title: "Settings", subtitle: "Configure your preferences" },
-  "/settings/vendor-rules": { title: "Vendor Rules", subtitle: "Configure vendor-specific extraction rules" },
   "/settings/notifications": { title: "Notifications", subtitle: "Manage notification preferences" },
   "/settings/security": { title: "Security", subtitle: "Security and access settings" },
 };
