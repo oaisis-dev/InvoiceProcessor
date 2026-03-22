@@ -89,6 +89,8 @@ export interface UserNotification {
   title: string;
   body: string | null;
   cta_url: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
   is_unread: boolean;
   read_at: string | null;
   dismissed_at: string | null;

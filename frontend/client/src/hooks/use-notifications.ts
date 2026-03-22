@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSupabase } from "@/hooks/use-supabase";
 import { getNotifications } from "@/lib/api-client";
+import { getNotificationHref } from "@/lib/notification-routes";
 import type { UserNotification, NotificationCategory } from "@/types/notifications";
 import { toast } from "sonner";
 
@@ -68,24 +69,12 @@ export function useNotifications(options?: {
 
           // Critical severity toast
           if (notification.severity === "critical" && notification.is_unread) {
-            let safeCtaAction: { label: string; onClick: () => void } | undefined;
-            if (notification.cta_url) {
-              try {
-                const url = new URL(notification.cta_url, window.location.origin);
-                if (url.origin === window.location.origin) {
-                  const href = url.href;
-                  safeCtaAction = {
-                    label: "View",
-                    onClick: () => { window.location.href = href; },
-                  };
-                }
-              } catch {
-                // Invalid URL — skip action
-              }
-            }
+            const href = getNotificationHref(notification);
             toast.error(notification.title, {
               description: notification.body ?? undefined,
-              action: safeCtaAction,
+              action: href
+                ? { label: "View", onClick: () => { window.location.href = href; } }
+                : undefined,
             });
           }
         }

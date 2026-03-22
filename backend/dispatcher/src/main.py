@@ -262,12 +262,14 @@ async def _dispatch_event(app: FastAPI, event_id: str) -> None:
             if admins:
                 _insert_admin_notifications(
                     admin_notif_repo, event_id, admins,
-                    event_type, category, severity, payload, resource_id,
+                    event_type, category, severity, payload,
+                    event.get("resource_type"), resource_id,
                 )
                 inapp_count = len(admins)
                 sent, errors = await _send_admin_emails_tracked(
                     email_sender, delivery_repo, admin_notif_repo, admins,
-                    event_id, event_type, payload, resource_id, app_url,
+                    event_id, event_type, category, payload,
+                    event.get("resource_type"), resource_id, app_url,
                 )
                 email_count = sent
                 email_errors = errors
@@ -282,7 +284,8 @@ async def _dispatch_event(app: FastAPI, event_id: str) -> None:
                 if inapp_recipients:
                     _insert_user_notifications(
                         user_notif_repo, event_id, org_id, inapp_recipients,
-                        event_type, category, severity, payload, resource_id,
+                        event_type, category, severity, payload,
+                        event.get("resource_type"), resource_id,
                     )
                     inapp_count = len(inapp_recipients)
 
@@ -294,7 +297,8 @@ async def _dispatch_event(app: FastAPI, event_id: str) -> None:
                     sent, errors = await _send_user_emails_tracked(
                         email_sender, delivery_repo, user_notif_repo,
                         email_recipients, event_id,
-                        event_type, payload, resource_id, app_url,
+                        event_type, category, payload,
+                        event.get("resource_type"), resource_id, app_url,
                     )
                     email_count = sent
                     email_errors = errors
@@ -330,10 +334,11 @@ def _insert_user_notifications(
     category: str,
     severity: str,
     payload: dict[str, Any],
+    resource_type: str | None,
     resource_id: str | None,
 ) -> None:
     """Render and batch-insert user notifications."""
-    rendered = render_inapp(event_type, payload, resource_id)
+    rendered = render_inapp(event_type, payload, resource_type, resource_id, category)
     rows = [
         {
             "activity_event_id": event_id,
@@ -345,6 +350,8 @@ def _insert_user_notifications(
             "title": rendered.title,
             "body": rendered.body,
             "cta_url": rendered.cta_url,
+            "resource_type": resource_type,
+            "resource_id": resource_id,
         }
         for r in recipients
     ]
@@ -360,10 +367,11 @@ def _insert_admin_notifications(
     category: str,
     severity: str,
     payload: dict[str, Any],
+    resource_type: str | None,
     resource_id: str | None,
 ) -> None:
     """Render and batch-insert admin notifications."""
-    rendered = render_inapp(event_type, payload, resource_id)
+    rendered = render_inapp(event_type, payload, resource_type, resource_id, category)
     rows = [
         {
             "activity_event_id": event_id,
@@ -387,12 +395,16 @@ async def _send_user_emails_tracked(
     recipients: list[RecipientInfo],
     event_id: str,
     event_type: str,
+    category: str,
     payload: dict[str, Any],
+    resource_type: str | None,
     resource_id: str | None,
     app_url: str,
 ) -> tuple[int, int]:
     """Send emails to org users with delivery tracking. Returns (sent, errors)."""
-    rendered = render_email(event_type, payload, resource_id, app_url=app_url)
+    rendered = render_email(
+        event_type, payload, resource_type, resource_id, category, app_url=app_url,
+    )
     sent = 0
     errors = 0
 
@@ -440,12 +452,16 @@ async def _send_admin_emails_tracked(
     admins: list[AdminRecipientInfo],
     event_id: str,
     event_type: str,
+    category: str,
     payload: dict[str, Any],
+    resource_type: str | None,
     resource_id: str | None,
     app_url: str,
 ) -> tuple[int, int]:
     """Send emails to platform admins with delivery tracking. Returns (sent, errors)."""
-    rendered = render_email(event_type, payload, resource_id, app_url=app_url)
+    rendered = render_email(
+        event_type, payload, resource_type, resource_id, category, app_url=app_url,
+    )
     sent = 0
     errors = 0
 
