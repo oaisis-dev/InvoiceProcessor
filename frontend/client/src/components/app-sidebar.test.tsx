@@ -20,10 +20,19 @@ vi.mock("@/components/subscription/subscription-provider", () => ({
   })),
 }));
 
+// Mock unread count provider
+vi.mock("@/components/unread-count-provider", () => ({
+  useUnreadCountContext: vi.fn(() => ({
+    count: 0,
+    refresh: vi.fn(),
+  })),
+}));
+
 import { AppSidebar } from "./app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "next/navigation";
 import { useSubscription } from "@/components/subscription/subscription-provider";
+import { useUnreadCountContext } from "@/components/unread-count-provider";
 
 function renderSidebar(pathname = "/") {
   vi.mocked(usePathname).mockReturnValue(pathname);
@@ -51,8 +60,8 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Invoices")).toBeInTheDocument();
     expect(screen.getByText("Upload")).toBeInTheDocument();
     expect(screen.getByText("Email Inbox")).toBeInTheDocument();
-    expect(screen.getByText("Excel Connections")).toBeInTheDocument();
     expect(screen.getByText("History")).toBeInTheDocument();
+    expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Settings")).toBeInTheDocument();
   });
 
@@ -77,14 +86,8 @@ describe("AppSidebar", () => {
     expect(invoicesButton).toHaveAttribute("data-active", "true");
   });
 
-  it("marks disabled items with aria-disabled", () => {
+  it("does not mark enabled items with aria-disabled", () => {
     renderSidebar();
-    // Only Excel Connections is disabled in the current nav config
-    const excelButton = screen.getByText("Excel Connections").closest(
-      "[data-sidebar='menu-button']"
-    );
-    expect(excelButton).toHaveAttribute("aria-disabled", "true");
-
     // Email Inbox is NOT disabled
     const emailInboxButton = screen.getByText("Email Inbox").closest(
       "[data-sidebar='menu-button']"
@@ -99,6 +102,9 @@ describe("AppSidebar", () => {
 
     const invoicesLink = screen.getByText("Invoices").closest("a");
     expect(invoicesLink).toHaveAttribute("href", "/invoices");
+
+    const notificationsLink = screen.getByText("Notifications").closest("a");
+    expect(notificationsLink).toHaveAttribute("href", "/notifications");
   });
 
   it("has correct sidebar landmark role", () => {
@@ -106,6 +112,33 @@ describe("AppSidebar", () => {
     // The sidebar inner element should exist
     const sidebar = document.querySelector("[data-sidebar='sidebar']");
     expect(sidebar).toBeInTheDocument();
+  });
+
+  it("shows unread badge when notification count > 0", () => {
+    vi.mocked(useUnreadCountContext).mockReturnValue({
+      count: 5,
+      refresh: vi.fn(),
+    });
+    renderSidebar();
+    expect(screen.getByText("5")).toBeInTheDocument();
+  });
+
+  it("shows 99+ when notification count exceeds 99", () => {
+    vi.mocked(useUnreadCountContext).mockReturnValue({
+      count: 150,
+      refresh: vi.fn(),
+    });
+    renderSidebar();
+    expect(screen.getByText("99+")).toBeInTheDocument();
+  });
+
+  it("does not show unread badge when count is 0", () => {
+    vi.mocked(useUnreadCountContext).mockReturnValue({
+      count: 0,
+      refresh: vi.fn(),
+    });
+    renderSidebar();
+    expect(screen.queryByText("99+")).not.toBeInTheDocument();
   });
 
   it("does not render plan card while loading", () => {

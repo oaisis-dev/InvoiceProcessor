@@ -6,11 +6,11 @@ import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { motionTransitions } from "@/components/ui/motion-primitives";
 import { NotificationSheet } from "@/components/notification-sheet";
-import { useUnreadCount } from "@/hooks/use-unread-count";
+import { useUnreadCountContext } from "@/components/unread-count-provider";
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const { count } = useUnreadCount();
+  const { count } = useUnreadCountContext();
 
   return (
     <>

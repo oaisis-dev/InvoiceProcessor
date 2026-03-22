@@ -7,6 +7,7 @@ import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
+import { UnreadCountProvider } from "@/components/unread-count-provider";
 
 export default async function DashboardLayout({
   children,
@@ -49,18 +50,20 @@ export default async function DashboardLayout({
   return (
     <SubscriptionProvider>
       <SidebarProvider>
-        <AppSidebar />
-        <main className="flex min-h-svh flex-1 flex-col overflow-auto">
-          <DashboardHeader />
-          <div
-            id="main-content"
-            tabIndex={-1}
-            className="flex-1 bg-[var(--bg-page)] p-4 focus:outline-none sm:p-6 lg:p-8"
-          >
-            <PageTransition>{children}</PageTransition>
-          </div>
-        </main>
-        <ChatWidget />
+        <UnreadCountProvider>
+          <AppSidebar />
+          <main className="flex min-h-svh flex-1 flex-col overflow-auto">
+            <DashboardHeader />
+            <div
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 bg-[var(--bg-page)] p-4 focus:outline-none sm:p-6 lg:p-8"
+            >
+              <PageTransition>{children}</PageTransition>
+            </div>
+          </main>
+          <ChatWidget />
+        </UnreadCountProvider>
       </SidebarProvider>
     </SubscriptionProvider>
   );

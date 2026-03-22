@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import {
   Sheet,
@@ -8,16 +8,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { NotificationFilters, type NotificationFilter } from "@/components/notification-filters";
 import { NotificationList } from "@/components/notification-list";
 import { useNotifications } from "@/hooks/use-notifications";
-import { useUnreadCount } from "@/hooks/use-unread-count";
+import { useUnreadCountContext } from "@/components/unread-count-provider";
 import {
   markNotificationsRead,
   markAllNotificationsRead,
   dismissNotifications,
 } from "@/lib/api-client";
-import type { NotificationCategory } from "@/types/notifications";
 
 interface NotificationSheetProps {
   open: boolean;
@@ -25,25 +23,8 @@ interface NotificationSheetProps {
 }
 
 export function NotificationSheet({ open, onOpenChange }: NotificationSheetProps) {
-  const [filter, setFilter] = useState<NotificationFilter>("all");
-
-  const category: NotificationCategory | undefined =
-    filter !== "all" && filter !== "unread" && filter !== "critical"
-      ? (filter as NotificationCategory)
-      : undefined;
-  const unreadOnly = filter === "unread";
-
-  const { notifications: rawNotifications, isLoading, refetch } = useNotifications({
-    category,
-    unreadOnly,
-    limit: 20,
-  });
-
-  // Client-side severity filter for "critical"
-  const notifications = filter === "critical"
-    ? rawNotifications.filter((n) => n.severity === "critical")
-    : rawNotifications;
-  const { refresh: refreshCount } = useUnreadCount();
+  const { notifications, isLoading, refetch } = useNotifications({ limit: 20 });
+  const { refresh: refreshCount } = useUnreadCountContext();
 
   const handleMarkRead = useCallback(
     async (id: string) => {
@@ -94,9 +75,6 @@ export function NotificationSheet({ open, onOpenChange }: NotificationSheetProps
             >
               Mark all read
             </button>
-          </div>
-          <div className="mt-2">
-            <NotificationFilters value={filter} onChange={setFilter} />
           </div>
         </SheetHeader>
 
