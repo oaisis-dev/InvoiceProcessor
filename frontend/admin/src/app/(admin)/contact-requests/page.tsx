@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
 import { UpdateStatusButton } from "./contact-actions";
+import { NotificationEmailSetting } from "./notification-settings";
 
 const statusVariant: Record<string, "default" | "secondary" | "outline"> = {
   pending: "outline",
@@ -24,6 +25,8 @@ export default async function ContactRequestsPage() {
 
   const requests = await getContactRequests();
 
+  const colCount = canManage ? 8 : 7;
+
   return (
     <div className="space-y-6">
       <div>
@@ -35,13 +38,17 @@ export default async function ContactRequestsPage() {
         </p>
       </div>
 
+      {canManage && <NotificationEmailSetting />}
+
       <div className="rounded-[var(--radius-lg)] border border-[var(--border-glass)] bg-[var(--bg-card)] shadow-[var(--shadow-card)] backdrop-blur-md">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-[var(--border-table)] hover:bg-transparent">
               <TableHead>Name</TableHead>
+              <TableHead>Business</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Message</TableHead>
+              <TableHead>Demo</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Date</TableHead>
               {canManage && (
@@ -53,7 +60,7 @@ export default async function ContactRequestsPage() {
             {requests.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={canManage ? 6 : 5}
+                  colSpan={colCount}
                   className="h-24 text-center text-[var(--text-secondary)]"
                 >
                   No contact requests yet.
@@ -66,9 +73,21 @@ export default async function ContactRequestsPage() {
                   className="border-b border-[var(--border-table)]/50"
                 >
                   <TableCell className="font-medium">{req.name}</TableCell>
+                  <TableCell className="text-sm">
+                    {req.business_name ?? "--"}
+                  </TableCell>
                   <TableCell>{req.email}</TableCell>
                   <TableCell className="max-w-[300px] truncate text-sm text-[var(--text-secondary)]">
                     {req.message ?? "--"}
+                  </TableCell>
+                  <TableCell>
+                    {req.demo_requested ? (
+                      <Badge variant="default">Yes</Badge>
+                    ) : (
+                      <span className="text-sm text-[var(--text-secondary)]">
+                        No
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={statusVariant[req.status] ?? "outline"}>

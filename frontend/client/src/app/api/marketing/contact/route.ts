@@ -36,67 +36,29 @@ export async function POST(request: Request) {
       demoRequested?: boolean;
     };
 
-    // Validate required fields
-    const trimmedName = (name ?? "").trim();
-    const trimmedBiz = (businessName ?? "").trim();
-    const trimmedEmail = (email ?? "").trim().toLowerCase();
-
-    if (!trimmedName || !trimmedBiz || !trimmedEmail) {
-      return NextResponse.json(
-        { error: "Name, business name, and email are required." },
-        { status: 400, headers }
-      );
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      return NextResponse.json(
-        { error: "Please enter a valid email address." },
-        { status: 400, headers }
-      );
-    }
-
-    // Limit message length to prevent abuse
-    const trimmedMessage = (message ?? "").trim().slice(0, 5000);
-
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      console.error("RESEND_API_KEY is not configured");
-      return NextResponse.json(
-        { error: "Email service not configured." },
-        { status: 500, headers }
-      );
-    }
-
-    // Dynamic import to avoid errors when resend is not installed
-    const { Resend } = await import("resend");
-    const resend = new Resend(apiKey);
-
-    const textBody = [
-      `Name: ${trimmedName}`,
-      `Business: ${trimmedBiz}`,
-      `Email: ${trimmedEmail}`,
-      trimmedMessage ? `Message: ${trimmedMessage}` : "",
-      `Demo requested: ${demoRequested ? "Yes" : "No"}`,
-      `Submitted: ${new Date().toISOString()}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const result = await resend.emails.send({
-      from: "Invoice Intelligence <noreply@openoaisis.com>",
-      to: "agent@openoaisis.com",
-      cc: "chris@openoaisis.com",
-      replyTo: trimmedEmail,
-      subject: demoRequested
-        ? `Demo Request from ${trimmedName} at ${trimmedBiz}`
-        : `Contact from ${trimmedName} at ${trimmedBiz}`,
-      text: textBody,
+    // Proxy to backend API (handles persistence + email)
+    const backendUrl = process.env.BACKEND_API_URL ?? "http://localhost:8001";
+    const res = await fetch(`${backendUrl}/api/public/contact`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: name ?? "",
+        business_name: businessName ?? "",
+        email: email ?? "",
+        message: message ?? "",
+        demo_requested: demoRequested ?? false,
+      }),
     });
 
-    return NextResponse.json(
-      { ok: true, id: result.data?.id ?? null },
-      { headers }
-    );
+    const data = await res.json();
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: data.detail ?? "Failed to submit." },
+        { status: res.status, headers }
+      );
+    }
+
+    return NextResponse.json({ ok: true, id: data.id ?? null }, { headers });
   } catch (err) {
     console.error("Contact form error:", err);
     return NextResponse.json(

@@ -238,6 +238,8 @@ export type ContactRequest = {
   name: string;
   email: string;
   message: string | null;
+  business_name: string | null;
+  demo_requested: boolean;
   status: "pending" | "contacted" | "resolved";
   created_at: string;
 };
