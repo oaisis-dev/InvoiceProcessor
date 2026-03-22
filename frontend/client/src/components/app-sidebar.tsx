@@ -8,6 +8,7 @@ import {
   Upload,
   Mail,
   Clock,
+  Bell,
   Settings,
   PanelLeftClose,
   Sparkles,
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui/tooltip";
 import { BetaBadge } from "@/components/beta-badge";
 import { useSubscription } from "@/components/subscription/subscription-provider";
+import { useUnreadCountContext } from "@/components/unread-count-provider";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -47,6 +49,7 @@ const navItems: NavItem[] = [
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
   { title: "History", href: "/history", icon: Clock },
+  { title: "Notifications", href: "/notifications", icon: Bell },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -115,7 +118,8 @@ function SidebarPlanCard() {
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, open: sidebarOpen } = useSidebar();
+  const { count: unreadCount } = useUnreadCountContext();
 
   return (
     <Sidebar className="border-r border-border-glass">
@@ -138,6 +142,8 @@ export function AppSidebar() {
               {navItems.map((item) => {
                 const active = isActiveRoute(pathname, item.href);
                 const Icon = item.icon;
+                const isNotifications = item.title === "Notifications";
+                const showBadge = isNotifications && unreadCount > 0;
 
                 if (item.disabled) {
                   return (
@@ -178,10 +184,31 @@ export function AppSidebar() {
                       }
                     >
                       <Link href={item.href}>
-                        <Icon className="h-5 w-5 shrink-0" />
+                        <span className="relative shrink-0">
+                          <Icon className="h-5 w-5" />
+                          {showBadge && !sidebarOpen && (
+                            <span
+                              aria-hidden="true"
+                              className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ${
+                                active
+                                  ? "bg-white ring-[var(--primary)]"
+                                  : "bg-[var(--primary)] ring-white"
+                              }`}
+                            />
+                          )}
+                        </span>
                         <span className="text-[14px] font-medium leading-[20px] tracking-[var(--tracking-normal)]">
                           {item.title}
                         </span>
+                        {showBadge && sidebarOpen && (
+                          <span className={`ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium leading-none ${
+                            active
+                              ? "bg-white text-[var(--primary)]"
+                              : "bg-[var(--primary)] text-white"
+                          }`}>
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                          </span>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
