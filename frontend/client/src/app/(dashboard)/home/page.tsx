@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   AlertTriangle,
+  Bell,
   FileText,
   ClipboardCheck,
   Loader2,
@@ -241,9 +242,9 @@ function QuickActionsCard({ emailCount }: { emailCount: number }) {
             </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href="/history">
-              <ClipboardCheck className="mr-2 size-4" aria-hidden="true" />
-              Processing History
+            <Link href="/notifications">
+              <Bell className="mr-2 size-4" aria-hidden="true" />
+              Notifications
             </Link>
           </Button>
         </div>

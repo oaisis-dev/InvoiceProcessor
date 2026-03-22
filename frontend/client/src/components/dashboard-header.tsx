@@ -7,7 +7,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/": { title: "Dashboard", subtitle: "Welcome back! Here's your overview" },
   "/invoices": { title: "Invoices", subtitle: "View and manage all invoices" },
   "/upload": { title: "Upload", subtitle: "Upload new invoices for processing" },
-  "/history": { title: "History", subtitle: "View processing history and logs" },
+
   "/notifications": { title: "Notifications", subtitle: "View all notifications" },
   "/settings": { title: "Settings", subtitle: "Configure your preferences" },
   "/settings/notifications": { title: "Notifications", subtitle: "Manage notification preferences" },

@@ -7,7 +7,6 @@ import {
   FileText,
   Upload,
   Mail,
-  Clock,
   Bell,
   Settings,
   PanelLeftClose,
@@ -49,7 +48,6 @@ const navItems: NavItem[] = [
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
-  { title: "History", href: "/history", icon: Clock },
   { title: "Notifications", href: "/notifications", icon: Bell },
   { title: "Settings", href: "/settings", icon: Settings },
 ];

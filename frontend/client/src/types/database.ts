@@ -327,9 +327,6 @@ export type InvoiceWithLineItems = Invoice & {
   duplicate_group?: DuplicateGroupMember[];
 };
 
-export type ProcessingJobWithInvoice = ProcessingJob & {
-  invoice: Pick<Invoice, "vendor_name" | "invoice_number" | "source">;
-};
 
 export type AuditActorSummary = {
   id: string;
@@ -384,14 +381,6 @@ export type InvoiceFilters = {
   perPage?: number;
 };
 
-export type ProcessingHistoryFilters = {
-  status?: ProcessingJobStatus;
-  invoiceId?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  page?: number;
-  perPage?: number;
-};
 
 export type EmailIngestionFilters = {
   status?: EmailIngestionStatus;
