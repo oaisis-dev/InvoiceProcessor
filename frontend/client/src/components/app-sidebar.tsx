@@ -24,7 +24,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 import {
@@ -231,7 +230,6 @@ export function AppSidebar() {
           <span>Collapse</span>
         </button>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }
