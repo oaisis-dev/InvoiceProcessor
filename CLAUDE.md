@@ -22,7 +22,7 @@ Reference: `docs/PRD.md`.
 - **Dispatcher** (`backend/dispatcher/`): Notification dispatch service — renders and delivers in-app + email notifications for activity events.
 - **MCP Server** (`backend/mcp-server/`): MCP server for AI tool integration.
 - **Shared** (`backend/shared/`): Shared Python library (normalization, repositories, notifications, mailer).
-- **Frontend Client** (`frontend/client/`): Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, processing history. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
+- **Frontend Client** (`frontend/client/`): Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
 - **Frontend Admin** (`frontend/admin/`): Admin dashboard for platform management.
 
 Key invoice processor files:
@@ -50,7 +50,7 @@ Database:
 ## MVP Scope (v1)
 
 In scope:
-- Dashboard, All Invoices, Upload Modal, Processing History, General Settings, Data Model (categories, fields, mappings), Auth (Clerk/WorkOS).
+- Dashboard, All Invoices, Upload Modal, Notifications, General Settings, Data Model (categories, fields, mappings), Auth (Clerk/WorkOS).
 
 Deferred:
 - Email Inbox UI, R365/InfoSync OAuth UI, advanced admin features.

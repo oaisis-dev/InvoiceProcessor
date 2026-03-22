@@ -60,7 +60,6 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Invoices")).toBeInTheDocument();
     expect(screen.getByText("Upload")).toBeInTheDocument();
     expect(screen.getByText("Email Inbox")).toBeInTheDocument();
-    expect(screen.getByText("History")).toBeInTheDocument();
     expect(screen.getByText("Notifications")).toBeInTheDocument();
     expect(screen.getByText("Settings")).toBeInTheDocument();
   });

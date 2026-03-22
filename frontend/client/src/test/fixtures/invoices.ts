@@ -4,7 +4,6 @@ import type {
   InvoiceWithLineItems,
   DashboardStats,
   ProcessingJob,
-  ProcessingJobWithInvoice,
   Organization,
 } from "@/types/database";
 
@@ -277,30 +276,5 @@ export const mockProcessingJob: ProcessingJob = {
   created_at: "2025-06-15T14:30:30Z",
 };
 
-export const mockProcessingJobWithInvoice: ProcessingJobWithInvoice = {
-  ...mockProcessingJob,
-  invoice: {
-    vendor_name: "Sysco Foods",
-    invoice_number: "INV-2025-0042",
-    source: "web_upload",
-  },
-};
 
-export const mockFailedProcessingJob: ProcessingJobWithInvoice = {
-  id: "job_002",
-  invoice_id: "inv_003",
-  attempt: 1,
-  status: "failed",
-  stage: "extraction",
-  started_at: "2025-06-16T08:00:30Z",
-  completed_at: "2025-06-16T08:01:00Z",
-  error_message: "OCR confidence below threshold",
-  metadata: {},
-  created_at: "2025-06-16T08:00:30Z",
-  invoice: {
-    vendor_name: null,
-    invoice_number: null,
-    source: "web_upload",
-  },
-};
 
