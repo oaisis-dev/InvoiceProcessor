@@ -35,7 +35,6 @@ EXPECTED_TOOLS = {
         "advisory_lock",
         "advisory_unlock",
     ],
-    "src.tools.vendor_tools": ["get_vendor_rules"],
     "src.tools.learning_tools": [
         "save_learning",
         "get_org_learnings",
@@ -76,6 +75,6 @@ class TestToolRegistration:
             assert callable(fn), f"{module_path}.{name} is not callable"
 
     def test_total_tool_count(self):
-        """Exactly 36 tools are registered."""
+        """Exactly 35 tools are registered."""
         total = sum(len(v) for v in EXPECTED_TOOLS.values())
-        assert total == 36, f"Expected 36 tools, got {total}"
+        assert total == 35, f"Expected 35 tools, got {total}"
