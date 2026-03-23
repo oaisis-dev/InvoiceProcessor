@@ -93,3 +93,10 @@ resource "google_service_account_iam_member" "deployer_act_as_mcp" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
 }
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_mcp" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.mcp_server.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}

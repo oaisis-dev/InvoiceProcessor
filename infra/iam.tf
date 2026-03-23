@@ -191,3 +191,47 @@ resource "google_service_account_iam_member" "github_wif" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github[0].name}/attribute.repository/${var.github_repo}"
 }
+
+# --- Cross-environment deployer access ---
+# GitHub Actions uses a single set of credentials (prod deployer SA).
+# For staging, the prod deployer also needs actAs on staging SAs.
+
+locals {
+  prod_deployer_member = var.prod_deployer_email != "" ? "serviceAccount:${var.prod_deployer_email}" : ""
+  needs_cross_env      = var.prod_deployer_email != "" && var.github_repo != ""
+}
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_worker" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.worker.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_frontend" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.frontend.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_admin" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.admin.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_dispatcher" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.dispatcher.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}
+
+resource "google_service_account_iam_member" "prod_deployer_act_as_backend_api" {
+  count              = local.needs_cross_env ? 1 : 0
+  service_account_id = google_service_account.backend_api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.prod_deployer_member
+}
