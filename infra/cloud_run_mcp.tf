@@ -86,17 +86,18 @@ resource "google_cloud_run_v2_service_iam_member" "worker_invokes_mcp" {
   member   = "serviceAccount:${google_service_account.worker.email}"
 }
 
-# Allow the GitHub deployer to act as the MCP SA
+# Production: deployer can act as the MCP SA
 resource "google_service_account_iam_member" "deployer_act_as_mcp" {
-  count              = var.github_repo != "" ? 1 : 0
+  count              = local.is_prod_ci ? 1 : 0
   service_account_id = google_service_account.mcp_server.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.github_deployer[0].email}"
 }
 
+# Staging: prod deployer can act as the MCP SA
 resource "google_service_account_iam_member" "prod_deployer_act_as_mcp" {
-  count              = local.needs_cross_env ? 1 : 0
+  count              = local.is_stg_ci ? 1 : 0
   service_account_id = google_service_account.mcp_server.name
   role               = "roles/iam.serviceAccountUser"
-  member             = local.prod_deployer_member
+  member             = "serviceAccount:${var.prod_deployer_email}"
 }
