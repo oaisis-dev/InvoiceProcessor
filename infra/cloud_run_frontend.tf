@@ -50,6 +50,10 @@ resource "google_cloud_run_v2_service" "frontend" {
         name  = "NODE_ENV"
         value = "production"
       }
+      env {
+        name  = "APP_ENV"
+        value = var.environment
+      }
       # Next.js standalone defaults to localhost — must be 0.0.0.0 for Cloud Run
       env {
         name  = "HOSTNAME"

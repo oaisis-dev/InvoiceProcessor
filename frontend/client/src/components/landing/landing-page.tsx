@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import Script from "next/script";
-import { BetaBadge } from "@/components/beta-badge";
+import { EnvironmentBadge } from "@/components/beta-badge";
 import "@/styles/landing.css";
 
 /* Global functions defined in /scripts/landing.js */
@@ -52,7 +52,7 @@ export function LandingPage({ plans: _plans, isAuthenticated = false }: LandingP
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between min-w-0 w-full">
           <a href="#" className="flex items-center gap-3 min-w-0 shrink">
             <img src="/images/ii-lockup-color.svg" alt="Invoice Intelligence" className="h-10 sm:h-12 w-auto max-h-12" />
-            <BetaBadge className="border-[#27653D]/20 bg-white/75 text-[#27653D]" />
+            <EnvironmentBadge className="border-[#27653D]/20 bg-white/75 text-[#27653D]" />
           </a>
           <div className="hidden md:flex items-center gap-8">
             <a href="#features" className="text-sm font-medium text-gray-600 hover:text-brand-700 transition-colors">Features</a>

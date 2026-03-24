@@ -1,10 +1,27 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-interface BetaBadgeProps {
+declare global {
+  interface Window {
+    __APP_ENV__?: string;
+  }
+}
+
+interface EnvironmentBadgeProps {
   className?: string;
 }
 
-export function BetaBadge({ className }: BetaBadgeProps) {
+export function EnvironmentBadge({ className }: EnvironmentBadgeProps) {
+  const [env, setEnv] = useState("");
+
+  useEffect(() => {
+    setEnv(window.__APP_ENV__ || "");
+  }, []);
+
+  if (!env || env === "production") return null;
+
   return (
     <span
       className={cn(
@@ -12,7 +29,10 @@ export function BetaBadge({ className }: BetaBadgeProps) {
         className
       )}
     >
-      Beta
+      {env}
     </span>
   );
 }
+
+/** @deprecated Use EnvironmentBadge instead */
+export const BetaBadge = EnvironmentBadge;
