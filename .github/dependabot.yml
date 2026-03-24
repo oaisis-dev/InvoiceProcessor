@@ -1,0 +1,64 @@
+version: 2
+updates:
+  # Frontend Client (npm)
+  - package-ecosystem: "npm"
+    directory: "/frontend/client"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Frontend Admin (npm)
+  - package-ecosystem: "npm"
+    directory: "/frontend/admin"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Invoice Processor (pip)
+  - package-ecosystem: "pip"
+    directory: "/backend/worker-invoice-processor"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+
+  # Email Intake (pip)
+  - package-ecosystem: "pip"
+    directory: "/backend/worker-email-intake"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+
+  # Backend API (pip)
+  - package-ecosystem: "pip"
+    directory: "/backend/api"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    labels:
+      - "dependencies"
