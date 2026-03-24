@@ -15,7 +15,8 @@ describe("AuthLayout", () => {
       </AuthLayout>
     );
 
-    expect(screen.getByText("Beta")).toBeInTheDocument();
+    // Badge only renders when NEXT_PUBLIC_APP_ENV is set
+    expect(screen.queryByText("staging")).not.toBeInTheDocument();
   });
 
   it("has the page background color", () => {

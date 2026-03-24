@@ -1,6 +1,6 @@
 "use client";
 
-import { BetaBadge } from "@/components/beta-badge";
+import { EnvironmentBadge } from "@/components/beta-badge";
 import { LogoLockup } from "@/components/logo";
 import { useEffect } from "react";
 
@@ -36,7 +36,7 @@ export default function AuthLayout({
         {/* App Logo/Branding */}
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-end">
           <LogoLockup className="h-12 w-auto max-w-full" />
-          <BetaBadge className="sm:mb-1" />
+          <EnvironmentBadge className="sm:mb-1" />
         </div>
 
         {children}
