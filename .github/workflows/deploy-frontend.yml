@@ -134,3 +134,4 @@ jobs:
           flags: "--service-account=invoice-frontend${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
             BACKEND_API_URL=${{ secrets.BACKEND_API_URL }}
+            APP_ENV=${{ env.ENVIRONMENT }}

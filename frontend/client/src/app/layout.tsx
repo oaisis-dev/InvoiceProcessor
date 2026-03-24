@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -72,6 +73,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className={`${inter.variable} min-h-full font-sans antialiased`}>
+        <Script id="app-env" strategy="beforeInteractive">
+          {`window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")}`}
+        </Script>
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
