@@ -46,8 +46,8 @@ variable "supabase_url" {
   sensitive   = true
 }
 
-variable "supabase_service_role_key" {
-  description = "Supabase service role key"
+variable "supabase_secret_key" {
+  description = "Supabase secret key (formerly service_role key)"
   type        = string
   sensitive   = true
 }
@@ -99,8 +99,8 @@ variable "clerk_domain" {
   type        = string
 }
 
-variable "supabase_anon_key" {
-  description = "Supabase anon key (used by frontend server + client)"
+variable "supabase_publishable_key" {
+  description = "Supabase publishable key (formerly anon key)"
   type        = string
 }
 

@@ -29,7 +29,7 @@ max_instances_default  = 3   # staging: 1
 
 # Secrets
 supabase_url              = "https://your-project.supabase.co"
-supabase_service_role_key = "eyJ..."
+supabase_secret_key = "eyJ..."
 gemini_api_key            = "AIza..."
 email_user                = "invoices@example.com"
 email_pass                = "xxxx xxxx xxxx xxxx"
@@ -40,7 +40,7 @@ clerk_secret_key          = "sk_live_..."
 clerk_webhook_secret = "whsec_..."
 clerk_publishable_key     = "pk_live_..."
 clerk_domain              = "clerk.yourdomain.com"
-supabase_anon_key         = "eyJ..."
+supabase_publishable_key         = "eyJ..."
 
 # Email OAuth
 google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"

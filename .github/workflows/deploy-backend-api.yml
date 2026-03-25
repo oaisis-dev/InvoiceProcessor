@@ -131,5 +131,5 @@ jobs:
             CLERK_DOMAIN=clerk.openoaisis.com
             CLERK_AUTHORIZED_PARTIES="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com"
           secrets: |
-            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-service-role-key:latest
+            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
             ADMIN_JWT_SECRET=${{ env.SECRET_PREFIX }}admin-auth-secret:latest
