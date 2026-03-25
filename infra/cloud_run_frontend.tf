@@ -80,10 +80,10 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "CLERK_WEBHOOK_SECRET_PROD"
+        name = "CLERK_WEBHOOK_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-webhook-secret-prod"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-webhook-secret"].secret_id
             version = "latest"
           }
         }
