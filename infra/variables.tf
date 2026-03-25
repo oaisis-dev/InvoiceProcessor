@@ -83,8 +83,8 @@ variable "clerk_secret_key" {
   sensitive   = true
 }
 
-variable "clerk_webhook_secret_prod" {
-  description = "Clerk webhook signing secret (production Clerk instance)"
+variable "clerk_webhook_secret" {
+  description = "Clerk webhook signing secret"
   type        = string
   sensitive   = true
 }

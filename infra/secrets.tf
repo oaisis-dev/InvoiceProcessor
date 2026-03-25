@@ -8,7 +8,7 @@ locals {
     "${local.secret_prefix}email-user"                = var.email_user
     "${local.secret_prefix}email-pass"                = var.email_pass
     "${local.secret_prefix}clerk-secret-key"          = var.clerk_secret_key
-    "${local.secret_prefix}clerk-webhook-secret-prod"  = var.clerk_webhook_secret_prod
+    "${local.secret_prefix}clerk-webhook-secret"  = var.clerk_webhook_secret
     "${local.secret_prefix}supabase-anon-key"         = var.supabase_anon_key
     # Email OAuth
     "${local.secret_prefix}google-oauth-client-id"     = var.google_oauth_client_id
