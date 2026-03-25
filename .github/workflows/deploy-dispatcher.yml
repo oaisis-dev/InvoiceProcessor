@@ -128,4 +128,4 @@ jobs:
             EMAIL_PROVIDER=console
           secrets: |
             SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
-            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-service-role-key:latest
+            SUPABASE_SERVICE_ROLE_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
