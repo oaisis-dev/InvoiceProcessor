@@ -599,7 +599,7 @@ async def _process_account(
 
 def _build_legacy_worker(settings: Settings) -> EmailIntakeWorker:
     """Wire up the legacy IMAP worker through the provider strategy registry."""
-    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+    db = SupabaseClientManager(settings.supabase_url, settings.supabase_secret_key)
     runtime = _get_email_provider_registry().build_legacy_runtime(settings)
     _validate_location_scope(db, runtime.org_id, runtime.location_id)
 
@@ -628,7 +628,7 @@ async def main() -> None:
     setup_logging(settings.log_level)
     logger.info("Email intake worker starting")
 
-    db = SupabaseClientManager(settings.supabase_url, settings.supabase_service_role_key)
+    db = SupabaseClientManager(settings.supabase_url, settings.supabase_secret_key)
     account_repo = EmailAccountRepository(db)
     accounts = account_repo.get_active_accounts()
 

@@ -89,7 +89,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "SUPABASE_SERVICE_ROLE_KEY"
+        name = "SUPABASE_SECRET_KEY"
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-secret-key"].secret_id
@@ -107,7 +107,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+        name = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-publishable-key"].secret_id

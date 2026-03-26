@@ -59,7 +59,7 @@ async def main() -> None:
     pdf_bytes = invoice_file.read_bytes()
 
     # Set up dependencies
-    db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+    db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
     invoice_repo = InvoiceRepository(db)
     line_item_repo = LineItemRepository(db)
     job_repo = ProcessingJobRepository(db)

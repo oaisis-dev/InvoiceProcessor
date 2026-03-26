@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 # Shared DB connection
 db = SupabaseClientManager(
     url=settings.supabase_url,
-    service_role_key=settings.supabase_service_role_key,
+    service_role_key=settings.supabase_secret_key,
 )
 
 # Create MCP server

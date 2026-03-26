@@ -120,7 +120,7 @@ class ServiceContainer:
     def from_env(cls) -> ServiceContainer:
         """Wire everything from environment variables."""
         url = os.environ["SUPABASE_URL"]
-        key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+        key = os.environ["SUPABASE_SECRET_KEY"]
         db = SupabaseClientManager(url, key)
 
         bump = _bump_config_version(db)

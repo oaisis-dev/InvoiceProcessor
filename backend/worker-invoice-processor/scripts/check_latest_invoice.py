@@ -15,7 +15,7 @@ from src.repositories.base import SupabaseClientManager  # noqa: E402
 
 def main():
     s = get_settings()
-    db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+    db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
 
     print("\n" + "="*80)
     print("📧 Latest Email Ingestions (last 5):")

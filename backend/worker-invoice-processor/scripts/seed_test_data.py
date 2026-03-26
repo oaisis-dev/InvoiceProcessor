@@ -8,7 +8,7 @@ from src.config import get_settings  # noqa: E402
 from src.repositories.base import SupabaseClientManager  # noqa: E402
 
 s = get_settings()
-db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 INVOICE_ID = "00000000-0000-0000-0000-000000000010"

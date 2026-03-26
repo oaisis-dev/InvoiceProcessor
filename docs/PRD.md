@@ -947,7 +947,7 @@ function UploadProgress({ invoiceIds }: { invoiceIds: string[] }) {
 ```bash
 # Supabase connection (public, safe for browser)
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
 # FastAPI backend URL
 NEXT_PUBLIC_API_URL=https://your-backend-xxxxx.run.app
@@ -957,7 +957,7 @@ NEXT_PUBLIC_API_URL=https://your-backend-xxxxx.run.app
 ```bash
 # Supabase (server-side, service role key bypasses RLS)
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
+SUPABASE_SECRET_KEY=sb_secret_...
 
 # Database direct connection (for SQLAlchemy if needed)
 DATABASE_URL=postgresql://postgres:password@db.your-project.supabase.co:5432/postgres
