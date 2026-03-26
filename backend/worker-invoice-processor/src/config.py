@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # Supabase
     supabase_url: str
-    supabase_service_role_key: str
+    supabase_secret_key: str
 
     # Google Cloud
     gcp_project_id: str = ""

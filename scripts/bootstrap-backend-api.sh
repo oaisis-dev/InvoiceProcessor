@@ -64,7 +64,7 @@ gcloud run deploy "$SERVICE" \
   --platform managed \
   --allow-unauthenticated \
   --set-env-vars "SUPABASE_URL=https://fxyqdiomwtzrdhcpgeak.supabase.co,CORS_ORIGINS=https://www.invoiceoaisis.com" \
-  --set-secrets "SUPABASE_SERVICE_ROLE_KEY=supabase-secret-key:latest,CLERK_JWT_SECRET=clerk-jwt-secret:latest,ADMIN_JWT_SECRET=admin-auth-secret:latest" \
+  --set-secrets "SUPABASE_SECRET_KEY=supabase-secret-key:latest,CLERK_JWT_SECRET=clerk-jwt-secret:latest,ADMIN_JWT_SECRET=admin-auth-secret:latest" \
   --port 8080 \
   --memory 512Mi \
   --min-instances 0 \

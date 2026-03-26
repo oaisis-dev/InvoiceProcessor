@@ -44,7 +44,7 @@ from src.config import get_settings
 from src.repositories.base import SupabaseClientManager
 
 s = get_settings()
-db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
 
 # Get latest invoices
 print("\n📧 Latest Email Ingestions (last 5):")

@@ -2,12 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-
-declare global {
-  interface Window {
-    __APP_ENV__?: string;
-  }
-}
+import "@/lib/runtime-config"; // Window type declarations
 
 const subscribe = () => () => {};
 function getSnapshot(): string {

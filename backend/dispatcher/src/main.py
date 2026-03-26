@@ -49,7 +49,7 @@ _DELIVERY_RETRY_LIMIT = 50
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Initialize dispatcher dependencies on startup."""
     url = os.environ["SUPABASE_URL"]
-    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    key = os.environ["SUPABASE_SECRET_KEY"]
     db = SupabaseClientManager(url, key)
 
     app.state.db = db

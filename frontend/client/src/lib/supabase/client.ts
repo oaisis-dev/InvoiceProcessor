@@ -3,6 +3,7 @@
 import { useSession } from "@clerk/nextjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useMemo } from "react";
+import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/runtime-config";
 
 /**
  * Creates a Supabase client authenticated with the current Clerk session JWT.
@@ -18,8 +19,8 @@ export function useSupabaseClient(): SupabaseClient {
 
   return useMemo(() => {
     return createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      getSupabaseUrl(),
+      getSupabasePublishableKey(),
       {
         global: {
           fetch: async (url, options = {}) => {

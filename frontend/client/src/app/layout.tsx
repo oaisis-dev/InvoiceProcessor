@@ -73,8 +73,11 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className={`${inter.variable} min-h-full font-sans antialiased`}>
-        <Script id="app-env" strategy="beforeInteractive">
-          {`window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")}`}
+        <Script id="runtime-config" strategy="beforeInteractive">
+          {`window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")};window.__RUNTIME_CONFIG__=${JSON.stringify({
+            SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
+            SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "",
+          })}`}
         </Script>
         <a href="#main-content" className="skip-link">
           Skip to main content

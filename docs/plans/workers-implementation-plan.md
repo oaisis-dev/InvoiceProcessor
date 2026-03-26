@@ -681,7 +681,7 @@ Quality gate: `ruff check src/ && mypy src/ && python -m pytest tests/ -v --tb=s
 - **Pub/Sub retry policy**: Configure exponential backoff (min 10s, max 600s) and dead-letter topic after 5 failed attempts.
 - **Email intake concurrency**: Set Cloud Scheduler to `forbid` concurrent executions — prevents overlap if a run exceeds 5 minutes.
 - **GCS filename sanitization**: Email attachment filenames must be sanitized (strip path separators, limit length) or replaced with UUIDs before use in GCS paths. Original filename stored in `email_attachments.filename`.
-- **Secrets**: Use Google Secret Manager for `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` in production. `.env` for local development only.
+- **Secrets**: Use Google Secret Manager for `SUPABASE_SECRET_KEY` and `GEMINI_API_KEY` in production. `.env` for local development only.
 
 ---
 

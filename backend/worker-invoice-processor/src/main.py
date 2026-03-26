@@ -70,7 +70,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     """Wire up all dependencies and return the configured pipeline."""
     db = SupabaseClientManager(
         settings.supabase_url,
-        settings.supabase_service_role_key,
+        settings.supabase_secret_key,
         timeout=settings.timeout_supabase,
     )
 
