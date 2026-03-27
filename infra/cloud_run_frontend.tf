@@ -106,8 +106,29 @@ resource "google_cloud_run_v2_service" "frontend" {
           }
         }
       }
+      # Non-prefixed duplicate — NEXT_PUBLIC_* gets inlined at build time by
+      # Next.js, so server code can't read the runtime value. This env var
+      # is read by runtime-config.ts for server-side Supabase client creation.
+      env {
+        name = "SUPABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
+            version = "latest"
+          }
+        }
+      }
       env {
         name = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-publishable-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "SUPABASE_PUBLISHABLE_KEY"
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-publishable-key"].secret_id
