@@ -11,6 +11,10 @@ on:
         options:
           - staging
           - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
   push:
     branches: [main]
     paths:
@@ -26,6 +30,7 @@ env:
 jobs:
   test:
     name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -57,6 +62,7 @@ jobs:
   deploy:
     name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,11 +74,18 @@ jobs:
       - name: Resolve environment names
         run: |
           if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
             echo "SERVICE_NAME=invoice-admin" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:staging-${SHA}" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-admin-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }}" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -88,23 +101,27 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
+      # Build and push — staging only
       - name: Build admin image
+        if: env.ENVIRONMENT != 'production'
         working-directory: frontend/admin
         run: |
           docker build \
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
-            -t ${{ env.REGISTRY }}/invoice-admin:${{ env.ENVIRONMENT }}-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-admin:${{ env.ENVIRONMENT }}-latest \
+            -t ${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-admin:staging-latest \
             .
 
       - name: Push admin image
+        if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/invoice-admin --all-tags
 
+      # Deploy — both environments (production promotes the staging image)
       - name: Deploy admin to Cloud Run
         uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: ${{ env.SERVICE_NAME }}
-          image: ${{ env.REGISTRY }}/invoice-admin:${{ env.ENVIRONMENT }}-${{ github.sha }}
+          image: ${{ env.IMAGE_REF }}
           region: ${{ env.REGION }}
           flags: "--service-account=invoice-admin${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |

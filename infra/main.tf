@@ -28,8 +28,8 @@ locals {
   sa_suffix = var.environment == "production" ? "" : "-stg"
   # Prefix for Secret Manager secret IDs
   secret_prefix = var.environment == "production" ? "" : "${var.environment}-"
-  # Docker image tag — matches CI/CD: <environment>-latest
-  image_tag = "${var.environment}-latest"
+  # Docker image tag — CI/CD only builds staging-* tags; production is promoted via deploy
+  image_tag = "staging-latest"
 }
 
 provider "google" {
