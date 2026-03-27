@@ -128,10 +128,10 @@ jobs:
           region: ${{ env.REGION }}
           flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated"
           env_vars: |
-            SUPABASE_URL=${{ secrets.SUPABASE_URL }}
             CORS_ORIGINS=${{ env.CORS_ORIGINS }}
             CLERK_DOMAIN=clerk.openoaisis.com
             CLERK_AUTHORIZED_PARTIES=${{ env.CORS_ORIGINS }}
           secrets: |
+            SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
             SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
             ADMIN_JWT_SECRET=${{ env.SECRET_PREFIX }}admin-auth-secret:latest
