@@ -17,6 +17,10 @@ on:
         options:
           - staging
           - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
@@ -27,6 +31,7 @@ env:
 jobs:
   test:
     name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -59,6 +64,7 @@ jobs:
   deploy:
     name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -70,9 +76,16 @@ jobs:
       - name: Resolve environment names
         run: |
           if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
             echo "JOB_NAME=email-intake" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/email-intake:staging-${SHA}" >> $GITHUB_ENV
           else
             echo "JOB_NAME=email-intake-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/email-intake:staging-${{ github.sha }}" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -88,19 +101,23 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
+      # Build and push — staging only
       - name: Build email intake image
+        if: env.ENVIRONMENT != 'production'
         run: |
           docker build \
             -f backend/worker-email-intake/Dockerfile \
-            -t ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-latest \
+            -t ${{ env.REGISTRY }}/email-intake:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/email-intake:staging-latest \
             .
 
       - name: Push email intake image
+        if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/email-intake --all-tags
 
+      # Deploy — both environments (production promotes the staging image)
       - name: Update email intake Cloud Run Job
         run: |
           gcloud run jobs update ${{ env.JOB_NAME }} \
-            --image ${{ env.REGISTRY }}/email-intake:${{ env.ENVIRONMENT }}-${{ github.sha }} \
+            --image ${{ env.IMAGE_REF }} \
             --region ${{ env.REGION }}

@@ -17,6 +17,10 @@ on:
         options:
           - staging
           - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
 
 env:
   PROJECT_ID: gen-lang-client-0217982473
@@ -27,6 +31,7 @@ env:
 jobs:
   test:
     name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -59,6 +64,7 @@ jobs:
   deploy:
     name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
     needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -70,11 +76,18 @@ jobs:
       - name: Resolve environment names
         run: |
           if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
             echo "SERVICE_NAME=invoice-worker" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker:staging-${SHA}" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-worker-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker:staging-${{ github.sha }}" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -90,23 +103,25 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      # Build and push processing worker
+      # Build and push — staging only
       - name: Build processing worker image
+        if: env.ENVIRONMENT != 'production'
         run: |
           docker build \
             -f backend/worker-invoice-processor/Dockerfile \
-            -t ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-latest \
+            -t ${{ env.REGISTRY }}/invoice-worker:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-worker:staging-latest \
             .
 
       - name: Push processing worker image
+        if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/invoice-worker --all-tags
 
-      # Deploy processing worker to Cloud Run
+      # Deploy — both environments (production promotes the staging image)
       - name: Deploy processing worker
         uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: ${{ env.SERVICE_NAME }}
-          image: ${{ env.REGISTRY }}/invoice-worker:${{ env.ENVIRONMENT }}-${{ github.sha }}
+          image: ${{ env.IMAGE_REF }}
           region: ${{ env.REGION }}
           flags: "--service-account=invoice-worker${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"

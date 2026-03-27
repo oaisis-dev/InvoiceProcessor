@@ -44,7 +44,6 @@ from src.tools import (  # noqa: E402
     learning_tools,  # noqa: F401
     line_item_tools,  # noqa: F401
     progress_tools,  # noqa: F401
-    vendor_tools,  # noqa: F401
 )
 
 logger.info("Invoice MCP server initialized")

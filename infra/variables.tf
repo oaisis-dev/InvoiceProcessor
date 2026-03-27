@@ -33,6 +33,12 @@ variable "github_repo" {
   type        = string
 }
 
+variable "prod_deployer_email" {
+  description = "Production deployer SA email — needed so staging SAs can be deployed by the shared GitHub Actions credential"
+  type        = string
+  default     = ""
+}
+
 # Secrets — passed via tfvars or CLI, never committed
 variable "supabase_url" {
   description = "Supabase project URL"
