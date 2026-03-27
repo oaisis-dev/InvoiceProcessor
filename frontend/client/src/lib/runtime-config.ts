@@ -20,9 +20,10 @@ declare global {
 }
 
 export function getSupabaseUrl(): string {
-  // Server: read from process.env (Cloud Run injects secrets at runtime)
   if (typeof window === "undefined") {
-    return process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+    // Server: use non-prefixed env var — NEXT_PUBLIC_* gets inlined at build
+    // time by Next.js and won't reflect the runtime Cloud Run secret.
+    return process.env.SUPABASE_URL || "";
   }
   // Client: read from runtime config injected by root layout
   return window.__RUNTIME_CONFIG__?.SUPABASE_URL || "";
@@ -30,7 +31,7 @@ export function getSupabaseUrl(): string {
 
 export function getSupabasePublishableKey(): string {
   if (typeof window === "undefined") {
-    return process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
+    return process.env.SUPABASE_PUBLISHABLE_KEY || "";
   }
   return window.__RUNTIME_CONFIG__?.SUPABASE_PUBLISHABLE_KEY || "";
 }

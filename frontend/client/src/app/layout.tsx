@@ -75,8 +75,8 @@ export default function RootLayout({
       <body className={`${inter.variable} min-h-full font-sans antialiased`}>
         <Script id="runtime-config" strategy="beforeInteractive">
           {`window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")};window.__RUNTIME_CONFIG__=${JSON.stringify({
-            SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-            SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "",
+            SUPABASE_URL: process.env.SUPABASE_URL || "",
+            SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY || "",
           })}`}
         </Script>
         <a href="#main-content" className="skip-link">
