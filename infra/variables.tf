@@ -200,6 +200,13 @@ variable "brevo_sender_name" {
   default     = "Invoice Intelligence"
 }
 
+# --- Backend API ---
+
+variable "backend_api_url" {
+  description = "URL of the backend-api Cloud Run service"
+  type        = string
+}
+
 # --- Chat Agent ---
 
 variable "chat_agent_url" {
