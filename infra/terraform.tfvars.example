@@ -63,5 +63,8 @@ email_provider     = "console"  # or "brevo"
 brevo_api_key      = "placeholder"
 brevo_sender_email = "noreply@yourdomain.com"
 
+# Backend API
+backend_api_url = "https://backend-api-xxxxx.a.run.app"
+
 # Chat Agent
 chat_agent_url = "https://invoice-chat-agent-xxxxx.a.run.app"

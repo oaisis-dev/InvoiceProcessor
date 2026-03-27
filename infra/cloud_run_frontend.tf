@@ -51,6 +51,10 @@ resource "google_cloud_run_v2_service" "frontend" {
         value = "production"
       }
       env {
+        name  = "BACKEND_API_URL"
+        value = var.backend_api_url
+      }
+      env {
         name  = "APP_ENV"
         value = var.environment
       }
