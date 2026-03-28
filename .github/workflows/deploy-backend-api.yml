@@ -126,11 +126,7 @@ jobs:
           service: ${{ env.SERVICE_NAME }}
           image: ${{ env.IMAGE_REF }}
           region: ${{ env.REGION }}
-          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated"
-          env_vars: |-
-            CORS_ORIGINS="${{ env.CORS_ORIGINS }}"
-            CLERK_DOMAIN=clerk.openoaisis.com
-            CLERK_AUTHORIZED_PARTIES="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,${{ env.CORS_ORIGINS }}"
+          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated --update-env-vars=^||^CORS_ORIGINS=${{ env.CORS_ORIGINS }}||CLERK_DOMAIN=clerk.openoaisis.com||CLERK_AUTHORIZED_PARTIES=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}"
           secrets: |
             SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
             SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
