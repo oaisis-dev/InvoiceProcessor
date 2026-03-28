@@ -130,7 +130,7 @@ jobs:
           env_vars: |
             CORS_ORIGINS=${{ env.CORS_ORIGINS }}
             CLERK_DOMAIN=clerk.openoaisis.com
-            CLERK_AUTHORIZED_PARTIES=${{ env.CORS_ORIGINS }}
+            CLERK_AUTHORIZED_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,${{ env.CORS_ORIGINS }}
           secrets: |
             SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
             SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
