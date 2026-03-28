@@ -424,6 +424,71 @@ class GeminiLlmExtractor:
             "Gemini returned empty response (both .parsed and .text are None)"
         )
 
+    async def extract_invoice_multimodal(
+        self,
+        pdf_bytes: bytes,
+        page_texts: list[str] | None = None,
+        table_html: list[str] | None = None,
+    ) -> ExtractionResult:
+        """Send PDF bytes directly to Gemini for multimodal extraction.
+
+        This bypasses OCR entirely — Gemini reads the PDF natively.
+        Optionally enriched with pre-detected table HTML from unstructured.
+        """
+        if self._test_mode:
+            logger.info("Test mode: returning stub extraction (multimodal)")
+            return _stub_extraction()
+
+        assert self._client is not None, "Client not available in test mode"
+
+        # Build the prompt, enriched with table HTML if available
+        prompt = EXTRACTION_PROMPT
+        if table_html:
+            tables_context = "\n\n".join(
+                f"[Pre-detected table {i + 1}]:\n{html}"
+                for i, html in enumerate(table_html)
+            )
+            prompt += (
+                "\n\nThe following tables were pre-detected in the document. "
+                "Use them to improve line item extraction accuracy:\n"
+                + tables_context
+                + "\n\nNow extract from the full document:\n"
+            )
+
+        # Build multimodal content: PDF as file part + text prompt
+        pdf_part = types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf")
+
+        async for attempt in adapter_retry(max_attempts=self._max_retries):
+            with attempt:
+                response = await with_timeout(
+                    self._client.aio.models.generate_content(
+                        model=self._model_name,
+                        contents=[prompt, pdf_part],
+                        config=types.GenerateContentConfig(
+                            temperature=0,
+                            max_output_tokens=65536,
+                            response_mime_type="application/json",
+                            response_schema=InvoiceExtractionSchema,
+                            thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        ),
+                    ),
+                    timeout=self._timeout,
+                    operation_name="Gemini multimodal extraction",
+                )
+
+        # Parse response (same as _extract_single)
+        if response.parsed is not None and isinstance(response.parsed, InvoiceExtractionSchema):
+            return self._schema_to_result(response.parsed)
+
+        if response.text:
+            try:
+                parsed = InvoiceExtractionSchema.model_validate_json(response.text)
+                return self._schema_to_result(parsed)
+            except Exception:
+                return self._fallback_parse(response.text)
+
+        raise ExtractionError("Gemini multimodal extraction returned empty response")
+
     async def extract_invoice_data(
         self,
         raw_text: str,
