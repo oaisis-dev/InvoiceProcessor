@@ -86,10 +86,12 @@ jobs:
             echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${SHA}" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -133,5 +135,5 @@ jobs:
           region: ${{ env.REGION }}
           flags: "--service-account=invoice-frontend${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
-            BACKEND_API_URL=${{ secrets.BACKEND_API_URL }}
+            BACKEND_API_URL=${{ env.BACKEND_API_URL }}
             APP_ENV=${{ env.ENVIRONMENT }}
