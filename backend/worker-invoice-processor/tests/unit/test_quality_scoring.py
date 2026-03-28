@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.domain.quality import QualityScore
 from src.utils.quality import (
     calculate_quality_score,

@@ -227,43 +227,32 @@ class TestSoftRequiredDateField:
         assert not any(r["type"] == "missing_field" for r in recs)
 
 
-class TestTotalMismatchCheck:
-    @pytest.mark.asyncio
-    async def test_total_mismatch_stores_recommendation(self) -> None:
+class TestTotalMismatchStaticMethod:
+    """Tests _check_total_mismatch as static method (used by RepairPricingStep).
+
+    Total-mismatch logic moved from execute() to SmartExtractStep.
+    """
+
+    def test_total_mismatch_detected(self) -> None:
         items = [
             _make_line_item(id="li-1", description="A", extended_price=50.00),
             _make_line_item(id="li-2", description="B", extended_price=30.00),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(total_amount=100.00)
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert len(recs) == 1
+        assert recs[0]["expected_total"] == 100.00
+        assert recs[0]["computed_total"] == 80.00
+        assert recs[0]["difference"] == 20.00
 
-        result = await step.execute(invoice)
-
-        recs = result.metadata["recommendations"]
-        mismatch = [r for r in recs if r["type"] == "total_mismatch"]
-        assert len(mismatch) == 1
-        assert mismatch[0]["expected_total"] == 100.00
-        assert mismatch[0]["computed_total"] == 80.00
-        assert mismatch[0]["difference"] == 20.00
-        invoice_repo.update_metadata.assert_any_call(
-            "inv-001", {"recommendations": recs}
-        )
-        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", True)
-
-    @pytest.mark.asyncio
-    async def test_no_mismatch_no_recommendation(self) -> None:
+    def test_no_mismatch(self) -> None:
         items = [
             _make_line_item(id="li-1", description="A", extended_price=60.00),
             _make_line_item(id="li-2", description="B", extended_price=40.00),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(total_amount=100.00)
-
-        result = await step.execute(invoice)
-        assert result.metadata["recommendations"] == []
-        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", False)
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert recs == []
 
     @pytest.mark.asyncio
     async def test_total_amount_null_skips_mismatch_check(self) -> None:
@@ -328,25 +317,18 @@ class TestTotalMismatchCheck:
             r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
         )
 
-    @pytest.mark.asyncio
-    async def test_mismatch_with_partial_null_prices(self) -> None:
+    def test_mismatch_with_partial_null_prices(self) -> None:
         """Null prices are skipped in sum; mismatch is still detected."""
         items = [
             _make_line_item(id="li-1", description="A", extended_price=50.00),
             _make_line_item(id="li-2", description="B", extended_price=None),
             _make_line_item(id="li-3", description="C", extended_price=30.00),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(total_amount=100.00)
-
-        result = await step.execute(invoice)
-
-        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
-        assert len(mismatch) == 1
-        assert mismatch[0]["expected_total"] == 100.00
-        assert mismatch[0]["computed_total"] == 80.00
-        assert result.metadata["validated"] is True
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert len(recs) == 1
+        assert recs[0]["expected_total"] == 100.00
+        assert recs[0]["computed_total"] == 80.00
 
     @pytest.mark.asyncio
     async def test_no_mismatch_when_per_line_tax_covers_gap(self) -> None:
@@ -389,37 +371,27 @@ class TestTotalMismatchCheck:
         result = await step.execute(invoice)
         assert result.metadata["recommendations"] == []
 
-    @pytest.mark.asyncio
-    async def test_header_tax_fallback_skipped_when_per_line_tax_exists(self) -> None:
+    def test_header_tax_fallback_skipped_when_per_line_tax_exists(self) -> None:
         """Header-level tax is NOT added when per-line tax is already present."""
         items = [
             _make_line_item(id="li-1", description="A", extended_price=80.00, tax_amount=5.00),
             _make_line_item(id="li-2", description="B", extended_price=20.00),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(
             total_amount=115.00,
             metadata={
                 "Invoice Information": {
-                    "number": "INV-123",
-                    "date": "2025-01-01",
-                    "total": "115.00",
-                    "tax": "10.00",
+                    "number": "INV-123", "date": "2025-01-01",
+                    "total": "115.00", "tax": "10.00",
                 },
                 "Vendor Information": {"name": "Test Vendor"},
-                "Customer Information": {"name": "Test Customer"},
             },
         )
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert len(recs) == 1
+        assert recs[0]["computed_total"] == 105.00
 
-        result = await step.execute(invoice)
-
-        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
-        assert len(mismatch) == 1
-        assert mismatch[0]["computed_total"] == 105.00
-
-    @pytest.mark.asyncio
-    async def test_twin_peaks_freight_resolves_mismatch(self) -> None:
+    def test_twin_peaks_freight_resolves_mismatch(self) -> None:
         """Real scenario: Staples/Twin Peaks invoice where freight bridges the gap."""
         items = [
             _make_line_item(
@@ -431,28 +403,18 @@ class TestTotalMismatchCheck:
                 extended_price=6.09, tax_amount=0.50,
             ),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(
             total_amount=36.00,
             metadata={
                 "Invoice Information": {
-                    "number": "6022715491",
-                    "date": "2025-01-29",
-                    "total": "36.00",
-                    "tax": "2.74",
-                    "freight": "7.99",
+                    "number": "6022715491", "date": "2025-01-29",
+                    "total": "36.00", "tax": "2.74", "freight": "7.99",
                 },
                 "Vendor Information": {"name": "Staples"},
-                "Customer Information": {"name": "Twin Peaks"},
             },
         )
-
-        result = await step.execute(invoice)
-        assert not any(
-            r["type"] == "total_mismatch" for r in result.metadata["recommendations"]
-        )
-        invoice_repo.update_has_total_mismatch.assert_called_once_with("inv-001", False)
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert recs == []
 
     @pytest.mark.asyncio
     async def test_shipping_resolves_mismatch(self) -> None:
@@ -533,35 +495,26 @@ class TestTotalMismatchCheck:
         result = await step.execute(invoice)
         assert result.metadata["recommendations"] == []
 
-    @pytest.mark.asyncio
-    async def test_genuine_mismatch_still_flagged_with_extras(self) -> None:
+    def test_genuine_mismatch_still_flagged_with_extras(self) -> None:
         """Freight/tax don't fully explain the gap — mismatch is still reported."""
         items = [
             _make_line_item(id="li-1", description="A", extended_price=50.00),
         ]
-        invoice_repo, line_item_repo = _make_repos(line_items=items)
-        step = ValidateStep(invoice_repo, line_item_repo)
         invoice = _make_invoice(
             total_amount=100.00,
             metadata={
                 "Invoice Information": {
-                    "number": "INV-500",
-                    "date": "2025-02-01",
-                    "total": "100.00",
-                    "tax": "5.00",
-                    "freight": "3.00",
+                    "number": "INV-500", "date": "2025-02-01",
+                    "total": "100.00", "tax": "5.00", "freight": "3.00",
                 },
                 "Vendor Information": {"name": "Test Vendor"},
-                "Customer Information": {"name": "Test Customer"},
             },
         )
-
-        result = await step.execute(invoice)
-        mismatch = [r for r in result.metadata["recommendations"] if r["type"] == "total_mismatch"]
-        assert len(mismatch) == 1
-        assert mismatch[0]["computed_total"] == 58.00
-        assert mismatch[0]["expected_total"] == 100.00
-        assert "Freight: $3.00" in mismatch[0]["message"]
+        recs = ValidateStep._check_total_mismatch(invoice, items)
+        assert len(recs) == 1
+        assert recs[0]["computed_total"] == 58.00
+        assert recs[0]["expected_total"] == 100.00
+        assert "Freight: $3.00" in recs[0]["message"]
 
     @pytest.mark.asyncio
     async def test_penny_tolerance(self) -> None:
@@ -580,11 +533,16 @@ class TestTotalMismatchCheck:
 
 
 class TestPriceShiftDetection:
-    """Tests for unpriced-item and price-row shift detection."""
+    """Tests for unpriced-item detection.
+
+    Note: price_shift detection (unpriced + total mismatch) was removed from
+    execute() since total-mismatch logic moved to SmartExtractStep.  ValidateStep
+    now only flags individual unpriced items.
+    """
 
     @pytest.mark.asyncio
-    async def test_unpriced_item_with_mismatch_flags_price_shift(self) -> None:
-        """Reproduces the ONION ICELESS scenario: unpriced item + total mismatch."""
+    async def test_unpriced_item_flagged(self) -> None:
+        """Unpriced items are flagged as unpriced_item recommendations."""
         items = [
             _make_line_item(
                 id="li-1", sort_order=1,
@@ -607,11 +565,9 @@ class TestPriceShiftDetection:
         result = await step.execute(invoice)
 
         recs = result.metadata["recommendations"]
-        shift = [r for r in recs if r["type"] == "price_shift"]
-        assert len(shift) == 1
-        assert "ONION ICELESS" in shift[0]["message"]
-        assert shift[0]["unpriced_sort_orders"] == [2]
-        assert "misalignment" in shift[0]["message"].lower()
+        unpriced = [r for r in recs if r["type"] == "unpriced_item"]
+        assert len(unpriced) == 1
+        assert "ONION ICELESS" in unpriced[0]["message"]
 
     @pytest.mark.asyncio
     async def test_unpriced_item_without_mismatch_flags_unpriced_only(self) -> None:
@@ -645,8 +601,8 @@ class TestPriceShiftDetection:
         assert "Free Sample" in unpriced[0]["message"]
 
     @pytest.mark.asyncio
-    async def test_multiple_unpriced_items_with_mismatch(self) -> None:
-        """Multiple unpriced items all listed in the price_shift recommendation."""
+    async def test_multiple_unpriced_items_flagged(self) -> None:
+        """Multiple unpriced items each get their own recommendation."""
         items = [
             _make_line_item(
                 id="li-1", sort_order=1,
@@ -667,10 +623,11 @@ class TestPriceShiftDetection:
 
         result = await step.execute(invoice)
 
-        shift = [r for r in result.metadata["recommendations"] if r["type"] == "price_shift"]
-        assert len(shift) == 1
-        assert shift[0]["unpriced_sort_orders"] == [1, 3]
-        assert "2 line item(s)" in shift[0]["message"]
+        unpriced = [r for r in result.metadata["recommendations"] if r["type"] == "unpriced_item"]
+        assert len(unpriced) == 2
+        sort_orders = [r["sort_order"] for r in unpriced]
+        assert 1 in sort_orders
+        assert 3 in sort_orders
 
     @pytest.mark.asyncio
     async def test_all_items_priced_no_shift_flag(self) -> None:

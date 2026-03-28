@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType
-from unittest.mock import MagicMock, patch
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
-
 from src.domain.parsed_document import LayoutRegion
-
 
 # ---------------------------------------------------------------------------
 # Build fake unstructured modules so the adapter can import them at runtime.
@@ -82,7 +81,7 @@ def _get_partition_mock() -> MagicMock:
 
 
 @pytest.fixture
-def parser() -> "UnstructuredDocumentParser":
+def parser() -> Any:
     from src.adapters.unstructured_parser import UnstructuredDocumentParser
 
     return UnstructuredDocumentParser()
@@ -90,7 +89,7 @@ def parser() -> "UnstructuredDocumentParser":
 
 class TestUnstructuredDocumentParser:
     async def test_parse_returns_parsed_document(
-        self, parser: "UnstructuredDocumentParser",
+        self, parser: Any,
     ) -> None:
         title = _make_mock_element(_FakeTitle, "Invoice #123")
         table = _make_mock_element(
@@ -106,7 +105,7 @@ class TestUnstructuredDocumentParser:
         assert len(result.table_html) == 1
         assert "<table>" in result.table_html[0]
 
-    async def test_parse_empty_pdf(self, parser: "UnstructuredDocumentParser") -> None:
+    async def test_parse_empty_pdf(self, parser: Any) -> None:
         _get_partition_mock().return_value = []
 
         result = await parser.parse(b"%PDF-1.4 empty")
@@ -116,7 +115,7 @@ class TestUnstructuredDocumentParser:
         assert result.page_count == 1
 
     async def test_parse_multipage_tracks_pages(
-        self, parser: "UnstructuredDocumentParser",
+        self, parser: Any,
     ) -> None:
         el1 = _make_mock_element(_FakeTitle, "Page 1 header", page=1)
         el2 = _make_mock_element(_FakeNarrativeText, "Page 2 content", page=2)
@@ -129,7 +128,7 @@ class TestUnstructuredDocumentParser:
         assert "Page 1" in result.page_texts[0]
         assert "Page 2" in result.page_texts[1]
 
-    async def test_table_html_extracted(self, parser: "UnstructuredDocumentParser") -> None:
+    async def test_table_html_extracted(self, parser: Any) -> None:
         table = _make_mock_element(
             _FakeTable, "line item text",
             html="<table><tr><td>Item</td><td>$10</td></tr></table>",
@@ -143,7 +142,7 @@ class TestUnstructuredDocumentParser:
         table_elements = [e for e in result.layout_elements if e.region == LayoutRegion.TABLE]
         assert len(table_elements) == 1
 
-    async def test_footer_elements_classified(self, parser: "UnstructuredDocumentParser") -> None:
+    async def test_footer_elements_classified(self, parser: Any) -> None:
         title = _make_mock_element(_FakeTitle, "Header text")
         table = _make_mock_element(_FakeTable, "items", html="<table></table>")
         footer_text = _make_mock_element(_FakeNarrativeText, "Total: $100.00")
@@ -155,7 +154,7 @@ class TestUnstructuredDocumentParser:
         assert len(footer_elements) >= 1
         assert any("Total" in e.text for e in footer_elements)
 
-    async def test_is_text_based_detection(self, parser: "UnstructuredDocumentParser") -> None:
+    async def test_is_text_based_detection(self, parser: Any) -> None:
         # Long text → text-based
         title = _make_mock_element(_FakeTitle, "A" * 100)
         _get_partition_mock().return_value = [title]
@@ -163,7 +162,7 @@ class TestUnstructuredDocumentParser:
         result = await parser.parse(b"%PDF-1.4 text-based")
         assert result.is_text_based is True
 
-    async def test_sparse_text_not_text_based(self, parser: "UnstructuredDocumentParser") -> None:
+    async def test_sparse_text_not_text_based(self, parser: Any) -> None:
         # Very short text → likely scanned
         title = _make_mock_element(_FakeTitle, "Hi")
         _get_partition_mock().return_value = [title]

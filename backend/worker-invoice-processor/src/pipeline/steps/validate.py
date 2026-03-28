@@ -1,6 +1,11 @@
 """Step 4: Data validation of extracted invoice data.
 
-Adapted from backend/Vendor_Processing/preprocessor.py:87-131.
+Business-layer validation: soft-required field checks, unpriced-item
+detection, and price-shift recommendations.
+
+Note: total-mismatch checks have moved upstream into SmartExtractStep
+(cross-field consistency validation in pass 4).  The ``_check_total_mismatch``
+static method is retained for backward compatibility with RepairPricingStep.
 """
 
 from __future__ import annotations
@@ -64,35 +69,9 @@ class ValidateStep:
         # Check for unpriced line items (description present but no prices)
         unpriced = self._find_unpriced_items(line_items)
 
-        # Check total vs line item sum (advisory)
-        recommendations = self._check_total_mismatch(invoice, line_items)
+        recommendations: list[dict[str, Any]] = []
 
-        # If unpriced items AND total mismatch → likely a price-row shift
-        has_mismatch = any(r["type"] == "total_mismatch" for r in recommendations)
-        if unpriced and has_mismatch:
-            items_str = ", ".join(
-                f"#{item.sort_order} ({item.description})" for item in unpriced
-            )
-            recommendations.append(
-                {
-                    "type": "price_shift",
-                    "message": (
-                        f"Possible price-row misalignment: {len(unpriced)} line "
-                        f"item(s) have no prices ({items_str}) and the invoice "
-                        f"total does not match. Prices may have shifted between "
-                        f"rows during extraction — please verify all line item "
-                        f"amounts against the original document."
-                    ),
-                    "unpriced_sort_orders": [item.sort_order for item in unpriced],
-                }
-            )
-            logger.warning(
-                "Possible price-row shift for invoice %s: %d unpriced items + "
-                "total mismatch",
-                invoice.id,
-                len(unpriced),
-            )
-        elif unpriced:
+        if unpriced:
             for item in unpriced:
                 recommendations.append(
                     {
@@ -115,8 +94,6 @@ class ValidateStep:
         self._invoice_repo.update_metadata(
             invoice.id, {"recommendations": recommendations}
         )
-
-        self._invoice_repo.update_has_total_mismatch(invoice.id, has_mismatch)
 
         invoice.metadata["validated"] = True
         self._invoice_repo.update_metadata(invoice.id, {"validated": True})
