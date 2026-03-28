@@ -82,13 +82,12 @@ async def require_org_auth(request: Request) -> OrgAuthContext:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
 
     # Validate authorized parties (azp) — prevents CSRF per Clerk docs.
+    # Clerk sets azp to the origin URL of the frontend (e.g., https://invoice.openoaisis.com).
     authorized_parties_str = os.environ.get("CLERK_AUTHORIZED_PARTIES", "")
-    azp = claims.get("azp")
-    logger.info("JWT azp claim: %r, authorized_parties: %r", azp, authorized_parties_str)
     if authorized_parties_str:
         authorized_parties = [p.strip() for p in authorized_parties_str.split(",") if p.strip()]
+        azp = claims.get("azp")
         if azp and authorized_parties and azp not in authorized_parties:
-            logger.warning("azp mismatch: token azp=%r not in %r", azp, authorized_parties)
             raise HTTPException(status_code=401, detail="Unauthorized party")
 
     clerk_user_id = claims.get("sub")
