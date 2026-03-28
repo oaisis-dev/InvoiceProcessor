@@ -62,9 +62,8 @@ class UnstructuredDocumentParser:
                 strategy=self._strategy,
                 infer_table_structure=self._infer_table_structure,
                 include_page_breaks=True,
-                **({"ocr_languages": self._ocr_languages} if self._ocr_languages else {}),
-                **({"hi_res_model_name": self._hi_res_model_name}
-                   if self._hi_res_model_name else {}),
+                ocr_languages=self._ocr_languages,
+                hi_res_model_name=self._hi_res_model_name,
             )
         finally:
             import os
