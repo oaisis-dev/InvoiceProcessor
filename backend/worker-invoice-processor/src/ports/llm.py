@@ -147,3 +147,52 @@ class LlmClassifier(Protocol):
     async def classify_items(
         self, items: list[dict[str, Any]]
     ) -> dict[str, str]: ...
+
+
+# ---------------------------------------------------------------------------
+# Multi-model extraction (Phase 2 — SmartExtractStep)
+# ---------------------------------------------------------------------------
+
+
+class MultiModelExtractor(Protocol):
+    """Cascading multi-model extractor for the smart extraction pipeline.
+
+    Supports both multimodal (PDF bytes → LLM) and text-based extraction,
+    with automatic fallback across models.
+    """
+
+    async def extract_multimodal(
+        self,
+        pdf_bytes: bytes,
+        page_texts: list[str] | None = None,
+        table_html: list[str] | None = None,
+    ) -> ExtractionResult:
+        """Send PDF bytes directly to LLM for multimodal extraction."""
+        ...
+
+    async def extract_from_text(
+        self,
+        raw_text: str,
+        page_texts: list[str] | None = None,
+        table_html: list[str] | None = None,
+    ) -> ExtractionResult:
+        """Extract from OCR text (for scanned/image PDFs)."""
+        ...
+
+    async def extract_with_fallback(
+        self,
+        raw_text: str,
+        page_texts: list[str] | None = None,
+        pdf_bytes: bytes | None = None,
+        table_html: list[str] | None = None,
+    ) -> ExtractionResult:
+        """Re-extract using a heavier fallback model + chain-of-thought prompt."""
+        ...
+
+    async def extract_targeted_fields(
+        self,
+        raw_text: str,
+        fields: list[str],
+    ) -> dict[str, Any]:
+        """Re-extract only specific missing/invalid fields in parallel."""
+        ...

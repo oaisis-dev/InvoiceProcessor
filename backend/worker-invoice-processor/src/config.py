@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     pubsub_topic: str = "invoice-processing"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    gemini_model_fallback: str = "gemini-2.5-pro"
+
+    # Smart extraction quality threshold (0–100). Passes 2–4 only trigger below this.
+    extraction_quality_threshold: int = 70
 
     # Worker config
     invoice_test_mode: bool = False
