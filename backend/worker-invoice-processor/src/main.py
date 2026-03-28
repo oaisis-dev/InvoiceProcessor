@@ -40,19 +40,18 @@ from shared.repositories.system_normalization_settings_repo import (
 from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
 from shared.services.org_recommendation_service import OrgRecommendationService
 
+from src.adapters.cascading_extractor import CascadingLlmExtractor
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
-from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
+from src.adapters.unstructured_parser import UnstructuredDocumentParser
 from src.config import get_settings
 from src.domain.exceptions import PermanentError, RetryableError
 from src.pipeline.orchestrator import InvoicePipeline
 from src.pipeline.steps.classify import ClassifyStep
 from src.pipeline.steps.duplicate_check import DuplicateCheckStep
-from src.pipeline.steps.extract import ExtractStep
 from src.pipeline.steps.normalize import NormalizeStep
-from src.pipeline.steps.ocr import OcrStep
-from src.pipeline.steps.repair_pricing import RepairPricingStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
+from src.pipeline.steps.smart_extract import SmartExtractStep
 from src.pipeline.steps.validate import ValidateStep
 from src.pipeline.steps.verify_document import VerifyDocumentStep
 from src.utils.logging import get_logger, setup_logging
@@ -108,16 +107,26 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gcs,
         max_retries=settings.adapter_max_retries,
     )
-    ocr_provider = GoogleVisionOcrProvider(
-        timeout=settings.timeout_vision_ocr,
-        max_retries=settings.adapter_max_retries,
-    )
-    extractor = GeminiLlmExtractor(
+    document_parser = UnstructuredDocumentParser()
+    primary_extractor = GeminiLlmExtractor(
         api_key=settings.gemini_api_key,
         test_mode=settings.invoice_test_mode,
         model_name=settings.gemini_model,
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
+    )
+    fallback_extractor = GeminiLlmExtractor(
+        api_key=settings.gemini_api_key,
+        test_mode=settings.invoice_test_mode,
+        model_name=settings.gemini_model_fallback,
+        timeout=settings.timeout_gemini,
+        max_retries=settings.adapter_max_retries,
+    )
+    cascading_extractor = CascadingLlmExtractor(
+        primary=primary_extractor,
+        fallback=fallback_extractor,
+        primary_name=settings.gemini_model,
+        fallback_name=settings.gemini_model_fallback,
     )
     classifier = GeminiLlmClassifier(
         api_key=settings.gemini_api_key,
@@ -126,15 +135,17 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
     )
-    # Pipeline steps
+    # Pipeline steps (7-step smart extraction pipeline)
     steps = [
         RotatePdfStep(storage, invoice_repo),
-        OcrStep(storage, ocr_provider, invoice_repo),
-        ExtractStep(extractor, invoice_repo, line_item_repo),
+        SmartExtractStep(
+            cascading_extractor, document_parser, storage,
+            invoice_repo, line_item_repo,
+            quality_threshold=settings.extraction_quality_threshold,
+        ),
         VerifyDocumentStep(invoice_repo),
         DuplicateCheckStep(invoice_repo),
         ValidateStep(invoice_repo, line_item_repo),
-        RepairPricingStep(extractor, invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo),
         NormalizeStep(
             invoice_repo, line_item_repo,

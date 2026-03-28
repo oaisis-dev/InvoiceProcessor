@@ -456,14 +456,17 @@ class GeminiLlmExtractor:
             )
 
         # Build multimodal content: PDF as file part + text prompt
-        pdf_part = types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf")
+        pdf_part: types.Part = types.Part.from_bytes(
+            data=pdf_bytes, mime_type="application/pdf",
+        )
+        contents = [prompt, pdf_part]
 
         async for attempt in adapter_retry(max_attempts=self._max_retries):
             with attempt:
                 response = await with_timeout(
                     self._client.aio.models.generate_content(
                         model=self._model_name,
-                        contents=[prompt, pdf_part],
+                        contents=contents,  # type: ignore[arg-type]
                         config=types.GenerateContentConfig(
                             temperature=0,
                             max_output_tokens=65536,

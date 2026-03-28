@@ -6,7 +6,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-
 from src.adapters.cascading_extractor import CascadingLlmExtractor
 from src.domain.exceptions import ExtractionError, ProviderError
 from src.ports.llm import ExtractionResult
@@ -146,7 +145,7 @@ class TestExtractTargetedFields:
                 line_items=[],
             )
         )
-        result = await cascade.extract_targeted_fields(
+        await cascade.extract_targeted_fields(
             "raw text", ["vendor_name", "invoice_number"],
         )
         # Should have made 2 parallel calls
