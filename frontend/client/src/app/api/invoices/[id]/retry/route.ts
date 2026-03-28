@@ -79,7 +79,7 @@ export async function POST(
       normalized_document: {},
       normalization_status: "pending",
       subtotal_amount: null,
-      tax_amount: null,
+      tax_amount_total: null,
       freight_amount: null,
       shipping_amount: null,
       discount_amount: null,
