@@ -20,12 +20,16 @@ from shared.db import SupabaseClientManager
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
+from shared.repositories.org_category_recommendation_repo import (
+    OrgCategoryRecommendationRepository,
+)
 from shared.repositories.org_category_repo import OrgCategoryRepository
 from shared.repositories.org_category_rule_repo import OrgCategoryRuleRepository
 from shared.repositories.org_normalization_settings_repo import (
     OrgNormalizationSettingsRepository,
 )
 from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
+from shared.repositories.org_term_recommendation_repo import OrgTermRecommendationRepository
 from shared.repositories.processing_job_repo import ProcessingJobRepository
 from shared.repositories.system_canonical_field_repo import SystemCanonicalFieldRepository
 from shared.repositories.system_category_repo import SystemCategoryRepository
@@ -34,6 +38,7 @@ from shared.repositories.system_normalization_settings_repo import (
     SystemNormalizationSettingsRepository,
 )
 from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
+from shared.services.org_recommendation_service import OrgRecommendationService
 
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
@@ -84,6 +89,11 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     rule_repo = OrgCategoryRuleRepository(db)
     norm_settings_repo = OrgNormalizationSettingsRepository(db)
 
+    # Recommendation repos + service (for surfacing unresolved labels/categories)
+    term_rec_repo = OrgTermRecommendationRepository(db)
+    cat_rec_repo = OrgCategoryRecommendationRepository(db)
+    recommendation_svc = OrgRecommendationService(term_rec_repo, cat_rec_repo)
+
     # System repos (for NormalizeStep runtime fallback)
     sys_field_repo = SystemCanonicalFieldRepository(db)
     sys_mapping_repo = SystemTermMappingRepository(db)
@@ -130,6 +140,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
             invoice_repo, line_item_repo,
             field_repo, mapping_repo, category_repo, rule_repo,
             norm_settings_repo,
+            recommendation_service=recommendation_svc,
             sys_field_repo=sys_field_repo,
             sys_mapping_repo=sys_mapping_repo,
             sys_category_repo=sys_category_repo,
