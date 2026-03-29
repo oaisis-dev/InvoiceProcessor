@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from shared.db import SupabaseClientManager
 from shared.enums import (
     EmailAttachmentStatus,
@@ -68,6 +69,26 @@ from src.ports.email_client import EmailClient, InvoiceEmail
 from src.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
+
+
+def _user_facing_error(exc: Exception) -> str:
+    """Return a safe, user-visible error message — no URLs, tokens, or internals."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code == 429:
+            return "Email provider rate limit exceeded. Will retry on the next cycle."
+        if code == 401:
+            return "Authentication expired. Please reconnect your email account."
+        if code == 403:
+            return "Permission denied by email provider. Please reconnect your account."
+        return f"Email provider returned an error (HTTP {code}). Will retry on the next cycle."
+    if isinstance(exc, httpx.TimeoutException):
+        return "Email provider request timed out. Will retry on the next cycle."
+    if isinstance(exc, httpx.ConnectError):
+        return "Could not reach email provider. Will retry on the next cycle."
+    if isinstance(exc, (ValueError, KeyError)):
+        return "Account configuration error. Please reconnect your email account."
+    return "An unexpected error occurred. Will retry on the next cycle."
 
 
 @dataclass(frozen=True)
@@ -547,7 +568,7 @@ async def _process_account(
             email_address,
             exc,
         )
-        account_repo.record_failure(account_id, str(exc))
+        account_repo.record_failure(account_id, _user_facing_error(exc))
         return 0
 
     if not runtime.location_id:
@@ -593,7 +614,7 @@ async def _process_account(
             email_address,
             exc,
         )
-        account_repo.record_failure(account_id, str(exc))
+        account_repo.record_failure(account_id, _user_facing_error(exc))
         return 0
 
 
