@@ -75,9 +75,10 @@ export default async function RootLayout({
   await headers();
 
   return (
-    <html lang="en" className="h-full">
-      <head>
+    <html lang="en" className="h-full" suppressHydrationWarning>
+      <body className={`${inter.variable} min-h-full font-sans antialiased`}>
         <script
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")};window.__RUNTIME_CONFIG__=${JSON.stringify({
               SUPABASE_URL: process.env.SUPABASE_URL || "",
@@ -85,8 +86,6 @@ export default async function RootLayout({
             })}`,
           }}
         />
-      </head>
-      <body className={`${inter.variable} min-h-full font-sans antialiased`}>
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

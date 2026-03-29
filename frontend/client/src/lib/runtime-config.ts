@@ -19,6 +19,13 @@ declare global {
   }
 }
 
+export function getAppEnv(): string {
+  if (typeof window === "undefined") {
+    return process.env.APP_ENV || "";
+  }
+  return window.__APP_ENV__ || "";
+}
+
 export function getSupabaseUrl(): string {
   if (typeof window === "undefined") {
     // Server: use non-prefixed env var — NEXT_PUBLIC_* gets inlined at build

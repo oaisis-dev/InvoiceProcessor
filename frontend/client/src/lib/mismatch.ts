@@ -47,7 +47,7 @@ type LineItemLike = {
  *
  * Formula: lineTotal + tax + freight + shipping - discount
  * Tax: per-line tax_amount preferred; header tax as fallback.
- * Penny tolerance: abs(expected - computed) <= 0.01.
+ * Penny tolerance: abs(expected - computed) <= 0.015 (accounts for floating-point precision).
  */
 export function computeMismatchDetails(
   totalAmount: number | null | undefined,
@@ -76,7 +76,7 @@ export function computeMismatchDetails(
     100;
   const expected = Math.round(totalAmount * 100) / 100;
 
-  if (Math.abs(expected - computed) <= 0.01) return null;
+  if (Math.abs(expected - computed) <= 0.015) return null;
   return { expectedTotal: expected, computedTotal: computed };
 }
 
