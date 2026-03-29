@@ -606,7 +606,7 @@ export function InvoiceSpreadsheetView({
           />
         </div>
       ) : (
-        <>
+        <div className="flex-1 flex flex-col mx-4 mb-4 rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
           {/* Toolbar */}
           <div className="flex items-center gap-1 px-3 py-1.5 border-b bg-muted/20">
             <Button
@@ -687,7 +687,7 @@ export function InvoiceSpreadsheetView({
               Summary
             </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
