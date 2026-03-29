@@ -680,29 +680,29 @@ export function InvoiceSpreadsheetView({
             </button>
           </div>
 
-          {activeSheet === "data" ? (
-            <>
-              {/* Formula Bar */}
-              <div className="flex items-center px-3 py-1 border-b gap-2 bg-background">
-                <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
-                  {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
-                </span>
-                <span className="text-xs text-muted-foreground italic">fx</span>
-                <input
-                  className="flex-1 text-sm bg-transparent outline-none border-none"
-                  value={activeCell.value}
-                  onChange={handleFormulaBarChange}
-                  onKeyDown={handleFormulaBarSubmit}
-                  placeholder="Select a cell..."
-                />
-              </div>
+          {/* Invoice Data sheet — always mounted, hidden when not active */}
+          <div className={activeSheet === "data" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
+            {/* Formula Bar */}
+            <div className="flex items-center px-3 py-1 border-b gap-2 bg-background">
+              <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
+                {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
+              </span>
+              <span className="text-xs text-muted-foreground italic">fx</span>
+              <input
+                className="flex-1 text-sm bg-transparent outline-none border-none"
+                value={activeCell.value}
+                onChange={handleFormulaBarChange}
+                onKeyDown={handleFormulaBarSubmit}
+                placeholder="Select a cell..."
+              />
+            </div>
 
-              {/* Spreadsheet */}
-              <div ref={containerRef} className="invoice-spreadsheet flex-1 overflow-auto" />
-            </>
-          ) : (
-            /* Summary Sheet */
-            <div className="flex-1 overflow-auto p-6">
+            {/* Spreadsheet */}
+            <div ref={containerRef} className="invoice-spreadsheet flex-1 overflow-auto" />
+          </div>
+
+          {/* Summary sheet — only rendered when active */}
+          <div className={activeSheet === "summary" ? "flex-1 overflow-auto p-6" : "hidden"}>
               <div className="max-w-lg space-y-4">
                 <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Invoice Summary</h3>
                 <div className="rounded-lg border border-border/50 divide-y divide-border/50">
@@ -761,8 +761,7 @@ export function InvoiceSpreadsheetView({
                   </div>
                 )}
               </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
     </div>
