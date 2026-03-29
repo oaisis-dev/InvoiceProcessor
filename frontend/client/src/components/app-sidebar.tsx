@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton, useUser } from "@clerk/nextjs";
 import {
   LayoutDashboard,
   FileText,
@@ -117,6 +118,49 @@ function SidebarPlanCard() {
   );
 }
 
+function SidebarUserRow() {
+  const { user } = useUser();
+  const { count: unreadCount } = useUnreadCountContext();
+  const { open: sidebarOpen, isMobile } = useSidebar();
+
+  const displayName = user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? "User";
+  const showDetails = sidebarOpen || isMobile;
+
+  return (
+    <div className="flex items-center gap-3 rounded-[12px] bg-white/50 px-3 py-2">
+      <span className="relative shrink-0">
+        <UserButton
+          appearance={{
+            elements: { avatarBox: "h-8 w-8" },
+          }}
+        />
+        {!showDetails && unreadCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[var(--primary)] ring-2 ring-white"
+          />
+        )}
+      </span>
+      {showDetails && (
+        <>
+          <span className="flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">
+            {displayName}
+          </span>
+          {unreadCount > 0 && (
+            <Link
+              href="/notifications"
+              className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-medium leading-none text-white"
+              title={`${unreadCount} unread notifications`}
+            >
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </Link>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
   const { toggleSidebar, open: sidebarOpen, isMobile } = useSidebar();
@@ -222,6 +266,8 @@ export function AppSidebar() {
 
       <SidebarFooter className="px-4 pb-4 space-y-3">
         <SidebarPlanCard />
+        {/* User profile + notification badge */}
+        <SidebarUserRow />
         <button
           type="button"
           onClick={toggleSidebar}
