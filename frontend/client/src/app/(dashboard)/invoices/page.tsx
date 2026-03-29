@@ -29,6 +29,8 @@ import {
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import { DEFAULT_DATE_RANGE_DAYS } from "@/lib/constants";
+import { InvoicesTableClient } from "./invoices-table-client";
+import { PreviewButton } from "./preview-button";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -127,6 +129,7 @@ export default async function InvoicesPage({
         />
       ) : (
         <SectionReveal delay={0.03}>
+          <InvoicesTableClient>
           <GlassCard>
           <div className="p-6">
             <Table>
@@ -153,6 +156,7 @@ export default async function InvoicesPage({
                   <TableHead className="text-sm font-medium text-muted-foreground">
                     Created
                   </TableHead>
+                  <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -210,6 +214,9 @@ export default async function InvoicesPage({
                     <TableCell className="text-sm text-muted-foreground">
                       {formatRelativeTime(invoice.uploaded_at)}
                     </TableCell>
+                    <TableCell>
+                      <PreviewButton invoiceId={invoice.id} />
+                    </TableCell>
                   </ClickableTableRow>
                 ))}
               </TableBody>
@@ -237,6 +244,7 @@ export default async function InvoicesPage({
             />
           </div>
           </GlassCard>
+          </InvoicesTableClient>
         </SectionReveal>
       )}
     </div>

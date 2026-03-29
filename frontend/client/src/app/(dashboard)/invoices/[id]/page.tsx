@@ -7,7 +7,6 @@ import { formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { getDocumentKind } from "@/lib/document-kind";
 import { InvoiceReviewClient } from "./review-client";
-import { InvoiceHistoryTimeline } from "@/components/invoice-history-timeline";
 import { StaleConfigBanner } from "@/components/stale-config-banner";
 
 export default async function InvoiceReviewPage({
@@ -84,7 +83,6 @@ export default async function InvoiceReviewPage({
         documentUrl={documentUrl}
         documentKind={documentKind}
       />
-      <InvoiceHistoryTimeline invoiceId={invoice.id} />
     </div>
   );
 }
