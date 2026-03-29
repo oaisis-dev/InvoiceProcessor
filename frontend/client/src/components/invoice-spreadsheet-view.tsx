@@ -615,65 +615,67 @@ export function InvoiceSpreadsheetView({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
-          {/* Toolbar */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 border-b bg-muted/20">
+        <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 bg-white shadow-sm overflow-hidden">
+          {/* Toolbar — compact, Google Sheets-like */}
+          <div className="flex items-center gap-1 px-2 py-1 border-b border-[#e0e0e0] bg-[#f9fbfd]">
             <Button
               size="sm"
+              className="h-7 text-xs px-3"
               onClick={() => void handleSave()}
               disabled={saveState !== "dirty" && saveState !== "error"}
             >
               {saveState === "saving" ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <Save className="size-3.5" />
+                <Save className="size-3" />
               )}
               {saveState === "saving" ? "Saving..." : "Save"}
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleAddRow}>
+            <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={handleAddRow}>
               + Add Row
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleExportCsv}>
-              <FileSpreadsheet className="size-3.5" />
+            <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={handleExportCsv}>
+              <FileSpreadsheet className="size-3" />
               Export CSV
             </Button>
-            <Button variant="ghost" size="icon-xs" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-              <Undo2 className="size-3.5" />
+            <span className="w-px h-4 bg-[#dadce0] mx-0.5" />
+            <Button variant="ghost" size="icon-xs" className="size-6" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+              <Undo2 className="size-3" />
             </Button>
-            <Button variant="ghost" size="icon-xs" onClick={handleRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
-              <Redo2 className="size-3.5" />
+            <Button variant="ghost" size="icon-xs" className="size-6" onClick={handleRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
+              <Redo2 className="size-3" />
             </Button>
             <div className="flex-1" />
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-[#636363]" />
               <input
                 type="search"
                 placeholder="Search..."
                 value={searchQuery}
                 onChange={handleSearchChange}
-                className="h-7 w-44 rounded-md border border-border/60 bg-background pl-8 pr-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+                className="h-6 w-36 rounded border border-[#dadce0] bg-white pl-6 pr-2 text-[11px] outline-none focus:border-[#1a73e8] focus:ring-0"
               />
             </div>
           </div>
 
           {/* Sheet Tabs — Google Sheets style */}
-          <div className="flex items-end px-2 pt-1 bg-muted/10 border-b border-border/50">
+          <div className="flex items-end px-1 bg-[#f9fbfd] border-b border-[#e0e0e0]">
             <button
               onClick={() => setActiveSheet("data")}
-              className={`relative px-4 py-1.5 text-xs font-medium rounded-t-md transition-colors ${
+              className={`relative px-3 py-1 text-[11px] font-medium rounded-t transition-colors ${
                 activeSheet === "data"
-                  ? "bg-background text-foreground border border-border/50 border-b-background -mb-px z-10"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                  ? "bg-white text-[#202124] border border-[#dadce0] border-b-white -mb-px z-10"
+                  : "text-[#636363] hover:text-[#202124] hover:bg-[#e8eaed]"
               }`}
             >
               Invoice Data
             </button>
             <button
               onClick={() => setActiveSheet("summary")}
-              className={`relative px-4 py-1.5 text-xs font-medium rounded-t-md transition-colors ${
+              className={`relative px-3 py-1 text-[11px] font-medium rounded-t transition-colors ${
                 activeSheet === "summary"
-                  ? "bg-background text-foreground border border-border/50 border-b-background -mb-px z-10"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                  ? "bg-white text-[#202124] border border-[#dadce0] border-b-white -mb-px z-10"
+                  : "text-[#636363] hover:text-[#202124] hover:bg-[#e8eaed]"
               }`}
             >
               Summary
@@ -682,14 +684,14 @@ export function InvoiceSpreadsheetView({
 
           {/* Invoice Data sheet — always mounted, hidden when not active */}
           <div className={activeSheet === "data" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-            {/* Formula Bar */}
-            <div className="flex items-center px-3 py-1 border-b gap-2 bg-background">
-              <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
+            {/* Formula Bar — compact */}
+            <div className="flex items-center px-1 border-b border-[#e0e0e0] gap-1 bg-white">
+              <span className="w-12 text-[11px] font-medium text-[#636363] bg-[#f8f9fa] px-1.5 py-0.5 rounded-sm text-center border border-[#dadce0]">
                 {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
               </span>
-              <span className="text-xs text-muted-foreground italic">fx</span>
+              <span className="text-[11px] text-[#636363] italic px-0.5">f<sub>x</sub></span>
               <input
-                className="flex-1 text-sm bg-transparent outline-none border-none"
+                className="flex-1 text-[11px] font-[Arial,sans-serif] bg-transparent outline-none border-none py-1"
                 value={activeCell.value}
                 onChange={handleFormulaBarChange}
                 onKeyDown={handleFormulaBarSubmit}
