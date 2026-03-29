@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, FileSpreadsheet, XCircle, RotateCcw, Loader2, Search, Trash2 } from "lucide-react";
+import { CheckCircle, FileSpreadsheet, XCircle, RotateCcw, Loader2, Search, Trash2, MoreHorizontal, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { approveInvoice, checkDuplicate, deleteInvoice, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
 import { getAppEnv } from "@/lib/runtime-config";
@@ -28,6 +35,7 @@ interface InvoiceActionsBarProps {
   onRetry?: () => void;
   onCheckDuplicate?: () => void;
   onDelete?: () => void;
+  documentUrl?: string | null;
 }
 
 
@@ -54,6 +62,7 @@ export function InvoiceActionsBar({
   onRetry,
   onCheckDuplicate,
   onDelete,
+  documentUrl,
 }: InvoiceActionsBarProps) {
   const router = useRouter();
   const [isApproving, setIsApproving] = useState(false);
@@ -195,65 +204,24 @@ export function InvoiceActionsBar({
 
   return (
     <div className="flex items-center gap-2">
-      {/* Check Duplicates */}
-      {canCheckDuplicate && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCheckDuplicate}
-          disabled={isCheckingDuplicate}
-        >
-          {isCheckingDuplicate ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Search className="size-4" />
-          )}
-          {isCheckingDuplicate ? "Checking…" : "Check Duplicates"}
-        </Button>
-      )}
-
-      {/* Retry / Reprocess */}
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={handleRetry}
-        disabled={isRetrying}
-      >
-        {isRetrying ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <RotateCcw className="size-4" />
-        )}
-        {isRetrying ? "Reprocessing…" : "Reprocess"}
-      </Button>
-
-      {/* Approve */}
+      {/* Primary actions — always visible */}
       <Button
         size="sm"
         onClick={handleApprove}
         disabled={!canApprove || isApproving || isCancelled}
         className="bg-emerald-600 text-white hover:bg-emerald-700"
       >
-        {isApproving ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <CheckCircle className="size-4" />
-        )}
+        {isApproving ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle className="size-4" />}
         {isApproving ? "Approving…" : "Approve"}
       </Button>
 
-      {/* Export */}
       <Button
         variant="outline"
         size="sm"
         onClick={handleExport}
         disabled={!canExport || isExporting}
       >
-        {isExporting ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <FileSpreadsheet className="size-4" />
-        )}
+        {isExporting ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
         {isExporting ? "Exporting…" : "Export"}
       </Button>
 
@@ -287,36 +255,69 @@ export function InvoiceActionsBar({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete with confirmation — staging only */}
-      {getAppEnv() !== "production" && <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={isDeleting}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="size-4" />
-            Delete
+      {/* Three-dot overflow menu — secondary actions */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-xs">
+            <MoreHorizontal className="size-4" />
           </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Permanently delete this invoice?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently remove the invoice, all extracted data, and
-              the uploaded PDF. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Keep Invoice</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteConfirm} disabled={isDeleting}>
-              {isDeleting ? <Loader2 className="size-4 animate-spin" /> : null}
-              {isDeleting ? "Deleting…" : "Delete Invoice"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {canCheckDuplicate && (
+            <DropdownMenuItem onClick={handleCheckDuplicate} disabled={isCheckingDuplicate}>
+              <Search className="size-4" />
+              {isCheckingDuplicate ? "Checking…" : "Check Duplicates"}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={handleRetry} disabled={isRetrying}>
+            <RotateCcw className="size-4" />
+            {isRetrying ? "Reprocessing…" : "Reprocess"}
+          </DropdownMenuItem>
+          {documentUrl && (
+            <DropdownMenuItem asChild>
+              <a href={documentUrl} target="_blank" rel="noopener noreferrer">
+                <FileText className="size-4" />
+                View PDF
+              </a>
+            </DropdownMenuItem>
+          )}
+          {getAppEnv() !== "production" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => setShowDeleteConfirm(true)}
+                disabled={isDeleting}
+                className="text-destructive focus:text-destructive"
+              >
+                <Trash2 className="size-4" />
+                {isDeleting ? "Deleting…" : "Delete"}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {/* Delete confirmation dialog */}
+      {getAppEnv() !== "production" && (
+        <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Permanently delete this invoice?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently remove the invoice, all extracted data, and
+                the uploaded PDF. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Keep Invoice</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDeleteConfirm} disabled={isDeleting}>
+                {isDeleting ? <Loader2 className="size-4 animate-spin" /> : null}
+                {isDeleting ? "Deleting…" : "Delete Invoice"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   );
 }
