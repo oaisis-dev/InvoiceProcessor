@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(),
@@ -8,6 +9,17 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api-client", () => ({
   updateInvoice: vi.fn(),
   saveReviewCorrections: vi.fn().mockResolvedValue({}),
+}));
+
+// react-resizable-panels uses ResizeObserver which is not available in jsdom
+vi.mock("@/components/ui/resizable", () => ({
+  ResizablePanelGroup: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <div data-testid="resizable-panel-group" className={className}>{children}</div>
+  ),
+  ResizablePanel: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="resizable-panel">{children}</div>
+  ),
+  ResizableHandle: () => <div data-testid="resizable-handle" />,
 }));
 
 import { useRouter } from "next/navigation";
@@ -72,14 +84,19 @@ const baseInvoice: InvoiceWithLineItems = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.mocked(useRouter).mockReturnValue({
     push: mockPush,
     refresh: mockRefresh,
   } as never);
 });
 
-describe("Invoice review save flow", () => {
-  it("persists metadata and line_items together and shows save lifecycle", async () => {
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("Invoice review auto-save flow", () => {
+  it("auto-saves metadata and line_items after debounce", async () => {
     vi.mocked(updateInvoice).mockResolvedValue({
       ...baseInvoice,
       vendor_name: "Sysco Foods",
@@ -94,17 +111,26 @@ describe("Invoice review save flow", () => {
       />
     );
 
+    // Edit vendor name
     const vendorInput = screen.getByLabelText(/Vendor Name/i);
     fireEvent.change(vendorInput, { target: { value: "Sysco Foods" } });
 
-    fireEvent.click(screen.getByText("Chicken Breast"));
+    // Switch to Line Items tab and edit a line item
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("tab", { name: /Line Items/i }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("Chicken Breast")).toBeInTheDocument();
+    });
+
     const lineItemInput = screen.getByDisplayValue("Chicken Breast");
     fireEvent.change(lineItemInput, { target: { value: "Chicken Thigh" } });
-    fireEvent.keyDown(lineItemInput, { key: "Enter" });
 
+    // Should show "Unsaved changes" before debounce fires
     expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    // Advance past the 1500ms debounce
+    await vi.advanceTimersByTimeAsync(1600);
 
     await waitFor(() => {
       expect(updateInvoice).toHaveBeenCalledWith(
@@ -118,10 +144,12 @@ describe("Invoice review save flow", () => {
       );
     });
 
-    expect(screen.getByText(/All changes saved/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText(/Saved/i)).toBeInTheDocument();
+    });
   });
 
-  it("shows save error state when persistence fails", async () => {
+  it("shows error state when auto-save fails", async () => {
     vi.mocked(updateInvoice).mockRejectedValue(new Error("save failed"));
 
     render(
@@ -136,14 +164,15 @@ describe("Invoice review save flow", () => {
       target: { value: "Updated Vendor" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    // Advance past the debounce
+    await vi.advanceTimersByTimeAsync(1600);
 
     await waitFor(() => {
       expect(updateInvoice).toHaveBeenCalledTimes(1);
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Save failed/i)).toBeInTheDocument();
+      expect(screen.getByText(/save failed/i)).toBeInTheDocument();
     });
   });
 });
