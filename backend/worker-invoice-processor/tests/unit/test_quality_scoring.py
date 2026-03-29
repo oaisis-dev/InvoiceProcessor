@@ -97,6 +97,40 @@ class TestCalculateQualityScore:
         )
         assert any("line items" in i.lower() for i in score.issues)
 
+    def test_tax_bridges_gap_no_mismatch(self) -> None:
+        """Tax in invoice_info should bridge the gap between items and total."""
+        score = calculate_quality_score(
+            invoice_info={"tax": "33.04"},
+            vendor_info={"name": "Acme"},
+            line_items=[
+                {"description": "A", "extended_price": 233.17},
+                {"description": "B", "extended_price": 200.00},
+            ],
+            total_amount=466.21,
+            vendor_name="Acme",
+            invoice_number="INV-001",
+            invoice_date="2025-01-15",
+        )
+        # 233.17 + 200.00 + 33.04 = 466.21 → no mismatch
+        assert not any("differs" in i.lower() for i in score.issues)
+
+    def test_per_line_tax_bridges_gap(self) -> None:
+        """Per-line tax_amount should bridge the gap between items and total."""
+        score = calculate_quality_score(
+            invoice_info={},
+            vendor_info={"name": "Acme"},
+            line_items=[
+                {"description": "A", "extended_price": 100.0, "tax_amount": 8.25},
+                {"description": "B", "extended_price": 50.0, "tax_amount": 4.13},
+            ],
+            total_amount=162.38,
+            vendor_name="Acme",
+            invoice_number="INV-001",
+            invoice_date="2025-01-15",
+        )
+        # 100 + 50 + 8.25 + 4.13 = 162.38 → no mismatch
+        assert not any("differs" in i.lower() for i in score.issues)
+
     def test_total_mismatch_penalised(self) -> None:
         score = calculate_quality_score(
             invoice_info={},

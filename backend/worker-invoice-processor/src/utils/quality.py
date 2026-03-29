@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from src.domain.quality import QualityScore
-from src.utils.currency import parse_amount
+from src.utils.currency import parse_amount, parse_amount_or_zero
 
 # Critical fields and their score penalties when missing / invalid.
 _CRITICAL_PENALTIES: dict[str, tuple[int, int]] = {
@@ -121,7 +121,7 @@ def calculate_quality_score(
         issues.append("No line items extracted")
         score -= 10
 
-    # --- cross-check: line item total vs invoice total ---
+    # --- cross-check: line item total + tax + freight + shipping - discount vs invoice total ---
     if total_amount is not None and line_items:
 
         def _item_price(item: dict[str, Any]) -> float:
@@ -140,11 +140,27 @@ def calculate_quality_score(
             or item.get("total_price") is not None
         )
         if items_sum > 0:
-            discrepancy = abs(total_amount - items_sum)
+            # Include tax, freight, shipping, discount (same logic as old ValidateStep)
+            line_tax = sum(
+                float(item.get("tax_amount") or 0)
+                for item in line_items
+                if item.get("tax_amount") is not None
+            )
+            has_line_tax = any(item.get("tax_amount") is not None for item in line_items)
+            header_tax = parse_amount_or_zero(invoice_info.get("tax"))
+            tax = line_tax if has_line_tax else header_tax
+
+            freight = parse_amount_or_zero(invoice_info.get("freight"))
+            shipping = parse_amount_or_zero(invoice_info.get("shipping"))
+            discount = parse_amount_or_zero(invoice_info.get("discount"))
+
+            computed = round(items_sum + tax + freight + shipping - discount, 2)
+            discrepancy = abs(total_amount - computed)
             pct = discrepancy / max(total_amount, 0.01)
             if discrepancy > 5.0 or pct > 0.05:
                 issues.append(
-                    f"Line items sum ({items_sum:.2f}) differs from total "
+                    f"Line items sum ({items_sum:.2f}) + tax/freight/shipping "
+                    f"= {computed:.2f} differs from total "
                     f"({total_amount:.2f}) by {discrepancy:.2f}"
                 )
                 score -= 10
