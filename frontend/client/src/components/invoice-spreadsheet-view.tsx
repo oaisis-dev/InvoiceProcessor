@@ -246,13 +246,13 @@ export function InvoiceSpreadsheetView({
           requestAnimationFrame(() => syncFromSpreadsheet());
         },
         onselection: (
-          _instance: WorksheetInstance,
+          worksheetInstance: WorksheetInstance,
           x1: number | string, y1: number | string,
         ) => {
           const col = Number(x1);
           const row = Number(y1);
-          const ws = getWorksheet();
-          const value = ws?.getValueFromCoords?.(col, row);
+          // Use the worksheet instance passed directly — spreadsheetRef may not be set yet during init
+          const value = worksheetInstance?.getValueFromCoords?.(col, row);
           setActiveCell({ col, row, value: value != null ? String(value) : "" });
         },
         worksheets: [{
