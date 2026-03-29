@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from shared.enums import EmailAttachmentStatus, EmailIngestionStatus, Source
 from src.main import (
@@ -10,6 +11,7 @@ from src.main import (
     _build_gmail_client,
     _build_microsoft_client,
     _process_account,
+    _user_facing_error,
 )
 from src.ports.email_client import EmailAttachment, InvoiceEmail
 
@@ -795,4 +797,58 @@ class TestProcessAccount:
         account_repo.record_failure.assert_called_once()
         call_args = account_repo.record_failure.call_args[0]
         assert call_args[0] == "acct-001"
-        assert "decrypt fail" in call_args[1]
+        assert call_args[1] == "An unexpected error occurred. Will retry on the next cycle."
+
+
+class TestUserFacingError:
+    def test_429_rate_limit(self) -> None:
+        resp = MagicMock(status_code=429)
+        exc = httpx.HTTPStatusError("429", request=MagicMock(), response=resp)
+        assert "rate limit" in _user_facing_error(exc).lower()
+
+    def test_401_auth_expired(self) -> None:
+        resp = MagicMock(status_code=401)
+        exc = httpx.HTTPStatusError("401", request=MagicMock(), response=resp)
+        msg = _user_facing_error(exc)
+        assert "reconnect" in msg.lower()
+
+    def test_403_permission_denied(self) -> None:
+        resp = MagicMock(status_code=403)
+        exc = httpx.HTTPStatusError("403", request=MagicMock(), response=resp)
+        msg = _user_facing_error(exc)
+        assert "permission" in msg.lower()
+
+    def test_other_http_status_includes_code(self) -> None:
+        resp = MagicMock(status_code=503)
+        exc = httpx.HTTPStatusError("503", request=MagicMock(), response=resp)
+        msg = _user_facing_error(exc)
+        assert "503" in msg
+        assert "https://" not in msg
+
+    def test_timeout(self) -> None:
+        exc = httpx.ReadTimeout("timed out")
+        assert "timed out" in _user_facing_error(exc).lower()
+
+    def test_connect_error(self) -> None:
+        exc = httpx.ConnectError("Connection refused")
+        assert "could not reach" in _user_facing_error(exc).lower()
+
+    def test_value_error_does_not_leak_details(self) -> None:
+        exc = ValueError("Invalid Fernet key: b'AQAB...'")
+        msg = _user_facing_error(exc)
+        assert "Fernet" not in msg
+        assert "AQAB" not in msg
+        assert "configuration" in msg.lower()
+
+    def test_key_error_does_not_leak_details(self) -> None:
+        exc = KeyError("access_token")
+        msg = _user_facing_error(exc)
+        assert "access_token" not in msg
+        assert "configuration" in msg.lower()
+
+    def test_unknown_error_is_generic(self) -> None:
+        exc = RuntimeError("some internal traceback detail")
+        msg = _user_facing_error(exc)
+        assert "internal" not in msg
+        assert "traceback" not in msg
+        assert "unexpected" in msg.lower()
