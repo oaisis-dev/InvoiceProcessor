@@ -43,6 +43,18 @@ class FieldMapper:
         for f in org_fields:
             self._field_map[f.id] = f
 
+        # Build field_key → field lookup for direct canonical key matching.
+        # When the raw label is already a canonical field key (e.g., LLM
+        # output uses "quantity" directly), we resolve it without needing
+        # an explicit term mapping.
+        self._field_by_key: dict[tuple[str, str], Any] = {}
+        for f in (system_fields or []):
+            if f.is_active:
+                self._field_by_key[(f.section_type, f.field_key.lower())] = f
+        for f in org_fields:
+            if f.is_active:
+                self._field_by_key[(f.section_type, f.field_key.lower())] = f
+
     def map_label(
         self,
         raw_label: str,
@@ -65,6 +77,19 @@ class FieldMapper:
         )
         if result:
             return result
+
+        # Direct field key match — when the raw label IS already a canonical
+        # field key (e.g., LLM output uses "quantity" directly), resolve it
+        # without needing an explicit term mapping.
+        field = self._field_by_key.get((section_type, raw_label.lower()))
+        if field:
+            return MappingResult(
+                status="matched",
+                canonical_field_id=field.id,
+                canonical_field_key=field.field_key,
+                cast_options={},
+                source="direct_field_key",
+            )
 
         return MappingResult(status="unresolved")
 

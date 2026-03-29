@@ -11,6 +11,7 @@ class MockField:
     id: str
     field_key: str
     section_type: str = "line_item"
+    is_active: bool = True
 
 
 @dataclass
