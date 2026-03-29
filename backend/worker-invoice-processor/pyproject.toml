@@ -16,7 +16,8 @@ dependencies = [
     "python-dotenv>=1.1.0",
     "json5>=0.12.0",
     "tenacity>=8.2.0",
-    "unstructured[pdf]>=0.16.0",
+    "pytesseract>=0.3.10",
+    "Pillow>=10.0.0",
 ]
 
 [project.optional-dependencies]
