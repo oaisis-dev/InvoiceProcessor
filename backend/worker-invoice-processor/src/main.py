@@ -43,7 +43,7 @@ from shared.services.org_recommendation_service import OrgRecommendationService
 from src.adapters.cascading_extractor import CascadingLlmExtractor
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
-from src.adapters.unstructured_parser import UnstructuredDocumentParser
+from src.adapters.pymupdf_parser import PyMuPdfDocumentParser
 from src.config import get_settings
 from src.domain.exceptions import PermanentError, RetryableError
 from src.pipeline.orchestrator import InvoicePipeline
@@ -107,7 +107,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gcs,
         max_retries=settings.adapter_max_retries,
     )
-    document_parser = UnstructuredDocumentParser()
+    document_parser = PyMuPdfDocumentParser()
     primary_extractor = GeminiLlmExtractor(
         api_key=settings.gemini_api_key,
         test_mode=settings.invoice_test_mode,

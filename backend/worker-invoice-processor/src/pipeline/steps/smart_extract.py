@@ -17,7 +17,6 @@ from shared.models import InvoiceRecord
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 
-from src.domain.exceptions import ExtractionError
 from src.domain.quality import QualityScore
 from src.pipeline.steps.extract import (
     _normalise_line_item,
@@ -190,17 +189,28 @@ class SmartExtractStep:
     ) -> ExtractionResult:
         """Pass 1: primary extraction via cascading models."""
         if is_text_based:
+            # Text-based PDF: send directly to LLM (multimodal)
             return await self._extractor.extract_multimodal(
                 pdf_bytes,
                 page_texts=page_texts or None,
                 table_html=table_html or None,
             )
-        else:
-            if not raw_text:
-                raise ExtractionError("No text extracted from scanned PDF")
+        elif raw_text:
+            # Scanned PDF with OCR text: use text-based extraction
             return await self._extractor.extract_from_text(
                 raw_text,
                 page_texts=page_texts or None,
+                table_html=table_html or None,
+            )
+        else:
+            # Scanned PDF with no OCR text: try multimodal (Gemini can
+            # read scanned PDFs visually), fall back to error
+            logger.warning(
+                "No OCR text available, attempting multimodal extraction on scanned PDF"
+            )
+            return await self._extractor.extract_multimodal(
+                pdf_bytes,
+                page_texts=None,
                 table_html=table_html or None,
             )
 
