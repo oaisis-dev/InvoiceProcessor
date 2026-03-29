@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -79,7 +80,7 @@ beforeEach(() => {
 });
 
 describe("Invoice review save flow", () => {
-  it("persists metadata and line_items together and shows save lifecycle", async () => {
+  it("saves metadata and line_items on Save button click", async () => {
     vi.mocked(updateInvoice).mockResolvedValue({
       ...baseInvoice,
       vendor_name: "Sysco Foods",
@@ -90,21 +91,26 @@ describe("Invoice review save flow", () => {
       <InvoiceReviewClient
         invoice={baseInvoice}
         documentUrl={null}
-        documentKind="unknown"
       />
     );
 
+    // Edit vendor name
     const vendorInput = screen.getByLabelText(/Vendor Name/i);
     fireEvent.change(vendorInput, { target: { value: "Sysco Foods" } });
 
-    fireEvent.click(screen.getByText("Chicken Breast"));
+    // Switch to Line Items tab and edit a line item
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Line Items/i }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("Chicken Breast")).toBeInTheDocument();
+    });
+
     const lineItemInput = screen.getByDisplayValue("Chicken Breast");
     fireEvent.change(lineItemInput, { target: { value: "Chicken Thigh" } });
-    fireEvent.keyDown(lineItemInput, { key: "Enter" });
 
-    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    // Click Save
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
 
     await waitFor(() => {
       expect(updateInvoice).toHaveBeenCalledWith(
@@ -118,7 +124,7 @@ describe("Invoice review save flow", () => {
       );
     });
 
-    expect(screen.getByText(/All changes saved/i)).toBeInTheDocument();
+    expect(screen.getByText(/Saved/i)).toBeInTheDocument();
   });
 
   it("shows save error state when persistence fails", async () => {
@@ -128,7 +134,6 @@ describe("Invoice review save flow", () => {
       <InvoiceReviewClient
         invoice={baseInvoice}
         documentUrl={null}
-        documentKind="unknown"
       />
     );
 
@@ -136,14 +141,14 @@ describe("Invoice review save flow", () => {
       target: { value: "Updated Vendor" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
 
     await waitFor(() => {
       expect(updateInvoice).toHaveBeenCalledTimes(1);
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Save failed/i)).toBeInTheDocument();
+      expect(screen.getByText(/save failed/i)).toBeInTheDocument();
     });
   });
 });

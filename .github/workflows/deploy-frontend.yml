@@ -60,7 +60,7 @@ jobs:
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_CLERK_DOMAIN: ${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
 
   deploy:
@@ -86,10 +86,12 @@ jobs:
             echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${SHA}" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -114,7 +116,7 @@ jobs:
             --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
             --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }} \
             --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
-            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }} \
             --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
             -t ${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }} \
             -t ${{ env.REGISTRY }}/invoice-frontend:staging-latest \
@@ -133,4 +135,5 @@ jobs:
           region: ${{ env.REGION }}
           flags: "--service-account=invoice-frontend${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
           env_vars: |
-            BACKEND_API_URL=${{ secrets.BACKEND_API_URL }}
+            BACKEND_API_URL=${{ env.BACKEND_API_URL }}
+            APP_ENV=${{ env.ENVIRONMENT }}

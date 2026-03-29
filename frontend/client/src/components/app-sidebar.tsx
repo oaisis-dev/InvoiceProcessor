@@ -30,7 +30,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { BetaBadge } from "@/components/beta-badge";
+import { EnvironmentBadge } from "@/components/beta-badge";
 import { useSubscription } from "@/components/subscription/subscription-provider";
 import { useUnreadCountContext } from "@/components/unread-count-provider";
 import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";
@@ -131,7 +131,7 @@ export function AppSidebar() {
             <span className="text-[16px] font-semibold leading-[24px] text-[var(--text-primary)]">
               Invoice Intelligence
             </span>
-            <BetaBadge />
+            <EnvironmentBadge />
           </div>
         </Link>
       </SidebarHeader>

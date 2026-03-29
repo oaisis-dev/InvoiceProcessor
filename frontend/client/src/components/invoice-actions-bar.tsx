@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { approveInvoice, checkDuplicate, deleteInvoice, exportInvoice, retryInvoice } from "@/lib/api-client";
 import type { Invoice, InvoiceStatus } from "@/types/database";
+import { getAppEnv } from "@/lib/runtime-config";
 
 interface InvoiceActionsBarProps {
   invoice: Invoice;
@@ -286,8 +287,8 @@ export function InvoiceActionsBar({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete with confirmation */}
-      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+      {/* Delete with confirmation — staging only */}
+      {getAppEnv() !== "production" && <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <AlertDialogTrigger asChild>
           <Button
             variant="ghost"
@@ -315,7 +316,7 @@ export function InvoiceActionsBar({
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
+      </AlertDialog>}
     </div>
   );
 }

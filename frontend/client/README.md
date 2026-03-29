@@ -15,18 +15,12 @@ Copy `.env.local.example` to `.env.local` and fill in the values below:
 # Clerk auth
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
-# Dev and prod/beta webhook secrets
-CLERK_WEBHOOK_SIGNING_SECRET_DEV=
-CLERK_WEBHOOK_SECRET_PROD=
-CLERK_WEBHOOK_SIGNING_SECRET_PROD=
-# Legacy fallback (optional during transition)
-CLERK_WEBHOOK_SIGNING_SECRET=
-CLERK_WEBHOOK_DEFAULT_ENV=dev
+CLERK_WEBHOOK_SECRET=
 
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
 
 # Backend/API base (optional; defaults to http://localhost:8000)
 NEXT_PUBLIC_API_URL=http://localhost:8000

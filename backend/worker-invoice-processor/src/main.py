@@ -20,12 +20,16 @@ from shared.db import SupabaseClientManager
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
+from shared.repositories.org_category_recommendation_repo import (
+    OrgCategoryRecommendationRepository,
+)
 from shared.repositories.org_category_repo import OrgCategoryRepository
 from shared.repositories.org_category_rule_repo import OrgCategoryRuleRepository
 from shared.repositories.org_normalization_settings_repo import (
     OrgNormalizationSettingsRepository,
 )
 from shared.repositories.org_term_mapping_repo import OrgTermMappingRepository
+from shared.repositories.org_term_recommendation_repo import OrgTermRecommendationRepository
 from shared.repositories.processing_job_repo import ProcessingJobRepository
 from shared.repositories.system_canonical_field_repo import SystemCanonicalFieldRepository
 from shared.repositories.system_category_repo import SystemCategoryRepository
@@ -34,20 +38,20 @@ from shared.repositories.system_normalization_settings_repo import (
     SystemNormalizationSettingsRepository,
 )
 from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
+from shared.services.org_recommendation_service import OrgRecommendationService
 
+from src.adapters.cascading_extractor import CascadingLlmExtractor
 from src.adapters.gcs_storage import GcsFileStorage
 from src.adapters.gemini_llm import GeminiLlmClassifier, GeminiLlmExtractor
-from src.adapters.google_vision_ocr import GoogleVisionOcrProvider
+from src.adapters.pymupdf_parser import PyMuPdfDocumentParser
 from src.config import get_settings
 from src.domain.exceptions import PermanentError, RetryableError
 from src.pipeline.orchestrator import InvoicePipeline
 from src.pipeline.steps.classify import ClassifyStep
 from src.pipeline.steps.duplicate_check import DuplicateCheckStep
-from src.pipeline.steps.extract import ExtractStep
 from src.pipeline.steps.normalize import NormalizeStep
-from src.pipeline.steps.ocr import OcrStep
-from src.pipeline.steps.repair_pricing import RepairPricingStep
 from src.pipeline.steps.rotate_pdf import RotatePdfStep
+from src.pipeline.steps.smart_extract import SmartExtractStep
 from src.pipeline.steps.validate import ValidateStep
 from src.pipeline.steps.verify_document import VerifyDocumentStep
 from src.utils.logging import get_logger, setup_logging
@@ -70,7 +74,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     """Wire up all dependencies and return the configured pipeline."""
     db = SupabaseClientManager(
         settings.supabase_url,
-        settings.supabase_service_role_key,
+        settings.supabase_secret_key,
         timeout=settings.timeout_supabase,
     )
 
@@ -83,6 +87,11 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     category_repo = OrgCategoryRepository(db)
     rule_repo = OrgCategoryRuleRepository(db)
     norm_settings_repo = OrgNormalizationSettingsRepository(db)
+
+    # Recommendation repos + service (for surfacing unresolved labels/categories)
+    term_rec_repo = OrgTermRecommendationRepository(db)
+    cat_rec_repo = OrgCategoryRecommendationRepository(db)
+    recommendation_svc = OrgRecommendationService(term_rec_repo, cat_rec_repo)
 
     # System repos (for NormalizeStep runtime fallback)
     sys_field_repo = SystemCanonicalFieldRepository(db)
@@ -98,16 +107,26 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gcs,
         max_retries=settings.adapter_max_retries,
     )
-    ocr_provider = GoogleVisionOcrProvider(
-        timeout=settings.timeout_vision_ocr,
-        max_retries=settings.adapter_max_retries,
-    )
-    extractor = GeminiLlmExtractor(
+    document_parser = PyMuPdfDocumentParser()
+    primary_extractor = GeminiLlmExtractor(
         api_key=settings.gemini_api_key,
         test_mode=settings.invoice_test_mode,
         model_name=settings.gemini_model,
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
+    )
+    fallback_extractor = GeminiLlmExtractor(
+        api_key=settings.gemini_api_key,
+        test_mode=settings.invoice_test_mode,
+        model_name=settings.gemini_model_fallback,
+        timeout=settings.timeout_gemini,
+        max_retries=settings.adapter_max_retries,
+    )
+    cascading_extractor = CascadingLlmExtractor(
+        primary=primary_extractor,
+        fallback=fallback_extractor,
+        primary_name=settings.gemini_model,
+        fallback_name=settings.gemini_model_fallback,
     )
     classifier = GeminiLlmClassifier(
         api_key=settings.gemini_api_key,
@@ -116,20 +135,23 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
         timeout=settings.timeout_gemini,
         max_retries=settings.adapter_max_retries,
     )
-    # Pipeline steps
+    # Pipeline steps (7-step smart extraction pipeline)
     steps = [
         RotatePdfStep(storage, invoice_repo),
-        OcrStep(storage, ocr_provider, invoice_repo),
-        ExtractStep(extractor, invoice_repo, line_item_repo),
+        SmartExtractStep(
+            cascading_extractor, document_parser, storage,
+            invoice_repo, line_item_repo,
+            quality_threshold=settings.extraction_quality_threshold,
+        ),
         VerifyDocumentStep(invoice_repo),
         DuplicateCheckStep(invoice_repo),
         ValidateStep(invoice_repo, line_item_repo),
-        RepairPricingStep(extractor, invoice_repo, line_item_repo),
         ClassifyStep(classifier, line_item_repo),
         NormalizeStep(
             invoice_repo, line_item_repo,
             field_repo, mapping_repo, category_repo, rule_repo,
             norm_settings_repo,
+            recommendation_service=recommendation_svc,
             sys_field_repo=sys_field_repo,
             sys_mapping_repo=sys_mapping_repo,
             sys_category_repo=sys_category_repo,

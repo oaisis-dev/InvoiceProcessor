@@ -1,10 +1,26 @@
-import { cn } from "@/lib/utils";
+"use client";
 
-interface BetaBadgeProps {
+import { useSyncExternalStore } from "react";
+import { cn } from "@/lib/utils";
+import "@/lib/runtime-config"; // Window type declarations
+
+const subscribe = () => () => {};
+function getSnapshot(): string {
+  return window.__APP_ENV__ || "";
+}
+function getServerSnapshot(): string {
+  return "";
+}
+
+interface EnvironmentBadgeProps {
   className?: string;
 }
 
-export function BetaBadge({ className }: BetaBadgeProps) {
+export function EnvironmentBadge({ className }: EnvironmentBadgeProps) {
+  const env = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  if (!env || env === "production") return null;
+
   return (
     <span
       className={cn(
@@ -12,7 +28,10 @@ export function BetaBadge({ className }: BetaBadgeProps) {
         className
       )}
     >
-      Beta
+      {env}
     </span>
   );
 }
+
+/** @deprecated Use EnvironmentBadge instead */
+export const BetaBadge = EnvironmentBadge;
