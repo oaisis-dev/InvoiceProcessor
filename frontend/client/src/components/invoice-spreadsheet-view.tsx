@@ -8,17 +8,15 @@ import { NonInvoiceBanner } from "@/components/non-invoice-banner";
 import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { BackButton } from "@/components/back-button";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus, formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/format";
 import {
-  Loader2, Save, Undo2, Redo2, RotateCcw, FileText,
-  FileSpreadsheet, AlertTriangle,
+  Loader2, Save, Undo2, Redo2, FileText,
+  FileSpreadsheet, AlertTriangle, Search,
 } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 import type { SpreadsheetInstance, WorksheetInstance } from "jspreadsheet-ce";
@@ -271,7 +269,7 @@ export function InvoiceSpreadsheetView({
           rowDrag: true,
           columnResize: true,
           columnSorting: false,
-          search: true,
+          search: false,
           tableOverflow: true,
           tableWidth: "100%",
           tableHeight: `${window.innerHeight - 200}px`,
@@ -516,100 +514,110 @@ export function InvoiceSpreadsheetView({
     }
   }, [activeCell]);
 
+  // Search
+  const [searchQuery, setSearchQuery] = useState("");
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const query = e.target.value;
+    setSearchQuery(query);
+    const ws = getWorksheet();
+    if (ws) {
+      if (query) {
+        ws.search(query);
+      } else {
+        ws.resetSearch();
+      }
+    }
+  }, []);
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] p-4">
-      <div className="flex-1 flex flex-col rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
-        {/* Page Header */}
-        <div className="flex items-center justify-between px-4 py-2 border-b">
-          <div className="flex items-center gap-3">
-            <BackButton />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-foreground">
-                  {invoice.invoice_number
-                    ? `Invoice #${invoice.invoice_number}`
-                    : invoice.original_filename}
-                </h1>
-                <StatusBadge variant={statusToVariant(invoice.status)}>
-                  {formatStatusLabel(invoice.status)}
-                </StatusBadge>
-                {invoice.duplicate_status === "suspected" && (
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                    <AlertTriangle className="size-3" aria-hidden="true" />
-                    Possible Duplicate
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {invoice.vendor_name ?? "Unknown vendor"}
-                {invoice.invoice_date && ` — ${formatDate(invoice.invoice_date)}`}
-              </p>
-            </div>
+    <div className="flex flex-col h-[calc(100vh-64px)] gap-4">
+      {/* Page Header — on page background */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">
+            {invoice.invoice_number
+              ? `Invoice #${invoice.invoice_number}`
+              : invoice.original_filename}
+            {invoice.vendor_name && ` - ${invoice.vendor_name}`}
+            {invoice.invoice_date && ` - ${formatDate(invoice.invoice_date)}`}
+          </h1>
+          <div className="flex items-center gap-2 mt-1">
+            <StatusBadge variant={statusToVariant(invoice.status)}>
+              {formatStatusLabel(invoice.status)}
+            </StatusBadge>
+            {invoice.duplicate_status === "suspected" && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                <AlertTriangle className="size-3" aria-hidden="true" />
+                Possible Duplicate
+              </span>
+            )}
           </div>
-          <InvoiceActionsBar
-            invoice={invoice}
-            onApprove={handleApprove}
-            onExport={handleExport}
-            onReject={handleReject}
-            onRetry={handleRetry}
-            onCheckDuplicate={handleDuplicateCheck}
-            onDelete={handleDelete}
+        </div>
+        <InvoiceActionsBar
+          invoice={invoice}
+          onApprove={handleApprove}
+          onExport={handleExport}
+          onReject={handleReject}
+          onRetry={handleRetry}
+          onCheckDuplicate={handleDuplicateCheck}
+          onDelete={handleDelete}
+        />
+      </div>
+
+      {/* Banners — between title and card */}
+      {!isProcessing && (showNonInvoiceBanner || showDuplicateBanner || liveErrorMessage || totalMismatch) && (
+        <div className="flex flex-col gap-2">
+          {showDuplicateBanner && invoice.duplicate_group && (
+            <DuplicateWarningBanner
+              invoiceId={invoice.id}
+              duplicateStatus={invoice.duplicate_status}
+              duplicateGroup={invoice.duplicate_group}
+              onResolved={handleDuplicateResolved}
+            />
+          )}
+          {showNonInvoiceBanner && (
+            <NonInvoiceBanner
+              invoiceId={invoice.id}
+              documentType={
+                ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
+              }
+              onOverride={() => {
+                setInvoice((prev) => ({
+                  ...prev,
+                  is_non_invoice: false,
+                  metadata: { ...prev.metadata, non_invoice_override: true },
+                }));
+              }}
+            />
+          )}
+          {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
+          {totalMismatch && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Card — spreadsheet section only */}
+      {isProcessing ? (
+        <div className="flex-1 flex items-center justify-center rounded-xl border border-border/70 bg-card/60 shadow-sm p-8">
+          <InvoiceProcessingState
+            status={pollingState.status}
+            progress={pollingState.progress}
+            processingStage={pollingState.processingStage}
+            errorMessage={pollingState.errorMessage}
+            uploadedAt={invoice.uploaded_at}
           />
         </div>
-
-        {/* Banners — only render when there's content */}
-        {!isProcessing && (showNonInvoiceBanner || showDuplicateBanner || liveErrorMessage || totalMismatch) && (
-          <div className="flex flex-col gap-2 px-4 py-2 border-b">
-            {showDuplicateBanner && invoice.duplicate_group && (
-              <DuplicateWarningBanner
-                invoiceId={invoice.id}
-                duplicateStatus={invoice.duplicate_status}
-                duplicateGroup={invoice.duplicate_group}
-                onResolved={handleDuplicateResolved}
-              />
-            )}
-            {showNonInvoiceBanner && (
-              <NonInvoiceBanner
-                invoiceId={invoice.id}
-                documentType={
-                  ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
-                }
-                onOverride={() => {
-                  setInvoice((prev) => ({
-                    ...prev,
-                    is_non_invoice: false,
-                    metadata: { ...prev.metadata, non_invoice_override: true },
-                  }));
-                }}
-              />
-            )}
-            {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
-            {totalMismatch && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
-              </div>
-            )}
-          </div>
-        )}
-
-        {isProcessing ? (
-          <div className="flex-1 flex items-center justify-center p-8">
-            <InvoiceProcessingState
-              status={pollingState.status}
-              progress={pollingState.progress}
-              processingStage={pollingState.processingStage}
-              errorMessage={pollingState.errorMessage}
-              uploadedAt={invoice.uploaded_at}
-            />
-          </div>
-        ) : (
-          <>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
           {/* Toolbar */}
-          <div className="flex items-center gap-1 px-3 py-1.5 border-b bg-muted/20">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 border-b bg-muted/20">
             <Button
               size="sm"
               onClick={() => void handleSave()}
@@ -622,25 +630,13 @@ export function InvoiceSpreadsheetView({
               )}
               {saveState === "saving" ? "Saving..." : "Save"}
             </Button>
-            <Separator orientation="vertical" className="h-5 mx-1" />
-            <Button variant="ghost" size="icon-xs" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-              <Undo2 className="size-3.5" />
+            <Button variant="ghost" size="sm" onClick={handleAddRow}>
+              + Add Row
             </Button>
-            <Button variant="ghost" size="icon-xs" onClick={handleRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
-              <Redo2 className="size-3.5" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleReset} disabled={saveState === "idle" && !canUndo} title="Reset to last saved">
-              <RotateCcw className="size-3.5" />
-            </Button>
-            <Separator orientation="vertical" className="h-5 mx-1" />
             <Button variant="ghost" size="sm" onClick={handleExportCsv}>
               <FileSpreadsheet className="size-3.5" />
               Export CSV
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleAddRow}>
-              + Add Row
-            </Button>
-            <Separator orientation="vertical" className="h-5 mx-1" />
             {documentUrl && (
               <Button variant="ghost" size="sm" asChild>
                 <a href={documentUrl} target="_blank" rel="noopener noreferrer">
@@ -649,15 +645,33 @@ export function InvoiceSpreadsheetView({
                 </a>
               </Button>
             )}
+            <Button variant="ghost" size="icon-xs" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+              <Undo2 className="size-3.5" />
+            </Button>
+            <Button variant="ghost" size="icon-xs" onClick={handleRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
+              <Redo2 className="size-3.5" />
+            </Button>
             <div className="flex-1" />
-            <span className="text-xs text-muted-foreground">
-              {saveState === "saved" && "All changes saved"}
-              {saveState === "dirty" && <span className="text-amber-500">Unsaved changes</span>}
-              {saveState === "error" && (
-                <span className="text-destructive">{saveError ?? "Save failed"}</span>
-              )}
-              {saveState === "idle" && `${invoice.line_items.length} items`}
-            </span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                placeholder="Search..."
+                value={searchQuery}
+                onChange={handleSearchChange}
+                className="h-7 w-44 rounded-md border border-border/60 bg-background pl-8 pr-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+          </div>
+
+          {/* Sheet Tabs */}
+          <div className="flex items-center gap-1 px-3 py-1 border-b bg-muted/10">
+            <button className="px-3 py-1 text-xs font-medium bg-background border border-border rounded-md shadow-sm">
+              Invoice Data
+            </button>
+            <button className="px-3 py-1 text-xs text-muted-foreground hover:bg-muted/40 rounded-md">
+              Summary
+            </button>
           </div>
 
           {/* Formula Bar */}
@@ -665,7 +679,6 @@ export function InvoiceSpreadsheetView({
             <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
               {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
             </span>
-            <Separator orientation="vertical" className="h-4" />
             <span className="text-xs text-muted-foreground italic">fx</span>
             <input
               className="flex-1 text-sm bg-transparent outline-none border-none"
@@ -678,19 +691,8 @@ export function InvoiceSpreadsheetView({
 
           {/* Spreadsheet */}
           <div ref={containerRef} className="invoice-spreadsheet flex-1 overflow-auto" />
-
-          {/* Sheet Tabs */}
-          <div className="flex items-center px-3 py-1 border-t bg-muted/20 gap-1">
-            <button className="px-3 py-1 text-xs font-medium bg-background border border-border rounded-t-md">
-              Invoice Data
-            </button>
-            <button className="px-3 py-1 text-xs text-muted-foreground hover:bg-muted/40 rounded-t-md">
-              Summary
-            </button>
-          </div>
-        </>
+        </div>
       )}
-      </div>
     </div>
   );
 }
