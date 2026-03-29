@@ -1,0 +1,77 @@
+/* jspreadsheet theme overrides to match our design system */
+
+.invoice-spreadsheet .jss thead td {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground)) !important;
+  background: hsl(var(--muted) / 0.4) !important;
+  border-bottom: 2px solid hsl(var(--border) / 0.6) !important;
+  padding: 6px 4px !important;
+}
+
+.invoice-spreadsheet .jss td {
+  font-size: 13px !important;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  border-color: hsl(var(--border) / 0.3) !important;
+}
+
+.invoice-spreadsheet .jss td.highlight {
+  background-color: hsl(var(--primary) / 0.08) !important;
+}
+
+.invoice-spreadsheet .jss td.jss_cursor {
+  box-shadow: inset 0 0 0 2px hsl(var(--primary)) !important;
+}
+
+/* Row number column */
+.invoice-spreadsheet .jss tbody td:first-child {
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 11px !important;
+  background: hsl(var(--muted) / 0.2) !important;
+}
+
+/* Remove default jspreadsheet border */
+.invoice-spreadsheet .jss_container {
+  border: none !important;
+}
+
+/* Dropdown and calendar styling */
+.invoice-spreadsheet .jss .jss_dropdown,
+.invoice-spreadsheet .jss .jss_calendar {
+  font-size: 13px !important;
+}
+
+/* Context menu */
+.jss_contextmenu {
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: 13px !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Dark mode */
+.dark .invoice-spreadsheet .jss {
+  background: transparent !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dark .invoice-spreadsheet .jss td {
+  background: transparent !important;
+  color: hsl(var(--foreground)) !important;
+  border-color: hsl(var(--border) / 0.2) !important;
+}
+
+.dark .invoice-spreadsheet .jss thead td {
+  background: hsl(var(--muted) / 0.3) !important;
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dark .invoice-spreadsheet .jss tbody td:first-child {
+  background: hsl(var(--muted) / 0.15) !important;
+}
+
+.dark .invoice-spreadsheet .jss td.highlight {
+  background-color: hsl(var(--primary) / 0.12) !important;
+}
