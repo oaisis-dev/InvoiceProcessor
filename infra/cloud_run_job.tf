@@ -38,18 +38,6 @@ resource "google_cloud_run_v2_job" "email_intake" {
           value = var.pubsub_topic_name
         }
         env {
-          name  = "EMAIL_INTAKE_ORG_ID"
-          value = var.email_intake_org_id
-        }
-        env {
-          name  = "EMAIL_SUBJECT_FILTER"
-          value = "Invoice Upload"
-        }
-        env {
-          name  = "EMAIL_LOOKBACK_DAYS"
-          value = "3"
-        }
-        env {
           name  = "LOG_LEVEL"
           value = "INFO"
         }
@@ -82,25 +70,6 @@ resource "google_cloud_run_v2_job" "email_intake" {
             }
           }
         }
-        env {
-          name = "EMAIL_USER"
-          value_source {
-            secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-user"].secret_id
-              version = "latest"
-            }
-          }
-        }
-        env {
-          name = "EMAIL_PASS"
-          value_source {
-            secret_key_ref {
-              secret  = google_secret_manager_secret.secrets["${local.secret_prefix}email-pass"].secret_id
-              version = "latest"
-            }
-          }
-        }
-
         # Email OAuth — secrets for DB-driven multi-account intake
         env {
           name = "GOOGLE_OAUTH_CLIENT_ID"

@@ -65,8 +65,12 @@ resolve_env() {
   local SA_PREFIX="$2"
 
   if [[ "$ENVIRONMENT" == "production" ]]; then
-    [[ -z "$PROMOTE_SHA" ]] && error "promote-sha is required for production deploys"
-    IMAGE_REF="${REGISTRY}/${IMAGE_NAME}:staging-${PROMOTE_SHA}"
+    if [[ -n "$PROMOTE_SHA" ]]; then
+      IMAGE_REF="${REGISTRY}/${IMAGE_NAME}:staging-${PROMOTE_SHA}"
+    else
+      IMAGE_REF="${REGISTRY}/${IMAGE_NAME}:staging-latest"
+      info "No --promote-sha given, using staging-latest for ${IMAGE_NAME}"
+    fi
     SA_SUFFIX=""
     SECRET_PREFIX=""
   else

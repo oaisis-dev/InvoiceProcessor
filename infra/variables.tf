@@ -58,22 +58,6 @@ variable "gemini_api_key" {
   sensitive   = true
 }
 
-variable "email_user" {
-  description = "Email address for IMAP intake"
-  type        = string
-  sensitive   = true
-}
-
-variable "email_pass" {
-  description = "Email password / app password"
-  type        = string
-  sensitive   = true
-}
-
-variable "email_intake_org_id" {
-  description = "Organization UUID for email intake"
-  type        = string
-}
 
 # --- Frontend (Clerk + Supabase anon) ---
 

@@ -5,8 +5,6 @@ locals {
     "${local.secret_prefix}supabase-url"              = var.supabase_url
     "${local.secret_prefix}supabase-secret-key" = var.supabase_secret_key
     "${local.secret_prefix}gemini-api-key"            = var.gemini_api_key
-    "${local.secret_prefix}email-user"                = var.email_user
-    "${local.secret_prefix}email-pass"                = var.email_pass
     "${local.secret_prefix}clerk-secret-key"          = var.clerk_secret_key
     "${local.secret_prefix}clerk-webhook-secret"  = var.clerk_webhook_secret
     "${local.secret_prefix}supabase-publishable-key"         = var.supabase_publishable_key

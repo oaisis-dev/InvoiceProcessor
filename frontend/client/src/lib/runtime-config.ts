@@ -25,7 +25,7 @@ export function getSupabaseUrl(): string {
     // time by Next.js and won't reflect the runtime Cloud Run secret.
     return process.env.SUPABASE_URL || "";
   }
-  // Client: read from runtime config injected by root layout
+  // Client: read from runtime config injected by root layout <head> script
   return window.__RUNTIME_CONFIG__?.SUPABASE_URL || "";
 }
 
