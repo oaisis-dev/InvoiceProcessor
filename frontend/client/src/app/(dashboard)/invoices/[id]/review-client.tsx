@@ -2,42 +2,45 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { DocumentViewer } from "@/components/document-viewer";
 import { InvoiceDetailTabs } from "@/components/invoice-detail-tabs";
 import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
 import { InvoiceProcessingState } from "@/components/invoice-processing-state";
 import { NonInvoiceBanner } from "@/components/non-invoice-banner";
 import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
-import {
-  ResizablePanelGroup,
-  ResizablePanel,
-  ResizableHandle,
-} from "@/components/ui/resizable";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
-import { useAutoSave } from "@/hooks/use-auto-save";
 import { isNonTerminalStatus } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
-import { Loader2, Check, AlertCircle } from "lucide-react";
+import { Loader2, Save, Undo2, Redo2, RotateCcw, FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
-import type { DocumentKind } from "@/lib/document-kind";
 
 interface InvoiceReviewClientProps {
   invoice: InvoiceWithLineItems;
   documentUrl: string | null;
-  documentKind: DocumentKind;
 }
+
+type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
 export function InvoiceReviewClient({
   invoice: initialInvoice,
   documentUrl,
-  documentKind,
 }: InvoiceReviewClientProps) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Snapshot of the invoice at load time — used for correction detection
-  const originalSnapshotRef = useRef(initialInvoice);
+  // Baseline = last-saved state. Used for reset and correction detection.
+  // Updated after each successful save.
+  const baselineRef = useRef(initialInvoice);
+  const invoiceRef = useRef(invoice);
+  useEffect(() => { invoiceRef.current = invoice; }, [invoice]);
+
+  // Undo/redo history (capped to avoid unbounded memory growth)
+  const MAX_UNDO = 50;
+  const [undoStack, setUndoStack] = useState<InvoiceWithLineItems[]>([]);
+  const [redoStack, setRedoStack] = useState<InvoiceWithLineItems[]>([]);
 
   // Poll for status updates while invoice is being processed
   const pollingState = useInvoicePolling(
@@ -52,94 +55,153 @@ export function InvoiceReviewClient({
   const isProcessing =
     isNonTerminalStatus(pollingState.status) || pollingState.status === "failed";
 
-  // Auto-save with debounce
-  const handleAutoSave = useCallback(async (data: Pick<InvoiceWithLineItems, "id" | "vendor_name" | "invoice_number" | "invoice_date" | "total_amount" | "metadata" | "line_items">) => {
-    const payload: Partial<Invoice> & { line_items: InvoiceLineItem[] } = {
-      vendor_name: data.vendor_name,
-      invoice_number: data.invoice_number,
-      invoice_date: data.invoice_date,
-      total_amount: data.total_amount,
-      metadata: {
-        ...(data.metadata ?? {}),
-        line_items_edited: true,
-      },
-      line_items: data.line_items,
-    };
+  // --- Edit helpers (push to undo stack) ---
 
-    const updated = await updateInvoice(data.id, payload);
-    const updatedWithItems = updated as Invoice & { line_items?: InvoiceLineItem[] };
-    setInvoice((prev) => ({
-      ...prev,
-      ...updated,
-      line_items: updatedWithItems.line_items ?? prev.line_items,
-    }));
+  const applyChange = useCallback(
+    (updater: (prev: InvoiceWithLineItems) => InvoiceWithLineItems) => {
+      setInvoice((prev) => {
+        setUndoStack((stack) => [...stack, prev].slice(-MAX_UNDO));
+        setRedoStack([]);
+        setSaveState("dirty");
+        setSaveError(null);
+        return updater(prev);
+      });
+    },
+    []
+  );
 
-    // Fire correction detection in the background (non-blocking)
-    const orig = originalSnapshotRef.current;
-    saveReviewCorrections(data.id, {
-      vendor_name: data.vendor_name ?? null,
-      original: {
-        line_items: orig.line_items.map((li) => ({
-          id: li.id,
-          category: li.category,
-          description: li.description,
-        })),
-      },
-      corrected: {
-        line_items: data.line_items.map((li) => ({
-          id: li.id,
-          category: li.category,
-          description: li.description,
-        })),
-      },
-    }).catch(() => {
-      // Correction detection is best-effort
+  const handleMetadataChange = useCallback(
+    (updates: Partial<Invoice>) => {
+      applyChange((prev) => ({ ...prev, ...updates }));
+    },
+    [applyChange]
+  );
+
+  const handleLineItemsChange = useCallback(
+    (items: InvoiceLineItem[]) => {
+      applyChange((prev) => ({ ...prev, line_items: items }));
+    },
+    [applyChange]
+  );
+
+  // --- Undo / Redo / Reset ---
+
+  const canUndo = undoStack.length > 0;
+  const canRedo = redoStack.length > 0;
+  const isDirty = saveState === "dirty";
+
+  const handleUndo = useCallback(() => {
+    if (!canUndo) return;
+    setUndoStack((stack) => {
+      const prev = stack[stack.length - 1]!;
+      setRedoStack((redo) => [...redo, invoiceRef.current]);
+      setInvoice(prev);
+      setSaveState("dirty");
+      return stack.slice(0, -1);
     });
+  }, [canUndo]);
+
+  const handleRedo = useCallback(() => {
+    if (!canRedo) return;
+    setRedoStack((stack) => {
+      const next = stack[stack.length - 1]!;
+      setUndoStack((undo) => [...undo, invoiceRef.current]);
+      setInvoice(next);
+      setSaveState("dirty");
+      return stack.slice(0, -1);
+    });
+  }, [canRedo]);
+
+  const handleReset = useCallback(() => {
+    const baseline = baselineRef.current;
+    setUndoStack((stack) => [...stack, invoiceRef.current]);
+    setRedoStack([]);
+    setInvoice(baseline);
+    setSaveState("idle");
+    setSaveError(null);
   }, []);
 
-  // Only track editable fields for auto-save — status/progress changes from
-  // actions like approve/reject/retry must NOT trigger a save.
-  const saveableData = useMemo(() => ({
-    id: invoice.id,
-    vendor_name: invoice.vendor_name,
-    invoice_number: invoice.invoice_number,
-    invoice_date: invoice.invoice_date,
-    total_amount: invoice.total_amount,
-    metadata: invoice.metadata,
-    line_items: invoice.line_items,
-  }), [invoice.id, invoice.vendor_name, invoice.invoice_number, invoice.invoice_date, invoice.total_amount, invoice.metadata, invoice.line_items]);
+  // --- Save ---
 
-  const { saveState, saveError, triggerSave } = useAutoSave({
-    data: saveableData,
-    onSave: handleAutoSave,
-    enabled: !isProcessing,
-  });
+  const handleSave = useCallback(async () => {
+    if (saveState !== "dirty") return;
+    setSaveState("saving");
+    setSaveError(null);
+
+    const payload: Partial<Invoice> & { line_items: InvoiceLineItem[] } = {
+      vendor_name: invoice.vendor_name,
+      invoice_number: invoice.invoice_number,
+      invoice_date: invoice.invoice_date,
+      total_amount: invoice.total_amount,
+      metadata: {
+        ...(invoice.metadata ?? {}),
+        line_items_edited: true,
+      },
+      line_items: invoice.line_items,
+    };
+
+    try {
+      const updated = await updateInvoice(invoice.id, payload);
+      const updatedWithItems = updated as Invoice & { line_items?: InvoiceLineItem[] };
+      setInvoice((prev) => ({
+        ...prev,
+        ...updated,
+        line_items: updatedWithItems.line_items ?? prev.line_items,
+      }));
+      setSaveState("saved");
+      // Saved state becomes the new baseline for reset and correction detection
+      baselineRef.current = invoice;
+      setUndoStack([]);
+      setRedoStack([]);
+
+      // Fire correction detection in the background (non-blocking)
+      const orig = baselineRef.current;
+      saveReviewCorrections(invoice.id, {
+        vendor_name: invoice.vendor_name ?? null,
+        original: {
+          line_items: orig.line_items.map((li) => ({
+            id: li.id,
+            category: li.category,
+            description: li.description,
+          })),
+        },
+        corrected: {
+          line_items: invoice.line_items.map((li) => ({
+            id: li.id,
+            category: li.category,
+            description: li.description,
+          })),
+        },
+      }).catch(() => {
+        // Correction detection is best-effort
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Save failed";
+      setSaveError(message);
+      setSaveState("error");
+    }
+  }, [invoice, saveState]);
 
   // Ctrl+S / Cmd+S manual trigger
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        triggerSave();
+        void handleSave();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [triggerSave]);
+  }, [handleSave, handleUndo, handleRedo]);
 
-  const handleMetadataChange = useCallback(
-    (updates: Partial<Invoice>) => {
-      setInvoice((prev) => ({ ...prev, ...updates }));
-    },
-    []
-  );
-
-  const handleLineItemsChange = useCallback(
-    (items: InvoiceLineItem[]) => {
-      setInvoice((prev) => ({ ...prev, line_items: items }));
-    },
-    []
-  );
+  // --- Action handlers ---
 
   const handleApprove = useCallback(() => {
     setInvoice((prev) => ({ ...prev, status: "approved" }));
@@ -187,6 +249,8 @@ export function InvoiceReviewClient({
   );
 
   const handleDuplicateCheck = useCallback(() => {}, []);
+
+  // --- Derived state ---
 
   const liveErrorMessage = useMemo(() => {
     if (!invoice.error_message) return null;
@@ -237,40 +301,82 @@ export function InvoiceReviewClient({
 
   return (
     <>
-      {/* Actions bar + save status */}
+      {/* Toolbar: save, undo/redo, reset, PDF link, actions */}
       <div className="flex items-center justify-between">
-        {/* Auto-save status pill */}
-        {!isProcessing && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {saveState === "saving" && (
-              <>
-                <Loader2 className="size-3 animate-spin" />
-                <span>Saving...</span>
-              </>
-            )}
-            {saveState === "saved" && (
-              <>
-                <Check className="size-3 text-emerald-500" />
-                <span>Saved</span>
-              </>
-            )}
-            {saveState === "dirty" && (
-              <span className="text-amber-500">Unsaved changes</span>
-            )}
-            {saveState === "error" && (
-              <>
-                <AlertCircle className="size-3 text-destructive" />
-                <button
-                  onClick={triggerSave}
-                  className="text-destructive underline underline-offset-2 hover:no-underline"
-                >
-                  {saveError ? `Error: ${saveError} — retry` : "Save failed — retry"}
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        {isProcessing && <div />}
+        <div className="flex items-center gap-2">
+          {!isProcessing && (
+            <>
+              {/* Save */}
+              <Button
+                size="sm"
+                onClick={() => void handleSave()}
+                disabled={saveState !== "dirty" && saveState !== "error"}
+              >
+                {saveState === "saving" ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Save className="size-3.5" />
+                )}
+                {saveState === "saving" ? "Saving..." : "Save"}
+              </Button>
+
+              {/* Undo */}
+              <Button
+                variant="outline"
+                size="icon-xs"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                title="Undo (Ctrl+Z)"
+              >
+                <Undo2 className="size-3.5" />
+              </Button>
+
+              {/* Redo */}
+              <Button
+                variant="outline"
+                size="icon-xs"
+                onClick={handleRedo}
+                disabled={!canRedo}
+                title="Redo (Ctrl+Shift+Z)"
+              >
+                <Redo2 className="size-3.5" />
+              </Button>
+
+              {/* Reset */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleReset}
+                disabled={!isDirty && !canUndo}
+                title="Reset to original"
+              >
+                <RotateCcw className="size-3.5" />
+                Reset
+              </Button>
+
+              {/* Save status */}
+              <span className="text-xs text-muted-foreground">
+                {saveState === "saved" && "Saved"}
+                {saveState === "error" && (
+                  <span className="text-destructive">
+                    {saveError ? `Error: ${saveError}` : "Save failed"}
+                  </span>
+                )}
+              </span>
+            </>
+          )}
+
+          {/* Open PDF in new tab */}
+          {documentUrl && !isProcessing && (
+            <Button variant="outline" size="sm" asChild>
+              <a href={documentUrl} target="_blank" rel="noopener noreferrer">
+                <FileText className="size-3.5" />
+                View PDF
+              </a>
+            </Button>
+          )}
+        </div>
+
         <InvoiceActionsBar
           invoice={invoice}
           onApprove={handleApprove}
@@ -293,7 +399,7 @@ export function InvoiceReviewClient({
                 ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
               }
               onOverride={() => {
-                setInvoice((prev) => ({
+                applyChange((prev) => ({
                   ...prev,
                   is_non_invoice: false,
                   metadata: {
@@ -310,44 +416,26 @@ export function InvoiceReviewClient({
         </>
       )}
 
-      {/* Side-by-side resizable layout */}
-      <ResizablePanelGroup
-        className="min-h-[600px] rounded-lg"
-      >
-        {/* Left: document viewer */}
-        <ResizablePanel defaultSize="50%" minSize="30%">
-          <div className="h-full overflow-auto pr-2">
-            <DocumentViewer documentUrl={documentUrl} documentKind={documentKind} />
-          </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle />
-
-        {/* Right: processing state OR tabbed content */}
-        <ResizablePanel defaultSize="50%" minSize="30%">
-          <div className="h-full overflow-auto pl-2">
-            {isProcessing ? (
-              <InvoiceProcessingState
-                status={pollingState.status}
-                progress={pollingState.progress}
-                processingStage={pollingState.processingStage}
-                errorMessage={pollingState.errorMessage}
-                uploadedAt={invoice.uploaded_at}
-              />
-            ) : (
-              <InvoiceDetailTabs
-                invoice={invoice}
-                onMetadataChange={handleMetadataChange}
-                onLineItemsChange={handleLineItemsChange}
-                onDuplicateResolved={handleDuplicateResolved}
-                charges={invoiceCharges}
-                totalMismatch={totalMismatch}
-                extractionConfidence={extractionConfidence}
-              />
-            )}
-          </div>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      {/* Main content — full width */}
+      {isProcessing ? (
+        <InvoiceProcessingState
+          status={pollingState.status}
+          progress={pollingState.progress}
+          processingStage={pollingState.processingStage}
+          errorMessage={pollingState.errorMessage}
+          uploadedAt={invoice.uploaded_at}
+        />
+      ) : (
+        <InvoiceDetailTabs
+          invoice={invoice}
+          onMetadataChange={handleMetadataChange}
+          onLineItemsChange={handleLineItemsChange}
+          onDuplicateResolved={handleDuplicateResolved}
+          charges={invoiceCharges}
+          totalMismatch={totalMismatch}
+          extractionConfidence={extractionConfidence}
+        />
+      )}
     </>
   );
 }
