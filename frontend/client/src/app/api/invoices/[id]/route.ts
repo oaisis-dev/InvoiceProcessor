@@ -35,7 +35,7 @@ export async function PUT(
 
   const { data: existing, error: fetchError } = await supabase
     .from("invoices")
-    .select("id, status, location_id")
+    .select("id, status, location_id, vendor_name")
     .eq("id", id)
     .single();
 
@@ -248,6 +248,7 @@ export async function PUT(
     notificationPolicy: "actor_only",
     payload: {
       updated_fields: Object.keys(updates),
+      vendor_name: (updates.vendor_name as string) || (existing.vendor_name as string) || "Unknown vendor",
     },
   });
 
