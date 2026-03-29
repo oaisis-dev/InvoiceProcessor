@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
+import { NotificationSheet } from "@/components/notification-sheet";
 import {
   LayoutDashboard,
   FileText,
@@ -122,42 +124,47 @@ function SidebarUserRow() {
   const { user } = useUser();
   const { count: unreadCount } = useUnreadCountContext();
   const { open: sidebarOpen, isMobile } = useSidebar();
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const displayName = user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? "User";
   const showDetails = sidebarOpen || isMobile;
 
   return (
-    <div className="flex items-center gap-3 rounded-[12px] bg-white/50 px-3 py-2">
-      <span className="relative shrink-0">
+    <>
+      <div className="flex items-center gap-2 rounded-[12px] bg-white/50 px-3 py-2">
+        {/* Avatar + name — clickable, opens Clerk user menu */}
         <UserButton
           appearance={{
             elements: { avatarBox: "h-8 w-8" },
           }}
         />
-        {!showDetails && unreadCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[var(--primary)] ring-2 ring-white"
-          />
-        )}
-      </span>
-      {showDetails && (
-        <>
+        {showDetails && (
           <span className="flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">
             {displayName}
           </span>
+        )}
+        {/* Notification bell — opens notification sheet */}
+        <button
+          type="button"
+          onClick={() => setNotifOpen(true)}
+          className="relative shrink-0 rounded-md p-1 text-[var(--text-secondary)] hover:bg-white/50 hover:text-[var(--text-primary)] transition-colors"
+          aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+        >
+          <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
-            <Link
-              href="/notifications"
-              className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-medium leading-none text-white"
-              title={`${unreadCount} unread notifications`}
+            <span
+              aria-hidden="true"
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-0.5"
             >
-              {unreadCount > 99 ? "99+" : unreadCount}
-            </Link>
+              <span className="text-[9px] font-medium leading-none text-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            </span>
           )}
-        </>
-      )}
-    </div>
+        </button>
+      </div>
+      <NotificationSheet open={notifOpen} onOpenChange={setNotifOpen} />
+    </>
   );
 }
 
