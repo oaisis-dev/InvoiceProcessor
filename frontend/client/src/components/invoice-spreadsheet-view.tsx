@@ -521,92 +521,93 @@ export function InvoiceSpreadsheetView({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)]">
-      {/* Page Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
-        <div className="flex items-center gap-3">
-          <BackButton />
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold text-foreground">
-                {invoice.invoice_number
-                  ? `Invoice #${invoice.invoice_number}`
-                  : invoice.original_filename}
-              </h1>
-              <StatusBadge variant={statusToVariant(invoice.status)}>
-                {formatStatusLabel(invoice.status)}
-              </StatusBadge>
-              {invoice.duplicate_status === "suspected" && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                  <AlertTriangle className="size-3" aria-hidden="true" />
-                  Possible Duplicate
-                </span>
-              )}
+    <div className="flex flex-col h-[calc(100vh-64px)] p-4">
+      <div className="flex-1 flex flex-col rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
+        {/* Page Header */}
+        <div className="flex items-center justify-between px-4 py-2 border-b">
+          <div className="flex items-center gap-3">
+            <BackButton />
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold text-foreground">
+                  {invoice.invoice_number
+                    ? `Invoice #${invoice.invoice_number}`
+                    : invoice.original_filename}
+                </h1>
+                <StatusBadge variant={statusToVariant(invoice.status)}>
+                  {formatStatusLabel(invoice.status)}
+                </StatusBadge>
+                {invoice.duplicate_status === "suspected" && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                    <AlertTriangle className="size-3" aria-hidden="true" />
+                    Possible Duplicate
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {invoice.vendor_name ?? "Unknown vendor"}
+                {invoice.invoice_date && ` — ${formatDate(invoice.invoice_date)}`}
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {invoice.vendor_name ?? "Unknown vendor"}
-              {invoice.invoice_date && ` — ${formatDate(invoice.invoice_date)}`}
-            </p>
           </div>
-        </div>
-        <InvoiceActionsBar
-          invoice={invoice}
-          onApprove={handleApprove}
-          onExport={handleExport}
-          onReject={handleReject}
-          onRetry={handleRetry}
-          onCheckDuplicate={handleDuplicateCheck}
-          onDelete={handleDelete}
-        />
-      </div>
-
-      {/* Banners — only render wrapper when there's content */}
-      {!isProcessing && (showNonInvoiceBanner || showDuplicateBanner || liveErrorMessage || totalMismatch) && (
-        <div className="flex flex-col gap-2 px-4 py-2">
-          {showDuplicateBanner && invoice.duplicate_group && (
-            <DuplicateWarningBanner
-              invoiceId={invoice.id}
-              duplicateStatus={invoice.duplicate_status}
-              duplicateGroup={invoice.duplicate_group}
-              onResolved={handleDuplicateResolved}
-            />
-          )}
-          {showNonInvoiceBanner && (
-            <NonInvoiceBanner
-              invoiceId={invoice.id}
-              documentType={
-                ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
-              }
-              onOverride={() => {
-                setInvoice((prev) => ({
-                  ...prev,
-                  is_non_invoice: false,
-                  metadata: { ...prev.metadata, non_invoice_override: true },
-                }));
-              }}
-            />
-          )}
-          {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
-          {totalMismatch && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
-            </div>
-          )}
-        </div>
-      )}
-
-      {isProcessing ? (
-        <div className="flex-1 flex items-center justify-center p-8">
-          <InvoiceProcessingState
-            status={pollingState.status}
-            progress={pollingState.progress}
-            processingStage={pollingState.processingStage}
-            errorMessage={pollingState.errorMessage}
-            uploadedAt={invoice.uploaded_at}
+          <InvoiceActionsBar
+            invoice={invoice}
+            onApprove={handleApprove}
+            onExport={handleExport}
+            onReject={handleReject}
+            onRetry={handleRetry}
+            onCheckDuplicate={handleDuplicateCheck}
+            onDelete={handleDelete}
           />
         </div>
-      ) : (
-        <div className="flex-1 flex flex-col mx-4 mb-4 rounded-xl border border-border/70 bg-card/60 shadow-sm overflow-hidden">
+
+        {/* Banners — only render when there's content */}
+        {!isProcessing && (showNonInvoiceBanner || showDuplicateBanner || liveErrorMessage || totalMismatch) && (
+          <div className="flex flex-col gap-2 px-4 py-2 border-b">
+            {showDuplicateBanner && invoice.duplicate_group && (
+              <DuplicateWarningBanner
+                invoiceId={invoice.id}
+                duplicateStatus={invoice.duplicate_status}
+                duplicateGroup={invoice.duplicate_group}
+                onResolved={handleDuplicateResolved}
+              />
+            )}
+            {showNonInvoiceBanner && (
+              <NonInvoiceBanner
+                invoiceId={invoice.id}
+                documentType={
+                  ((invoice.metadata as Record<string, unknown>)?.document_type as string) ?? "unknown"
+                }
+                onOverride={() => {
+                  setInvoice((prev) => ({
+                    ...prev,
+                    is_non_invoice: false,
+                    metadata: { ...prev.metadata, non_invoice_override: true },
+                  }));
+                }}
+              />
+            )}
+            {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
+            {totalMismatch && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isProcessing ? (
+          <div className="flex-1 flex items-center justify-center p-8">
+            <InvoiceProcessingState
+              status={pollingState.status}
+              progress={pollingState.progress}
+              processingStage={pollingState.processingStage}
+              errorMessage={pollingState.errorMessage}
+              uploadedAt={invoice.uploaded_at}
+            />
+          </div>
+        ) : (
+          <>
           {/* Toolbar */}
           <div className="flex items-center gap-1 px-3 py-1.5 border-b bg-muted/20">
             <Button
@@ -687,8 +688,9 @@ export function InvoiceSpreadsheetView({
               Summary
             </button>
           </div>
-        </div>
+        </>
       )}
+      </div>
     </div>
   );
 }
