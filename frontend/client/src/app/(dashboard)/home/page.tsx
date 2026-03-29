@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -9,6 +10,9 @@ import {
   Upload,
   Mail,
   ArrowRight,
+  TrendingUp,
+  Building2,
+  Activity,
 } from "lucide-react";
 import {
   GlassCard,
@@ -32,10 +36,21 @@ import {
   getDashboardStats,
   getRecentInvoices,
 } from "@/lib/queries/invoices";
+import {
+  getSpendByPeriod,
+  getSpendByVendor,
+  getProcessingMetrics,
+} from "@/lib/queries/analytics";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type { DashboardStats, Invoice } from "@/types/database";
+import type { DateRangePreset } from "@/types/analytics";
 import { SectionReveal } from "@/components/ui/section-reveal";
+import { SpendAreaChart } from "@/components/charts/spend-area-chart";
+import { VendorBarChart } from "@/components/charts/vendor-bar-chart";
+import { ProcessingLineChart } from "@/components/charts/processing-line-chart";
+import { DashboardDateFilter } from "@/components/dashboard-date-filter";
+import { DEFAULT_RANGE, resolveRange } from "@/lib/date-range";
 
 // ---------------------------------------------------------------------------
 // Stat cards
@@ -279,14 +294,39 @@ function QuickActionsCard({ emailCount }: { emailCount: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const VALID_RANGES = new Set<string>(["7d", "30d", "90d", "12m"]);
+
+function parseRange(raw: string | string[] | undefined): DateRangePreset {
+  if (typeof raw === "string" && VALID_RANGES.has(raw)) {
+    return raw as DateRangePreset;
+  }
+  return DEFAULT_RANGE;
+}
+
+// ---------------------------------------------------------------------------
 // Page component (Server Component)
 // ---------------------------------------------------------------------------
 
-export default async function DashboardPage() {
-  const [stats, recentInvoices] = await Promise.all([
-    getDashboardStats(),
-    getRecentInvoices(5),
-  ]);
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+  const range = parseRange(params.range);
+  const { interval, startDate, endDate } = resolveRange(range);
+
+  const [stats, recentInvoices, spendByPeriod, spendByVendor, processingMetrics] =
+    await Promise.all([
+      getDashboardStats(),
+      getRecentInvoices(5),
+      getSpendByPeriod(interval, startDate, endDate),
+      getSpendByVendor(startDate, endDate, 10),
+      getProcessingMetrics(interval, startDate, endDate),
+    ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -330,13 +370,93 @@ export default async function DashboardPage() {
         </SectionReveal>
       )}
 
-      {/* Quick actions + email summary */}
+      {/* Analytics charts */}
       <SectionReveal delay={0.04}>
+        <div className="flex flex-col gap-6">
+          {/* Spend trend */}
+          <GlassCard>
+            <GlassCardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-[12px] bg-primary-10">
+                    <TrendingUp className="size-5 text-primary" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-text-primary">
+                      Spend Trend
+                    </h2>
+                    <p className="mt-0.5 text-[14px] text-text-secondary">
+                      Total approved spend over time
+                    </p>
+                  </div>
+                </div>
+                <Suspense>
+                  <DashboardDateFilter currentRange={range} />
+                </Suspense>
+              </div>
+            </GlassCardHeader>
+            <GlassCardContent>
+              <SpendAreaChart data={spendByPeriod} interval={interval} />
+            </GlassCardContent>
+          </GlassCard>
+
+          {/* Vendor breakdown + Processing metrics */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <GlassCard>
+              <GlassCardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-[12px] bg-primary-10">
+                    <Building2 className="size-5 text-primary" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-text-primary">
+                      Top Vendors
+                    </h2>
+                    <p className="mt-0.5 text-[14px] text-text-secondary">
+                      By total spend
+                    </p>
+                  </div>
+                </div>
+              </GlassCardHeader>
+              <GlassCardContent>
+                <VendorBarChart data={spendByVendor} />
+              </GlassCardContent>
+            </GlassCard>
+
+            <GlassCard>
+              <GlassCardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-[12px] bg-primary-10">
+                    <Activity className="size-5 text-primary" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-[18px] font-semibold text-text-primary">
+                      Processing
+                    </h2>
+                    <p className="mt-0.5 text-[14px] text-text-secondary">
+                      Volume and performance
+                    </p>
+                  </div>
+                </div>
+              </GlassCardHeader>
+              <GlassCardContent>
+                <ProcessingLineChart
+                  data={processingMetrics}
+                  interval={interval}
+                />
+              </GlassCardContent>
+            </GlassCard>
+          </div>
+        </div>
+      </SectionReveal>
+
+      {/* Quick actions + email summary */}
+      <SectionReveal delay={0.06}>
         <QuickActionsCard emailCount={stats.email_invoices} />
       </SectionReveal>
 
       {/* Recent invoices table */}
-      <SectionReveal delay={0.06}>
+      <SectionReveal delay={0.08}>
         <RecentInvoicesTable invoices={recentInvoices} />
       </SectionReveal>
     </div>
