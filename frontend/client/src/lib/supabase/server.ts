@@ -3,6 +3,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
+import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/runtime-config";
 
 const getSupabaseToken = cache(async () => {
   const { getToken } = await auth();
@@ -30,8 +31,8 @@ export async function createServerClient(): Promise<SupabaseClient> {
   const token = await getSupabaseToken();
 
   return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    getSupabaseUrl(),
+    getSupabasePublishableKey(),
     {
       global: {
         headers: {

@@ -12,8 +12,9 @@ RUN apt-get update && \
 COPY backend/shared/ /tmp/shared/
 RUN pip install --no-cache-dir /tmp/shared && rm -rf /tmp/shared
 
-COPY backend/worker-invoice-processor/requirements-prod.txt .
-RUN pip install --no-cache-dir -r requirements-prod.txt
+# Install worker package (pulls deps from pyproject.toml)
+COPY backend/worker-invoice-processor/ /tmp/worker/
+RUN pip install --no-cache-dir /tmp/worker && rm -rf /tmp/worker
 
 COPY backend/worker-invoice-processor/src/ src/
 

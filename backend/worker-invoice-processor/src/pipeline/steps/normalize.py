@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from shared.models import InvoiceRecord
 from shared.normalization.engine import NormalizationEngine
-from shared.normalization.types import OrgConfig, SystemConfig
+from shared.normalization.types import NormalizationResult, OrgConfig, SystemConfig
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
@@ -28,6 +28,7 @@ from shared.repositories.system_normalization_settings_repo import (
     SystemNormalizationSettingsRepository,
 )
 from shared.repositories.system_term_mapping_repo import SystemTermMappingRepository
+from shared.services.org_recommendation_service import OrgRecommendationService
 
 from src.utils.logging import get_logger
 
@@ -47,6 +48,8 @@ class NormalizeStep:
         category_repo: OrgCategoryRepository,
         rule_repo: OrgCategoryRuleRepository,
         settings_repo: OrgNormalizationSettingsRepository,
+        # Recommendation service for surfacing unresolved labels/categories
+        recommendation_service: OrgRecommendationService | None = None,
         # System repos for runtime fallback
         sys_field_repo: SystemCanonicalFieldRepository | None = None,
         sys_mapping_repo: SystemTermMappingRepository | None = None,
@@ -61,6 +64,7 @@ class NormalizeStep:
         self._category_repo = category_repo
         self._rule_repo = rule_repo
         self._settings_repo = settings_repo
+        self._recommendation_svc = recommendation_service
         self._sys_field_repo = sys_field_repo
         self._sys_mapping_repo = sys_mapping_repo
         self._sys_category_repo = sys_category_repo
@@ -114,6 +118,9 @@ class NormalizeStep:
                         sub_account=sub_account,
                     )
 
+            # Create recommendations for unresolved labels and categories
+            self._create_recommendations(invoice, result)
+
             # Update in-memory record
             invoice.normalized_document = result.normalized_document
             invoice.normalization_status = "completed"
@@ -159,6 +166,74 @@ class NormalizeStep:
             category_rules=rules,
             org_settings=org_settings,
         )
+
+    def _create_recommendations(
+        self, invoice: InvoiceRecord, result: NormalizationResult
+    ) -> None:
+        """Create org recommendations for unresolved labels and categories."""
+        if not self._recommendation_svc:
+            return
+
+        vendor_name = invoice.vendor_name or ""
+
+        # Unresolved labels → term recommendations
+        for label in result.unresolved_labels:
+            try:
+                self._recommendation_svc.create_term_recommendation(
+                    invoice.org_id,
+                    {
+                        "raw_label": label,
+                        "section_type": "line_item",
+                        "vendor_name_pattern": vendor_name,
+                        "recommendation_type": "field_mapping",
+                        "source": "pipeline",
+                        "sample_invoice_id": invoice.id,
+                    },
+                )
+            except Exception:
+                logger.warning(
+                    "Failed to create term recommendation for label %r on invoice %s",
+                    label, invoice.id, exc_info=True,
+                )
+
+        # Unresolved categories → category recommendations
+        for desc in result.unresolved_categories:
+            try:
+                self._recommendation_svc.create_category_recommendation(
+                    invoice.org_id,
+                    {
+                        "raw_description": desc,
+                        "vendor_name_pattern": vendor_name,
+                        "source": "pipeline",
+                        "sample_invoice_id": invoice.id,
+                    },
+                )
+            except Exception:
+                logger.warning(
+                    "Failed to create category recommendation for %r on invoice %s",
+                    desc, invoice.id, exc_info=True,
+                )
+
+        # Parse failures → term recommendations with type 'parse_failure'
+        for failure in result.cast_failures:
+            try:
+                self._recommendation_svc.create_term_recommendation(
+                    invoice.org_id,
+                    {
+                        "raw_label": failure.raw_value[:100] if failure.raw_value else "unknown",
+                        "section_type": "line_item",
+                        "vendor_name_pattern": vendor_name,
+                        "recommendation_type": "parse_failure",
+                        "source": "pipeline",
+                        "sample_invoice_id": invoice.id,
+                        "suggested_field_key": failure.error or failure.attempted_format,
+                    },
+                )
+            except Exception:
+                logger.warning(
+                    "Failed to create parse failure recommendation on invoice %s",
+                    invoice.id, exc_info=True,
+                )
 
     def _load_system_config(self) -> SystemConfig | None:
         """Load system-level config for runtime fallback.

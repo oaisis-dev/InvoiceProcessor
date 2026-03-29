@@ -5,9 +5,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { BackButton } from "@/components/back-button";
 import { formatDate } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
-import { getDocumentKind } from "@/lib/document-kind";
 import { InvoiceReviewClient } from "./review-client";
-import { InvoiceHistoryTimeline } from "@/components/invoice-history-timeline";
 import { StaleConfigBanner } from "@/components/stale-config-banner";
 
 export default async function InvoiceReviewPage({
@@ -38,10 +36,6 @@ export default async function InvoiceReviewPage({
     invoice.normalized_with_config_version < orgConfigVersion;
 
   const documentUrl = invoice.stored_path ? `/api/invoices/${id}/pdf` : null;
-  const documentKind = getDocumentKind({
-    storedPath: invoice.stored_path,
-    originalFilename: invoice.original_filename,
-  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -82,9 +76,7 @@ export default async function InvoiceReviewPage({
         key={`${invoice.id}:${invoice.updated_at}`}
         invoice={invoice}
         documentUrl={documentUrl}
-        documentKind={documentKind}
       />
-      <InvoiceHistoryTimeline invoiceId={invoice.id} />
     </div>
   );
 }

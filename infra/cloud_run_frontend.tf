@@ -50,6 +50,14 @@ resource "google_cloud_run_v2_service" "frontend" {
         name  = "NODE_ENV"
         value = "production"
       }
+      env {
+        name  = "BACKEND_API_URL"
+        value = var.backend_api_url
+      }
+      env {
+        name  = "APP_ENV"
+        value = var.environment
+      }
       # Next.js standalone defaults to localhost — must be 0.0.0.0 for Cloud Run
       env {
         name  = "HOSTNAME"
@@ -76,19 +84,19 @@ resource "google_cloud_run_v2_service" "frontend" {
         }
       }
       env {
-        name = "CLERK_WEBHOOK_SECRET_PROD"
+        name = "CLERK_WEBHOOK_SECRET"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-webhook-secret-prod"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-webhook-secret"].secret_id
             version = "latest"
           }
         }
       }
       env {
-        name = "SUPABASE_SERVICE_ROLE_KEY"
+        name = "SUPABASE_SECRET_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-service-role-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-secret-key"].secret_id
             version = "latest"
           }
         }
@@ -102,11 +110,32 @@ resource "google_cloud_run_v2_service" "frontend" {
           }
         }
       }
+      # Non-prefixed duplicate — NEXT_PUBLIC_* gets inlined at build time by
+      # Next.js, so server code can't read the runtime value. This env var
+      # is read by runtime-config.ts for server-side Supabase client creation.
       env {
-        name = "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+        name = "SUPABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-anon-key"].secret_id
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-url"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-publishable-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "SUPABASE_PUBLISHABLE_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}supabase-publishable-key"].secret_id
             version = "latest"
           }
         }

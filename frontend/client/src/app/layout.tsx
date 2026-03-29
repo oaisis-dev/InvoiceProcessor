@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { headers } from "next/headers";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -64,14 +65,27 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Calling headers() opts this layout out of Next.js static caching,
+  // ensuring process.env is read at request time (not build time).
+  await headers();
+
   return (
-    <html lang="en" className="h-full">
+    <html lang="en" className="h-full" suppressHydrationWarning>
       <body className={`${inter.variable} min-h-full font-sans antialiased`}>
+        <script
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html: `window.__APP_ENV__=${JSON.stringify(process.env.APP_ENV || "")};window.__RUNTIME_CONFIG__=${JSON.stringify({
+              SUPABASE_URL: process.env.SUPABASE_URL || "",
+              SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY || "",
+            })}`,
+          }}
+        />
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

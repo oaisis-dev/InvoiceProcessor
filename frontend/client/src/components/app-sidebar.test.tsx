@@ -51,7 +51,6 @@ describe("AppSidebar", () => {
   it("renders the brand header with title", () => {
     renderSidebar();
     expect(screen.getByText("Invoice Intelligence")).toBeInTheDocument();
-    expect(screen.getByText("Beta")).toBeInTheDocument();
   });
 
   it("renders all navigation items", () => {

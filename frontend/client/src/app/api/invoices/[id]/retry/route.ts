@@ -28,7 +28,7 @@ export async function POST(
   // Fetch invoice (RLS-scoped)
   const { data: invoice, error: fetchError } = await supabase
     .from("invoices")
-    .select("id, status, org_id, location_id")
+    .select("id, status, org_id, location_id, vendor_name")
     .eq("id", id)
     .single();
 
@@ -79,7 +79,7 @@ export async function POST(
       normalized_document: {},
       normalization_status: "pending",
       subtotal_amount: null,
-      tax_amount: null,
+      tax_amount_total: null,
       freight_amount: null,
       shipping_amount: null,
       discount_amount: null,
@@ -136,6 +136,7 @@ export async function POST(
     notificationPolicy: "actor_only",
     payload: {
       attempt: nextAttempt,
+      vendor_name: (invoice.vendor_name as string) || "Unknown vendor",
     },
   });
 

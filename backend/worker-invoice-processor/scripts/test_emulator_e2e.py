@@ -69,7 +69,7 @@ async def main() -> None:
 
     # 2. Create invoice row in Supabase (real)
     print("\n[2/4] Creating invoice row in Supabase...")
-    db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+    db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
     from datetime import datetime
 
     db.client.table("invoices").insert(

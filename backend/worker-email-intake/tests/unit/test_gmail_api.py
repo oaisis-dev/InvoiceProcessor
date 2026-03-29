@@ -387,6 +387,123 @@ class TestApiRetryOn401:
         client.disconnect()
 
 
+class TestApiRetryOn429:
+    def test_retries_on_429_then_succeeds(self) -> None:
+        client = _make_client()
+        client.connect()
+
+        rate_limited = MagicMock(
+            status_code=429,
+            headers={"Retry-After": "1"},
+        )
+        ok_response = MagicMock(
+            status_code=200,
+            json=lambda: {"result": "ok"},
+            raise_for_status=lambda: None,
+        )
+        assert client._http is not None
+        client._http.get = MagicMock(side_effect=[rate_limited, ok_response])  # type: ignore[assignment]
+
+        with patch("src.adapters.gmail_api.time.sleep"):
+            result = client._api_get("/test")
+
+        assert result == {"result": "ok"}
+        assert client._http.get.call_count == 2  # type: ignore[union-attr]
+        client.disconnect()
+
+    def test_exhausts_retries_and_raises(self) -> None:
+        client = _make_client()
+        client.connect()
+
+        rate_limited = MagicMock(
+            status_code=429,
+            headers={"Retry-After": "1"},
+            raise_for_status=MagicMock(
+                side_effect=httpx.HTTPStatusError(
+                    "429", request=MagicMock(), response=MagicMock()
+                )
+            ),
+        )
+        assert client._http is not None
+        # 1 initial + 3 retries = 4 calls, all 429
+        client._http.get = MagicMock(return_value=rate_limited)  # type: ignore[assignment]
+
+        with patch("src.adapters.gmail_api.time.sleep"):
+            with pytest.raises(httpx.HTTPStatusError):
+                client._api_get("/test")
+
+        assert client._http.get.call_count == 1 + 3  # type: ignore[union-attr]
+        client.disconnect()
+
+    def test_uses_backoff_when_no_retry_after_header(self) -> None:
+        client = _make_client()
+        client.connect()
+
+        rate_limited = MagicMock(
+            status_code=429,
+            headers={},  # no Retry-After
+        )
+        ok_response = MagicMock(
+            status_code=200,
+            json=lambda: {"result": "ok"},
+            raise_for_status=lambda: None,
+        )
+        assert client._http is not None
+        client._http.get = MagicMock(side_effect=[rate_limited, ok_response])  # type: ignore[assignment]
+
+        with patch("src.adapters.gmail_api.time.sleep") as mock_sleep:
+            client._api_get("/test")
+
+        # Should sleep with RATE_LIMIT_INITIAL_BACKOFF_SECS (2.0)
+        mock_sleep.assert_called_once_with(2.0)
+        client.disconnect()
+
+    def test_post_retries_on_429(self) -> None:
+        client = _make_client()
+        client.connect()
+
+        rate_limited = MagicMock(
+            status_code=429,
+            headers={"Retry-After": "1"},
+        )
+        ok_response = MagicMock(
+            status_code=200,
+            json=lambda: {"result": "ok"},
+            raise_for_status=lambda: None,
+        )
+        assert client._http is not None
+        client._http.post = MagicMock(side_effect=[rate_limited, ok_response])  # type: ignore[assignment]
+
+        with patch("src.adapters.gmail_api.time.sleep"):
+            result = client._api_post("/test", json={"a": 1})
+
+        assert result == {"result": "ok"}
+        client.disconnect()
+
+    def test_invalid_retry_after_falls_back_to_backoff(self) -> None:
+        client = _make_client()
+        client.connect()
+
+        rate_limited = MagicMock(
+            status_code=429,
+            headers={"Retry-After": "Thu, 01 Dec 2025 16:00:00 GMT"},
+        )
+        ok_response = MagicMock(
+            status_code=200,
+            json=lambda: {"result": "ok"},
+            raise_for_status=lambda: None,
+        )
+        assert client._http is not None
+        client._http.get = MagicMock(side_effect=[rate_limited, ok_response])  # type: ignore[assignment]
+
+        with patch("src.adapters.gmail_api.time.sleep") as mock_sleep:
+            client._api_get("/test")
+
+        # Falls back to RATE_LIMIT_INITIAL_BACKOFF_SECS
+        mock_sleep.assert_called_once_with(2.0)
+        client.disconnect()
+
+
 class TestNestedMultipartAttachments:
     def test_nested_parts_extracts_pdf(self) -> None:
         """PDF buried inside multipart/mixed → multipart/alternative → part."""

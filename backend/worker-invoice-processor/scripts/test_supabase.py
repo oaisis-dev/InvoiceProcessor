@@ -10,7 +10,7 @@ from src.repositories.base import SupabaseClientManager  # noqa: E402
 s = get_settings()
 print(f"URL: {s.supabase_url}")
 
-db = SupabaseClientManager(s.supabase_url, s.supabase_service_role_key)
+db = SupabaseClientManager(s.supabase_url, s.supabase_secret_key)
 
 # Test 1: Check organizations table
 print("\n--- organizations ---")

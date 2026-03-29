@@ -46,8 +46,8 @@ variable "supabase_url" {
   sensitive   = true
 }
 
-variable "supabase_service_role_key" {
-  description = "Supabase service role key"
+variable "supabase_secret_key" {
+  description = "Supabase secret key (formerly service_role key)"
   type        = string
   sensitive   = true
 }
@@ -58,22 +58,6 @@ variable "gemini_api_key" {
   sensitive   = true
 }
 
-variable "email_user" {
-  description = "Email address for IMAP intake"
-  type        = string
-  sensitive   = true
-}
-
-variable "email_pass" {
-  description = "Email password / app password"
-  type        = string
-  sensitive   = true
-}
-
-variable "email_intake_org_id" {
-  description = "Organization UUID for email intake"
-  type        = string
-}
 
 # --- Frontend (Clerk + Supabase anon) ---
 
@@ -83,8 +67,8 @@ variable "clerk_secret_key" {
   sensitive   = true
 }
 
-variable "clerk_webhook_secret_prod" {
-  description = "Clerk webhook signing secret (production Clerk instance)"
+variable "clerk_webhook_secret" {
+  description = "Clerk webhook signing secret"
   type        = string
   sensitive   = true
 }
@@ -99,8 +83,8 @@ variable "clerk_domain" {
   type        = string
 }
 
-variable "supabase_anon_key" {
-  description = "Supabase anon key (used by frontend server + client)"
+variable "supabase_publishable_key" {
+  description = "Supabase publishable key (formerly anon key)"
   type        = string
 }
 
@@ -198,6 +182,13 @@ variable "brevo_sender_name" {
   description = "Brevo sender display name"
   type        = string
   default     = "Invoice Intelligence"
+}
+
+# --- Backend API ---
+
+variable "backend_api_url" {
+  description = "URL of the backend-api Cloud Run service"
+  type        = string
 }
 
 # --- Chat Agent ---

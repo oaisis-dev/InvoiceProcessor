@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import email.utils
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -27,6 +28,13 @@ TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 
 # Refresh 5 minutes before actual expiry to avoid mid-request failures.
 TOKEN_EXPIRY_BUFFER_SECS = 300
+
+# Rate-limit retry: exponential backoff starting at 2s, up to 3 retries.
+RATE_LIMIT_MAX_RETRIES = 3
+RATE_LIMIT_INITIAL_BACKOFF_SECS = 2.0
+
+# Throttle between individual message fetches (seconds).
+MESSAGE_FETCH_DELAY_SECS = 0.1
 
 
 class GmailApiEmailClient:
@@ -99,7 +107,9 @@ class GmailApiEmailClient:
         logger.info("Found %d messages matching criteria", len(message_ids))
 
         results: list[InvoiceEmail] = []
-        for msg_id in message_ids:
+        for i, msg_id in enumerate(message_ids):
+            if i > 0:
+                time.sleep(MESSAGE_FETCH_DELAY_SECS)
             invoice_email = self._fetch_message(msg_id)
             if invoice_email and invoice_email.attachments:
                 results.append(invoice_email)
@@ -185,43 +195,89 @@ class GmailApiEmailClient:
     def _auth_headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._access_token}"}
 
-    def _api_get(
-        self, path: str, params: dict[str, str] | None = None
+    def _send(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        params: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Dispatch a single HTTP request."""
+        assert self._http is not None
+        if method == "POST":
+            return self._http.post(url, headers=headers, params=params, json=json)
+        return self._http.get(url, headers=headers, params=params)
+
+    def _parse_retry_after(self, value: str | None, fallback: float) -> float:
+        """Parse Retry-After header, falling back to *fallback* on any error."""
+        if not value:
+            return fallback
+        try:
+            return max(0.0, float(value))
+        except (ValueError, OverflowError):
+            return fallback
+
+    def _request_with_retry(
+        self,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Authenticated GET against the Gmail API with automatic 401 retry."""
+        """Issue an authenticated request with 401 re-auth and 429 backoff."""
         assert self._http is not None
         if self._is_token_expired():
             self._refresh_access_token()
 
         url = f"{GMAIL_API_BASE}{path}"
-        resp = self._http.get(url, headers=self._auth_headers(), params=params)
+        backoff = RATE_LIMIT_INITIAL_BACKOFF_SECS
 
-        if resp.status_code == 401:
-            self._refresh_access_token()
-            resp = self._http.get(url, headers=self._auth_headers(), params=params)
+        for attempt in range(1 + RATE_LIMIT_MAX_RETRIES):
+            headers = self._auth_headers()
+            resp = self._send(method, url, headers, params, json)
 
-        resp.raise_for_status()
-        result: dict[str, Any] = resp.json()
-        return result
+            if resp.status_code == 401:
+                self._refresh_access_token()
+                headers = self._auth_headers()
+                resp = self._send(method, url, headers, params, json)
+
+            if resp.status_code == 429:
+                if attempt < RATE_LIMIT_MAX_RETRIES:
+                    wait = self._parse_retry_after(
+                        resp.headers.get("Retry-After"), backoff
+                    )
+                    logger.warning(
+                        "Gmail API 429 on %s %s — retrying in %.1fs (attempt %d/%d)",
+                        method,
+                        path,
+                        wait,
+                        attempt + 1,
+                        RATE_LIMIT_MAX_RETRIES,
+                    )
+                    time.sleep(wait)
+                    backoff *= 2
+                    continue
+                # Exhausted retries — let raise_for_status handle it.
+
+            resp.raise_for_status()
+            result: dict[str, Any] = resp.json()
+            return result
+
+        # Unreachable — loop always returns or raise_for_status throws.
+        raise RuntimeError("Exhausted rate-limit retries")
+
+    def _api_get(
+        self, path: str, params: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Authenticated GET against the Gmail API."""
+        return self._request_with_retry("GET", path, params=params)
 
     def _api_post(
         self, path: str, json: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """Authenticated POST against the Gmail API with automatic 401 retry."""
-        assert self._http is not None
-        if self._is_token_expired():
-            self._refresh_access_token()
-
-        url = f"{GMAIL_API_BASE}{path}"
-        resp = self._http.post(url, headers=self._auth_headers(), json=json)
-
-        if resp.status_code == 401:
-            self._refresh_access_token()
-            resp = self._http.post(url, headers=self._auth_headers(), json=json)
-
-        resp.raise_for_status()
-        result: dict[str, Any] = resp.json()
-        return result
+        """Authenticated POST against the Gmail API."""
+        return self._request_with_retry("POST", path, json=json)
 
     # -- Message parsing -------------------------------------------------------
 

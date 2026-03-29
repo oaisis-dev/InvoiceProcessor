@@ -8,10 +8,7 @@ import {
 import { type NextRequest, NextResponse } from "next/server";
 
 function getWebhookSecret(): string | undefined {
-  return (
-    process.env.CLERK_WEBHOOK_SECRET_PROD ??
-    process.env.CLERK_WEBHOOK_SIGNING_SECRET_PROD
-  );
+  return process.env.CLERK_WEBHOOK_SECRET;
 }
 
 export async function POST(request: NextRequest) {
