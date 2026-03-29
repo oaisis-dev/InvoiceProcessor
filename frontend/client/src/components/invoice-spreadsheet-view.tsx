@@ -15,7 +15,7 @@ import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/format";
 import {
-  Loader2, Save, Undo2, Redo2, FileText,
+  Loader2, Save, Undo2, Redo2,
   FileSpreadsheet, AlertTriangle, Search,
 } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
@@ -137,6 +137,7 @@ export function InvoiceSpreadsheetView({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState({ col: 0, row: 0, value: "" });
+  const [activeSheet, setActiveSheet] = useState<"data" | "summary">("data");
 
   const baselineRef = useRef(initialInvoice);
   const invoiceRef = useRef(invoice);
@@ -534,28 +535,26 @@ export function InvoiceSpreadsheetView({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="flex flex-col gap-4 overflow-hidden h-[calc(100dvh-64px-2rem)] sm:h-[calc(100dvh-64px-3rem)] lg:h-[calc(100dvh-64px-4rem)]">
-      {/* Page Header — on page background */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">
+    <div className="flex flex-col gap-3 overflow-hidden h-[calc(100dvh-64px-2rem)] sm:h-[calc(100dvh-64px-3rem)] lg:h-[calc(100dvh-64px-4rem)]">
+      {/* Page Header — invoice title + status + action buttons */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <h1 className="text-lg font-semibold text-foreground truncate">
             {invoice.invoice_number
               ? `Invoice #${invoice.invoice_number}`
               : invoice.original_filename}
             {invoice.vendor_name && ` - ${invoice.vendor_name}`}
             {invoice.invoice_date && ` - ${formatDate(invoice.invoice_date)}`}
           </h1>
-          <div className="flex items-center gap-2 mt-1">
-            <StatusBadge variant={statusToVariant(invoice.status)}>
-              {formatStatusLabel(invoice.status)}
-            </StatusBadge>
-            {invoice.duplicate_status === "suspected" && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                <AlertTriangle className="size-3" aria-hidden="true" />
-                Possible Duplicate
-              </span>
-            )}
-          </div>
+          <StatusBadge variant={statusToVariant(invoice.status)}>
+            {formatStatusLabel(invoice.status)}
+          </StatusBadge>
+          {invoice.duplicate_status === "suspected" && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 shrink-0">
+              <AlertTriangle className="size-3" aria-hidden="true" />
+              Dup
+            </span>
+          )}
         </div>
         <InvoiceActionsBar
           invoice={invoice}
@@ -565,6 +564,7 @@ export function InvoiceSpreadsheetView({
           onRetry={handleRetry}
           onCheckDuplicate={handleDuplicateCheck}
           onDelete={handleDelete}
+          documentUrl={documentUrl}
         />
       </div>
 
@@ -637,14 +637,6 @@ export function InvoiceSpreadsheetView({
               <FileSpreadsheet className="size-3.5" />
               Export CSV
             </Button>
-            {documentUrl && (
-              <Button variant="ghost" size="sm" asChild>
-                <a href={documentUrl} target="_blank" rel="noopener noreferrer">
-                  <FileText className="size-3.5" />
-                  View PDF
-                </a>
-              </Button>
-            )}
             <Button variant="ghost" size="icon-xs" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
               <Undo2 className="size-3.5" />
             </Button>
@@ -664,33 +656,113 @@ export function InvoiceSpreadsheetView({
             </div>
           </div>
 
-          {/* Sheet Tabs */}
-          <div className="flex items-center gap-1 px-3 py-1 border-b bg-muted/10">
-            <button className="px-3 py-1 text-xs font-medium bg-background border border-border rounded-md shadow-sm">
+          {/* Sheet Tabs — Google Sheets style */}
+          <div className="flex items-end px-2 pt-1 bg-muted/10 border-b border-border/50">
+            <button
+              onClick={() => setActiveSheet("data")}
+              className={`relative px-4 py-1.5 text-xs font-medium rounded-t-md transition-colors ${
+                activeSheet === "data"
+                  ? "bg-background text-foreground border border-border/50 border-b-background -mb-px z-10"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+              }`}
+            >
               Invoice Data
             </button>
-            <button className="px-3 py-1 text-xs text-muted-foreground hover:bg-muted/40 rounded-md">
+            <button
+              onClick={() => setActiveSheet("summary")}
+              className={`relative px-4 py-1.5 text-xs font-medium rounded-t-md transition-colors ${
+                activeSheet === "summary"
+                  ? "bg-background text-foreground border border-border/50 border-b-background -mb-px z-10"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+              }`}
+            >
               Summary
             </button>
           </div>
 
-          {/* Formula Bar */}
-          <div className="flex items-center px-3 py-1 border-b gap-2 bg-background">
-            <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
-              {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
-            </span>
-            <span className="text-xs text-muted-foreground italic">fx</span>
-            <input
-              className="flex-1 text-sm bg-transparent outline-none border-none"
-              value={activeCell.value}
-              onChange={handleFormulaBarChange}
-              onKeyDown={handleFormulaBarSubmit}
-              placeholder="Select a cell..."
-            />
-          </div>
+          {activeSheet === "data" ? (
+            <>
+              {/* Formula Bar */}
+              <div className="flex items-center px-3 py-1 border-b gap-2 bg-background">
+                <span className="w-14 text-xs font-medium bg-muted/40 px-2 py-0.5 rounded text-center border">
+                  {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
+                </span>
+                <span className="text-xs text-muted-foreground italic">fx</span>
+                <input
+                  className="flex-1 text-sm bg-transparent outline-none border-none"
+                  value={activeCell.value}
+                  onChange={handleFormulaBarChange}
+                  onKeyDown={handleFormulaBarSubmit}
+                  placeholder="Select a cell..."
+                />
+              </div>
 
-          {/* Spreadsheet */}
-          <div ref={containerRef} className="invoice-spreadsheet flex-1 overflow-auto" />
+              {/* Spreadsheet */}
+              <div ref={containerRef} className="invoice-spreadsheet flex-1 overflow-auto" />
+            </>
+          ) : (
+            /* Summary Sheet */
+            <div className="flex-1 overflow-auto p-6">
+              <div className="max-w-lg space-y-4">
+                <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Invoice Summary</h3>
+                <div className="rounded-lg border border-border/50 divide-y divide-border/50">
+                  <div className="flex justify-between px-4 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Vendor</span>
+                    <span className="font-medium">{invoice.vendor_name ?? "—"}</span>
+                  </div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Invoice Number</span>
+                    <span className="font-medium">{invoice.invoice_number ?? "—"}</span>
+                  </div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Invoice Date</span>
+                    <span className="font-medium">{invoice.invoice_date ? formatDate(invoice.invoice_date) : "—"}</span>
+                  </div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Line Items</span>
+                    <span className="font-medium">{invoice.line_items.length}</span>
+                  </div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="font-medium">{formatCurrency(invoice.line_items.reduce((s, li) => s + (li.extended_price ?? 0), 0))}</span>
+                  </div>
+                  {invoiceCharges.tax > 0 && (
+                    <div className="flex justify-between px-4 py-2.5 text-sm">
+                      <span className="text-muted-foreground">Tax</span>
+                      <span className="font-medium">{formatCurrency(invoiceCharges.tax)}</span>
+                    </div>
+                  )}
+                  {invoiceCharges.freight > 0 && (
+                    <div className="flex justify-between px-4 py-2.5 text-sm">
+                      <span className="text-muted-foreground">Freight</span>
+                      <span className="font-medium">{formatCurrency(invoiceCharges.freight)}</span>
+                    </div>
+                  )}
+                  {invoiceCharges.shipping > 0 && (
+                    <div className="flex justify-between px-4 py-2.5 text-sm">
+                      <span className="text-muted-foreground">Shipping</span>
+                      <span className="font-medium">{formatCurrency(invoiceCharges.shipping)}</span>
+                    </div>
+                  )}
+                  {invoiceCharges.discount > 0 && (
+                    <div className="flex justify-between px-4 py-2.5 text-sm">
+                      <span className="text-muted-foreground">Discount</span>
+                      <span className="font-medium text-emerald-600">-{formatCurrency(invoiceCharges.discount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between px-4 py-3 text-sm font-semibold bg-muted/20">
+                    <span>Total</span>
+                    <span>{formatCurrency(invoice.total_amount)}</span>
+                  </div>
+                </div>
+                {totalMismatch && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Computed total ({formatCurrency(totalMismatch.computedTotal)}) does not match invoice total ({formatCurrency(totalMismatch.expectedTotal)})
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
