@@ -272,7 +272,7 @@ export function InvoiceSpreadsheetView({
           search: false,
           tableOverflow: true,
           tableWidth: "100%",
-          tableHeight: `${window.innerHeight - 200}px`,
+          tableHeight: "100%",
           defaultColAlign: "left",
         }],
       });
@@ -534,7 +534,7 @@ export function InvoiceSpreadsheetView({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] gap-4">
+    <div className="flex flex-col gap-4 overflow-hidden h-[calc(100dvh-64px-2rem)] sm:h-[calc(100dvh-64px-3rem)] lg:h-[calc(100dvh-64px-4rem)]">
       {/* Page Header — on page background */}
       <div className="flex items-start justify-between">
         <div>
