@@ -182,14 +182,26 @@ deploy_email_intake() {
 deploy_backend_api() {
   resolve_env "backend-api" "backend-api"
   local SVC_NAME="backend-api"
-  [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="backend-api-${ENVIRONMENT}"
+  local CORS_ORIGINS CLERK_PARTIES CLERK_DOMAINS
+  if [[ "$ENVIRONMENT" == "production" ]]; then
+    SVC_NAME="backend-api"
+    CORS_ORIGINS="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com"
+    CLERK_PARTIES="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com"
+    CLERK_DOMAINS="clerk.openoaisis.com"
+  else
+    SVC_NAME="backend-api-${ENVIRONMENT}"
+    CORS_ORIGINS="https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000"
+    CLERK_PARTIES="https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000"
+    CLERK_DOMAINS="clerk.openoaisis.com,national-man-42.clerk.accounts.dev"
+  fi
 
   build_and_push "backend-api" \
     "${REPO_ROOT}/backend/api/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_service "$SVC_NAME" \
-    --service-account="backend-api${SA_SUFFIX}@${PROJECT_ID}.iam.gserviceaccount.com"
+    --service-account="backend-api${SA_SUFFIX}@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --update-env-vars="^||^CORS_ORIGINS=${CORS_ORIGINS}||CLERK_DOMAIN=${CLERK_DOMAINS}||CLERK_AUTHORIZED_PARTIES=${CLERK_PARTIES}"
 }
 
 deploy_dispatcher() {

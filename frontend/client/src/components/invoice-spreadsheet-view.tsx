@@ -15,12 +15,12 @@ import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/format";
 import {
-  Loader2, Save, Undo2, Redo2,
-  FileSpreadsheet, AlertTriangle, Search,
+  Loader2, Save, Undo2, Redo2, RotateCcw,
+  AlertTriangle,
 } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
-import type { SpreadsheetInstance, WorksheetInstance } from "jspreadsheet-ce";
-import "./invoice-spreadsheet-view.css";
+import type { WorksheetInstance } from "jspreadsheet-ce";
+// CSS imported dynamically in useEffect after jspreadsheet CSS to ensure correct cascade order
 
 // ---------------------------------------------------------------------------
 // Types
@@ -43,26 +43,26 @@ function parseNum(v: unknown): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-/** Convert InvoiceWithLineItems → jspreadsheet row data (CellValue = string|number|boolean, no null) */
+/** Convert InvoiceWithLineItems → jspreadsheet row data. Row 1 = column labels, Row 2+ = data */
 function toSpreadsheetData(invoice: InvoiceWithLineItems): (string | number)[][] {
   const v = (val: string | number | null | undefined): string | number => val ?? "";
-  if (invoice.line_items.length === 0) {
-    return [[
-      v(invoice.vendor_name), v(invoice.invoice_number), v(invoice.invoice_date),
-      "", "", "", "", "", "",
-    ]];
-  }
-  return invoice.line_items.map((item) => [
-    v(invoice.vendor_name),
-    v(invoice.invoice_number),
-    v(invoice.invoice_date),
-    v(item.description),
-    v(item.quantity),
-    v(item.extended_price),
-    v(item.tax_amount),
-    v(item.category),
-    v(item.account),
-  ]);
+  const dataRows = invoice.line_items.length === 0
+    ? [[
+        v(invoice.vendor_name), v(invoice.invoice_number), v(invoice.invoice_date),
+        "", "", "", "", "", "",
+      ]]
+    : invoice.line_items.map((item) => [
+        v(invoice.vendor_name),
+        v(invoice.invoice_number),
+        v(invoice.invoice_date),
+        v(item.description),
+        v(item.quantity),
+        v(item.extended_price),
+        v(item.tax_amount),
+        v(item.category),
+        v(item.account),
+      ]);
+  return [COLUMN_HEADERS, ...dataRows];
 }
 
 /** Read jspreadsheet data → { invoiceUpdates, lineItems } */
@@ -71,16 +71,17 @@ function fromSpreadsheetData(
   invoiceId: string,
   existingItems: InvoiceLineItem[],
 ): { invoiceUpdates: Partial<Invoice>; lineItems: InvoiceLineItem[] } {
-  // Invoice-level fields from first row
+  // Skip row 0 (column headers), invoice-level fields from first data row (row 1)
+  const dataRows = data.slice(1);
   const invoiceUpdates: Partial<Invoice> = {
-    vendor_name: (data[0]?.[0] as string) || null,
-    invoice_number: (data[0]?.[1] as string) || null,
-    invoice_date: (data[0]?.[2] as string) || null,
+    vendor_name: (dataRows[0]?.[0] as string) || null,
+    invoice_number: (dataRows[0]?.[1] as string) || null,
+    invoice_date: (dataRows[0]?.[2] as string) || null,
   };
 
   // Map rows back to line items, preserving existing item mapping by original index.
   // Empty rows get null'd out and filtered after mapping to keep indices aligned.
-  const lineItems: InvoiceLineItem[] = data
+  const lineItems: InvoiceLineItem[] = dataRows
     .map((row, i) => {
       const hasLineData = row.some((cell, colIdx) => colIdx >= 3 && cell != null && cell !== "");
       if (!hasLineData) return null;
@@ -111,17 +112,25 @@ function fromSpreadsheetData(
   return { invoiceUpdates, lineItems };
 }
 
-// Column config for jspreadsheet
+// Column config for jspreadsheet (no title — lets A/B/C headers show)
+// All columns are "text" type to avoid mask corruption on the header label row.
+// Numeric formatting is handled by toSpreadsheetData instead.
 const COLUMN_CONFIG: import("jspreadsheet-ce").Column[] = [
-  { title: "Vendor Name", width: 140, type: "text" as const },
-  { title: "Invoice Number", width: 120, type: "text" as const },
-  { title: "Invoice Date", width: 110, type: "text" as const },
-  { title: "Item Description", width: 300, type: "text" as const },
-  { title: "Item Quantity", width: 100, type: "numeric" as const, decimal: ".", mask: "#,##0.000" },
-  { title: "Item Amount ($)", width: 120, type: "numeric" as const, decimal: ".", mask: "$ #,##0.00" },
-  { title: "Tax ($)", width: 90, type: "numeric" as const, decimal: ".", mask: "$ #,##0.00" },
-  { title: "Category", width: 130, type: "text" as const },
-  { title: "Account", width: 80, type: "numeric" as const },
+  { width: 140 },
+  { width: 120 },
+  { width: 110 },
+  { width: 300 },
+  { width: 100 },
+  { width: 120 },
+  { width: 90 },
+  { width: 130 },
+  { width: 80 },
+];
+
+// Column labels as first row of data (row 1), A/B/C headers stay on top
+const COLUMN_HEADERS = [
+  "Vendor Name", "Invoice Number", "Invoice Date", "Item Description",
+  "Item Quantity", "Item Amount ($)", "Tax ($)", "Category", "Account",
 ];
 
 // ---------------------------------------------------------------------------
@@ -137,7 +146,7 @@ export function InvoiceSpreadsheetView({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState({ col: 0, row: 0, value: "" });
-  const [activeSheet, setActiveSheet] = useState<"data" | "summary">("data");
+  const [activeSheet, setActiveSheet] = useState<"data" | "summary" | "categories">("data");
 
   const baselineRef = useRef(initialInvoice);
   const invoiceRef = useRef(invoice);
@@ -146,17 +155,16 @@ export function InvoiceSpreadsheetView({
   const MAX_UNDO = 50;
   const [undoStack, setUndoStack] = useState<InvoiceWithLineItems[]>([]);
   const [redoStack, setRedoStack] = useState<InvoiceWithLineItems[]>([]);
-
   // jspreadsheet refs
   const containerRef = useRef<HTMLDivElement>(null);
-  const spreadsheetRef = useRef<SpreadsheetInstance | null>(null);
+  const worksheetsRef = useRef<WorksheetInstance[] | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const jssModuleRef = useRef<any>(null);
   const suppressRef = useRef(false);
 
   // Helper to get the active worksheet instance
   const getWorksheet = (): WorksheetInstance | null =>
-    spreadsheetRef.current?.worksheets?.[0] ?? null;
+    worksheetsRef.current?.[0] ?? null;
 
   // Polling
   const pollingState = useInvoicePolling(
@@ -218,7 +226,7 @@ export function InvoiceSpreadsheetView({
 
   // Mount jspreadsheet
   useEffect(() => {
-    if (!containerRef.current || spreadsheetRef.current || isProcessing) return;
+    if (!containerRef.current || worksheetsRef.current || isProcessing) return;
     let mounted = true;
 
     (async () => {
@@ -230,9 +238,40 @@ export function InvoiceSpreadsheetView({
 
       if (!mounted || !containerRef.current) return;
 
+      // Inject overrides AFTER jspreadsheet CSS is loaded (cascade order matters)
+      if (!document.getElementById("jss-overrides")) {
+        const style = document.createElement("style");
+        style.id = "jss-overrides";
+        style.textContent = `
+          .invoice-spreadsheet .jss_worksheet > tbody > tr > td { font-size: 12px !important; font-family: Arial, sans-serif !important; height: 21px !important; line-height: 21px !important; padding: 1px 4px !important; }
+          .invoice-spreadsheet .jss_worksheet > thead > tr > td { font-size: 10px !important; height: 20px !important; line-height: 20px !important; padding: 2px 8px !important; color: #636363 !important; background: #f8f9fa !important; }
+          .invoice-spreadsheet .jss_worksheet > tbody > tr > td:first-child { font-size: 10px !important; color: #636363 !important; background: #f8f9fa !important; }
+          .invoice-spreadsheet .jss_editor, .invoice-spreadsheet .jss_worksheet td > input { font-size: 12px !important; font-family: Arial, sans-serif !important; }
+        `;
+        document.head.appendChild(style);
+      }
+
       const result = jssModule(containerRef.current, {
         about: false,
         tabs: false,
+        parseFormulas: true,
+        autoCasting: true,
+        // Prevent editing the header row (row 0) — return original value to cancel
+        onbeforechange: (instance: WorksheetInstance, _cell: HTMLTableCellElement, colIndex: string | number, rowIndex: string | number, newValue: import("jspreadsheet-ce").CellValue) => {
+          if (Number(rowIndex) === 0) {
+            return instance.getValueFromCoords(Number(colIndex), 0, false) ?? "";
+          }
+          return newValue;
+        },
+        // Prevent deleting or inserting before the header row
+        onbeforedeleterow: (_instance: WorksheetInstance, removedRows: number[]) => {
+          if (removedRows.includes(0)) return false;
+          return undefined;
+        },
+        onbeforeinsertrow: (_instance: WorksheetInstance, rows: { row: number }[]) => {
+          if (rows.some((r) => r.row === 0)) return false;
+          return undefined;
+        },
         onafterchanges: () => syncFromSpreadsheet(),
         oninsertrow: () => {
           requestAnimationFrame(() => syncFromSpreadsheet());
@@ -246,15 +285,48 @@ export function InvoiceSpreadsheetView({
         onpaste: () => {
           requestAnimationFrame(() => syncFromSpreadsheet());
         },
+        onsort: (instance: WorksheetInstance) => {
+          // Built-in sort may displace the header row — move it back to row 0
+          const data = instance.getData() as string[][];
+          for (let r = 0; r < data.length; r++) {
+            if (data[r][0] === COLUMN_HEADERS[0]) {
+              if (r !== 0) {
+                instance.moveRow(r, 0);
+              }
+              break;
+            }
+          }
+          requestAnimationFrame(() => syncFromSpreadsheet());
+        },
         onselection: (
           worksheetInstance: WorksheetInstance,
           x1: number | string, y1: number | string,
         ) => {
           const col = Number(x1);
           const row = Number(y1);
-          // Use the worksheet instance passed directly — spreadsheetRef may not be set yet during init
-          const value = worksheetInstance?.getValueFromCoords?.(col, row);
+          // Get raw value (formula text like "=A1*B1", not computed result)
+          const value = worksheetInstance?.getValueFromCoords?.(col, row, false);
           setActiveCell({ col, row, value: value != null ? String(value) : "" });
+        },
+        // Custom context menu — only row insert/delete, no copy/paste/save
+        contextMenu: (_instance: WorksheetInstance, _colIndex: string | number | null, _rowIndex: string | number | null, _event: PointerEvent, items: import("jspreadsheet-ce").ContextMenuItem[]) => {
+          // Filter out unwanted items
+          const filtered = items.filter((item) => {
+            if (!("title" in item) || !item.title) return true; // keep separators for now
+            const t = item.title.toLowerCase();
+            if (t.includes("copy") || t.includes("paste") || t.includes("save") || t.includes("about") || t.includes("download") || t.includes("comment")) return false;
+            return true;
+          });
+          // Remove consecutive separators and leading/trailing separators
+          const cleaned: typeof filtered = [];
+          for (const item of filtered) {
+            const isSep = !("title" in item) || !item.title;
+            if (isSep && (cleaned.length === 0 || !("title" in cleaned[cleaned.length - 1]!) || !cleaned[cleaned.length - 1]!.title)) continue;
+            cleaned.push(item);
+          }
+          // Remove trailing separator
+          while (cleaned.length > 0 && (!("title" in cleaned[cleaned.length - 1]!) || !cleaned[cleaned.length - 1]!.title)) cleaned.pop();
+          return cleaned;
         },
         worksheets: [{
           data: toSpreadsheetData(invoice),
@@ -265,31 +337,40 @@ export function InvoiceSpreadsheetView({
           allowInsertColumn: false,
           allowDeleteColumn: false,
           allowRenameColumn: false,
+          allowManualInsertRow: false,
           allowManualInsertColumn: false,
           columnDrag: false,
           rowDrag: true,
           columnResize: true,
-          columnSorting: false,
+          columnSorting: true,
           search: false,
-          tableOverflow: true,
-          tableWidth: "100%",
-          tableHeight: "100%",
+          tableOverflow: false,
           defaultColAlign: "left",
         }],
       });
-      spreadsheetRef.current = result as unknown as SpreadsheetInstance;
+      worksheetsRef.current = result;
+
+      // Make header row (row 1) cells read-only
+      const ws = result[0];
+      if (ws) {
+        for (let col = 0; col < COLUMN_CONFIG.length; col++) {
+          const cellName = String.fromCharCode(65 + col) + "1";
+          ws.setReadOnly(cellName, true);
+        }
+      }
+
     })();
 
     return () => {
       mounted = false;
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-      if (spreadsheetRef.current && containerRef.current && jssModuleRef.current) {
+      if (worksheetsRef.current && containerRef.current && jssModuleRef.current) {
         try {
           jssModuleRef.current.destroy(containerRef.current);
         } catch {
           // Ignore cleanup errors
         }
-        spreadsheetRef.current = null;
+        worksheetsRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -495,37 +576,82 @@ export function InvoiceSpreadsheetView({
     [invoice.total_amount, invoice.line_items, invoiceCharges]
   );
 
-  // Toolbar actions
-  const handleAddRow = useCallback(() => {
-    getWorksheet()?.insertRow();
-  }, []);
-
-  const handleExportCsv = useCallback(() => {
-    getWorksheet()?.download?.();
-  }, []);
 
   // Formula bar change
   const handleFormulaBarChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setActiveCell((prev) => ({ ...prev, value: e.target.value }));
   }, []);
 
-  const handleFormulaBarSubmit = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+  const applyFormulaBarValue = useCallback(() => {
+    const ws = getWorksheet();
+    if (!ws) return;
+    // Don't allow editing the header row (row 0)
+    if (activeCell.row === 0) return;
+    ws.setValueFromCoords(activeCell.col, activeCell.row, activeCell.value);
+    // Sync change to parent state
+    requestAnimationFrame(() => syncFromSpreadsheet());
+  }, [activeCell, syncFromSpreadsheet]);
+
+  const handleFormulaBarKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
-      getWorksheet()?.setValueFromCoords?.(activeCell.col, activeCell.row, activeCell.value);
+      e.preventDefault();
+      applyFormulaBarValue();
+      // Move focus back to spreadsheet
+      containerRef.current?.querySelector<HTMLElement>(".jss_worksheet")?.focus();
+    } else if (e.key === "Escape") {
+      // Revert to the cell's current value
+      const ws = getWorksheet();
+      if (ws) {
+        const value = ws.getValueFromCoords(activeCell.col, activeCell.row, false);
+        setActiveCell((prev) => ({ ...prev, value: value != null ? String(value) : "" }));
+      }
+      containerRef.current?.querySelector<HTMLElement>(".jss_worksheet")?.focus();
     }
-  }, [activeCell]);
+  }, [activeCell, applyFormulaBarValue]);
 
   // Search
   const [searchQuery, setSearchQuery] = useState("");
+  const searchHighlightsRef = useRef<HTMLElement[]>([]);
+
   const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const query = e.target.value;
     setSearchQuery(query);
-    const ws = getWorksheet();
-    if (ws) {
-      if (query) {
-        ws.search(query);
-      } else {
-        ws.resetSearch();
+
+    // Clear previous highlights
+    for (const el of searchHighlightsRef.current) {
+      el.style.removeProperty("background-color");
+    }
+    searchHighlightsRef.current = [];
+
+    if (!query || !containerRef.current) return;
+
+    // Find all matching cells via DOM and highlight them
+    const cells = containerRef.current.querySelectorAll<HTMLTableCellElement>(
+      ".jss_worksheet > tbody > tr > td"
+    );
+    let firstMatch: HTMLTableCellElement | undefined;
+
+    cells.forEach((td) => {
+      // Skip row number cells (first column)
+      if (td.cellIndex === 0) return;
+      const text = td.textContent ?? "";
+      if (text.toLowerCase().includes(query.toLowerCase())) {
+        td.style.backgroundColor = "#fff2cc";
+        searchHighlightsRef.current.push(td);
+        if (!firstMatch) firstMatch = td as HTMLTableCellElement;
+      }
+    });
+
+    // Scroll to and select first match
+    if (firstMatch) {
+      firstMatch.scrollIntoView({ block: "center", inline: "center" });
+      const ws = getWorksheet();
+      if (ws) {
+        const col = (firstMatch as HTMLTableCellElement).cellIndex;
+        const row = (firstMatch.parentElement as HTMLTableRowElement).rowIndex - 1; // subtract header row
+        ws.updateSelectionFromCoords(col - 1, row, col - 1, row); // cellIndex includes row-number col
+        const value = ws.getValueFromCoords(col - 1, row);
+        setActiveCell({ col: col - 1, row, value: value != null ? String(value) : "" });
       }
     }
   }, []);
@@ -631,13 +757,6 @@ export function InvoiceSpreadsheetView({
               )}
               {saveState === "saving" ? "Saving..." : "Save"}
             </Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={handleAddRow}>
-              + Add Row
-            </Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={handleExportCsv}>
-              <FileSpreadsheet className="size-3" />
-              Export CSV
-            </Button>
             <span className="w-px h-4 bg-[#dadce0] mx-0.5" />
             <Button variant="ghost" size="icon-xs" className="size-6" onClick={handleUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
               <Undo2 className="size-3" />
@@ -645,17 +764,17 @@ export function InvoiceSpreadsheetView({
             <Button variant="ghost" size="icon-xs" className="size-6" onClick={handleRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
               <Redo2 className="size-3" />
             </Button>
+            <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={handleReset} disabled={saveState === "idle" && !canUndo} title="Reset to last saved">
+              <RotateCcw className="size-3" />
+              Reset
+            </Button>
+            {saveState === "error" && saveError && (
+              <span className="text-[11px] text-destructive truncate max-w-48">{saveError}</span>
+            )}
+            {saveState === "saved" && (
+              <span className="text-[11px] text-emerald-600">Saved</span>
+            )}
             <div className="flex-1" />
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-[#636363]" />
-              <input
-                type="search"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={handleSearchChange}
-                className="h-6 w-36 rounded border border-[#dadce0] bg-white pl-6 pr-2 text-[11px] outline-none focus:border-[#1a73e8] focus:ring-0"
-              />
-            </div>
           </div>
 
           {/* Sheet Tabs — Google Sheets style */}
@@ -668,7 +787,17 @@ export function InvoiceSpreadsheetView({
                   : "text-[#636363] hover:text-[#202124] hover:bg-[#e8eaed]"
               }`}
             >
-              Invoice Data
+              Items
+            </button>
+            <button
+              onClick={() => setActiveSheet("categories")}
+              className={`relative px-3 py-1 text-[11px] font-medium rounded-t transition-colors ${
+                activeSheet === "categories"
+                  ? "bg-white text-[#202124] border border-[#dadce0] border-b-white -mb-px z-10"
+                  : "text-[#636363] hover:text-[#202124] hover:bg-[#e8eaed]"
+              }`}
+            >
+              Categories
             </button>
             <button
               onClick={() => setActiveSheet("summary")}
@@ -684,7 +813,7 @@ export function InvoiceSpreadsheetView({
 
           {/* Invoice Data sheet — always mounted, hidden when not active */}
           <div className={activeSheet === "data" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-            {/* Formula Bar — compact */}
+            {/* Formula Bar + Search — compact single row */}
             <div className="flex items-center px-1 border-b border-[#e0e0e0] gap-1 bg-white">
               <span className="w-12 text-[11px] font-medium text-[#636363] bg-[#f8f9fa] px-1.5 py-0.5 rounded-sm text-center border border-[#dadce0]">
                 {String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}
@@ -694,9 +823,23 @@ export function InvoiceSpreadsheetView({
                 className="flex-1 text-[11px] font-[Arial,sans-serif] bg-transparent outline-none border-none py-1"
                 value={activeCell.value}
                 onChange={handleFormulaBarChange}
-                onKeyDown={handleFormulaBarSubmit}
+                onKeyDown={handleFormulaBarKeyDown}
                 placeholder="Select a cell..."
               />
+              {/* Separator */}
+              <div className="w-px h-5 bg-[#dadce0]" />
+              {/* Search input */}
+              <div className="relative flex items-center">
+                <svg className="absolute left-1.5 w-3 h-3 text-[#9aa0a6]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                  className="w-40 text-[11px] font-[Arial,sans-serif] bg-[#f8f9fa] border border-[#dadce0] rounded-sm outline-none py-1 pl-6 pr-2 focus:border-[#1a73e8] focus:bg-white transition-colors"
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  placeholder="Search..."
+                />
+              </div>
             </div>
 
             {/* Spreadsheet */}
@@ -763,6 +906,56 @@ export function InvoiceSpreadsheetView({
                   </div>
                 )}
               </div>
+          </div>
+
+          {/* Categories sheet */}
+          <div className={activeSheet === "categories" ? "flex-1 overflow-auto p-6" : "hidden"}>
+            <div className="max-w-xl space-y-4">
+              <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Category Breakdown</h3>
+              <div className="rounded-lg border border-border/50 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/30 border-b border-border/50">
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Category</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Items</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {(() => {
+                      const categoryMap = new Map<string, { count: number; amount: number }>();
+                      for (const li of invoice.line_items) {
+                        const cat = li.category || "Uncategorized";
+                        const prev = categoryMap.get(cat) ?? { count: 0, amount: 0 };
+                        categoryMap.set(cat, {
+                          count: prev.count + 1,
+                          amount: prev.amount + (li.extended_price ?? 0),
+                        });
+                      }
+                      const sorted = [...categoryMap.entries()].sort((a, b) => b[1].amount - a[1].amount);
+                      const grandTotal = sorted.reduce((s, [, v]) => s + v.amount, 0);
+
+                      return (
+                        <>
+                          {sorted.map(([cat, { count, amount }]) => (
+                            <tr key={cat} className="hover:bg-muted/20">
+                              <td className="px-4 py-2.5 font-medium">{cat}</td>
+                              <td className="px-4 py-2.5 text-right text-muted-foreground">{count}</td>
+                              <td className="px-4 py-2.5 text-right">{formatCurrency(amount)}</td>
+                            </tr>
+                          ))}
+                          <tr className="bg-muted/20 font-semibold">
+                            <td className="px-4 py-3">Total</td>
+                            <td className="px-4 py-3 text-right">{invoice.line_items.length}</td>
+                            <td className="px-4 py-3 text-right">{formatCurrency(grandTotal)}</td>
+                          </tr>
+                        </>
+                      );
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}
