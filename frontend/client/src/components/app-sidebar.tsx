@@ -1,10 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { UserButton, useUser } from "@clerk/nextjs";
-import { NotificationSheet } from "@/components/notification-sheet";
 import {
   LayoutDashboard,
   FileText,
@@ -51,7 +48,6 @@ const navItems: NavItem[] = [
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
-  { title: "Notifications", href: "/notifications", icon: Bell },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -117,54 +113,6 @@ function SidebarPlanCard() {
         />
       </div>
     </button>
-  );
-}
-
-function SidebarUserRow() {
-  const { user } = useUser();
-  const { count: unreadCount } = useUnreadCountContext();
-  const { open: sidebarOpen, isMobile } = useSidebar();
-  const [notifOpen, setNotifOpen] = useState(false);
-
-  const displayName = user?.fullName ?? user?.primaryEmailAddress?.emailAddress ?? "User";
-  const showDetails = sidebarOpen || isMobile;
-
-  return (
-    <>
-      <div className="flex items-center gap-2 rounded-[12px] bg-white/50 px-3 py-2">
-        {/* Avatar + name — clickable, opens Clerk user menu */}
-        <UserButton
-          appearance={{
-            elements: { avatarBox: "h-8 w-8" },
-          }}
-        />
-        {showDetails && (
-          <span className="flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">
-            {displayName}
-          </span>
-        )}
-        {/* Notification bell — opens notification sheet */}
-        <button
-          type="button"
-          onClick={() => setNotifOpen(true)}
-          className="relative shrink-0 rounded-md p-1 text-[var(--text-secondary)] hover:bg-white/50 hover:text-[var(--text-primary)] transition-colors"
-          aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-        >
-          <Bell className="h-4 w-4" />
-          {unreadCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-0.5"
-            >
-              <span className="text-[9px] font-medium leading-none text-white">
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </span>
-            </span>
-          )}
-        </button>
-      </div>
-      <NotificationSheet open={notifOpen} onOpenChange={setNotifOpen} />
-    </>
   );
 }
 
@@ -274,7 +222,6 @@ export function AppSidebar() {
       <SidebarFooter className="px-4 pb-4 space-y-3">
         <SidebarPlanCard />
         {/* User profile + notification badge */}
-        <SidebarUserRow />
         <button
           type="button"
           onClick={toggleSidebar}

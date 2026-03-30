@@ -1,12 +1,31 @@
 /* jspreadsheet theme — Google Sheets-like compact styling */
+/* Uses .jss_worksheet (not .jss) — the actual jspreadsheet class name */
+
+/* Pin thead (A, B, C) on vertical scroll — works because tableOverflow is off
+   and our outer div handles scrolling */
+.invoice-spreadsheet .jss_worksheet > thead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 3 !important;
+}
+
+/* Pin the first tbody row (column labels) below the thead */
+.invoice-spreadsheet .jss_worksheet > tbody > tr:first-child > td {
+  position: sticky !important;
+  top: 22px !important;
+  z-index: 2 !important;
+  background: #f8f9fa !important;
+  font-weight: 600 !important;
+}
 
 /* Column headers (A, B, C...) */
-.invoice-spreadsheet .jss thead td {
+.invoice-spreadsheet .jss_worksheet > thead > tr > td {
   font-size: 10px !important;
   font-weight: 500 !important;
   letter-spacing: 0.02em;
   color: #636363 !important;
   background: #f8f9fa !important;
+  cursor: pointer !important;
   border-bottom: 1px solid #e0e0e0 !important;
   border-right: 1px solid #e0e0e0 !important;
   padding: 2px 8px !important;
@@ -16,19 +35,19 @@
 }
 
 /* Data cells */
-.invoice-spreadsheet .jss td {
-  font-size: 11px !important;
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td {
+  font-size: 12px !important;
   font-family: Arial, sans-serif !important;
   color: #000 !important;
   border-color: #e2e2e2 !important;
-  padding: 0 4px !important;
+  padding: 1px 4px !important;
   height: 21px !important;
   line-height: 21px !important;
   vertical-align: middle !important;
 }
 
 /* Row number column */
-.invoice-spreadsheet .jss tbody td:first-child {
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td:first-child {
   color: #636363 !important;
   font-size: 10px !important;
   background: #f8f9fa !important;
@@ -37,32 +56,31 @@
   min-width: 36px !important;
 }
 
-/* Column header row number cell (top-left corner) */
-.invoice-spreadsheet .jss thead td:first-child {
+/* Column header top-left corner */
+.invoice-spreadsheet .jss_worksheet > thead > tr > td:first-child {
   background: #f8f9fa !important;
   border-right: 1px solid #e0e0e0 !important;
 }
 
 /* Selection highlight */
-.invoice-spreadsheet .jss td.highlight {
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td.highlight {
   background-color: rgba(14, 101, 235, 0.08) !important;
 }
 
 /* Active cell cursor */
-.invoice-spreadsheet .jss td.jss_cursor {
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td.edition {
   box-shadow: inset 0 0 0 2px #1a73e8 !important;
 }
 
 /* Selected row numbers */
-.invoice-spreadsheet .jss tbody td.jss_cursor:first-child,
-.invoice-spreadsheet .jss tbody td.highlight:first-child {
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td.highlight:first-child {
   background: #d2e3fc !important;
   color: #1a73e8 !important;
   font-weight: 600 !important;
 }
 
 /* Selected column headers */
-.invoice-spreadsheet .jss thead td.highlight {
+.invoice-spreadsheet .jss_worksheet > thead > tr > td.selected {
   background: #d2e3fc !important;
   color: #1a73e8 !important;
 }
@@ -73,9 +91,10 @@
 }
 
 /* Editing cell input */
-.invoice-spreadsheet .jss td input,
-.invoice-spreadsheet .jss td textarea {
-  font-size: 11px !important;
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td > input,
+.invoice-spreadsheet .jss_worksheet > tbody > tr > td > textarea,
+.invoice-spreadsheet .jss_editor {
+  font-size: 12px !important;
   font-family: Arial, sans-serif !important;
   padding: 0 3px !important;
 }
@@ -98,47 +117,43 @@
 }
 
 /* Dropdown and calendar */
-.invoice-spreadsheet .jss .jss_dropdown,
-.invoice-spreadsheet .jss .jss_calendar {
-  font-size: 11px !important;
+.invoice-spreadsheet .jss_dropdown,
+.invoice-spreadsheet .jss_calendar {
+  font-size: 12px !important;
 }
 
 /* Scrollbar styling */
-.invoice-spreadsheet .jss_container::-webkit-scrollbar {
+.invoice-spreadsheet .jss_content::-webkit-scrollbar {
   width: 12px;
   height: 12px;
 }
 
-.invoice-spreadsheet .jss_container::-webkit-scrollbar-thumb {
+.invoice-spreadsheet .jss_content::-webkit-scrollbar-thumb {
   background: #c1c1c1;
   border-radius: 6px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
 
-.invoice-spreadsheet .jss_container::-webkit-scrollbar-thumb:hover {
+.invoice-spreadsheet .jss_content::-webkit-scrollbar-thumb:hover {
   background: #a1a1a1;
   background-clip: content-box;
 }
 
 /* Dark mode */
-.dark .invoice-spreadsheet .jss {
-  background: #1e1e1e !important;
-}
-
-.dark .invoice-spreadsheet .jss td {
+.dark .invoice-spreadsheet .jss_worksheet > tbody > tr > td {
   background: #1e1e1e !important;
   color: #d4d4d4 !important;
   border-color: #3a3a3a !important;
 }
 
-.dark .invoice-spreadsheet .jss thead td,
-.dark .invoice-spreadsheet .jss tbody td:first-child {
+.dark .invoice-spreadsheet .jss_worksheet > thead > tr > td,
+.dark .invoice-spreadsheet .jss_worksheet > tbody > tr > td:first-child {
   background: #2d2d2d !important;
   color: #999 !important;
   border-color: #3a3a3a !important;
 }
 
-.dark .invoice-spreadsheet .jss td.highlight {
+.dark .invoice-spreadsheet .jss_worksheet > tbody > tr > td.highlight {
   background-color: rgba(14, 101, 235, 0.15) !important;
 }

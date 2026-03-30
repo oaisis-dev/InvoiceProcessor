@@ -85,13 +85,15 @@ jobs:
             echo "IMAGE_REF=${{ env.REGISTRY }}/backend-api:staging-${SHA}" >> $GITHUB_ENV
             echo "CORS_ORIGINS=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" >> $GITHUB_ENV
             echo "CLERK_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" >> $GITHUB_ENV
+            echo "CLERK_DOMAINS=clerk.openoaisis.com" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=backend-api-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
             echo "SECRET_PREFIX=${{ env.ENVIRONMENT }}-" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/backend-api:staging-${{ github.sha }}" >> $GITHUB_ENV
-            echo "CORS_ORIGINS=https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
-            echo "CLERK_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000" >> $GITHUB_ENV
+            echo "CLERK_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000" >> $GITHUB_ENV
+            echo "CLERK_DOMAINS=clerk.openoaisis.com,national-man-42.clerk.accounts.dev" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -128,7 +130,7 @@ jobs:
           service: ${{ env.SERVICE_NAME }}
           image: ${{ env.IMAGE_REF }}
           region: ${{ env.REGION }}
-          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated --update-env-vars=^||^CORS_ORIGINS=${{ env.CORS_ORIGINS }}||CLERK_DOMAIN=clerk.openoaisis.com||CLERK_AUTHORIZED_PARTIES=${{ env.CLERK_PARTIES }}"
+          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated --update-env-vars=^||^CORS_ORIGINS=${{ env.CORS_ORIGINS }}||CLERK_DOMAIN=${{ env.CLERK_DOMAINS }}||CLERK_AUTHORIZED_PARTIES=${{ env.CLERK_PARTIES }}"
           secrets: |
             SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
             SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest

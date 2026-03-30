@@ -3,6 +3,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
+  getIdentityColumnFromEnv,
   linkExistingUserIdentity,
 } from "@/lib/provisioning";
 import { type NextRequest, NextResponse } from "next/server";
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const identityColumn = "clerk_prod_id";
+  const identityColumn = getIdentityColumnFromEnv();
   const supabase = createAdminClient();
 
   try {

@@ -1,6 +1,8 @@
 "use client";
 
+import { UserButton } from "@clerk/nextjs";
 import { PanelLeftOpen } from "lucide-react";
+import { NotificationBell } from "@/components/notification-bell";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
@@ -13,7 +15,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
   const { open, isMobile, toggleSidebar } = useSidebar();
 
   return (
-    <header className="flex h-16 items-center border-b border-[var(--border-glass)] bg-[var(--bg-header)] px-4 sm:px-8">
+    <header className="flex h-16 items-center justify-between border-b border-[var(--border-glass)] bg-[var(--bg-header)] px-4 sm:px-8">
       <div className="flex items-center gap-3">
         {(isMobile || !open) && (
           <Button
@@ -34,6 +36,17 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
             {subtitle}
           </p>
         </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <NotificationBell />
+        <UserButton
+          appearance={{
+            elements: {
+              avatarBox: "h-8 w-8",
+            },
+          }}
+        />
       </div>
     </header>
   );

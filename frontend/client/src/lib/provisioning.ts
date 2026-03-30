@@ -56,7 +56,11 @@ const PERSONAL_EMAIL_DOMAINS = new Set([
   "protonmail.com",
 ]);
 
-export function getIdentityColumnFromEnv(): "clerk_prod_id" {
+export function getIdentityColumnFromEnv(): "clerk_dev_id" | "clerk_prod_id" {
+  const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  if (key.startsWith("pk_test_")) {
+    return "clerk_dev_id";
+  }
   return "clerk_prod_id";
 }
 
@@ -235,18 +239,19 @@ export async function linkExistingUserIdentity(
   }
 
   const identityRow = existingUser as ExistingUserIdentityRow;
-  const existingIdentityValues = [
-    identityRow.external_id,
-    identityRow.clerk_dev_id,
-    identityRow.clerk_prod_id,
-  ].filter((value): value is string => Boolean(value?.trim()));
+
+  // Only check the identity column we're about to write to.  A user can
+  // legitimately have different IDs in clerk_dev_id vs clerk_prod_id (local
+  // dev uses the test Clerk instance while production uses the live one).
+  const existingValueForColumn = identityRow[params.identityColumn]?.trim();
 
   // Allow re-linking if the user was deactivated (e.g. deleted from Clerk then re-signed up).
-  // Block re-linking only if the user is active AND already linked to a different Clerk account.
+  // Block re-linking only if the user is active AND the target column is
+  // already set to a *different* Clerk account.
   if (
     existingUser.is_active &&
-    existingIdentityValues.length > 0 &&
-    !existingIdentityValues.every((value) => value === params.clerkUserId)
+    existingValueForColumn &&
+    existingValueForColumn !== params.clerkUserId
   ) {
     return {
       userId: null,
