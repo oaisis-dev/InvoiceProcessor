@@ -17,24 +17,29 @@ from shared.repositories.platform_admin_repo import PlatformAdminRepository
 
 logger = logging.getLogger(__name__)
 
-# Module-level JWKS client — initialized lazily on first use.
-_jwks_client: jwt.PyJWKClient | None = None
+# Module-level JWKS clients — initialized lazily on first use.
+# CLERK_DOMAIN supports comma-separated values for multiple Clerk instances
+# (e.g. "clerk.openoaisis.com,national-man-42.clerk.accounts.dev").
+_jwks_clients: list[jwt.PyJWKClient] | None = None
 
 
-def _get_jwks_client() -> jwt.PyJWKClient:
-    """Return a cached PyJWKClient for the Clerk JWKS endpoint."""
-    global _jwks_client  # noqa: PLW0603
-    if _jwks_client is None:
-        clerk_domain = os.environ.get("CLERK_DOMAIN", "")
-        if not clerk_domain:
+def _get_jwks_clients() -> list[jwt.PyJWKClient]:
+    """Return cached PyJWKClients for all configured Clerk JWKS endpoints."""
+    global _jwks_clients  # noqa: PLW0603
+    if _jwks_clients is None:
+        clerk_domain_raw = os.environ.get("CLERK_DOMAIN", "")
+        domains = [d.strip() for d in clerk_domain_raw.split(",") if d.strip()]
+        if not domains:
             raise HTTPException(
                 status_code=500,
                 detail="Auth not configured: set CLERK_DOMAIN",
             )
-        jwks_url = f"https://{clerk_domain}/.well-known/jwks.json"
-        _jwks_client = jwt.PyJWKClient(jwks_url, cache_keys=True)
-        logger.info("Initialized JWKS client: %s", jwks_url)
-    return _jwks_client
+        _jwks_clients = []
+        for domain in domains:
+            jwks_url = f"https://{domain}/.well-known/jwks.json"
+            _jwks_clients.append(jwt.PyJWKClient(jwks_url, cache_keys=True))
+            logger.info("Initialized JWKS client: %s", jwks_url)
+    return _jwks_clients
 
 
 @dataclass
@@ -75,11 +80,22 @@ async def require_org_auth(request: Request) -> OrgAuthContext:
         if skip_verification:
             claims = jwt.decode(token, options={"verify_signature": False})
         else:
-            jwks_client = _get_jwks_client()
-            signing_key = jwks_client.get_signing_key_from_jwt(token)
-            claims = jwt.decode(token, signing_key.key, algorithms=["RS256"])
+            jwks_clients = _get_jwks_clients()
+            last_error: jwt.PyJWTError | None = None
+            claims = None
+            for client in jwks_clients:
+                try:
+                    signing_key = client.get_signing_key_from_jwt(token)
+                    claims = jwt.decode(token, signing_key.key, algorithms=["RS256"])
+                    break
+                except jwt.PyJWTError as e:
+                    last_error = e
+            if claims is None:
+                raise last_error or jwt.PyJWTError("No JWKS clients could verify the token")
     except jwt.PyJWTError as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
+
+    assert claims is not None  # guaranteed: either decoded or raised above
 
     # Validate authorized parties (azp) — prevents CSRF per Clerk docs.
     # Clerk sets azp to the origin URL of the frontend (e.g., https://invoice.openoaisis.com).

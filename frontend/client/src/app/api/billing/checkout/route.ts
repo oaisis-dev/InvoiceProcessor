@@ -64,14 +64,24 @@ export async function POST(request: NextRequest) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || request.headers.get("origin") || "";
   const billingService = getBillingService();
 
-  const { url } = await billingService.createCheckout(
-    context.supabase,
-    context.orgId,
-    plan.payment_price_id,
-    `${appUrl}/settings?checkout=success`,
-    `${appUrl}/settings?checkout=canceled`,
-    { plan_id: plan.id }
-  );
+  try {
+    const { url } = await billingService.createCheckout(
+      context.supabase,
+      context.orgId,
+      plan.payment_price_id,
+      `${appUrl}/settings?checkout=success`,
+      `${appUrl}/settings?checkout=canceled`,
+      { plan_id: plan.id }
+    );
 
-  return NextResponse.json({ url });
+    return NextResponse.json({ url });
+  } catch (err) {
+    console.error("[billing/checkout] Failed to create checkout session:", err);
+    const message =
+      err instanceof Error ? err.message : "Failed to create checkout session";
+    return NextResponse.json(
+      { error: { code: "CHECKOUT_FAILED", message } },
+      { status: 500 }
+    );
+  }
 }
