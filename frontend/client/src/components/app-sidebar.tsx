@@ -48,7 +48,6 @@ const navItems: NavItem[] = [
   { title: "Invoices", href: "/invoices", icon: FileText },
   { title: "Upload", href: "/upload", icon: Upload },
   { title: "Email Inbox", href: "/email-inbox", icon: Mail },
-  { title: "Notifications", href: "/notifications", icon: Bell },
   { title: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -222,6 +221,7 @@ export function AppSidebar() {
 
       <SidebarFooter className="px-4 pb-4 space-y-3">
         <SidebarPlanCard />
+        {/* User profile + notification badge */}
         <button
           type="button"
           onClick={toggleSidebar}

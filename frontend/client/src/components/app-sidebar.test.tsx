@@ -59,7 +59,7 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Invoices")).toBeInTheDocument();
     expect(screen.getByText("Upload")).toBeInTheDocument();
     expect(screen.getByText("Email Inbox")).toBeInTheDocument();
-    expect(screen.getByText("Notifications")).toBeInTheDocument();
+    // Notifications moved to header
     expect(screen.getByText("Settings")).toBeInTheDocument();
   });
 
@@ -101,8 +101,7 @@ describe("AppSidebar", () => {
     const invoicesLink = screen.getByText("Invoices").closest("a");
     expect(invoicesLink).toHaveAttribute("href", "/invoices");
 
-    const notificationsLink = screen.getByText("Notifications").closest("a");
-    expect(notificationsLink).toHaveAttribute("href", "/notifications");
+    // Notifications moved to header — no longer in sidebar
   });
 
   it("has correct sidebar landmark role", () => {
@@ -112,30 +111,14 @@ describe("AppSidebar", () => {
     expect(sidebar).toBeInTheDocument();
   });
 
-  it("shows unread badge when notification count > 0", () => {
+  // Notifications moved to header — badge tests no longer apply to sidebar
+  it("does not render notification badge in sidebar", () => {
     vi.mocked(useUnreadCountContext).mockReturnValue({
       count: 5,
       refresh: vi.fn(),
     });
     renderSidebar();
-    expect(screen.getByText("5")).toBeInTheDocument();
-  });
-
-  it("shows 99+ when notification count exceeds 99", () => {
-    vi.mocked(useUnreadCountContext).mockReturnValue({
-      count: 150,
-      refresh: vi.fn(),
-    });
-    renderSidebar();
-    expect(screen.getByText("99+")).toBeInTheDocument();
-  });
-
-  it("does not show unread badge when count is 0", () => {
-    vi.mocked(useUnreadCountContext).mockReturnValue({
-      count: 0,
-      refresh: vi.fn(),
-    });
-    renderSidebar();
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
     expect(screen.queryByText("99+")).not.toBeInTheDocument();
   });
 
