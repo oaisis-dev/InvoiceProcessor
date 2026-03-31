@@ -80,11 +80,40 @@ class TestShouldRun:
         assert await step.should_run(invoice) is False
 
     @pytest.mark.asyncio
-    async def test_skips_when_already_completed(self):
-        invoice = _make_invoice(normalization_status="completed")
+    async def test_skips_when_already_completed_and_current(self):
+        invoice = _make_invoice(
+            normalization_status="completed",
+            normalized_with_config_version=5,
+        )
         repos = _make_repos()
+        # Org config version matches invoice version
+        repos[6].get_org_config_version.return_value = 5
         step = NormalizeStep(*repos)
         assert await step.should_run(invoice) is False
+
+    @pytest.mark.asyncio
+    async def test_reruns_when_config_is_stale(self):
+        invoice = _make_invoice(
+            normalization_status="completed",
+            normalized_with_config_version=3,
+        )
+        repos = _make_repos()
+        # Org config version is ahead of invoice version
+        repos[6].get_org_config_version.return_value = 5
+        step = NormalizeStep(*repos)
+        assert await step.should_run(invoice) is True
+
+    @pytest.mark.asyncio
+    async def test_reruns_when_config_version_is_null(self):
+        """Invoices normalized before version stamping should re-run."""
+        invoice = _make_invoice(
+            normalization_status="completed",
+            normalized_with_config_version=None,
+        )
+        repos = _make_repos()
+        repos[6].get_org_config_version.return_value = 1
+        step = NormalizeStep(*repos)
+        assert await step.should_run(invoice) is True
 
     @pytest.mark.asyncio
     async def test_runs_when_pending(self):
@@ -115,15 +144,18 @@ class TestExecute:
         repos = _make_repos(fields=fields, mappings=mappings)
         invoice_repo = repos[0]
         line_item_repo = repos[1]
+        settings_repo = repos[6]
+        settings_repo.get_org_config_version.return_value = 7
 
         step = NormalizeStep(*repos)
         invoice = _make_invoice()
         result = await step.execute(invoice)
 
-        # Invoice-level persistence called
+        # Invoice-level persistence called with config_version stamp
         invoice_repo.store_normalization_results.assert_called_once()
         call_kwargs = invoice_repo.store_normalization_results.call_args
         assert call_kwargs[1]["normalization_status"] == "completed"
+        assert call_kwargs[1]["config_version"] == 7
         assert "normalized_document" in call_kwargs[1]
 
         # Line item update called

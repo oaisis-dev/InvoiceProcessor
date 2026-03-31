@@ -104,6 +104,19 @@ class OrgNormalizationSettingsRepository:
             "id", setting_id
         ).execute()
 
+    def get_org_config_version(self, org_id: str) -> int:
+        """Return the current normalization_config_version for an org."""
+        response = (
+            self._db.client.table("organizations")
+            .select("normalization_config_version")
+            .eq("id", org_id)
+            .maybe_single()
+            .execute()
+        )
+        if response is None or not response.data:
+            return 0
+        return int(response.data.get("normalization_config_version") or 0)
+
     @staticmethod
     def _to_model(row: dict[str, Any]) -> OrgNormalizationSetting:
         return OrgNormalizationSetting(
