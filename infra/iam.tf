@@ -85,6 +85,21 @@ resource "google_project_iam_member" "admin_secrets" {
   member  = "serviceAccount:${google_service_account.admin.email}"
 }
 
+# Allow admin SA to manage frontend service traffic (maintenance mode toggle)
+resource "google_cloud_run_v2_service_iam_member" "admin_manage_frontend" {
+  name     = google_cloud_run_v2_service.frontend.name
+  location = var.region
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.admin.email}"
+}
+
+# Admin SA needs actAs on frontend SA to update the service (required by Cloud Run API)
+resource "google_service_account_iam_member" "admin_act_as_frontend" {
+  service_account_id = google_service_account.frontend.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.admin.email}"
+}
+
 # --- Backend API service account ---
 
 resource "google_service_account" "backend_api" {

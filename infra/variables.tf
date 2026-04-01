@@ -113,6 +113,12 @@ variable "app_url" {
   type        = string
 }
 
+variable "admin_domain" {
+  description = "Custom domain for admin dashboard (e.g. ii-admin.openoaisis.com)"
+  type        = string
+  default     = ""
+}
+
 # --- Billing / Stripe ---
 
 variable "stripe_secret_key" {
