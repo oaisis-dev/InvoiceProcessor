@@ -8,11 +8,8 @@
   min-height: 300px;
 }
 
-/* Hide Univer's default UI chrome we don't need */
-.univer-host .univer-toolbar,
-.univer-host .univer-formula-bar,
-.univer-host .univer-status-bar,
-.univer-host .univer-header {
+/* Hide status bar (we use our own tab bar) */
+.univer-host .univer-status-bar {
   display: none !important;
 }
 
