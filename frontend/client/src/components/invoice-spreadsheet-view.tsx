@@ -20,7 +20,6 @@ import { DocumentViewer } from "@/components/document-viewer";
 import { Button } from "@/components/ui/button";
 import {
   SpreadsheetGrid,
-  ActionBar,
   SummarySheet,
   CategoriesSheet,
   SpreadsheetTabBar,
@@ -144,10 +143,8 @@ export function InvoiceSpreadsheetView({
 }: InvoiceSpreadsheetViewProps) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [activeCell, setActiveCell] = useState({ col: 0, row: 0, value: "" });
-
+  const [saveState, setSaveState] = useState<SaveState>("idle"); // TODO: wire to UI
+  const [saveError, setSaveError] = useState<string | null>(null); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Dynamic tabs
   const ALL_TABS: TabDef[] = useMemo(() => [
     { id: "items", label: "Items", closable: false },
@@ -423,59 +420,6 @@ export function InvoiceSpreadsheetView({
     [invoice.total_amount, invoice.line_items, invoiceCharges]
   );
 
-  // Formula bar handlers
-  const handleFormulaBarChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setActiveCell((prev) => ({ ...prev, value: e.target.value }));
-  }, []);
-
-  const applyFormulaBarValue = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    // Don't allow editing the header row (row 0)
-    if (activeCell.row === 0) return;
-    grid.setCellValue(activeCell.col, activeCell.row, activeCell.value);
-    // Sync change to parent state
-    requestAnimationFrame(() => syncFromSpreadsheet());
-  }, [activeCell, syncFromSpreadsheet]);
-
-  const handleFormulaBarKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      applyFormulaBarValue();
-      gridRef.current?.focusGrid();
-    } else if (e.key === "Escape") {
-      // Revert to the cell's current value
-      const grid = gridRef.current;
-      if (grid) {
-        const value = grid.getCellValue(activeCell.col, activeCell.row, false);
-        setActiveCell((prev) => ({ ...prev, value: value ?? "" }));
-      }
-      gridRef.current?.focusGrid();
-    }
-  }, [activeCell, applyFormulaBarValue]);
-
-  // Search
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value;
-    setSearchQuery(query);
-
-    const grid = gridRef.current;
-    if (!grid) return;
-
-    if (!query) {
-      grid.clearSearchHighlights();
-      return;
-    }
-
-    const match = grid.searchCells(query);
-    if (match) {
-      const value = grid.getCellValue(match.col, match.row);
-      setActiveCell({ col: match.col, row: match.row, value: value ?? "" });
-    }
-  }, []);
-
   // Tab handlers
   const handleCloseTab = useCallback((id: string) => {
     setOpenTabs((prev) => prev.filter((t) => t !== id));
@@ -490,9 +434,9 @@ export function InvoiceSpreadsheetView({
   // Spreadsheet data (memoized to avoid unnecessary re-renders of SpreadsheetGrid)
   const spreadsheetData = useMemo(() => toSpreadsheetData(invoice), [invoice]);
 
-  const handleSelectionChange = useCallback((col: number, row: number, rawValue: string) => {
-    setActiveCell({ col, row, value: rawValue });
-  }, []);
+  // No-op: Univer's built-in formula bar shows the selected cell value natively
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  const handleSelectionChange = useCallback(() => {}, []);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -614,21 +558,6 @@ export function InvoiceSpreadsheetView({
                   </div>
                   {/* Tab content */}
                   <div className={activeTab === "items" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-                    <ActionBar
-                      activeCell={activeCell}
-                      onFormulaChange={handleFormulaBarChange}
-                      onFormulaKeyDown={handleFormulaBarKeyDown}
-                      searchQuery={searchQuery}
-                      onSearchChange={handleSearchChange}
-                      saveState={saveState}
-                      saveError={saveError}
-                      canUndo={canUndo}
-                      canRedo={canRedo}
-                      onSave={() => void handleSave()}
-                      onUndo={handleUndo}
-                      onRedo={handleRedo}
-                      onReset={handleReset}
-                    />
                     <SpreadsheetGrid
                       ref={gridRef}
                       data={spreadsheetData}
@@ -677,21 +606,6 @@ export function InvoiceSpreadsheetView({
               </div>
               {/* Tab content */}
               <div className={activeTab === "items" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-                <ActionBar
-                  activeCell={activeCell}
-                  onFormulaChange={handleFormulaBarChange}
-                  onFormulaKeyDown={handleFormulaBarKeyDown}
-                  searchQuery={searchQuery}
-                  onSearchChange={handleSearchChange}
-                  saveState={saveState}
-                  saveError={saveError}
-                  canUndo={canUndo}
-                  canRedo={canRedo}
-                  onSave={() => void handleSave()}
-                  onUndo={handleUndo}
-                  onRedo={handleRedo}
-                  onReset={handleReset}
-                />
                 <SpreadsheetGrid
                   ref={gridRef}
                   data={spreadsheetData}

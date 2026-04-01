@@ -123,25 +123,33 @@ export const SpreadsheetGrid = forwardRef<
       const { UniverSheetsCorePreset } = await import(
         "@univerjs/preset-sheets-core"
       );
+      const { UniverSheetsFindReplacePreset } = await import(
+        "@univerjs/preset-sheets-find-replace"
+      );
       const sheetsEnUS = (await import("@univerjs/preset-sheets-core/locales/en-US")).default;
+      const findReplaceEnUS = (
+        await import("@univerjs/preset-sheets-find-replace/locales/en-US")
+      ).default;
       await import("@univerjs/preset-sheets-core/lib/index.css" as string);
+      await import("@univerjs/preset-sheets-find-replace/lib/index.css" as string);
 
       if (!mounted || !containerRef.current) return;
 
       const { univerAPI } = createUniver({
         locale: LocaleType.EN_US,
         locales: {
-          [LocaleType.EN_US]: mergeLocales(sheetsEnUS),
+          [LocaleType.EN_US]: mergeLocales(sheetsEnUS, findReplaceEnUS),
         },
         presets: [
           UniverSheetsCorePreset({
             container: containerRef.current,
-            header: false,
-            toolbar: false,
-            formulaBar: false,
+            header: true,
+            toolbar: true,
+            formulaBar: true,
             footer: false,
             contextMenu: true,
           }),
+          UniverSheetsFindReplacePreset(),
         ],
       });
 
