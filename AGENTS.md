@@ -51,7 +51,7 @@ This file guides coding agents working in this repository. Keep changes small an
 ### Frontend (Next.js) — working directory: `frontend/client/`
 
 - Install deps:
-  - `npm ci`
+  - `bun install` (package manager: Bun)
 - Dev server:
   - `npm run dev`
 - Lint:
@@ -74,8 +74,8 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Invoice Processor: Python 3.12, ruff, mypy, pytest (working directory `backend/worker-invoice-processor/`).
 - Email Intake: Python 3.12, ruff, mypy, pytest (working directory `backend/worker-email-intake/`).
 - Dispatcher: Python 3.12, ruff, mypy (working directory `backend/dispatcher/`).
-- Frontend: Node 22, npm ci, eslint, tsc, next build.
-- Admin: Node 22, npm ci, eslint, tsc.
+- Frontend: Node 22 + Bun, bun install, eslint, tsc, next build.
+- Admin: Node 22 + Bun, bun install, eslint, tsc.
 
 ## Code Style and Conventions
 

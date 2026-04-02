@@ -80,6 +80,7 @@ Email Intake; **working directory: `backend/worker-email-intake/`**:
 - Tests: `python -m pytest tests/ -v --tb=short`
 
 Frontend Client; **working directory: `frontend/client/`**:
+- Package manager: **Bun** — install deps with `bun install`
 - Dev: `npm run dev`
 - Lint: `npm run lint`
 - Type check: `npx tsc --noEmit`
@@ -87,6 +88,7 @@ Frontend Client; **working directory: `frontend/client/`**:
 - Build: `npm run build`
 
 Admin; **working directory: `frontend/admin/`**:
+- Package manager: **Bun** — install deps with `bun install`
 - Lint: `npm run lint`
 - Type check: `npx tsc --noEmit`
 

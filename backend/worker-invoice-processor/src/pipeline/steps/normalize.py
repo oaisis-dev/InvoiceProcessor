@@ -9,6 +9,8 @@ Phase 7: Also loads system config as runtime fallback for org-level gaps.
 
 from __future__ import annotations
 
+import time
+
 from shared.models import InvoiceRecord
 from shared.normalization.engine import NormalizationEngine
 from shared.normalization.types import NormalizationResult, OrgConfig, SystemConfig
@@ -33,6 +35,10 @@ from shared.services.org_recommendation_service import OrgRecommendationService
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+# System config is shared across all orgs and rarely changes (platform admin only).
+# Cache it in-memory with a TTL to avoid 5 DB queries per invoice.
+_SYSTEM_CONFIG_CACHE_TTL = 300.0  # 5 minutes
 
 
 class NormalizeStep:
@@ -71,13 +77,23 @@ class NormalizeStep:
         self._sys_rule_repo = sys_rule_repo
         self._sys_settings_repo = sys_settings_repo
         self._engine = NormalizationEngine()
+        self._system_config_cache: SystemConfig | None = None
+        self._system_config_loaded_at: float = 0.0
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
         # Skip if no raw_extraction (old invoices pre-Phase 3)
         if not invoice.raw_extraction:
             return False
-        # Skip if already completed and config version is current
+        # Re-run if config has changed since last normalization
         if invoice.normalization_status == "completed":
+            org_version = self._settings_repo.get_org_config_version(invoice.org_id)
+            invoice_version = invoice.normalized_with_config_version or 0
+            if invoice_version < org_version:
+                logger.info(
+                    "Invoice %s is stale (config v%d < org v%d) — re-normalizing",
+                    invoice.id, invoice_version, org_version,
+                )
+                return True
             return False
         return True
 
@@ -85,6 +101,9 @@ class NormalizeStep:
         try:
             org_config = self._load_org_config(invoice.org_id)
             system_config = self._load_system_config()
+            config_version = self._settings_repo.get_org_config_version(
+                invoice.org_id
+            )
 
             result = self._engine.normalize(
                 invoice.raw_extraction, org_config, system_config
@@ -95,6 +114,7 @@ class NormalizeStep:
                 invoice_id=invoice.id,
                 normalized_document=result.normalized_document,
                 normalization_status="completed",
+                config_version=config_version,
                 promoted_columns=result.promoted_columns,
             )
 
@@ -239,9 +259,17 @@ class NormalizeStep:
         """Load system-level config for runtime fallback.
 
         Returns None if system repos are not configured (backward compat).
+        Uses an in-memory TTL cache since system config rarely changes.
         """
         if not self._sys_field_repo:
             return None
+
+        now = time.monotonic()
+        if (
+            self._system_config_cache is not None
+            and (now - self._system_config_loaded_at) < _SYSTEM_CONFIG_CACHE_TTL
+        ):
+            return self._system_config_cache
 
         fields = self._sys_field_repo.list_active()
         mappings = self._sys_mapping_repo.list_active() if self._sys_mapping_repo else []
@@ -253,10 +281,13 @@ class NormalizeStep:
             settings_rows = self._sys_settings_repo.list_active()
             system_settings = {r.setting_key: r.value for r in settings_rows}
 
-        return SystemConfig(
+        config = SystemConfig(
             fields=fields,
             mappings=mappings,
             categories=categories,
             category_rules=rules,
             system_settings=system_settings,
         )
+        self._system_config_cache = config
+        self._system_config_loaded_at = now
+        return config

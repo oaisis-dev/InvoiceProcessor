@@ -1,5 +1,6 @@
-export { SpreadsheetGrid } from "./spreadsheet-grid";
-export type { SpreadsheetGridHandle, SpreadsheetGridProps } from "./spreadsheet-grid";
+// Active engine: Univer (swap to "./jspreadsheet" to revert to jspreadsheet-ce)
+export { SpreadsheetGrid } from "./univer";
+export type { SpreadsheetGridHandle, SpreadsheetGridProps } from "./univer";
 export { ActionBar } from "./action-bar";
 export type { ActionBarProps, SaveState } from "./action-bar";
 export { SummarySheet } from "./summary-sheet";

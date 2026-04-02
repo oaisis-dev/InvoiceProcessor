@@ -10,6 +10,7 @@ const TABS = [
   { label: "Categories", href: "/settings/data-model/categories" },
   { label: "Mappings", href: "/settings/data-model/mappings" },
   { label: "Suggestions", href: "/settings/data-model/suggestions" },
+  { label: "Settings", href: "/settings/data-model/normalization-settings" },
 ];
 
 export default function DataModelLayout({
