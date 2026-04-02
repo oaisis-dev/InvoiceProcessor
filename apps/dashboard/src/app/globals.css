@@ -16,13 +16,13 @@
   --color-primary-10: var(--primary-10);
   --color-primary-05: var(--primary-05);
 
-  --color-secondary: #f1f5f3;
+  --color-secondary: rgba(255, 255, 255, 0.35);
   --color-secondary-foreground: var(--text-primary);
 
-  --color-muted: #f1f5f3;
+  --color-muted: rgba(255, 255, 255, 0.3);
   --color-muted-foreground: var(--text-secondary);
 
-  --color-accent: var(--primary-10);
+  --color-accent: rgba(39, 101, 61, 0.08);
   --color-accent-foreground: var(--primary);
 
   --color-destructive: var(--error);
@@ -31,7 +31,7 @@
   --color-card-foreground: var(--text-primary);
   --color-card-border: var(--bg-card-border);
 
-  --color-popover: #ffffff;
+  --color-popover: rgba(255, 255, 255, 0.6);
   --color-popover-foreground: var(--text-primary);
 
   --color-border: var(--border-input);
@@ -123,5 +123,67 @@
 
   .skip-link:focus-visible {
     @apply not-sr-only fixed left-4 top-4 z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground shadow-md outline-none ring-2 ring-ring ring-offset-2;
+  }
+}
+
+/* ── Liquid Glass Utilities ──────────────────── */
+@layer utilities {
+  .glass {
+    background: var(--bg-card);
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .glass-sm {
+    background: rgba(255, 255, 255, 0.35);
+    backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturation));
+    -webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturation));
+    border: 1px solid var(--glass-border);
+  }
+
+  .glass-strong {
+    background: rgba(255, 255, 255, 0.6);
+    backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-saturation));
+    -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-saturation));
+    border: 1px solid var(--glass-border-strong);
+    box-shadow: var(--shadow-card);
+  }
+
+  .glass-subtle {
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(var(--glass-blur-sm)) saturate(1.4);
+    -webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(1.4);
+  }
+
+  .glass-highlight {
+    position: relative;
+  }
+
+  .glass-highlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--glass-highlight);
+    pointer-events: none;
+  }
+
+  /* Animated background orbs for the dashboard */
+  .glass-bg-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.5;
+    animation: float-orb 20s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes float-orb {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    25% { transform: translate(30px, -20px) scale(1.05); }
+    50% { transform: translate(-20px, 20px) scale(0.95); }
+    75% { transform: translate(10px, 10px) scale(1.02); }
   }
 }

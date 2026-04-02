@@ -69,7 +69,7 @@ function SidebarPlanCard() {
   if (!isFree) {
     // Paid plan — show compact plan badge
     return (
-      <div className="rounded-[12px] border border-[var(--border-input)] bg-white/60 px-3 py-2.5">
+      <div className="glass-sm rounded-[12px] px-3 py-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[12px] font-semibold uppercase tracking-wider text-[var(--primary)]">
             {plan.display_name}
@@ -122,7 +122,7 @@ export function AppSidebar() {
   const { count: unreadCount } = useUnreadCountContext();
 
   return (
-    <Sidebar className="border-r border-border-glass">
+    <Sidebar className="border-r border-white/30">
       <SidebarHeader className="h-16 flex-row items-center gap-3 px-4">
         <Link href="/home" className="flex items-center gap-3">
           <LogoIcon className="h-8 w-auto" />
@@ -180,7 +180,7 @@ export function AppSidebar() {
                       className={
                         active
                           ? "h-11 gap-3 rounded-[12px] bg-[var(--primary)] px-4 text-white shadow-[var(--shadow-button)] hover:bg-[var(--primary)] hover:text-white"
-                          : "h-11 gap-3 rounded-[12px] px-4 text-[var(--text-secondary)] hover:bg-[var(--primary-10)] hover:text-[var(--text-primary)]"
+                          : "h-11 gap-3 rounded-[12px] px-4 text-[var(--text-secondary)] hover:bg-white/40 hover:backdrop-blur-sm hover:text-[var(--text-primary)]"
                       }
                     >
                       <Link href={item.href}>
@@ -225,7 +225,7 @@ export function AppSidebar() {
         <button
           type="button"
           onClick={toggleSidebar}
-          className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[12px] bg-white/50 px-4 text-[14px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-white/70"
+          className="glass-sm flex h-9 w-full cursor-pointer items-center gap-2 rounded-[12px] px-4 text-[14px] font-medium text-[var(--text-secondary)] transition-all hover:bg-white/50"
         >
           <PanelLeftClose className="h-4 w-4 shrink-0" />
           <span>{isMobile ? "Close" : "Collapse"}</span>

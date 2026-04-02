@@ -57,9 +57,15 @@ export default async function DashboardLayout({
             <div
               id="main-content"
               tabIndex={-1}
-              className="flex-1 bg-[var(--bg-page)] p-4 focus:outline-none sm:p-6 lg:p-8"
+              className="relative flex-1 overflow-hidden bg-gradient-to-br from-[#e8f0eb] via-[#f0f4f1] to-[#e6eef0] p-4 focus:outline-none sm:p-6 lg:p-8"
             >
-              <PageTransition>{children}</PageTransition>
+              {/* Liquid glass ambient orbs */}
+              <div className="glass-bg-orb left-[10%] top-[15%] h-[400px] w-[400px] bg-[var(--primary)]/15" style={{ animationDelay: "0s" }} aria-hidden="true" />
+              <div className="glass-bg-orb right-[10%] top-[40%] h-[350px] w-[350px] bg-[#3bb574]/12" style={{ animationDelay: "-7s" }} aria-hidden="true" />
+              <div className="glass-bg-orb left-[30%] bottom-[10%] h-[300px] w-[300px] bg-[#6b7c73]/10" style={{ animationDelay: "-14s" }} aria-hidden="true" />
+              <div className="relative z-[1]">
+                <PageTransition>{children}</PageTransition>
+              </div>
             </div>
           </main>
           <ChatWidget />

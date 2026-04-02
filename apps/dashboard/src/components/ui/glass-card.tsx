@@ -9,7 +9,7 @@ const GlassCard = React.forwardRef<
     ref={ref}
     data-slot="glass-card"
     className={cn(
-      "bg-white/70 border border-white/20 rounded-2xl shadow-[0px_10px_15px_0px_rgba(0,0,0,0.1),0px_4px_6px_0px_rgba(0,0,0,0.1)]",
+      "glass rounded-2xl",
       className
     )}
     {...props}
