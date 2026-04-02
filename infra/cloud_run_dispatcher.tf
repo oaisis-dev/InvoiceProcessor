@@ -1,6 +1,7 @@
-# Notification Dispatcher — Cloud Run Service
+# Notification Dispatcher — Cloud Run Service (Bun + Hono)
 # Receives Pub/Sub push messages at POST /dispatch
 # Reconciliation triggered by Cloud Scheduler at POST /reconcile
+# Migrated from Python to Bun — see apps/dispatcher/Dockerfile
 
 locals {
   dispatcher_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/notification-dispatcher:${local.image_tag}"
