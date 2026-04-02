@@ -1,0 +1,25 @@
+{
+  "name": "invoiceprocessor",
+  "private": true,
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "build": "turbo build",
+    "dev": "turbo dev --parallel",
+    "dev:api": "turbo dev --filter=@invoiceprocessor/api",
+    "dev:dashboard": "turbo dev --filter=@invoiceprocessor/dashboard",
+    "dev:admin": "turbo dev --filter=@invoiceprocessor/admin",
+    "dev:dispatcher": "turbo dev --filter=@invoiceprocessor/dispatcher",
+    "dev:worker-invoice": "turbo dev --filter=@invoiceprocessor/worker-invoice",
+    "dev:worker-email": "turbo dev --filter=@invoiceprocessor/worker-email",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "clean": "git clean -xdf node_modules",
+    "clean:workspaces": "turbo clean"
+  },
+  "packageManager": "bun@1.3.11",
+  "devDependencies": {
+    "turbo": "^2.8.20",
+    "typescript": "^5.7.0"
+  }
+}
