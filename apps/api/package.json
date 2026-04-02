@@ -1,0 +1,21 @@
+{
+  "name": "@invoiceprocessor/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "TZ=UTC PORT=3003 bun run --hot src/index.ts",
+    "start": "TZ=UTC bun run src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "echo No tests yet",
+    "lint": "echo 'TODO: add biome'"
+  },
+  "dependencies": {
+    "hono": "^4.12.0",
+    "@invoiceprocessor/shared": "workspace:*",
+    "@invoiceprocessor/notifications": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.7.0"
+  }
+}

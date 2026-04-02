@@ -1,5 +1,6 @@
-# Email Intake — Cloud Run Job
+# Email Intake — Cloud Run Job (Bun)
 # Runs on cron schedule, polls IMAP for invoice emails
+# Migrated from Python to Bun — see apps/worker-email/Dockerfile
 
 locals {
   intake_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/email-intake:${local.image_tag}"
@@ -16,6 +17,9 @@ resource "google_cloud_run_v2_job" "email_intake" {
 
       containers {
         image = local.intake_image
+
+        # Bun entrypoint — replaces previous Python command
+        command = ["bun", "run", "apps/worker-email/src/index.ts"]
 
         resources {
           limits = {

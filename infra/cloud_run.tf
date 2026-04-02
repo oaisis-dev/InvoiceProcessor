@@ -1,5 +1,6 @@
-# Processing Worker — Cloud Run Service
+# Processing Worker — Cloud Run Service (Bun + Hono)
 # Receives Pub/Sub push messages at POST /process
+# Migrated from Python to Bun — see apps/worker-invoice/Dockerfile
 
 locals {
   worker_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-worker:${local.image_tag}"

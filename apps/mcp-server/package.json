@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "bun run src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "echo No tests yet"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

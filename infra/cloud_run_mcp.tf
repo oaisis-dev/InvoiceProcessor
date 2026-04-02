@@ -1,6 +1,7 @@
-# MCP Server — Cloud Run Service
+# MCP Server — Cloud Run Service (Bun + Hono)
 # Standalone service exposing Supabase data as MCP tools.
 # Agents authenticate via Cloud Run IAM (run.invoker).
+# Migrated from Python to Bun — see apps/mcp-server/Dockerfile
 
 locals {
   mcp_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/invoice-mcp:${local.image_tag}"
