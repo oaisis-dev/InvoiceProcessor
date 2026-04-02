@@ -14,12 +14,25 @@
   --primary-05: rgba(39, 101, 61, 0.05);
 
   /* ── Page & Surface Colors ────────────────────── */
-  --bg-page: #f8faf9;
-  --bg-card: rgba(255, 255, 255, 0.7);
-  --bg-card-border: rgba(255, 255, 255, 0.2);
-  --bg-input: rgba(255, 255, 255, 0.5);
-  --bg-sidebar: rgba(255, 255, 255, 0.8);
-  --bg-header: rgba(255, 255, 255, 0.6);
+  --bg-page: #f0f4f1;
+  --bg-card: rgba(255, 255, 255, 0.45);
+  --bg-card-border: rgba(255, 255, 255, 0.5);
+  --bg-input: rgba(255, 255, 255, 0.35);
+  --bg-sidebar: rgba(255, 255, 255, 0.4);
+  --bg-header: rgba(255, 255, 255, 0.35);
+
+  /* ── Glass Effect Tokens ─────────────────────── */
+  --glass-blur: 24px;
+  --glass-blur-lg: 40px;
+  --glass-blur-sm: 12px;
+  --glass-saturation: 1.8;
+  --glass-border: rgba(255, 255, 255, 0.5);
+  --glass-border-strong: rgba(255, 255, 255, 0.7);
+  --glass-highlight: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.4) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
 
   /* ── Text Colors ──────────────────────────────── */
   --text-primary: #1a1f1c;
@@ -34,15 +47,20 @@
   --error-10: rgba(220, 38, 38, 0.1);
 
   /* ── Border & Divider ─────────────────────────── */
-  --border-glass: rgba(255, 255, 255, 0.2);
-  --border-input: rgba(39, 101, 61, 0.1);
-  --border-table: rgba(39, 101, 61, 0.05);
+  --border-glass: rgba(255, 255, 255, 0.5);
+  --border-input: rgba(255, 255, 255, 0.4);
+  --border-table: rgba(255, 255, 255, 0.3);
 
   /* ── Shadows (from Figma GlassCard) ───────────── */
-  --shadow-card: 0px 10px 15px 0px rgba(0, 0, 0, 0.1),
-    0px 4px 6px 0px rgba(0, 0, 0, 0.1);
-  --shadow-button: 0px 4px 6px 0px rgba(0, 0, 0, 0.1),
-    0px 2px 4px 0px rgba(0, 0, 0, 0.1);
+  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.06),
+    0 2px 8px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --shadow-button: 0 4px 16px rgba(0, 0, 0, 0.06),
+    0 1px 4px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --shadow-glass-hover: 0 8px 32px rgba(0, 0, 0, 0.1),
+    0 2px 8px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
 
   /* ── Border Radius ────────────────────────────── */
   --radius-sm: 10px;

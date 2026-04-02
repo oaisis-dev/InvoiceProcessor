@@ -15,7 +15,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
   const { open, isMobile, toggleSidebar } = useSidebar();
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-[var(--border-glass)] bg-[var(--bg-header)] px-4 sm:px-8">
+    <header className="flex h-16 items-center justify-between border-b border-white/30 bg-white/35 backdrop-blur-xl px-4 sm:px-8" style={{ WebkitBackdropFilter: "blur(var(--glass-blur)) saturate(var(--glass-saturation))", backdropFilter: "blur(var(--glass-blur)) saturate(var(--glass-saturation))" }}>
       <div className="flex items-center gap-3">
         {(isMobile || !open) && (
           <Button
