@@ -1,14 +1,15 @@
-FROM node:22-alpine AS base
+FROM node:22-alpine AS node-base
+FROM oven/bun:1-alpine AS bun-base
 
-# ---------- Stage 1: Install dependencies ----------
-FROM base AS deps
+# ---------- Stage 1: Install dependencies (Bun — fast) ----------
+FROM bun-base AS deps
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 
-# ---------- Stage 2: Build the application ----------
-FROM base AS builder
+# ---------- Stage 2: Build the application (Node — stable) ----------
+FROM node-base AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -20,10 +21,10 @@ ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID
 
 ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID
 
-RUN npm run build
+RUN npx next build
 
 # ---------- Stage 3: Production runner ----------
-FROM base AS runner
+FROM node-base AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

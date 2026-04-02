@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, FileText } from "lucide-react";
+import { AlertTriangle, FileText, RefreshCw } from "lucide-react";
 import {
   GlassCard,
   GlassCardContent,
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/table";
 import { ClickableTableRow } from "@/components/ui/clickable-table-row";
 import { ReviewRecommendations } from "@/components/review-recommendations";
-import { getInvoices, getReviewRecommendations } from "@/lib/queries/invoices";
+import { getInvoices, getOrgConfigVersion, getReviewRecommendations } from "@/lib/queries/invoices";
 import { formatCurrency, formatDate, formatRelativeTime } from "@/lib/format";
 import {
   formatStatusLabel,
@@ -80,8 +80,8 @@ export default async function InvoicesPage({
     ? Math.max(1, Math.min(100, parseInt(params.limit, 10) || DEFAULT_PER_PAGE))
     : DEFAULT_PER_PAGE;
 
-  // Fetch invoices and review recommendations in parallel
-  const [{ data: invoices, count }, recommendations] = await Promise.all([
+  // Fetch invoices, review recommendations, and org config version in parallel
+  const [{ data: invoices, count }, recommendations, orgConfigVersion] = await Promise.all([
     getInvoices({
       status,
       source,
@@ -93,6 +93,7 @@ export default async function InvoicesPage({
       perPage,
     }),
     getReviewRecommendations(),
+    getOrgConfigVersion(),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(count / perPage));
@@ -204,6 +205,17 @@ export default async function InvoicesPage({
                           >
                             <AlertTriangle className="size-3" aria-hidden="true" />
                             Mismatch
+                          </span>
+                        )}
+                        {invoice.normalization_status === "completed" &&
+                          invoice.normalized_with_config_version != null &&
+                          invoice.normalized_with_config_version < orgConfigVersion && (
+                          <span
+                            className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                            title="Processed with older configuration"
+                          >
+                            <RefreshCw className="size-3" aria-hidden="true" />
+                            Stale
                           </span>
                         )}
                       </div>

@@ -125,12 +125,12 @@ python -m pytest tests/ -v --tb=short
 
 # Frontend Client
 cd frontend/client
-npm ci
+bun install
 npm run dev
 
 # Frontend Admin
 cd frontend/admin
-npm ci
+bun install
 npm run dev
 ```
 

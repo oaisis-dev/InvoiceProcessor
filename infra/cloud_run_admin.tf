@@ -42,9 +42,26 @@ resource "google_cloud_run_v2_service" "admin" {
         name  = "HOSTNAME"
         value = "0.0.0.0"
       }
+      # Maintenance mode — admin manages frontend traffic via Cloud Run API
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "GCP_REGION"
+        value = var.region
+      }
+      env {
+        name  = "FRONTEND_SERVICE_NAME"
+        value = google_cloud_run_v2_service.frontend.name
+      }
       env {
         name  = "NEXT_PUBLIC_GOOGLE_CLIENT_ID"
         value = var.google_oauth_admin_client_id
+      }
+      env {
+        name  = "BACKEND_API_URL"
+        value = var.backend_api_url
       }
 
       # Secrets from Secret Manager
@@ -91,4 +108,19 @@ resource "google_cloud_run_v2_service_iam_member" "admin_public" {
   location = var.region
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# Custom domain mapping (requires domain verification in Google Search Console)
+resource "google_cloud_run_domain_mapping" "admin" {
+  count    = var.admin_domain != "" ? 1 : 0
+  name     = var.admin_domain
+  location = var.region
+
+  metadata {
+    namespace = var.project_id
+  }
+
+  spec {
+    route_name = google_cloud_run_v2_service.admin.name
+  }
 }

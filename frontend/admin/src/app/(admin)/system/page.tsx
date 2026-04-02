@@ -8,6 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
+import { MaintenanceToggle } from "@/components/maintenance-toggle";
 
 export default async function SystemPage() {
   const settings = await getPlatformSettings();
@@ -28,6 +29,14 @@ export default async function SystemPage() {
           Environment information and platform settings
         </p>
       </div>
+
+      {/* Maintenance Mode */}
+      <section>
+        <h2 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">
+          Client App — Maintenance Mode
+        </h2>
+        <MaintenanceToggle />
+      </section>
 
       {/* Environment Info */}
       <section>

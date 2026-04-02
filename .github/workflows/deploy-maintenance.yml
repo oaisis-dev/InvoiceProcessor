@@ -1,0 +1,72 @@
+name: Deploy Maintenance Page
+
+# One-time workflow to build the maintenance container and deploy it as a
+# tagged revision of invoice-frontend. Re-run if you update the page content.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment }}
+
+jobs:
+  deploy:
+    name: Build & Deploy Maintenance (${{ github.event.inputs.environment }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve service name
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build maintenance image
+        working-directory: frontend/maintenance
+        run: |
+          docker build \
+            -t ${{ env.REGISTRY }}/invoice-frontend-maintenance:latest \
+            -t ${{ env.REGISTRY }}/invoice-frontend-maintenance:${{ github.sha }} \
+            .
+
+      - name: Push maintenance image
+        run: docker push ${{ env.REGISTRY }}/invoice-frontend-maintenance --all-tags
+
+      - name: Deploy as tagged revision (0% traffic)
+        run: |
+          gcloud run deploy ${{ env.SERVICE_NAME }} \
+            --image ${{ env.REGISTRY }}/invoice-frontend-maintenance:latest \
+            --region ${{ env.REGION }} \
+            --tag maintenance \
+            --no-traffic
