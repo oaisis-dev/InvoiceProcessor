@@ -80,3 +80,5 @@ sample_invoices/
 
 # Deploy environment files
 .env.deploy
+.turbo
+node_modules
