@@ -12,8 +12,11 @@ export type { InvoicePipelineOptions } from "./pipeline/orchestrator.js";
 // Ports
 export type {
   OcrServicePort,
-  ExtractionResult as OcrExtractionResult,
-  RotatePdfResponse,
+  ParseAndExtractRequest,
+  ParseAndExtractResponse,
+  OcrInvoiceExtraction,
+  OcrQualityScore,
+  OcrLineItem,
   LineItemInput,
   ClassificationResult,
 } from "./ports/ocr-service.js";

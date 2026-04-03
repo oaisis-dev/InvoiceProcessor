@@ -1,10 +1,9 @@
 /**
- * SmartExtractStep -- multi-pass quality-driven extraction.
+ * SmartExtractStep -- calls the OCR service's /parse-and-extract endpoint.
  *
- * Stub that calls OcrServicePort.extractInvoice().
- * The full multi-pass logic (quality scoring, fallback models, merging)
- * lives in the OCR service; this step orchestrates the call and persists
- * results.
+ * The OCR service handles parsing, multi-pass extraction, quality scoring,
+ * and math validation internally. This step just orchestrates the call and
+ * persists results to the database.
  */
 
 import type {
@@ -31,66 +30,104 @@ export class SmartExtractStep implements PipelineStep {
   }
 
   async execute(invoice: InvoiceRecord): Promise<InvoiceRecord> {
-    const meta = invoice.metadata as Record<string, unknown>;
-    const pageCount =
-      typeof meta.page_count === "number" ? meta.page_count : 1;
+    const result = await this.ocrService.parseAndExtract({
+      filePath: invoice.stored_path,
+      strategy: "fast",
+    });
 
-    // Call the OCR service for extraction
-    const result = await this.ocrService.extractInvoice(
-      invoice.stored_path,
-      pageCount,
-    );
+    const { extraction, quality, parsing } = result;
 
-    const { invoiceInfo, vendorInfo, customerInfo, lineItems } = result;
+    // Build invoice/vendor/customer info objects for metadata
+    const invoiceInfo: Record<string, unknown> = {
+      number: extraction.invoiceNumber,
+      date: extraction.invoiceDate,
+      due_date: extraction.dueDate,
+      total: extraction.totalAmount,
+      subtotal: extraction.subtotal,
+      tax: extraction.taxAmount,
+      tax_rate: extraction.taxRate,
+      currency: extraction.currency,
+      payment_terms: extraction.paymentTerms,
+      purchase_order_number: extraction.purchaseOrderNumber,
+    };
+
+    const vendorInfo: Record<string, unknown> = {
+      name: extraction.vendorName,
+      address: extraction.vendorAddress,
+      phone: extraction.vendorPhone,
+      email: extraction.vendorEmail,
+    };
+
+    const customerInfo: Record<string, unknown> = {
+      name: extraction.customerName,
+      address: extraction.customerAddress,
+    };
 
     // Build raw_extraction for deterministic re-normalization
     const summary: Record<string, unknown> = {};
-    for (const key of ["total", "subtotal", "tax", "freight", "shipping", "discount"]) {
+    for (const key of ["total", "subtotal", "tax"] as const) {
       const val = invoiceInfo[key];
       if (val != null) summary[key] = val;
     }
+
+    const rawLineItems = extraction.lineItems.map((li) => ({
+      description: li.description,
+      quantity: li.quantity,
+      unit_price: li.unitPrice,
+      total: li.total,
+      unit_of_measure: li.unitOfMeasure,
+      category: li.category,
+      item_code: li.itemCode,
+    }));
+
     const rawExtraction: Record<string, unknown> = {
       header: {
         ...invoiceInfo,
-        ...(vendorInfo.name ? { vendor_name: vendorInfo.name } : {}),
+        ...(extraction.vendorName ? { vendor_name: extraction.vendorName } : {}),
       },
-      line_items: lineItems ?? [],
+      line_items: rawLineItems,
       summary,
     };
+
     await this.invoiceRepo.storeRawExtraction(invoice.id, rawExtraction);
     invoice.raw_extraction = rawExtraction;
-
-    const vendorName = (vendorInfo.name as string) ?? null;
-    const invoiceNumber = (invoiceInfo.number as string) ?? null;
-    const invoiceDate = (invoiceInfo.date as string) ?? null;
-    const totalStr = invoiceInfo.total;
-    const totalAmount = totalStr != null ? Number(totalStr) || null : null;
 
     const metadata: Record<string, unknown> = {
       "Invoice Information": invoiceInfo,
       "Vendor Information": vendorInfo,
       "Customer Information": customerInfo,
-      document_type: result.documentType,
-      is_invoice_confidence: result.isInvoiceConfidence,
       extraction_method: "smart_extract",
+      ocr_quality_score: quality.score,
+      ocr_quality_issues: quality.issues,
+      ocr_passes_used: quality.passesUsed,
+      ocr_strategy: parsing.strategyUsed,
+      page_count: parsing.pageCount,
+      tables_found: parsing.tablesFound,
+      ocr_processing_time_ms: result.processingTimeMs,
     };
 
     await this.invoiceRepo.storeExtractionResults(
       invoice.id,
       metadata,
-      vendorName,
-      invoiceNumber,
-      invoiceDate,
-      totalAmount,
+      extraction.vendorName,
+      extraction.invoiceNumber,
+      extraction.invoiceDate,
+      extraction.totalAmount,
     );
 
-    if (lineItems && lineItems.length > 0) {
+    // Persist line items
+    if (extraction.lineItems.length > 0) {
       const items: Record<string, unknown>[] = [];
-      for (const rawItem of lineItems) {
-        const desc = rawItem.description;
-        if (!desc || !String(desc).trim()) continue;
+      for (const li of extraction.lineItems) {
+        if (!li.description?.trim()) continue;
         items.push({
-          ...rawItem,
+          description: li.description,
+          quantity: li.quantity,
+          unit_price: li.unitPrice,
+          extended_price: li.total,
+          unit: li.unitOfMeasure,
+          item_code: li.itemCode,
+          category: li.category,
           sort_order: items.length + 1,
         });
       }
@@ -101,9 +138,9 @@ export class SmartExtractStep implements PipelineStep {
 
     // Update in-memory record
     invoice.metadata = metadata;
-    invoice.vendor_name = vendorName;
-    invoice.invoice_number = invoiceNumber;
-    invoice.total_amount = totalAmount;
+    invoice.vendor_name = extraction.vendorName;
+    invoice.invoice_number = extraction.invoiceNumber;
+    invoice.total_amount = extraction.totalAmount;
 
     return invoice;
   }

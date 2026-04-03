@@ -19,6 +19,9 @@ locals {
     # Billing / Stripe
     "${local.secret_prefix}stripe-secret-key"     = var.stripe_secret_key
     "${local.secret_prefix}stripe-webhook-secret" = var.stripe_webhook_secret
+    # OCR Service
+    "${local.secret_prefix}ocr-supabase-bucket-name" = var.ocr_supabase_bucket_name
+    "${local.secret_prefix}llama-cloud-api-key"      = var.llama_cloud_api_key
     # Notification Dispatcher / Brevo
     "${local.secret_prefix}brevo-api-key"      = var.brevo_api_key
     "${local.secret_prefix}brevo-sender-email" = var.brevo_sender_email

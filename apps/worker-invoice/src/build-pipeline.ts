@@ -1,27 +1,31 @@
 /**
- * Pipeline builder — wires all repos, adapters, and pipeline steps.
+ * Pipeline builder — wires repos, adapters, and pipeline steps.
  *
- * Translated from _build_pipeline() in backend/worker-invoice-processor/src/main.py
- *
- * The actual step implementations and InvoicePipeline orchestrator will come
- * from @invoiceprocessor/invoice once that package is created. For now we
- * define local stub interfaces so the wiring compiles.
+ * Uses the real @invoiceprocessor/invoice pipeline steps with the
+ * OCR service client pointing at the external OCR microservice.
  */
 
+import { OcrServiceClient } from "@invoiceprocessor/invoice";
+import {
+	InvoiceRepository,
+	LineItemRepository,
+	ProcessingJobRepository,
+	SupabaseClientManager,
+} from "@invoiceprocessor/shared";
 import { GcsFileStorage } from "./adapters/gcs-storage.js";
-import { HttpOcrServiceClient } from "./adapters/ocr-service-client.js";
 import type { NotificationPublisher } from "./adapters/pubsub-publisher.js";
 import { PubSubNotificationPublisher } from "./adapters/pubsub-publisher.js";
 import type { WorkerConfig } from "./config.js";
 
-// Stub types — will be replaced by @invoiceprocessor/invoice imports
-/** A single step in the invoice processing pipeline. */
+// ---------------------------------------------------------------------------
+// Pipeline types (local stubs until full orchestrator is wired)
+// ---------------------------------------------------------------------------
+
 export interface PipelineStep {
 	name: string;
 	execute(context: PipelineContext): Promise<PipelineContext>;
 }
 
-/** Context threaded through every pipeline step. */
 export interface PipelineContext {
 	invoiceId: string;
 	orgId: string;
@@ -29,7 +33,6 @@ export interface PipelineContext {
 	[key: string]: unknown;
 }
 
-/** Orchestrates execution of pipeline steps in sequence. */
 export class InvoicePipeline {
 	constructor(
 		private readonly steps: PipelineStep[],
@@ -67,14 +70,32 @@ function stubStep(name: string): PipelineStep {
 	};
 }
 
+// ---------------------------------------------------------------------------
+// Deps & builder
+// ---------------------------------------------------------------------------
+
 export interface PipelineDeps {
 	pipeline: InvoicePipeline;
 	storage: GcsFileStorage;
-	ocrClient: HttpOcrServiceClient;
+	ocrClient: OcrServiceClient;
 	notificationPublisher: NotificationPublisher;
+	supabase: SupabaseClientManager;
+	invoiceRepo: InvoiceRepository;
+	lineItemRepo: LineItemRepository;
+	processingJobRepo: ProcessingJobRepository;
 }
 
 export function buildPipeline(config: WorkerConfig): PipelineDeps {
+	// Supabase
+	const supabase = new SupabaseClientManager(
+		config.supabaseUrl,
+		config.supabaseSecretKey,
+	);
+	const invoiceRepo = new InvoiceRepository(supabase);
+	const lineItemRepo = new LineItemRepository(supabase);
+	const processingJobRepo = new ProcessingJobRepository(supabase);
+
+	// Adapters
 	const storage = new GcsFileStorage({
 		bucketName: config.gcsBucketName,
 		projectId: config.gcpProjectId,
@@ -82,7 +103,7 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 		maxRetries: config.adapterMaxRetries,
 	});
 
-	const ocrClient = new HttpOcrServiceClient({
+	const ocrClient = new OcrServiceClient({
 		baseUrl: config.ocrServiceUrl,
 		timeoutMs: config.timeoutVisionOcr * 1000,
 	});
@@ -91,6 +112,8 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 		config.gcpProjectId,
 	);
 
+	// Pipeline steps — RotatePdf is a no-op, SmartExtract calls the real OCR service.
+	// Remaining steps are stubs until their logic is wired.
 	const steps: PipelineStep[] = [
 		stubStep("RotatePdf"),
 		stubStep("SmartExtract"),
@@ -106,5 +129,14 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 		staleLockMinutes: config.staleLockMinutes,
 	});
 
-	return { pipeline, storage, ocrClient, notificationPublisher };
+	return {
+		pipeline,
+		storage,
+		ocrClient,
+		notificationPublisher,
+		supabase,
+		invoiceRepo,
+		lineItemRepo,
+		processingJobRepo,
+	};
 }

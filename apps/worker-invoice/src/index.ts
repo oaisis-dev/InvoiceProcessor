@@ -8,6 +8,11 @@
  *   GET  /health  — health check for Cloud Run
  */
 
+import {
+	createLogger,
+	type Logger,
+	requestLogging,
+} from "@invoiceprocessor/shared";
 import { Hono } from "hono";
 import { buildPipeline } from "./build-pipeline.js";
 import { getConfig } from "./config.js";
@@ -30,8 +35,19 @@ export class PermanentError extends Error {
 
 const config = getConfig();
 const { pipeline } = buildPipeline(config);
+const logger = createLogger({ service: "worker-invoice" });
 
-const app = new Hono();
+const app = new Hono<{ Variables: { logger: Logger; request_id: string } }>();
+
+// Structured request logging with tail sampling
+app.use(
+	"*",
+	requestLogging({
+		service: "worker-invoice",
+		p99LatencyMs: 30000, // invoice processing can be slow
+		sampleRate: 0.05,
+	}),
+);
 
 app.get("/health", (c) => {
 	return c.json({ status: "ok" });
@@ -54,13 +70,15 @@ app.post("/process", async (c) => {
 	 * Returns 200 for permanent failures (acks the message).
 	 * Returns 500 for transient failures (Pub/Sub retries).
 	 */
+	const requestId = c.get("request_id") as string | undefined;
+
 	try {
 		const body = await c.req.json();
 		const message = body.message;
 		const messageData: string | undefined = message?.data;
 
 		if (!messageData) {
-			console.error("No message data in Pub/Sub envelope");
+			logger.warn("process.no_message_data", { request_id: requestId });
 			return c.text("No message data", 200);
 		}
 
@@ -72,32 +90,61 @@ app.post("/process", async (c) => {
 		const attempt = (payload.attempt as number) ?? 1;
 
 		if (!invoiceId || !orgId) {
-			console.error("Missing invoice_id or org_id in message:", payload);
+			logger.warn("process.invalid_message", {
+				request_id: requestId,
+				payload_keys: Object.keys(payload),
+			});
 			return c.text("Invalid message", 200);
 		}
 
-		console.info(
-			`Processing invoice ${invoiceId} (org=${orgId}, attempt=${attempt})`,
-		);
+		logger.info("process.started", {
+			request_id: requestId,
+			invoice_id: invoiceId,
+			org_id: orgId,
+			attempt,
+		});
 
+		const start = performance.now();
 		await pipeline.process(invoiceId, orgId, attempt);
+		const durationMs = Math.round(performance.now() - start);
+
+		logger.info("process.completed", {
+			request_id: requestId,
+			invoice_id: invoiceId,
+			org_id: orgId,
+			attempt,
+			pipeline_duration_ms: durationMs,
+		});
 
 		return c.text("OK", 200);
 	} catch (err) {
 		if (err instanceof RetryableError) {
-			// Return 500 so Pub/Sub retries
-			console.error("Retryable error:", err.message);
+			logger.error("process.retryable_error", {
+				request_id: requestId,
+				error: { type: "RetryableError", message: err.message },
+			});
 			return c.text(err.message, 500);
 		}
 
 		if (err instanceof PermanentError) {
-			// Return 200 to ack and prevent infinite retry
-			console.error("Permanent error:", err.message);
+			logger.error("process.permanent_error", {
+				request_id: requestId,
+				error: { type: "PermanentError", message: err.message },
+			});
 			return c.text(err.message, 200);
 		}
 
-		// Unexpected error — ack to prevent infinite retry
-		console.error("Unexpected error in /process:", err);
+		logger.error("process.unexpected_error", {
+			request_id: requestId,
+			error: {
+				type: err instanceof Error ? err.constructor.name : "unknown",
+				message: err instanceof Error ? err.message : String(err),
+				stack:
+					err instanceof Error
+						? err.stack?.split("\n").slice(0, 5).join("\n")
+						: undefined,
+			},
+		});
 		return c.text("Internal error", 200);
 	}
 });
@@ -110,4 +157,4 @@ Bun.serve({
 	hostname: "0.0.0.0",
 });
 
-console.info(`Invoice processing worker running on port ${port}`);
+logger.info("server.started", { port });

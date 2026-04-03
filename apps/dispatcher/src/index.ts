@@ -11,6 +11,7 @@
  */
 
 import { Hono } from "hono";
+import { createLogger, requestLogging, type Logger } from "@invoiceprocessor/shared";
 import {
   dispatchEvent,
   loadNotificationForDelivery,
@@ -20,7 +21,10 @@ import {
 const RECONCILE_BATCH_LIMIT = 100;
 const DELIVERY_RETRY_LIMIT = 50;
 
-const app = new Hono<{ Variables: { deps: DispatchDeps } }>();
+const logger = createLogger({ service: "dispatcher" });
+
+type AppVars = { deps: DispatchDeps; logger: Logger; request_id: string };
+const app = new Hono<{ Variables: AppVars }>();
 
 let _deps: DispatchDeps | null = null;
 
@@ -28,6 +32,16 @@ let _deps: DispatchDeps | null = null;
 export function initDeps(deps: DispatchDeps): void {
   _deps = deps;
 }
+
+// Structured request logging with tail sampling
+app.use(
+  "*",
+  requestLogging({
+    service: "dispatcher",
+    p99LatencyMs: 5000,
+    sampleRate: 0.05,
+  }),
+);
 
 app.use("*", async (c, next) => {
   if (!_deps) {
@@ -47,7 +61,9 @@ app.post("/dispatch", async (c) => {
 
     const messageData = envelope?.message?.data;
     if (!messageData) {
-      console.error("dispatch.no_message_data");
+      logger.warn("dispatch.no_message_data", {
+        request_id: c.get("request_id"),
+      });
       return c.text("No message data", 200);
     }
 
@@ -56,15 +72,29 @@ app.post("/dispatch", async (c) => {
     const eventId = payload.activity_event_id;
 
     if (!eventId) {
-      console.error("dispatch.missing_event_id");
+      logger.warn("dispatch.missing_event_id", {
+        request_id: c.get("request_id"),
+      });
       return c.text("Missing event_id", 200);
     }
 
     const deps = c.get("deps");
     await dispatchEvent(deps, eventId);
+
+    logger.info("dispatch.success", {
+      request_id: c.get("request_id"),
+      activity_event_id: eventId,
+    });
+
     return c.text("OK", 200);
   } catch (err) {
-    console.error("dispatch.envelope_error", err);
+    logger.error("dispatch.envelope_error", {
+      request_id: c.get("request_id"),
+      error: {
+        type: err instanceof Error ? err.constructor.name : "unknown",
+        message: err instanceof Error ? err.message : String(err),
+      },
+    });
     // Ack to prevent infinite retry -- reconciler will pick up stale events
     return c.text("Internal error", 200);
   }
@@ -85,7 +115,14 @@ app.post("/reconcile", async (c) => {
       await dispatchEvent(deps, event.id);
       eventsDispatched++;
     } catch (err) {
-      console.error(`Reconcile failed for event ${event.id}:`, err);
+      logger.error("reconcile.event_failed", {
+        request_id: c.get("request_id"),
+        activity_event_id: event.id,
+        error: {
+          type: err instanceof Error ? err.constructor.name : "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        },
+      });
       eventsFailed++;
     }
   }
@@ -100,9 +137,10 @@ app.post("/reconcile", async (c) => {
     try {
       const notif = await loadNotificationForDelivery(deps, delivery);
       if (!notif) {
-        console.warn(
-          `No notification found for delivery ${deliveryId}, skipping`,
-        );
+        logger.warn("reconcile.delivery_no_notification", {
+          request_id: c.get("request_id"),
+          delivery_id: deliveryId,
+        });
         continue;
       }
 
@@ -115,16 +153,31 @@ app.post("/reconcile", async (c) => {
       await deliveryRepo.markSent(deliveryId, null);
       emailsRetried++;
     } catch (err) {
-      console.error(`Email retry failed for delivery ${deliveryId}:`, err);
+      logger.error("reconcile.email_retry_failed", {
+        request_id: c.get("request_id"),
+        delivery_id: deliveryId,
+        error: {
+          type: err instanceof Error ? err.constructor.name : "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        },
+      });
       await deliveryRepo.markFailed(deliveryId, String(err).slice(0, 500));
       emailsFailed++;
     }
   }
 
   const elapsedMs = Math.round(performance.now() - start);
-  console.info(
-    `Reconcile complete: events_dispatched=${eventsDispatched}, events_failed=${eventsFailed}, emails_retried=${emailsRetried}, emails_failed=${emailsFailed}, total_stale=${staleEvents.length}, total_retriable=${retriable.length}, elapsed_ms=${elapsedMs}`,
-  );
+
+  logger.info("reconcile.complete", {
+    request_id: c.get("request_id"),
+    events_dispatched: eventsDispatched,
+    events_failed: eventsFailed,
+    emails_retried: emailsRetried,
+    emails_failed: emailsFailed,
+    total_stale: staleEvents.length,
+    total_retriable: retriable.length,
+    duration_ms: elapsedMs,
+  });
 
   return c.json({
     events_dispatched: eventsDispatched,
@@ -141,6 +194,6 @@ const port = Number(process.env.PORT) || 8080;
 
 Bun.serve({ fetch: app.fetch, port });
 
-console.info(`Dispatcher listening on port ${port}`);
+logger.info("server.started", { port });
 
 export default app;

@@ -55,6 +55,10 @@ resource "google_cloud_run_v2_service" "worker" {
         name  = "INVOICE_TEST_MODE"
         value = "0"
       }
+      env {
+        name  = "OCR_SERVICE_URL"
+        value = google_cloud_run_v2_service.ocr_service.uri
+      }
 
       # Secrets from Secret Manager
       env {
