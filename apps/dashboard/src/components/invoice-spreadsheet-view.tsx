@@ -13,19 +13,10 @@ import { isNonTerminalStatus, formatStatusLabel, statusToVariant } from "@/lib/i
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { AlertTriangle, PanelLeft } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
-import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { DocumentViewer } from "@/components/document-viewer";
-import { Button } from "@/components/ui/button";
-import {
-  SpreadsheetGrid,
-  ActionBar,
-  SummarySheet,
-  CategoriesSheet,
-  SpreadsheetTabBar,
-} from "./spreadsheet";
-import type { SpreadsheetGridHandle, SaveState, TabDef } from "./spreadsheet";
+import { SpreadsheetGrid } from "./spreadsheet";
+import type { SpreadsheetGridHandle, SaveState } from "./spreadsheet";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -87,6 +78,48 @@ function toSpreadsheetData(invoice: InvoiceWithLineItems): (string | number)[][]
   return [COLUMN_HEADERS, ...dataRows];
 }
 
+/** Build Summary sheet data for Univer */
+function toSummarySheetData(
+  invoice: InvoiceWithLineItems,
+  invoiceCharges: { tax: number; freight: number; shipping: number; discount: number },
+): { name: string; data: (string | number)[][]; columns: { width: number }[] } {
+  const subtotal = invoice.line_items.reduce((s, li) => s + (li.extended_price ?? 0), 0);
+  const rows: (string | number)[][] = [
+    ["Field", "Value"],
+    ["Vendor", invoice.vendor_name ?? ""],
+    ["Invoice Number", invoice.invoice_number ?? ""],
+    ["Invoice Date", invoice.invoice_date ?? ""],
+    ["Line Items", invoice.line_items.length],
+    ["Subtotal", subtotal],
+  ];
+  if (invoiceCharges.tax > 0) rows.push(["Tax", invoiceCharges.tax]);
+  if (invoiceCharges.freight > 0) rows.push(["Freight", invoiceCharges.freight]);
+  if (invoiceCharges.shipping > 0) rows.push(["Shipping", invoiceCharges.shipping]);
+  if (invoiceCharges.discount > 0) rows.push(["Discount", -invoiceCharges.discount]);
+  rows.push(["Total", invoice.total_amount ?? 0]);
+  return { name: "Summary", data: rows, columns: [{ width: 160 }, { width: 160 }] };
+}
+
+/** Build Categories sheet data for Univer */
+function toCategoriesSheetData(
+  invoice: InvoiceWithLineItems,
+): { name: string; data: (string | number)[][]; columns: { width: number }[] } {
+  const categoryMap = new Map<string, { count: number; amount: number }>();
+  for (const li of invoice.line_items) {
+    const cat = li.category || "Uncategorized";
+    const prev = categoryMap.get(cat) ?? { count: 0, amount: 0 };
+    categoryMap.set(cat, { count: prev.count + 1, amount: prev.amount + (li.extended_price ?? 0) });
+  }
+  const sorted = [...categoryMap.entries()].sort((a, b) => b[1].amount - a[1].amount);
+  const grandTotal = sorted.reduce((s, [, v]) => s + v.amount, 0);
+  const rows: (string | number)[][] = [
+    ["Category", "Items", "Amount"],
+    ...sorted.map(([cat, { count, amount }]) => [cat, count, amount] as (string | number)[]),
+    ["Total", invoice.line_items.length, grandTotal],
+  ];
+  return { name: "Categories", data: rows, columns: [{ width: 180 }, { width: 80 }, { width: 120 }] };
+}
+
 /** Read spreadsheet data → { invoiceUpdates, lineItems } */
 function fromSpreadsheetData(
   data: unknown[][],
@@ -144,21 +177,11 @@ export function InvoiceSpreadsheetView({
 }: InvoiceSpreadsheetViewProps) {
   const router = useRouter();
   const [invoice, setInvoice] = useState<InvoiceWithLineItems>(initialInvoice);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [activeCell, setActiveCell] = useState({ col: 0, row: 0, value: "" });
-
-  // Dynamic tabs
-  const ALL_TABS: TabDef[] = useMemo(() => [
-    { id: "items", label: "Items", closable: false },
-    { id: "categories", label: "Categories", closable: true },
-    { id: "summary", label: "Summary", closable: true },
-  ], []);
-  const [openTabs, setOpenTabs] = useState(["items", "categories", "summary"]);
-  const [activeTab, setActiveTab] = useState("items");
+  const [saveState, setSaveState] = useState<SaveState>("idle"); // TODO: wire to UI
+  const [saveError, setSaveError] = useState<string | null>(null); // eslint-disable-line @typescript-eslint/no-unused-vars
+  // Tabs managed by Univer's built-in sheet tab bar
 
   // PDF split
-  const [showPdf, setShowPdf] = useState(false);
 
   const baselineRef = useRef(initialInvoice);
   const invoiceRef = useRef(invoice);
@@ -423,76 +446,18 @@ export function InvoiceSpreadsheetView({
     [invoice.total_amount, invoice.line_items, invoiceCharges]
   );
 
-  // Formula bar handlers
-  const handleFormulaBarChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setActiveCell((prev) => ({ ...prev, value: e.target.value }));
-  }, []);
-
-  const applyFormulaBarValue = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    // Don't allow editing the header row (row 0)
-    if (activeCell.row === 0) return;
-    grid.setCellValue(activeCell.col, activeCell.row, activeCell.value);
-    // Sync change to parent state
-    requestAnimationFrame(() => syncFromSpreadsheet());
-  }, [activeCell, syncFromSpreadsheet]);
-
-  const handleFormulaBarKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      applyFormulaBarValue();
-      gridRef.current?.focusGrid();
-    } else if (e.key === "Escape") {
-      // Revert to the cell's current value
-      const grid = gridRef.current;
-      if (grid) {
-        const value = grid.getCellValue(activeCell.col, activeCell.row, false);
-        setActiveCell((prev) => ({ ...prev, value: value ?? "" }));
-      }
-      gridRef.current?.focusGrid();
-    }
-  }, [activeCell, applyFormulaBarValue]);
-
-  // Search
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value;
-    setSearchQuery(query);
-
-    const grid = gridRef.current;
-    if (!grid) return;
-
-    if (!query) {
-      grid.clearSearchHighlights();
-      return;
-    }
-
-    const match = grid.searchCells(query);
-    if (match) {
-      const value = grid.getCellValue(match.col, match.row);
-      setActiveCell({ col: match.col, row: match.row, value: value ?? "" });
-    }
-  }, []);
-
   // Tab handlers
-  const handleCloseTab = useCallback((id: string) => {
-    setOpenTabs((prev) => prev.filter((t) => t !== id));
-    setActiveTab((current) => current === id ? "items" : current);
-  }, []);
-
-  const handleReopenTab = useCallback((id: string) => {
-    setOpenTabs((prev) => [...prev, id]);
-    setActiveTab(id);
-  }, []);
 
   // Spreadsheet data (memoized to avoid unnecessary re-renders of SpreadsheetGrid)
   const spreadsheetData = useMemo(() => toSpreadsheetData(invoice), [invoice]);
+  const extraSheets = useMemo(() => [
+    toSummarySheetData(invoice, invoiceCharges),
+    toCategoriesSheetData(invoice),
+  ], [invoice, invoiceCharges]);
 
-  const handleSelectionChange = useCallback((col: number, row: number, rawValue: string) => {
-    setActiveCell({ col, row, value: rawValue });
-  }, []);
+  // No-op: Univer's built-in formula bar shows the selected cell value natively
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  const handleSelectionChange = useCallback(() => {}, []);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -569,7 +534,7 @@ export function InvoiceSpreadsheetView({
 
       {/* Card — spreadsheet section only */}
       {isProcessing ? (
-        <div className="flex-1 flex items-center justify-center rounded-xl border border-border/70 bg-card/60 shadow-sm p-8">
+        <div className="flex-1 flex items-center justify-center border border-border bg-card p-8">
           <InvoiceProcessingState
             status={pollingState.status}
             progress={pollingState.progress}
@@ -579,138 +544,18 @@ export function InvoiceSpreadsheetView({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 bg-white shadow-sm overflow-hidden">
-          {showPdf && documentUrl ? (
-            <ResizablePanelGroup orientation="horizontal" className="flex-1 min-h-0">
-              <ResizablePanel defaultSize={40} minSize={20}>
-                <div className="h-full overflow-auto bg-muted/30">
-                  <DocumentViewer documentUrl={documentUrl} documentKind="pdf" />
-                </div>
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-              <ResizablePanel defaultSize={60} minSize={30}>
-                <div className="flex flex-col h-full">
-                  {/* Tab bar + PDF toggle */}
-                  <div className="flex items-end px-1 bg-[#f9fbfd] border-b border-[#e0e0e0]">
-                    <SpreadsheetTabBar
-                      tabs={ALL_TABS}
-                      openTabs={openTabs}
-                      activeTab={activeTab}
-                      onActivate={setActiveTab}
-                      onClose={handleCloseTab}
-                      onReopen={handleReopenTab}
-                    />
-                    <div className="flex-1" />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 text-[10px] px-2 mr-1 mb-0.5 text-[#636363]"
-                      onClick={() => setShowPdf(false)}
-                      title="Hide PDF preview"
-                    >
-                      <PanelLeft className="size-3" />
-                      Hide PDF
-                    </Button>
-                  </div>
-                  {/* Tab content */}
-                  <div className={activeTab === "items" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-                    <ActionBar
-                      activeCell={activeCell}
-                      onFormulaChange={handleFormulaBarChange}
-                      onFormulaKeyDown={handleFormulaBarKeyDown}
-                      searchQuery={searchQuery}
-                      onSearchChange={handleSearchChange}
-                      saveState={saveState}
-                      saveError={saveError}
-                      canUndo={canUndo}
-                      canRedo={canRedo}
-                      onSave={() => void handleSave()}
-                      onUndo={handleUndo}
-                      onRedo={handleRedo}
-                      onReset={handleReset}
-                    />
-                    <SpreadsheetGrid
-                      ref={gridRef}
-                      data={spreadsheetData}
-                      columns={COLUMN_CONFIG}
-                      columnHeaders={COLUMN_HEADERS}
-                      minRows={invoice.line_items.length}
-                      enabled={!isProcessing}
-                      onDataChange={syncFromSpreadsheet}
-                      onSelectionChange={handleSelectionChange}
-                    />
-                  </div>
-                  {activeTab === "summary" && (
-                    <SummarySheet invoice={invoice} invoiceCharges={invoiceCharges} totalMismatch={totalMismatch} />
-                  )}
-                  {activeTab === "categories" && (
-                    <CategoriesSheet invoice={invoice} />
-                  )}
-                </div>
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          ) : (
-            <>
-              {/* Tab bar + PDF toggle */}
-              <div className="flex items-end px-1 bg-[#f9fbfd] border-b border-[#e0e0e0]">
-                <SpreadsheetTabBar
-                  tabs={ALL_TABS}
-                  openTabs={openTabs}
-                  activeTab={activeTab}
-                  onActivate={setActiveTab}
-                  onClose={handleCloseTab}
-                  onReopen={handleReopenTab}
-                />
-                <div className="flex-1" />
-                {documentUrl && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 text-[10px] px-2 mr-1 mb-0.5 text-[#636363]"
-                    onClick={() => setShowPdf(true)}
-                    title="Show PDF preview"
-                  >
-                    <PanelLeft className="size-3" />
-                    Show PDF
-                  </Button>
-                )}
-              </div>
-              {/* Tab content */}
-              <div className={activeTab === "items" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
-                <ActionBar
-                  activeCell={activeCell}
-                  onFormulaChange={handleFormulaBarChange}
-                  onFormulaKeyDown={handleFormulaBarKeyDown}
-                  searchQuery={searchQuery}
-                  onSearchChange={handleSearchChange}
-                  saveState={saveState}
-                  saveError={saveError}
-                  canUndo={canUndo}
-                  canRedo={canRedo}
-                  onSave={() => void handleSave()}
-                  onUndo={handleUndo}
-                  onRedo={handleRedo}
-                  onReset={handleReset}
-                />
-                <SpreadsheetGrid
-                  ref={gridRef}
-                  data={spreadsheetData}
-                  columns={COLUMN_CONFIG}
-                  columnHeaders={COLUMN_HEADERS}
-                  minRows={invoice.line_items.length}
-                  enabled={!isProcessing}
-                  onDataChange={syncFromSpreadsheet}
-                  onSelectionChange={handleSelectionChange}
-                />
-              </div>
-              {activeTab === "summary" && (
-                <SummarySheet invoice={invoice} invoiceCharges={invoiceCharges} totalMismatch={totalMismatch} />
-              )}
-              {activeTab === "categories" && (
-                <CategoriesSheet invoice={invoice} />
-              )}
-            </>
-          )}
+        <div className="flex-1 min-h-0 flex flex-col border border-border bg-white overflow-hidden">
+          <SpreadsheetGrid
+            ref={gridRef}
+            data={spreadsheetData}
+            columns={COLUMN_CONFIG}
+            columnHeaders={COLUMN_HEADERS}
+            minRows={invoice.line_items.length}
+            enabled={!isProcessing}
+            onDataChange={syncFromSpreadsheet}
+            onSelectionChange={handleSelectionChange}
+            extraSheets={extraSheets}
+          />
         </div>
       )}
     </div>

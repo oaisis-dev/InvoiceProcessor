@@ -9,12 +9,13 @@ type ColumnData = Record<number, { w: number }>;
 
 let workbookSeq = 0;
 
-/** Convert a 2D data array + column config into Univer's IWorkbookData shape. */
-export function toWorkbookData(
-  data: (string | number)[][],
-  columns: { width: number }[],
-  minRows: number,
-) {
+export interface ExtraSheet {
+  name: string;
+  data: (string | number)[][];
+  columns: { width: number }[];
+}
+
+function buildCellData(data: (string | number)[][]): CellData {
   const cellData: CellData = {};
   for (let r = 0; r < data.length; r++) {
     cellData[r] = {};
@@ -25,30 +26,74 @@ export function toWorkbookData(
       }
     }
   }
+  return cellData;
+}
+
+function buildColumnData(columns: { width: number }[]): ColumnData {
   const columnData: ColumnData = {};
   for (let c = 0; c < columns.length; c++) {
     columnData[c] = { w: columns[c].width };
   }
+  return columnData;
+}
+
+/** Convert a 2D data array + column config into Univer's IWorkbookData shape. */
+export function toWorkbookData(
+  data: (string | number)[][],
+  columns: { width: number }[],
+  minRows: number,
+  extraSheets?: ExtraSheet[],
+) {
   const seq = ++workbookSeq;
+  const itemsId = `items-${seq}`;
+
+  const sheetOrder = [itemsId];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sheets: Record<string, any> = {
+    [itemsId]: {
+      id: itemsId,
+      name: "Items",
+      cellData: buildCellData(data),
+      columnData: buildColumnData(columns),
+      rowCount: Math.max(data.length, minRows, 20),
+      columnCount: columns.length,
+      defaultRowHeight: 21,
+      defaultColumnWidth: 100,
+      showGridlines: 1 as const,
+      freeze: { startRow: 1, startColumn: 0, xSplit: 0, ySplit: 1 },
+      rowHeader: { width: 40 },
+      columnHeader: { height: 20 },
+      defaultStyle: { fs: 10 },
+    },
+  };
+
+  if (extraSheets) {
+    for (const extra of extraSheets) {
+      const id = `${extra.name.toLowerCase().replace(/\s+/g, "-")}-${seq}`;
+      sheetOrder.push(id);
+      sheets[id] = {
+        id,
+        name: extra.name,
+        cellData: buildCellData(extra.data),
+        columnData: buildColumnData(extra.columns),
+        rowCount: Math.max(extra.data.length, 10),
+        columnCount: extra.columns.length,
+        defaultRowHeight: 21,
+        defaultColumnWidth: 120,
+        showGridlines: 1 as const,
+        freeze: { startRow: 1, startColumn: 0, xSplit: 0, ySplit: 1 },
+        rowHeader: { width: 40 },
+        columnHeader: { height: 20 },
+        defaultStyle: { fs: 10 },
+      };
+    }
+  }
+
   return {
     id: `invoice-workbook-${seq}`,
     name: "Invoice",
-    sheetOrder: [`sheet-${seq}`],
-    sheets: {
-      [`sheet-${seq}`]: {
-        id: `sheet-${seq}`,
-        name: "Items",
-        cellData,
-        columnData,
-        rowCount: Math.max(data.length, minRows, 20),
-        columnCount: columns.length,
-        defaultRowHeight: 21,
-        defaultColumnWidth: 100,
-        showGridlines: 1 as const,
-        rowHeader: { width: 40 },
-        columnHeader: { height: 20 },
-      },
-    },
+    sheetOrder,
+    sheets,
   };
 }
 
@@ -61,12 +106,13 @@ export function replaceWorkbook(
   data: (string | number)[][],
   columns: { width: number }[],
   minRows: number,
+  extraSheets?: ExtraSheet[],
 ): boolean {
   const wb = api.getActiveWorkbook();
   if (wb) {
     api.disposeUnit(wb.getId());
   }
-  api.createWorkbook(toWorkbookData(data, columns, minRows));
+  api.createWorkbook(toWorkbookData(data, columns, minRows, extraSheets));
   return true;
 }
 

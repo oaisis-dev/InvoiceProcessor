@@ -23,7 +23,7 @@ export const SpreadsheetGrid = forwardRef<
 >(function SpreadsheetGrid(
   // columnHeaders not used by Univer (jspreadsheet used it for sort-header workaround)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  { data, columns, columnHeaders, minRows, enabled, onDataChange, onSelectionChange },
+  { data, columns, columnHeaders, minRows, enabled, onDataChange, onSelectionChange, extraSheets },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -40,6 +40,8 @@ export const SpreadsheetGrid = forwardRef<
   columnsRef.current = columns;
   const minRowsRef = useRef(minRows);
   minRowsRef.current = minRows;
+  const extraSheetsRef = useRef(extraSheets);
+  extraSheetsRef.current = extraSheets;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getSheet = (): any | null => {
@@ -48,13 +50,24 @@ export const SpreadsheetGrid = forwardRef<
     return api.getActiveWorkbook()?.getActiveSheet() ?? null;
   };
 
+  /** Get the Items sheet (first sheet) regardless of which tab is active. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const getItemsSheet = (): any | null => {
+    const api = univerAPIRef.current;
+    if (!api) return null;
+    const wb = api.getActiveWorkbook();
+    if (!wb) return null;
+    const sheets = wb.getSheets();
+    return sheets?.[0] ?? null;
+  };
+
   // -------------------------------------------------------------------------
   // Imperative handle
   // -------------------------------------------------------------------------
 
   useImperativeHandle(ref, () => ({
     getData() {
-      const sheet = getSheet();
+      const sheet = getItemsSheet();
       if (!sheet) return [];
       return readGridData(sheet);
     },
@@ -63,25 +76,25 @@ export const SpreadsheetGrid = forwardRef<
       const api = univerAPIRef.current;
       if (!api) return;
       suppressRef.current = true;
-      replaceWorkbook(api, newData, columnsRef.current, minRowsRef.current);
+      replaceWorkbook(api, newData, columnsRef.current, minRowsRef.current, extraSheetsRef.current);
       suppressRef.current = false;
     },
 
     getCellValue(col: number, row: number) {
-      const sheet = getSheet();
+      const sheet = getItemsSheet();
       if (!sheet) return null;
       const val = sheet.getRange(row, col).getValue();
       return val != null ? String(val) : null;
     },
 
     setCellValue(col: number, row: number, value: string | number) {
-      const sheet = getSheet();
+      const sheet = getItemsSheet();
       if (!sheet) return;
       sheet.getRange(row, col).setValue(value);
     },
 
     selectCell(col: number, row: number) {
-      const sheet = getSheet();
+      const sheet = getItemsSheet();
       if (!sheet) return;
       sheet.getRange(row, col).activate();
     },
@@ -123,25 +136,58 @@ export const SpreadsheetGrid = forwardRef<
       const { UniverSheetsCorePreset } = await import(
         "@univerjs/preset-sheets-core"
       );
+      const { UniverSheetsFindReplacePreset } = await import(
+        "@univerjs/preset-sheets-find-replace"
+      );
+      const { UniverSheetsSortPreset } = await import(
+        "@univerjs/preset-sheets-sort"
+      );
+      const { UniverSheetsFilterPreset } = await import(
+        "@univerjs/preset-sheets-filter"
+      );
+      const { UniverSheetsConditionalFormattingPreset } = await import(
+        "@univerjs/preset-sheets-conditional-formatting"
+      );
+      const { UniverSheetsDataValidationPreset } = await import(
+        "@univerjs/preset-sheets-data-validation"
+      );
+
       const sheetsEnUS = (await import("@univerjs/preset-sheets-core/locales/en-US")).default;
+      const findReplaceEnUS = (await import("@univerjs/preset-sheets-find-replace/locales/en-US")).default;
+      const sortEnUS = (await import("@univerjs/preset-sheets-sort/locales/en-US")).default;
+      const filterEnUS = (await import("@univerjs/preset-sheets-filter/locales/en-US")).default;
+      const cfEnUS = (await import("@univerjs/preset-sheets-conditional-formatting/locales/en-US")).default;
+      const dvEnUS = (await import("@univerjs/preset-sheets-data-validation/locales/en-US")).default;
+
       await import("@univerjs/preset-sheets-core/lib/index.css" as string);
+      await import("@univerjs/preset-sheets-find-replace/lib/index.css" as string);
+      await import("@univerjs/preset-sheets-filter/lib/index.css" as string);
+      await import("@univerjs/preset-sheets-conditional-formatting/lib/index.css" as string);
+      await import("@univerjs/preset-sheets-data-validation/lib/index.css" as string);
 
       if (!mounted || !containerRef.current) return;
 
       const { univerAPI } = createUniver({
         locale: LocaleType.EN_US,
         locales: {
-          [LocaleType.EN_US]: mergeLocales(sheetsEnUS),
+          [LocaleType.EN_US]: mergeLocales(
+            sheetsEnUS, findReplaceEnUS, sortEnUS, filterEnUS, cfEnUS, dvEnUS,
+          ),
         },
         presets: [
           UniverSheetsCorePreset({
             container: containerRef.current,
-            header: false,
-            toolbar: false,
-            formulaBar: false,
-            footer: false,
+            header: true,
+            toolbar: true,
+            formulaBar: true,
+            footer: { sheetBar: true, statisticBar: true },
             contextMenu: true,
           }),
+          UniverSheetsFindReplacePreset(),
+          UniverSheetsSortPreset(),
+          UniverSheetsFilterPreset(),
+          UniverSheetsConditionalFormattingPreset(),
+          UniverSheetsDataValidationPreset(),
         ],
       });
 
@@ -153,7 +199,7 @@ export const SpreadsheetGrid = forwardRef<
       univerAPIRef.current = univerAPI;
 
       // Create workbook with initial data
-      univerAPI.createWorkbook(toWorkbookData(data, columns, minRows));
+      univerAPI.createWorkbook(toWorkbookData(data, columns, minRows, extraSheets));
 
       // Register all event listeners
       disposables.push(
@@ -162,6 +208,7 @@ export const SpreadsheetGrid = forwardRef<
           onDataChangeRef,
           onSelectionChangeRef,
           getSheet,
+          getItemsSheet,
         }),
       );
     })();
@@ -190,10 +237,10 @@ export const SpreadsheetGrid = forwardRef<
   useEffect(() => {
     const api = univerAPIRef.current;
     if (!api) return;
-    const sheet = getSheet();
+    const sheet = getItemsSheet();
     if (!sheet) return;
 
-    // Compare current grid data with incoming prop.
+    // Compare Items sheet data with incoming prop.
     // readGridData already normalizes nulls to "", so only normalize `data`.
     const currentJson = JSON.stringify(readGridData(sheet));
     const incomingJson = JSON.stringify(
@@ -203,9 +250,9 @@ export const SpreadsheetGrid = forwardRef<
     if (currentJson === incomingJson) return;
 
     suppressRef.current = true;
-    replaceWorkbook(api, data, columns, minRows);
+    replaceWorkbook(api, data, columns, minRows, extraSheets);
     suppressRef.current = false;
-  }, [data, columns, minRows]);
+  }, [data, columns, minRows, extraSheets]);
 
   return (
     <div

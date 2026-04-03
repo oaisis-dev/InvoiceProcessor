@@ -16,6 +16,22 @@ interface EventRefs {
     (col: number, row: number, rawValue: string) => void
   >;
   getSheet: () => UniverSheet | null;
+  getItemsSheet: () => UniverSheet | null;
+}
+
+/** Check whether the given sheet is the Items sheet (first sheet). */
+function isItemsSheet(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sheet: any,
+  getItemsSheet: () => UniverSheet | null,
+): boolean {
+  const items = getItemsSheet();
+  if (!items || !sheet) return false;
+  try {
+    return sheet.getSheetId() === items.getSheetId();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -26,40 +42,52 @@ export function registerEvents(
   api: UniverAPI,
   refs: EventRefs,
 ): Disposable[] {
-  const { suppressRef, onDataChangeRef, onSelectionChangeRef, getSheet } = refs;
+  const {
+    suppressRef, onDataChangeRef, onSelectionChangeRef,
+    getSheet, getItemsSheet,
+  } = refs;
   const disposables: Disposable[] = [];
 
-  // Prevent editing header row (row 0)
+  // Block editing on non-Items sheets entirely (Summary/Categories are read-only).
+  // On the Items sheet, only block row 0 (column headers).
   disposables.push(
     api.addEvent(
       api.Event.BeforeSheetEditStart,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (params: any) => {
-        if (params.row === 0) {
+        const activeSheet = getSheet();
+        if (!isItemsSheet(activeSheet, getItemsSheet)) {
+          // Summary / Categories — fully read-only
+          params.cancel = true;
+        } else if (params.row === 0) {
+          // Items header row — read-only
           params.cancel = true;
         }
       },
     ),
   );
 
-  // Cell edit ended -> notify parent
+  // Cell edit ended -> notify parent (Items sheet only)
   disposables.push(
     api.addEvent(
       api.Event.SheetEditEnded,
       () => {
-        if (!suppressRef.current) {
-          onDataChangeRef.current();
-        }
+        if (suppressRef.current) return;
+        const activeSheet = getSheet();
+        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+        onDataChangeRef.current();
       },
     ),
   );
 
-  // Selection changed -> update formula bar
+  // Selection changed -> notify parent (Items sheet only)
   disposables.push(
     api.addEvent(
       api.Event.SelectionChanged,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (params: any) => {
+        const activeSheet = getSheet();
+        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
         const selections = params.selections;
         if (!selections || selections.length === 0) return;
         const sel = selections[0];
@@ -77,19 +105,38 @@ export function registerEvents(
     ),
   );
 
-  // Clipboard paste -> notify parent
+  // Clipboard paste -> notify parent (Items sheet only)
   disposables.push(
     api.addEvent(
       api.Event.ClipboardPasted,
       () => {
-        if (!suppressRef.current) {
-          requestAnimationFrame(() => onDataChangeRef.current());
+        if (suppressRef.current) return;
+        const activeSheet = getSheet();
+        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+        requestAnimationFrame(() => onDataChangeRef.current());
+      },
+    ),
+  );
+
+  // Ensure sort always treats row 0 as a header (hasTitle).
+  // Match both possible command ID patterns from Univer's sort preset.
+  disposables.push(
+    api.onBeforeCommandExecute(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (command: any) => {
+        const id = command.id || "";
+        if (
+          (id === "sheet.command.sort-range" ||
+            id === "sheets-sort.command.sort-range") &&
+          command.params
+        ) {
+          command.params.hasTitle = true;
         }
       },
     ),
   );
 
-  // Row insert/delete commands -> notify parent
+  // Row insert/delete commands -> notify parent (Items sheet only)
   disposables.push(
     api.onCommandExecuted(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,9 +148,10 @@ export function registerEvents(
           id.includes("InsertRow") ||
           id.includes("RemoveRow")
         ) {
-          if (!suppressRef.current) {
-            requestAnimationFrame(() => onDataChangeRef.current());
-          }
+          if (suppressRef.current) return;
+          const activeSheet = getSheet();
+          if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+          requestAnimationFrame(() => onDataChangeRef.current());
         }
       },
     ),
