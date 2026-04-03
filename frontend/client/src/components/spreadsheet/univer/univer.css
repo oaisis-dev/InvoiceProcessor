@@ -1,16 +1,9 @@
-/* Univer overrides — compact Google Sheets-like styling for invoice view */
+/* Univer overrides — rigid accounting-style layout */
 
-/* Container sizing */
 .univer-host {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 300px;
-}
-
-/* Hide status bar (we use our own tab bar) */
-.univer-host .univer-status-bar {
-  display: none !important;
 }
 
 /* Compact row/column headers */
