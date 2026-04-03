@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { requireAuthContext } from "@/lib/authz";
+
+const BACKEND_API_URL =
+  process.env.BACKEND_API_URL ?? "http://localhost:8001";
+
+/**
+ * GET /api/invoices/[id]/field-mapping
+ *
+ * Composite BFF route that fetches all org config data needed for the
+ * Field Mapping panel in a single round-trip. Proxies four parallel calls
+ * to the backend-api and aggregates results.
+ */
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: _invoiceId } = await params;
+
+  const authResult = await requireAuthContext();
+  if (authResult.error) return authResult.error;
+  const { context } = authResult;
+
+  const { getToken } = await auth();
+  const token = await getToken();
+  if (!token) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    "X-Org-Id": context.orgId,
+    "X-User-Id": context.appUserId,
+    "X-User-Role": context.role,
+  };
+
+  async function fetchBackend(path: string) {
+    const res = await fetch(`${BACKEND_API_URL}${path}`, { headers });
+    if (!res.ok) return [];
+    return res.json();
+  }
+
+  const [orgFields, orgMappings, normalizationSettings, termRecommendations] =
+    await Promise.all([
+      fetchBackend("/api/org/fields"),
+      fetchBackend("/api/org/mappings"),
+      fetchBackend("/api/org/normalization-settings"),
+      fetchBackend("/api/org/recommendations/terms"),
+    ]);
+
+  return NextResponse.json({
+    org_fields: orgFields,
+    org_mappings: orgMappings,
+    normalization_settings: normalizationSettings,
+    parse_failure_recommendations: Array.isArray(termRecommendations)
+      ? termRecommendations.filter(
+          (r: { recommendation_type?: string }) =>
+            r.recommendation_type === "parse_failure"
+        )
+      : [],
+  });
+}

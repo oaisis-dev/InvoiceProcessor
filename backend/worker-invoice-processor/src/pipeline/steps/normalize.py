@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 
 from shared.models import InvoiceRecord
+from shared.normalization._utils import vendor_matches
 from shared.normalization.engine import NormalizationEngine
 from shared.normalization.types import NormalizationResult, OrgConfig, SystemConfig
 from shared.repositories.invoice_repo import InvoiceRepository
@@ -99,7 +100,7 @@ class NormalizeStep:
 
     async def execute(self, invoice: InvoiceRecord) -> InvoiceRecord:
         try:
-            org_config = self._load_org_config(invoice.org_id)
+            org_config = self._load_org_config(invoice.org_id, invoice.vendor_name)
             system_config = self._load_system_config()
             config_version = self._settings_repo.get_org_config_version(
                 invoice.org_id
@@ -168,16 +169,28 @@ class NormalizeStep:
 
         return invoice
 
-    def _load_org_config(self, org_id: str) -> OrgConfig:
+    def _load_org_config(
+        self, org_id: str, vendor_name: str | None = None
+    ) -> OrgConfig:
         """Load all org-level normalization config for one invoice."""
         fields = self._field_repo.list_active(org_id)
         mappings = self._mapping_repo.list_active(org_id)
         categories = self._category_repo.list_active(org_id)
         rules = self._rule_repo.list_active(org_id)
 
-        # Build settings dicts from setting rows
+        # Build settings dicts from setting rows (Tier 2: org defaults)
         org_settings_rows = self._settings_repo.list_org_defaults(org_id)
         org_settings = {r.setting_key: r.value for r in org_settings_rows}
+
+        # Build vendor-specific settings (Tier 3: vendor overrides)
+        vendor_settings: dict[str, str] = {}
+        if vendor_name:
+            vendor_rows = self._settings_repo.list_all_vendor_overrides(org_id)
+            for row in vendor_rows:
+                if row.vendor_name_pattern and vendor_matches(
+                    vendor_name, row.vendor_name_pattern
+                ):
+                    vendor_settings[row.setting_key] = row.value
 
         return OrgConfig(
             fields=fields,
@@ -185,6 +198,7 @@ class NormalizeStep:
             categories=categories,
             category_rules=rules,
             org_settings=org_settings,
+            vendor_settings=vendor_settings,
         )
 
     def _create_recommendations(
