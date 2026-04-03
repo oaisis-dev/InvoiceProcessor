@@ -11,6 +11,7 @@ export interface SpreadsheetGridProps {
   enabled: boolean;
   onDataChange: () => void;
   onSelectionChange: (col: number, row: number, rawValue: string) => void;
+  extraSheets?: { name: string; data: (string | number)[][]; columns: { width: number }[] }[];
 }
 
 export interface SpreadsheetGridHandle {
