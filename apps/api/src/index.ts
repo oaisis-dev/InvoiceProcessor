@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { requestLogging } from "@invoiceprocessor/shared";
 import type { InvoiceProcessorEnv } from "./types";
 
 // Org routes
@@ -31,6 +32,16 @@ import { meRouter } from "./routes/admin/me";
 import { publicContactRouter } from "./routes/public/contact";
 
 const app = new Hono<InvoiceProcessorEnv>();
+
+// Structured request logging with tail sampling
+app.use(
+  "*",
+  requestLogging({
+    service: "api",
+    p99LatencyMs: 3000,
+    sampleRate: 0.05,
+  }),
+);
 
 // CORS
 const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:3000,http://localhost:3001")
@@ -85,6 +96,13 @@ Bun.serve({
   port,
 });
 
-console.log(`InvoiceProcessor API running on port ${port}`);
+console.log(JSON.stringify({
+  timestamp: new Date().toISOString(),
+  level: "info",
+  severity: "INFO",
+  service: "api",
+  message: "server.started",
+  port,
+}));
 
 export default app;

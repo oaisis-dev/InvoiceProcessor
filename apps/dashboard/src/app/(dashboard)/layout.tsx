@@ -6,6 +6,7 @@ import { DashboardHeader } from "@/components/dashboard-header";
 import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ChatWidget } from "@/components/chat/chat-widget";
+import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 import { UnreadCountProvider } from "@/components/unread-count-provider";
 
@@ -59,6 +60,7 @@ export default async function DashboardLayout({
               tabIndex={-1}
               className="relative flex-1 overflow-hidden bg-gradient-to-br from-[#e8f0eb] via-[#f0f4f1] to-[#e6eef0] p-4 focus:outline-none sm:p-6 lg:p-8"
             >
+              <DottedGrid />
               {/* Liquid glass ambient orbs */}
               <div className="glass-bg-orb left-[10%] top-[15%] h-[400px] w-[400px] bg-[var(--primary)]/15" style={{ animationDelay: "0s" }} aria-hidden="true" />
               <div className="glass-bg-orb right-[10%] top-[40%] h-[350px] w-[350px] bg-[#3bb574]/12" style={{ animationDelay: "-7s" }} aria-hidden="true" />

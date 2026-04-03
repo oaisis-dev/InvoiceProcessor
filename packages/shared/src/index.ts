@@ -3,6 +3,15 @@ export { SupabaseClientManager } from "./db.js";
 export * from "./enums.js";
 export * from "./models.js";
 
+// Logging
+export { createLogger } from "./logger.js";
+export type { Logger, LogLevel, LogContext, LogEntry } from "./logger.js";
+export { requestLogging } from "./logging-middleware.js";
+export type {
+  RequestLoggingOpts,
+  LoggingVariables,
+} from "./logging-middleware.js";
+
 // Auth
 export type { OrgAuthContext, AdminAuthContext } from "./auth/types.js";
 export { clerkAuth } from "./auth/clerk-middleware.js";

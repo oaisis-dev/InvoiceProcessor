@@ -163,6 +163,21 @@ variable "clerk_jwt_secret" {
   default     = ""
 }
 
+# --- OCR Service ---
+
+variable "ocr_supabase_bucket_name" {
+  description = "Supabase Storage bucket name for OCR PDF downloads"
+  type        = string
+  sensitive   = true
+}
+
+variable "llama_cloud_api_key" {
+  description = "LlamaCloud API key for hi_res/ocr_only parsing strategies"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 # --- Notification Dispatcher / Email ---
 
 variable "email_provider" {

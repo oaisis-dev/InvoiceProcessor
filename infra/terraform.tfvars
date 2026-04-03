@@ -1,0 +1,36 @@
+project_id        = "gen-lang-client-0217982473"
+region            = "us-central1"
+environment       = "prod"
+gcs_bucket_name   = "invoices_beta"
+pubsub_topic_name = "invoice-processing-beta"
+github_repo       = "oaisis-dev/InvoiceProcessor"
+
+supabase_url              = "https://fxyqdiomwtzrdhcpgeak.supabase.co"
+supabase_service_role_key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ4eXFkaW9td3R6cmRoY3BnZWFrIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MDE0MjM4NSwiZXhwIjoyMDg1NzE4Mzg1fQ.NnbjhvyZL6oxAO4x_UZSSb9Z48wQQF2vQsjSZ67K6vI"
+gemini_api_key            = "AIzaSyBC1II7Q_d44xvACUnIhhLrx2GA_CKqjwY"
+email_user                = "hello@openoaisis.com"
+email_pass                = "qmyh rcum fzvf rueb"
+email_intake_org_id       = "a0000000-0000-4000-8000-000000000001"
+ocr_supabase_bucket_name = "test-ocr-service-bucket"
+llama_cloud_api_key = "llx-WNvgXXBSkKUfOKtSWcGw7G77L1UbZLdsbSNxX40NHDMhxyHC"
+
+clerk_secret_key       = "sk_live_YP1k2bh8Cy0d1GN1W7eJgNjZTtczS5bDevnQnoTJec"
+clerk_webhook_secret_prod = "whsec_JtTJOmhZfK2xe3Fq8mJogpR+R8dQbswU"
+clerk_publishable_key  = "pk_live_Y2xlcmsub3Blbm9haXNpcy5jb20k"
+clerk_domain           = "clerk.openoaisis.com"
+supabase_anon_key      = "sb_publishable_dfXDOmQ_b2GQpTQBbZLe4w_hF4-ZLl9"
+
+google_oauth_client_id     = "201453869917-r1ap7gl4u4fil0m1ua4e8cb0ef1hqelp.apps.googleusercontent.com"
+google_oauth_client_secret = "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"
+email_token_encryption_key = "fc3793041ad6a466da022c2ceee65605f87dbd19f7cfe0c54d4b55faf9005f50"
+app_url                    = "https://www.invoiceoaisis.com"
+
+stripe_secret_key      = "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"
+stripe_webhook_secret  = "whsec_TzU8vSghLGrEXCn7cUgYeUnVjw7k5UnW"
+stripe_publishable_key = "pk_live_51ShJZtRzddkMY3EPJA1Hq37D2CmqCjBIWxQJevBmBgXIYeO6BpZUF0PErK1yHZGHLM6UM9J9GXvWqT5sFAFdASPD00hJbOYDP3"
+payment_provider       = "stripe"
+
+google_oauth_admin_client_id = "201453869917-93c5151gfgubooojmv63b8gkgrs13rio.apps.googleusercontent.com"
+admin_auth_secret = "RRPYU9m552purGTC74lr8/YS3AfCdZkl5UEwbL9/HSA="
+
+chat_agent_url = "https://invoice-chat-agent-beta-dxgb6mt2uq-uc.a.run.app"

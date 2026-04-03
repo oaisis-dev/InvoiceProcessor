@@ -87,6 +87,13 @@ Frontend Client; **working directory: `frontend/client/`**:
 - Tests: `npx vitest run`
 - Build: `npm run build`
 
+OCR Service; **working directory: `apps/ocr-service/`**:
+- Setup: `python3.12 -m venv venv && source venv/bin/activate && pip install -e "."`
+- Run: `python3.12 -m uvicorn src.main:app --reload --port 8081`
+- Lint: `ruff check src/ tests/`
+- Type check: `mypy src/`
+- Tests: `python -m pytest tests/ -v --tb=short`
+
 Admin; **working directory: `frontend/admin/`**:
 - Package manager: **Bun** — install deps with `bun install`
 - Lint: `npm run lint`

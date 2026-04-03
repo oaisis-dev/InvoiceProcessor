@@ -8,20 +8,14 @@
  * a Kubernetes CronJob). Exits after a single pass.
  */
 
-function createLoggerWithContext(ctx: string) {
-  return {
-    info: (msg: string, meta?: Record<string, unknown>) => console.log(`[${ctx}] ${msg}`, meta ?? ""),
-    error: (msg: string, meta?: Record<string, unknown>) => console.error(`[${ctx}] ${msg}`, meta ?? ""),
-    warn: (msg: string, meta?: Record<string, unknown>) => console.warn(`[${ctx}] ${msg}`, meta ?? ""),
-  };
-}
+import { createLogger } from "@invoiceprocessor/shared";
 import { config } from "./config.js";
 import {
   type EmailAccount,
   processAllAccounts,
 } from "./email-intake-worker.js";
 
-const logger = createLoggerWithContext("worker-email");
+const logger = createLogger({ service: "worker-email" });
 
 /**
  * Load active email accounts.
@@ -37,31 +31,45 @@ async function loadAccounts(): Promise<EmailAccount[]> {
 }
 
 async function main(): Promise<void> {
-  logger.info("Email intake worker starting", {
-    pollIntervalMs: config.pollIntervalMs,
+  const runId = crypto.randomUUID().slice(0, 8);
+
+  logger.info("run.started", {
+    run_id: runId,
+    poll_interval_ms: config.pollIntervalMs,
   });
 
   const accounts = await loadAccounts();
 
   if (accounts.length === 0) {
-    logger.info("No email accounts configured — nothing to do");
+    logger.info("run.no_accounts", { run_id: runId });
     return;
   }
 
-  logger.info(`Processing ${accounts.length} email account(s)`);
+  logger.info("run.processing", {
+    run_id: runId,
+    account_count: accounts.length,
+  });
 
+  const start = performance.now();
   const stats = await processAllAccounts(accounts);
+  const durationMs = Math.round(performance.now() - start);
 
-  logger.info("Email intake run complete", {
-    accountsProcessed: stats.accountsProcessed,
-    emailsScanned: stats.emailsScanned,
-    invoicesFound: stats.invoicesFound,
-    attachmentsUploaded: stats.attachmentsUploaded,
+  logger.info("run.completed", {
+    run_id: runId,
+    duration_ms: durationMs,
+    accounts_processed: stats.accountsProcessed,
+    emails_scanned: stats.emailsScanned,
+    invoices_found: stats.invoicesFound,
+    attachments_uploaded: stats.attachmentsUploaded,
     errors: stats.errors,
+    outcome: stats.errors > 0 ? "partial_failure" : "success",
   });
 
   if (stats.errors > 0) {
-    logger.warn(`Finished with ${stats.errors} error(s)`);
+    logger.warn("run.completed_with_errors", {
+      run_id: runId,
+      error_count: stats.errors,
+    });
   }
 }
 

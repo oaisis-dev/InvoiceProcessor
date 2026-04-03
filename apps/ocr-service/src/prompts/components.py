@@ -1,0 +1,23 @@
+"""Composable prompt components (Midday pattern).
+
+Each component is a discrete concern that gets assembled by the factory.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class PromptComponents:
+    """All the pieces that compose an extraction prompt."""
+
+    base: str = ""
+    requirements: str = ""
+    field_rules: str = ""
+    common_errors: str = ""
+    examples: str = ""
+    chain_of_thought: str = ""
+    format_hints: str = ""
+    context: str = ""
+    validation: str = ""
