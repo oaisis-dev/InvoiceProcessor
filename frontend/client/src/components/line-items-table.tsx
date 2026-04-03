@@ -81,6 +81,11 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     account: null,
     sub_account: null,
     extra: {},
+    raw_payload: null,
+    normalized_payload: null,
+    unresolved_labels: null,
+    excluded_labels: null,
+    matched_mapping_ids: null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

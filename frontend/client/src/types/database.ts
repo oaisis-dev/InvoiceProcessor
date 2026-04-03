@@ -164,6 +164,8 @@ export type Invoice = {
   has_total_mismatch: boolean;
   is_non_invoice: boolean;
   // Normalization (Phase 3+)
+  raw_extraction: Record<string, unknown> | null;
+  normalized_document: Record<string, unknown> | null;
   normalization_status: "pending" | "completed" | "failed" | "skipped";
   normalized_with_config_version: number | null;
   needs_reexport: boolean;
@@ -187,6 +189,12 @@ export type InvoiceLineItem = {
   account: number | null;
   sub_account: number | null;
   extra: Record<string, unknown>;
+  // Normalization (Phase 3+)
+  raw_payload: Record<string, unknown>[] | null;
+  normalized_payload: Record<string, unknown> | null;
+  unresolved_labels: string[] | null;
+  excluded_labels: string[] | null;
+  matched_mapping_ids: string[] | null;
   created_at: string;
   updated_at: string;
 };

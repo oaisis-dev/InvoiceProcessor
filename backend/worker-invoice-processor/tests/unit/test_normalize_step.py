@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
-from shared.models import InvoiceRecord, LineItem, OrgCanonicalField, OrgTermMapping
+from shared.models import (
+    InvoiceRecord,
+    LineItem,
+    OrgCanonicalField,
+    OrgNormalizationSetting,
+    OrgTermMapping,
+)
 from src.pipeline.steps.normalize import NormalizeStep
 
 
@@ -61,6 +67,7 @@ def _make_repos(
     category_repo.list_active.return_value = categories or []
     rule_repo.list_active.return_value = rules or []
     settings_repo.list_org_defaults.return_value = settings or []
+    settings_repo.list_all_vendor_overrides.return_value = []
     line_item_repo.get_by_invoice_id.return_value = (
         line_items if line_items is not None else [_make_line_item()]
     )
@@ -206,3 +213,33 @@ class TestExecute:
 
         assert result.normalization_status == "completed"
         line_item_repo.update_normalization.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_vendor_settings_loaded(self):
+        """Vendor-specific settings (Tier 3) are loaded and filtered by vendor name."""
+        repos = _make_repos()
+        settings_repo = repos[6]
+        settings_repo.list_all_vendor_overrides.return_value = [
+            OrgNormalizationSetting(
+                id="vs-1", org_id="org-001",
+                setting_key="date_input_format", value="DD.MM.YYYY",
+                vendor_name_pattern="Sysco%",
+            ),
+            OrgNormalizationSetting(
+                id="vs-2", org_id="org-001",
+                setting_key="currency_code", value="CAD",
+                vendor_name_pattern="ACME%",
+            ),
+        ]
+
+        step = NormalizeStep(*repos)
+        invoice = _make_invoice(vendor_name="Sysco Portland")
+
+        # Patch the engine to capture the OrgConfig passed to it
+        with patch.object(step._engine, "normalize", wraps=step._engine.normalize) as mock_norm:
+            await step.execute(invoice)
+            org_config = mock_norm.call_args[0][1]  # 2nd positional arg
+
+        # Only Sysco% should match "Sysco Portland"; ACME% should be excluded
+        assert org_config.vendor_settings == {"date_input_format": "DD.MM.YYYY"}
+        settings_repo.list_all_vendor_overrides.assert_called_once_with("org-001")
