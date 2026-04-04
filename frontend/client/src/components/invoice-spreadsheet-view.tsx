@@ -12,7 +12,7 @@ import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus, formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
 import { AlertTriangle, FileText, Columns3 } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 import { Button } from "@/components/ui/button";
@@ -204,6 +204,7 @@ export function InvoiceSpreadsheetView({
     [invoice.stored_path, invoice.original_filename]
   );
   const hasRightPanel = rightPanel !== "none";
+  const currency = getInvoiceCurrency(invoice);
 
   const baselineRef = useRef(initialInvoice);
   const invoiceRef = useRef(invoice);
@@ -575,7 +576,7 @@ export function InvoiceSpreadsheetView({
           {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
           {totalMismatch && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
+              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal, currency)}, computed {formatCurrency(totalMismatch.computedTotal, currency)}
             </div>
           )}
         </div>

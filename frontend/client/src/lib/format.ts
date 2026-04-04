@@ -64,6 +64,17 @@ export function formatCurrency(
 }
 
 /**
+ * Extract the effective currency code from an invoice's detected_settings.
+ * Returns undefined if no currency was detected (caller can pass through to
+ * formatCurrency which will default to USD).
+ */
+export function getInvoiceCurrency(invoice: {
+  detected_settings?: Record<string, string> | null;
+}): string | undefined {
+  return invoice.detected_settings?.currency_code ?? undefined;
+}
+
+/**
  * Format an ISO date string as a short date.
  * Returns "Jan 15, 2026" or an em-dash for null/undefined.
  */
