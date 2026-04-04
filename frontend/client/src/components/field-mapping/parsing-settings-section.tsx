@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { AlertTriangle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -12,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AutocompleteInput, type AutocompleteOption } from "@/components/ui/autocomplete-input";
 import { toast } from "sonner";
 import {
   resolveEffectiveSettings,
@@ -154,7 +154,7 @@ export function ParsingSettingsSection({
               variant="ghost"
               size="sm"
               className="h-6 px-2 text-[10px]"
-              onClick={() => setShowAddForm(!showAddForm)}
+              onClick={() => { setShowAddForm(!showAddForm); setAddKey(""); setAddValue(""); }}
             >
               <Plus className="size-3 mr-0.5" />
               Vendor override
@@ -203,33 +203,17 @@ export function ParsingSettingsSection({
               </div>
               <div className="flex-1 space-y-1">
                 <Label className="text-[10px]">Value</Label>
-                {(() => {
-                  const opts = formatOptions[addKey] ?? [];
-                  if (opts.length > 0) {
-                    return (
-                      <Select value={addValue} onValueChange={setAddValue}>
-                        <SelectTrigger className="h-7 text-xs">
-                          <SelectValue placeholder="Select..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {opts.map((o) => (
-                            <SelectItem key={o.option_value} value={o.option_value} className="text-xs">
-                              {o.display_label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    );
-                  }
-                  return (
-                    <Input
-                      className="h-7 text-xs"
-                      placeholder="e.g. DD.MM.YYYY"
-                      value={addValue}
-                      onChange={(e) => setAddValue(e.target.value)}
-                    />
-                  );
-                })()}
+                <AutocompleteInput
+                  className="h-7 text-xs"
+                  placeholder="Type or select..."
+                  value={addValue}
+                  onChange={setAddValue}
+                  options={(formatOptions[addKey] ?? []).map((o): AutocompleteOption => ({
+                    value: o.option_value,
+                    label: o.display_label,
+                    badge: o.is_default ? "system default" : undefined,
+                  }))}
+                />
               </div>
             </div>
             <div className="flex justify-end gap-1">
