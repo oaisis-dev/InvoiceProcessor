@@ -607,23 +607,23 @@ export function InvoiceSpreadsheetView({
               extraSheets={extraSheets}
             />
           </div>
-          {hasRightPanel && (
+          {rightPanel === "pdf" && documentUrl && (
             <div className="w-[40%] border border-l-0 border-border overflow-hidden">
-              {rightPanel === "pdf" && documentUrl && (
-                <DocumentViewer documentUrl={documentUrl} documentKind={documentKind} />
-              )}
-              {rightPanel === "field-map" && (
-                <FieldMappingPanel
-                  invoiceId={invoice.id}
-                  vendorName={invoice.vendor_name}
-                  rawExtraction={invoice.raw_extraction}
-                  detectedSettings={invoice.detected_settings ?? null}
-                  onUnmappedCount={setUnmappedCount}
-                  onClose={() => setRightPanel("none")}
-                />
-              )}
+              <DocumentViewer documentUrl={documentUrl} documentKind={documentKind} />
             </div>
           )}
+          {/* Always mounted (hidden when inactive) to preserve state across toggles */}
+          <div className={`w-[40%] border border-l-0 border-border overflow-hidden ${rightPanel === "field-map" ? "" : "hidden"}`}>
+            <FieldMappingPanel
+              invoiceId={invoice.id}
+              vendorName={invoice.vendor_name}
+              rawExtraction={invoice.raw_extraction}
+              detectedSettings={invoice.detected_settings ?? null}
+              onUnmappedCount={setUnmappedCount}
+              onClose={() => setRightPanel("none")}
+              visible={rightPanel === "field-map"}
+            />
+          </div>
         </div>
       )}
     </div>
