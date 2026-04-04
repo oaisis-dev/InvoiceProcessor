@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Hedvig_Letters_Serif } from "next/font/google";
 import { headers } from "next/headers";
 import Providers from "./providers";
 import "./globals.css";
@@ -24,6 +25,13 @@ const inter = localFont({
       style: "normal",
     },
   ],
+});
+
+const hedvigSerif = Hedvig_Letters_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+  variable: "--font-hedvig-serif",
 });
 
 export const metadata: Metadata = {
@@ -76,7 +84,7 @@ export default async function RootLayout({
 
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
-      <body className={`${inter.variable} min-h-full font-sans antialiased`}>
+      <body className={`${inter.variable} ${hedvigSerif.variable} min-h-full font-sans antialiased`}>
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
