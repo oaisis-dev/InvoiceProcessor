@@ -32,19 +32,22 @@ _SYMBOL_TO_ISO: dict[str, str] = {
 _ISO_CODE_RE = re.compile(r"^([A-Z]{3})\s+|\s+([A-Z]{3})$")
 
 
-def _strip_currency(s: str) -> tuple[str, str | None]:
+def _strip_currency(s: str) -> tuple[str, str | None, str | None]:
     """Remove a leading/trailing currency symbol or ISO code.
 
-    Returns ``(numeric_string, detected_currency_code_or_None)``.
+    Returns ``(numeric_string, detected_currency_code_or_None, raw_symbol_or_None)``.
     """
     s = s.strip()
     currency: str | None = None
+    symbol: str | None = None
 
     # Check for symbol (single char like $ € £)
     if s and s[0] in _CURRENCY_SYMBOLS:
+        symbol = s[0]
         currency = _SYMBOL_TO_ISO.get(s[0])
         s = s[1:].lstrip()
     elif s and s[-1] in _CURRENCY_SYMBOLS:
+        symbol = s[-1]
         currency = _SYMBOL_TO_ISO.get(s[-1])
         s = s[:-1].rstrip()
     else:
@@ -54,7 +57,7 @@ def _strip_currency(s: str) -> tuple[str, str | None]:
             currency = m.group(1) or m.group(2)
             s = _ISO_CODE_RE.sub("", s).strip()
 
-    return s, currency
+    return s, currency, symbol
 
 
 def _normalize_number(s: str) -> float:
@@ -101,6 +104,7 @@ class CurrencyParseResult:
 
     amount: float
     currency: str | None  # ISO 4217 code or None
+    symbol: str | None = None  # Original symbol found (e.g. '$', '€')
 
 
 def parse_currency(value: object) -> CurrencyParseResult | None:
@@ -117,9 +121,9 @@ def parse_currency(value: object) -> CurrencyParseResult | None:
     if not s:
         return None
     try:
-        numeric, currency = _strip_currency(s)
+        numeric, currency, symbol = _strip_currency(s)
         amount = _normalize_number(numeric)
-        return CurrencyParseResult(amount=amount, currency=currency)
+        return CurrencyParseResult(amount=amount, currency=currency, symbol=symbol)
     except (ValueError, TypeError):
         return None
 
