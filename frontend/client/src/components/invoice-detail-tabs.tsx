@@ -10,6 +10,7 @@ import { DuplicateWarningBanner } from "@/components/duplicate-warning-banner";
 import { EmailContextBanner } from "@/components/email-context-banner";
 import { ExtractionConfidenceBanner } from "@/components/extraction-confidence-banner";
 import { TotalMismatchBanner } from "@/components/total-mismatch-banner";
+import { getInvoiceCurrency } from "@/lib/format";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 import type { InvoiceCharges } from "@/lib/mismatch";
 
@@ -47,6 +48,7 @@ export function InvoiceDetailTabs({
   const [activeTab, setActiveTab] = useState(() => getDefaultTab(invoice));
 
   const hasDuplicateWarning = invoice.duplicate_status === "suspected";
+  const currency = getInvoiceCurrency(invoice);
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-0">
@@ -97,6 +99,7 @@ export function InvoiceDetailTabs({
           <TotalMismatchBanner
             expectedTotal={totalMismatch.expectedTotal}
             computedTotal={totalMismatch.computedTotal}
+            currencyCode={currency}
             extractionConfidence={extractionConfidence?.confidence}
           />
         )}
@@ -104,6 +107,7 @@ export function InvoiceDetailTabs({
           invoiceId={invoice.id}
           lineItems={invoice.line_items}
           onChange={onLineItemsChange}
+          currencyCode={currency}
           charges={charges}
         />
       </TabsContent>

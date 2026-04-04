@@ -35,6 +35,7 @@ interface LineItemsGridProps {
   lineItems: InvoiceLineItem[];
   onChange: (items: InvoiceLineItem[]) => void;
   charges?: InvoiceCharges;
+  currencyCode?: string;
 }
 
 type EditableField =
@@ -183,7 +184,7 @@ function SortableRow({
 
 // --- Main Grid ---
 
-export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineItemsGridProps) {
+export function LineItemsGrid({ invoiceId, lineItems, onChange, charges, currencyCode }: LineItemsGridProps) {
   const addRow = useCallback(() => {
     const maxSort = lineItems.reduce((max, it) => Math.max(max, it.sort_order), 0);
     const newItem = createEmptyLineItem(invoiceId, maxSort + 1);
@@ -340,7 +341,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
                     <div className="col-span-5" />
                     <div className="px-2 py-1.5 text-right">Subtotal</div>
                     <div className="px-2 py-1.5 text-right">
-                      {formatCurrency(lineSubtotal + (hasLineTax ? lineTax : 0))}
+                      {formatCurrency(lineSubtotal + (hasLineTax ? lineTax : 0), currencyCode)}
                     </div>
                     <div className="col-span-2" />
                   </div>
@@ -348,7 +349,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
                     <div className="grid grid-cols-[28px_60px_1fr_90px_90px_70px_100px_70px_32px] items-center gap-px px-0 text-xs text-muted-foreground">
                       <div className="col-span-5" />
                       <div className="px-2 py-1 text-right">Tax</div>
-                      <div className="px-2 py-1 text-right">{formatCurrency(c.tax)}</div>
+                      <div className="px-2 py-1 text-right">{formatCurrency(c.tax, currencyCode)}</div>
                       <div className="col-span-2" />
                     </div>
                   )}
@@ -356,7 +357,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
                     <div className="grid grid-cols-[28px_60px_1fr_90px_90px_70px_100px_70px_32px] items-center gap-px px-0 text-xs text-muted-foreground">
                       <div className="col-span-5" />
                       <div className="px-2 py-1 text-right">Freight</div>
-                      <div className="px-2 py-1 text-right">{formatCurrency(c.freight)}</div>
+                      <div className="px-2 py-1 text-right">{formatCurrency(c.freight, currencyCode)}</div>
                       <div className="col-span-2" />
                     </div>
                   )}
@@ -364,7 +365,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
                     <div className="grid grid-cols-[28px_60px_1fr_90px_90px_70px_100px_70px_32px] items-center gap-px px-0 text-xs text-muted-foreground">
                       <div className="col-span-5" />
                       <div className="px-2 py-1 text-right">Shipping</div>
-                      <div className="px-2 py-1 text-right">{formatCurrency(c.shipping)}</div>
+                      <div className="px-2 py-1 text-right">{formatCurrency(c.shipping, currencyCode)}</div>
                       <div className="col-span-2" />
                     </div>
                   )}
@@ -372,7 +373,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
                     <div className="grid grid-cols-[28px_60px_1fr_90px_90px_70px_100px_70px_32px] items-center gap-px px-0 text-xs text-muted-foreground">
                       <div className="col-span-5" />
                       <div className="px-2 py-1 text-right">Discount</div>
-                      <div className="px-2 py-1 text-right">{formatCurrency(-c.discount)}</div>
+                      <div className="px-2 py-1 text-right">{formatCurrency(-c.discount, currencyCode)}</div>
                       <div className="col-span-2" />
                     </div>
                   )}
@@ -381,7 +382,7 @@ export function LineItemsGrid({ invoiceId, lineItems, onChange, charges }: LineI
               <div className="grid grid-cols-[28px_60px_1fr_90px_90px_70px_100px_70px_32px] items-center gap-px border-t border-border/40 px-0 font-semibold">
                 <div className="col-span-5" />
                 <div className="px-2 py-2 text-right text-sm">Total</div>
-                <div className="px-2 py-2 text-right text-sm">{formatCurrency(computedTotal)}</div>
+                <div className="px-2 py-2 text-right text-sm">{formatCurrency(computedTotal, currencyCode)}</div>
                 <div className="col-span-2" />
               </div>
             </div>

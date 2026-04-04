@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type { InvoiceWithLineItems } from "@/types/database";
 
@@ -62,6 +62,7 @@ export function InvoicePreviewSheet({
   const isLoading = fetchState.status === "loading";
   const error = fetchState.status === "error" ? fetchState.message : null;
   const invoice = fetchState.status === "success" ? fetchState.data : null;
+  const currency = invoice ? getInvoiceCurrency(invoice) : undefined;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -103,7 +104,7 @@ export function InvoicePreviewSheet({
                 </div>
                 <div>
                   <p className="text-muted-foreground">Total</p>
-                  <p className="font-medium">{formatCurrency(invoice.total_amount)}</p>
+                  <p className="font-medium">{formatCurrency(invoice.total_amount, currency)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Line Items</p>
@@ -131,7 +132,7 @@ export function InvoicePreviewSheet({
                           {item.description ?? "—"}
                         </span>
                         <span className="ml-2 shrink-0 font-medium">
-                          {formatCurrency(item.extended_price)}
+                          {formatCurrency(item.extended_price, currency)}
                         </span>
                       </div>
                     ))}
