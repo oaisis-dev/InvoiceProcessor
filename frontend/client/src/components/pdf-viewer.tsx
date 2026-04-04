@@ -139,16 +139,16 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
 
   if (!fileUrl) {
     return (
-      <div className={cn("flex flex-col gap-4", className)}>
+      <div className={cn("flex h-full flex-col", className)}>
         <PdfPlaceholder />
       </div>
     );
   }
 
   return (
-    <div className={cn("flex flex-col gap-4", className)}>
+    <div className={cn("flex h-full flex-col", className)}>
       {hasError ? (
-        <div className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg border border-dashed border-destructive/25 bg-destructive/5">
+        <div className="flex flex-1 w-full items-center justify-center border border-dashed border-destructive/25 bg-destructive/5">
           <div className="flex flex-col items-center gap-2 text-destructive">
             <FileText className="size-12 opacity-40" aria-hidden="true" />
             <p className="text-sm font-medium">Failed to load PDF</p>
@@ -159,11 +159,12 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
         </div>
       ) : (
         <>
+          {/* Scrollable PDF area */}
           <div
             ref={containerRef}
-            className="relative overflow-auto rounded-lg border border-border bg-white"
+            className="relative flex-1 min-h-0 overflow-auto bg-muted/30"
           >
-            {/* Loading overlay — sits on the white card until the page renders */}
+            {/* Loading overlay */}
             {!isReady && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-white">
                 <div className="flex flex-col items-center gap-3">
@@ -175,7 +176,6 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
               </div>
             )}
 
-            {/* Invisible until ready — react-pdf renders underneath the overlay */}
             <Document
               file={fileUrl}
               onLoadSuccess={onDocumentLoadSuccess}
@@ -193,14 +193,12 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
               )}
             </Document>
 
-            {/* Give the container a minimum height while loading so the overlay is visible */}
             {!isReady && <div className="aspect-[8.5/11] w-full" />}
           </div>
 
-          {/* Controls toolbar */}
+          {/* Controls toolbar — sticky at bottom */}
           {numPages > 0 && (
-            <div className="flex items-center justify-center gap-1">
-              {/* Page navigation */}
+            <div className="flex shrink-0 items-center justify-center gap-1 border-t border-border bg-background px-2 py-1.5">
               <Button
                 variant="outline"
                 size="icon-sm"
@@ -223,10 +221,8 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
                 <ChevronRight className="size-4" />
               </Button>
 
-              {/* Divider */}
               <div className="mx-2 h-5 w-px bg-border" />
 
-              {/* Zoom controls */}
               <Button
                 variant="outline"
                 size="icon-sm"
@@ -249,10 +245,8 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
                 <ZoomIn className="size-4" />
               </Button>
 
-              {/* Divider */}
               <div className="mx-2 h-5 w-px bg-border" />
 
-              {/* Rotate */}
               <Button
                 variant="outline"
                 size="icon-sm"
