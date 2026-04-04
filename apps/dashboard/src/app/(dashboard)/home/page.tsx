@@ -19,30 +19,18 @@ import {
   GlassCardHeader,
   GlassCardContent,
 } from "@/components/ui/glass-card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { ClickableTableRow } from "@/components/ui/clickable-table-row";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { SourceBadge } from "@/components/source-badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
+import { RecentInvoicesTable as RecentInvoicesDataTable } from "@/components/dashboard/recent-invoices-table";
 import {
   getDashboardStats,
-  getRecentInvoices,
+  getPriorityInvoices,
 } from "@/lib/queries/invoices";
 import {
   getSpendByPeriod,
   getSpendByVendor,
   getProcessingMetrics,
 } from "@/lib/queries/analytics";
-import { formatCurrency, formatDate } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import type { DashboardStats, Invoice } from "@/types/database";
 import type { DateRangePreset } from "@/types/analytics";
 import { SectionReveal } from "@/components/ui/section-reveal";
@@ -164,65 +152,7 @@ function RecentInvoicesTable({ invoices }: { invoices: Invoice[] }) {
         </div>
       </GlassCardHeader>
       <GlassCardContent>
-        <Table>
-          <TableHeader>
-            <TableRow className="border-b border-border-input hover:bg-transparent">
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Invoice #
-              </TableHead>
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Vendor
-              </TableHead>
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Date
-              </TableHead>
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Amount
-              </TableHead>
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Status
-              </TableHead>
-              <TableHead className="text-[14px] font-medium tracking-[-0.15px] text-text-secondary">
-                Source
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {invoices.map((invoice) => (
-              <ClickableTableRow
-                key={invoice.id}
-                href={`/invoices/${invoice.id}`}
-                className="border-b border-border-table hover:bg-primary-05"
-              >
-                <TableCell className="text-[14px] font-medium text-text-primary">
-                  <Link
-                    href={`/invoices/${invoice.id}`}
-                    className="hover:underline"
-                  >
-                    {invoice.invoice_number ?? invoice.original_filename}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-[14px] text-text-primary">
-                  {invoice.vendor_name ?? "\u2014"}
-                </TableCell>
-                <TableCell className="text-[14px] text-text-secondary">
-                  {formatDate(invoice.invoice_date)}
-                </TableCell>
-                <TableCell className="text-[14px] font-medium text-text-primary">
-                  {formatCurrency(invoice.total_amount)}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge variant={statusToVariant(invoice.status)}>
-                    {formatStatusLabel(invoice.status)}
-                  </StatusBadge>
-                </TableCell>
-                <TableCell>
-                  <SourceBadge source={invoice.source} />
-                </TableCell>
-              </ClickableTableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <RecentInvoicesDataTable invoices={invoices} />
       </GlassCardContent>
     </GlassCard>
   );
@@ -322,7 +252,7 @@ export default async function DashboardPage({
   const [stats, recentInvoices, spendByPeriod, spendByVendor, processingMetrics] =
     await Promise.all([
       getDashboardStats(),
-      getRecentInvoices(5),
+      getPriorityInvoices(10),
       getSpendByPeriod(interval, startDate, endDate),
       getSpendByVendor(startDate, endDate, 10),
       getProcessingMetrics(interval, startDate, endDate),
