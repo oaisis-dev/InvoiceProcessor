@@ -38,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AutocompleteInput, type AutocompleteOption } from "@/components/ui/autocomplete-input";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -89,7 +90,6 @@ export default function NormalizationSettingsPage() {
   const [formatOptions, setFormatOptions] = useState<Record<string, FormatOption[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [customValue, setCustomValue] = useState(false);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<"default" | "override">("default");
@@ -130,7 +130,6 @@ export default function NormalizationSettingsPage() {
     setEditingSetting(null);
     setDialogMode(mode);
     setFormData(emptyForm);
-    setCustomValue(false);
     setDialogOpen(true);
   }
 
@@ -142,9 +141,6 @@ export default function NormalizationSettingsPage() {
       value: setting.value,
       vendor_name_pattern: setting.vendor_name_pattern ?? "",
     });
-    // If current value isn't in the predefined options, show custom input
-    const options = formatOptions[setting.setting_key] ?? [];
-    setCustomValue(options.length > 0 && !options.some((o) => o.option_value === setting.value));
     setDialogOpen(true);
   }
 
@@ -430,62 +426,20 @@ export default function NormalizationSettingsPage() {
             )}
             <div className="space-y-2">
               <Label htmlFor="value">Value</Label>
-              {(() => {
-                const options = formatOptions[formData.setting_key] ?? [];
-                if (options.length === 0 || customValue) {
-                  return (
-                    <div className="space-y-1">
-                      <Input
-                        id="value"
-                        placeholder={
-                          SETTING_KEYS.find((sk) => sk.key === formData.setting_key)?.placeholder ??
-                          "Enter value..."
-                        }
-                        value={formData.value}
-                        onChange={(e) => setFormData((f) => ({ ...f, value: e.target.value }))}
-                      />
-                      {options.length > 0 && (
-                        <button
-                          type="button"
-                          className="text-xs text-[var(--text-secondary)] hover:underline"
-                          onClick={() => { setCustomValue(false); setFormData((f) => ({ ...f, value: "" })); }}
-                        >
-                          Choose from predefined values
-                        </button>
-                      )}
-                    </div>
-                  );
+              <AutocompleteInput
+                id="value"
+                placeholder={
+                  SETTING_KEYS.find((sk) => sk.key === formData.setting_key)?.placeholder ??
+                  "Type or select..."
                 }
-                return (
-                  <div className="space-y-1">
-                    <Select
-                      value={formData.value}
-                      onValueChange={(v) => setFormData((f) => ({ ...f, value: v }))}
-                    >
-                      <SelectTrigger id="value">
-                        <SelectValue placeholder="Select a value..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {options.map((opt) => (
-                          <SelectItem key={opt.option_value} value={opt.option_value}>
-                            {opt.display_label}
-                            {opt.is_default && (
-                              <span className="ml-1 text-[10px] text-muted-foreground">(system default)</span>
-                            )}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <button
-                      type="button"
-                      className="text-xs text-[var(--text-secondary)] hover:underline"
-                      onClick={() => setCustomValue(true)}
-                    >
-                      Enter custom value
-                    </button>
-                  </div>
-                );
-              })()}
+                value={formData.value}
+                onChange={(v) => setFormData((f) => ({ ...f, value: v }))}
+                options={(formatOptions[formData.setting_key] ?? []).map((opt): AutocompleteOption => ({
+                  value: opt.option_value,
+                  label: opt.display_label,
+                  badge: opt.is_default ? "system default" : undefined,
+                }))}
+              />
             </div>
           </div>
           <DialogFooter>
