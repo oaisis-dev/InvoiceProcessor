@@ -17,34 +17,34 @@ class TestStripCurrency:
     """Tests for _strip_currency helper."""
 
     def test_dollar_prefix(self) -> None:
-        assert _strip_currency("$28.40") == ("28.40", "USD")
+        assert _strip_currency("$28.40") == ("28.40", "USD", "$")
 
     def test_euro_prefix(self) -> None:
-        assert _strip_currency("€1.234,56") == ("1.234,56", "EUR")
+        assert _strip_currency("€1.234,56") == ("1.234,56", "EUR", "€")
 
     def test_pound_prefix(self) -> None:
-        assert _strip_currency("£100.00") == ("100.00", "GBP")
+        assert _strip_currency("£100.00") == ("100.00", "GBP", "£")
 
     def test_yen_prefix(self) -> None:
-        assert _strip_currency("¥5000") == ("5000", "JPY")
+        assert _strip_currency("¥5000") == ("5000", "JPY", "¥")
 
     def test_rupee_prefix(self) -> None:
-        assert _strip_currency("₹1,234.56") == ("1,234.56", "INR")
+        assert _strip_currency("₹1,234.56") == ("1,234.56", "INR", "₹")
 
     def test_euro_suffix(self) -> None:
-        assert _strip_currency("1.234,56€") == ("1.234,56", "EUR")
+        assert _strip_currency("1.234,56€") == ("1.234,56", "EUR", "€")
 
     def test_iso_code_prefix(self) -> None:
-        assert _strip_currency("EUR 1234.56") == ("1234.56", "EUR")
+        assert _strip_currency("EUR 1234.56") == ("1234.56", "EUR", None)
 
     def test_iso_code_suffix(self) -> None:
-        assert _strip_currency("1234.56 USD") == ("1234.56", "USD")
+        assert _strip_currency("1234.56 USD") == ("1234.56", "USD", None)
 
     def test_no_currency(self) -> None:
-        assert _strip_currency("1234.56") == ("1234.56", None)
+        assert _strip_currency("1234.56") == ("1234.56", None, None)
 
     def test_whitespace_stripped(self) -> None:
-        assert _strip_currency("  $ 28.40  ") == ("28.40", "USD")
+        assert _strip_currency("  $ 28.40  ") == ("28.40", "USD", "$")
 
 
 class TestNormalizeNumber:
@@ -171,15 +171,15 @@ class TestParseCurrency:
 
     def test_dollar_amount(self) -> None:
         result = parse_currency("$1,234.56")
-        assert result == CurrencyParseResult(amount=1234.56, currency="USD")
+        assert result == CurrencyParseResult(amount=1234.56, currency="USD", symbol="$")
 
     def test_euro_amount(self) -> None:
         result = parse_currency("€1.234,56")
-        assert result == CurrencyParseResult(amount=1234.56, currency="EUR")
+        assert result == CurrencyParseResult(amount=1234.56, currency="EUR", symbol="€")
 
     def test_pound_amount(self) -> None:
         result = parse_currency("£100.00")
-        assert result == CurrencyParseResult(amount=100.0, currency="GBP")
+        assert result == CurrencyParseResult(amount=100.0, currency="GBP", symbol="£")
 
     def test_iso_code_prefix(self) -> None:
         result = parse_currency("EUR 1234.56")

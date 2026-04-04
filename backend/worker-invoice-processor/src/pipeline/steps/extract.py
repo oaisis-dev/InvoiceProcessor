@@ -218,10 +218,12 @@ class ExtractStep:
         total_str = result.invoice_info.get("total")
         total_amount: float | None = None
         detected_currency: str | None = result.invoice_info.get("currency")
+        detected_symbol: str | None = None
         if total_str:
             parsed = parse_currency(total_str)
             if parsed is not None:
                 total_amount = parsed.amount
+                detected_symbol = parsed.symbol
                 if not detected_currency and parsed.currency:
                     detected_currency = parsed.currency
             else:
@@ -231,6 +233,8 @@ class ExtractStep:
         detected_settings: dict[str, str] = {}
         if detected_currency:
             detected_settings["currency_code"] = detected_currency
+        if detected_symbol:
+            detected_settings["currency_symbol"] = detected_symbol
         for key in ("date_input_format", "decimal_separator", "thousands_separator"):
             val = result.invoice_info.get(key)
             if val is not None and val != "":
