@@ -47,12 +47,14 @@ export async function GET(
     normalizationSettings,
     termRecommendations,
     systemDefaults,
+    formatOptions,
   ] = await Promise.all([
     fetchBackend("/api/org/fields"),
     fetchBackend("/api/org/mappings"),
     fetchBackend("/api/org/normalization-settings"),
     fetchBackend("/api/org/recommendations/terms"),
     fetchBackend("/api/org/normalization-settings/system-defaults"),
+    fetchBackend("/api/format-options/grouped"),
   ]);
 
   return NextResponse.json({
@@ -60,6 +62,7 @@ export async function GET(
     org_mappings: orgMappings,
     normalization_settings: normalizationSettings,
     system_defaults: systemDefaults,
+    format_options: formatOptions,
     parse_failure_recommendations: Array.isArray(termRecommendations)
       ? termRecommendations.filter(
           (r: { recommendation_type?: string }) =>
