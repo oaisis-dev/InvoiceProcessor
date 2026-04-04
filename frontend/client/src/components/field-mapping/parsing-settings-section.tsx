@@ -46,6 +46,7 @@ type FormatOptionItem = {
   option_value: string;
   display_label: string;
   is_default: boolean;
+  symbol?: string | null;
 };
 
 interface ParsingSettingsSectionProps {
@@ -210,7 +211,7 @@ export function ParsingSettingsSection({
                   onChange={setAddValue}
                   options={(formatOptions[addKey] ?? []).map((o): AutocompleteOption => ({
                     value: o.option_value,
-                    label: o.display_label,
+                    label: o.symbol ? `${o.symbol} ${o.display_label}` : o.display_label,
                     badge: o.is_default ? "system default" : undefined,
                   }))}
                 />

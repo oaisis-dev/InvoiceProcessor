@@ -49,6 +49,7 @@ type FormatOption = {
   display_label: string;
   region_hint: string | null;
   is_default: boolean;
+  symbol?: string | null;
 };
 
 type NormalizationSetting = {
@@ -436,7 +437,7 @@ export default function NormalizationSettingsPage() {
                 onChange={(v) => setFormData((f) => ({ ...f, value: v }))}
                 options={(formatOptions[formData.setting_key] ?? []).map((opt): AutocompleteOption => ({
                   value: opt.option_value,
-                  label: opt.display_label,
+                  label: opt.symbol ? `${opt.symbol} ${opt.display_label}` : opt.display_label,
                   badge: opt.is_default ? "system default" : undefined,
                 }))}
               />
