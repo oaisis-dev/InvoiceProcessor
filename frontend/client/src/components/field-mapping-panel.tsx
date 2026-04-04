@@ -47,6 +47,7 @@ export function FieldMappingPanel({
   const [orgMappings, setOrgMappings] = useState<OrgMapping[]>([]);
   const [normSettings, setNormSettings] = useState<NormalizationSetting[]>([]);
   const [systemDefaults, setSystemDefaults] = useState<Record<string, string>>({});
+  const [formatOptions, setFormatOptions] = useState<Record<string, { option_value: string; display_label: string; is_default: boolean }[]>>({});
   const [parseFailures, setParseFailures] = useState<ParseFailureRec[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,14 @@ export function FieldMappingPanel({
       setOrgFields(data.org_fields ?? []);
       setOrgMappings(data.org_mappings ?? []);
       setNormSettings(data.normalization_settings ?? []);
-      setSystemDefaults(data.system_defaults ?? {});
+      // system_defaults is a {key: value} dict from the backend.
+      // If the column doesn't exist yet (migration not run), the BFF
+      // returns [] (fetchBackend error fallback). Normalise to object.
+      const sd = data.system_defaults;
+      setSystemDefaults(
+        sd && typeof sd === "object" && !Array.isArray(sd) ? sd : {}
+      );
+      setFormatOptions(data.format_options ?? {});
       setParseFailures(data.parse_failure_recommendations ?? []);
     } catch {
       setError("Failed to connect to the server.");
@@ -161,6 +169,7 @@ export function FieldMappingPanel({
           allSettings={normSettings}
           systemDefaults={systemDefaults}
           detectedSettings={detectedSettings}
+          formatOptions={formatOptions}
           parseFailures={parseFailures}
           onSettingCreated={fetchData}
         />

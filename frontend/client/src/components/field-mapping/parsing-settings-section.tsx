@@ -42,11 +42,18 @@ type ParseFailureRec = {
   vendor_name: string | null;
 };
 
+type FormatOptionItem = {
+  option_value: string;
+  display_label: string;
+  is_default: boolean;
+};
+
 interface ParsingSettingsSectionProps {
   vendorName: string | null;
   allSettings: NormalizationSetting[];
   systemDefaults: Record<string, string>;
   detectedSettings: Record<string, string> | null;
+  formatOptions: Record<string, FormatOptionItem[]>;
   parseFailures: ParseFailureRec[];
   onSettingCreated: () => void;
 }
@@ -56,6 +63,7 @@ export function ParsingSettingsSection({
   allSettings,
   systemDefaults,
   detectedSettings,
+  formatOptions,
   parseFailures,
   onSettingCreated,
 }: ParsingSettingsSectionProps) {
@@ -195,12 +203,33 @@ export function ParsingSettingsSection({
               </div>
               <div className="flex-1 space-y-1">
                 <Label className="text-[10px]">Value</Label>
-                <Input
-                  className="h-7 text-xs"
-                  placeholder="e.g. DD.MM.YYYY"
-                  value={addValue}
-                  onChange={(e) => setAddValue(e.target.value)}
-                />
+                {(() => {
+                  const opts = formatOptions[addKey] ?? [];
+                  if (opts.length > 0) {
+                    return (
+                      <Select value={addValue} onValueChange={setAddValue}>
+                        <SelectTrigger className="h-7 text-xs">
+                          <SelectValue placeholder="Select..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {opts.map((o) => (
+                            <SelectItem key={o.option_value} value={o.option_value} className="text-xs">
+                              {o.display_label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    );
+                  }
+                  return (
+                    <Input
+                      className="h-7 text-xs"
+                      placeholder="e.g. DD.MM.YYYY"
+                      value={addValue}
+                      onChange={(e) => setAddValue(e.target.value)}
+                    />
+                  );
+                })()}
               </div>
             </div>
             <div className="flex justify-end gap-1">
