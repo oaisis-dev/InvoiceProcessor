@@ -40,6 +40,24 @@ class InvoiceInfoSchema(BaseModel):
         None,
         description="ISO 4217 currency code (USD, EUR, GBP, etc.)",
     )
+    date_input_format: str | None = Field(
+        None,
+        description=(
+            "Date format used on this invoice BEFORE normalization. "
+            "e.g. MM/DD/YYYY, DD/MM/YYYY, DD.MM.YYYY, YYYY-MM-DD, YYYY/MM/DD"
+        ),
+    )
+    decimal_separator: str | None = Field(
+        None,
+        description="Decimal separator in monetary amounts: '.' (US/UK) or ',' (European)",
+    )
+    thousands_separator: str | None = Field(
+        None,
+        description=(
+            "Thousands separator in monetary amounts: "
+            "',' (US/UK), '.' (European), ' ' (space), or '' (none)"
+        ),
+    )
     terms: str | None = None
     manifest_number: str | None = None
     delivery_type: str | None = None

@@ -9,20 +9,14 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class NormalizationDefaults:
-    """Tier 0 -- hardcoded app defaults matching current behavior."""
-
-    currency_code: str = "USD"
-    date_input_format: str = "auto"
-    date_display_format: str = "YYYY-MM-DD"
-    decimal_separator: str = "auto"
-    thousands_separator: str = "auto"
-
-
 @dataclass
 class EffectiveSettings:
-    """Resolved settings after merging tiers 0-4."""
+    """Resolved settings after merging tiers 1-4.
+
+    Authoritative defaults come from the format_options table (is_default=TRUE).
+    Field defaults here ("auto") are only for dataclass construction safety
+    when used outside the resolver (e.g., in tests). They mean "no preference set".
+    """
 
     currency_code: str = "USD"
     date_input_format: str = "auto"

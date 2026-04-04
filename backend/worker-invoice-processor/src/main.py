@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request, Response
 from notifications.publisher import PubSubNotificationPublisher
 from notifications.repositories.activity_event_repo import ActivityEventRepository
 from shared.db import SupabaseClientManager
+from shared.repositories.format_options_repo import FormatOptionsRepository
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
@@ -99,6 +100,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
     sys_category_repo = SystemCategoryRepository(db)
     sys_rule_repo = SystemCategoryRuleRepository(db)
     sys_settings_repo = SystemNormalizationSettingsRepository(db)
+    format_options_repo = FormatOptionsRepository(db)
 
     # Adapters
     storage = GcsFileStorage(
@@ -157,6 +159,7 @@ def _build_pipeline(settings: Any) -> InvoicePipeline:
             sys_category_repo=sys_category_repo,
             sys_rule_repo=sys_rule_repo,
             sys_settings_repo=sys_settings_repo,
+            format_options_repo=format_options_repo,
         ),
     ]
 

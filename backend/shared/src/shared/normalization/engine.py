@@ -38,6 +38,8 @@ class NormalizationEngine:
         raw_extraction: dict[str, Any],
         org_config: OrgConfig,
         system_config: SystemConfig | None = None,
+        detected_settings: dict[str, str] | None = None,
+        system_defaults: dict[str, str] | None = None,
     ) -> NormalizationResult:
         """Normalize a raw extraction using org (and optionally system) config.
 
@@ -65,11 +67,11 @@ class NormalizationEngine:
             system_categories=system_config.categories if system_config else None,
         )
 
-        # Resolve base settings (tiers 0-3)
-        system_settings = system_config.system_settings if system_config else {}
+        # Resolve base settings (tiers 1-4)
         base_settings = self._resolver.resolve_base(
-            system_settings=system_settings,
+            system_defaults=system_defaults or {},
             org_settings=org_config.org_settings,
+            detected_settings=detected_settings,
             vendor_settings=org_config.vendor_settings,
         )
 

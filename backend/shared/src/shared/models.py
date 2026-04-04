@@ -44,6 +44,8 @@ class InvoiceRecord:
     normalization_status: str = "pending"
     normalized_with_config_version: int | None = None
     needs_reexport: bool = False
+    # LLM-detected normalization settings (Phase S)
+    detected_settings: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -231,6 +233,7 @@ class FormatOption:
     region_hint: str | None = None
     sort_order: int = 0
     is_active: bool = True
+    is_default: bool = False
     created_at: datetime | None = None
 
 

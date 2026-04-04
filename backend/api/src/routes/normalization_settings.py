@@ -46,6 +46,21 @@ async def list_defaults(request: Request, auth: OrgAuthContext = Depends(require
     return [to_dict(s) for s in settings]
 
 
+@router.get("/system-defaults")
+async def get_system_defaults(
+    request: Request, auth: OrgAuthContext = Depends(require_org_auth)
+):
+    """Return global system defaults as a {setting_key: value} dict (read-only).
+
+    Reads from format_options WHERE is_default=TRUE.
+    """
+    from shared.repositories.format_options_repo import FormatOptionsRepository
+
+    db = request.app.state.container.db
+    repo = FormatOptionsRepository(db)
+    return repo.get_defaults()
+
+
 @router.post("")
 async def create_setting(
     body: CreateSettingBody,

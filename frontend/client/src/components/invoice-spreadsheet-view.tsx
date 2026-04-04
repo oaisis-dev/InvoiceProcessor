@@ -617,6 +617,7 @@ export function InvoiceSpreadsheetView({
                   invoiceId={invoice.id}
                   vendorName={invoice.vendor_name}
                   rawExtraction={invoice.raw_extraction}
+                  detectedSettings={invoice.detected_settings ?? null}
                   onUnmappedCount={setUnmappedCount}
                   onClose={() => setRightPanel("none")}
                 />

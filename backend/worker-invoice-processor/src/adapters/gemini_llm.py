@@ -105,6 +105,13 @@ Invoices are tabular — carefully match each description to the price columns o
 Never skip a row's price and shift subsequent prices down. If a row's price column is blank \
 or unreadable, set unit_price and extended_price to null for THAT item rather than borrowing \
 the price from a neighboring row. Every line item must have its own price or explicitly null.
+- FORMAT DETECTION: Detect the formatting conventions used on this invoice:
+  - date_input_format: The date format as it appears on the invoice BEFORE you normalize it. \
+For example, if dates look like "05/02/2025" in US format, set to "MM/DD/YYYY". \
+If "05.02.2025" in European format, set to "DD.MM.YYYY". If "2025-02-05", set to "YYYY-MM-DD". \
+Valid values: MM/DD/YYYY, DD/MM/YYYY, DD.MM.YYYY, YYYY-MM-DD, YYYY/MM/DD.
+  - decimal_separator: "." for US/UK (e.g., $1,234.56) or "," for European (e.g., EUR 1.234,56).
+  - thousands_separator: "," for US/UK, "." for European, " " for space-separated, "" for none.
 
 Raw invoice text follows:
 """

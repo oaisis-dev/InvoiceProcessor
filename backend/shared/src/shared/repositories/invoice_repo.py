@@ -73,6 +73,7 @@ class InvoiceRepository:
         invoice_number: str | None,
         invoice_date: str | None,
         total_amount: float | None,
+        detected_settings: dict[str, str] | None = None,
     ) -> None:
         data: dict[str, Any] = {"metadata": metadata}
         if vendor_name is not None:
@@ -83,6 +84,8 @@ class InvoiceRepository:
             data["invoice_date"] = invoice_date
         if total_amount is not None:
             data["total_amount"] = total_amount
+        if detected_settings:
+            data["detected_settings"] = detected_settings
         self._db.client.table(TABLE).update(data).eq("id", invoice_id).execute()
         logger.info("Stored extraction results for invoice %s", invoice_id)
 
@@ -329,4 +332,5 @@ class InvoiceRepository:
             normalization_status=row.get("normalization_status", "pending"),
             normalized_with_config_version=row.get("normalized_with_config_version"),
             needs_reexport=bool(row.get("needs_reexport", False)),
+            detected_settings=row.get("detected_settings") or {},
         )

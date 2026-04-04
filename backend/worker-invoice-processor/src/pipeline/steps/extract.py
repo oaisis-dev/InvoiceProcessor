@@ -227,6 +227,15 @@ class ExtractStep:
             else:
                 logger.warning("Could not parse total amount: %s", total_str)
 
+        # Build detected normalization settings from LLM output
+        detected_settings: dict[str, str] = {}
+        if detected_currency:
+            detected_settings["currency_code"] = detected_currency
+        for key in ("date_input_format", "decimal_separator", "thousands_separator"):
+            val = result.invoice_info.get(key)
+            if val is not None and val != "":
+                detected_settings[key] = val
+
         # Build metadata
         metadata: dict[str, Any] = {
             "Invoice Information": result.invoice_info,
@@ -245,7 +254,9 @@ class ExtractStep:
             invoice_number=invoice_number,
             invoice_date=invoice_date,
             total_amount=total_amount,
+            detected_settings=detected_settings if detected_settings else None,
         )
+        invoice.detected_settings = detected_settings
 
         # Persist line items (normalise LLM key names first)
         if result.line_items:

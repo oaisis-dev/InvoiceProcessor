@@ -21,9 +21,9 @@ import {
 } from "@/lib/field-mapping-utils";
 
 const TIER_BADGE: Record<SettingTier, { label: string; className: string }> = {
-  def: { label: "default", className: "bg-gray-100 text-gray-600" },
   sys: { label: "system", className: "bg-blue-50 text-blue-600" },
   org: { label: "org", className: "bg-emerald-50 text-emerald-600" },
+  det: { label: "detected", className: "bg-amber-50 text-amber-600" },
   vndr: { label: "vendor", className: "bg-purple-50 text-purple-600" },
 };
 
@@ -45,6 +45,8 @@ type ParseFailureRec = {
 interface ParsingSettingsSectionProps {
   vendorName: string | null;
   allSettings: NormalizationSetting[];
+  systemDefaults: Record<string, string>;
+  detectedSettings: Record<string, string> | null;
   parseFailures: ParseFailureRec[];
   onSettingCreated: () => void;
 }
@@ -52,10 +54,17 @@ interface ParsingSettingsSectionProps {
 export function ParsingSettingsSection({
   vendorName,
   allSettings,
+  systemDefaults,
+  detectedSettings,
   parseFailures,
   onSettingCreated,
 }: ParsingSettingsSectionProps) {
-  const effectiveSettings = resolveEffectiveSettings(allSettings, vendorName);
+  const effectiveSettings = resolveEffectiveSettings(
+    allSettings,
+    vendorName,
+    systemDefaults,
+    detectedSettings,
+  );
   const [showAddForm, setShowAddForm] = useState(false);
   const [addKey, setAddKey] = useState("");
   const [addValue, setAddValue] = useState("");
