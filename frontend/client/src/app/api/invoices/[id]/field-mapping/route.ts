@@ -41,18 +41,25 @@ export async function GET(
     return res.json();
   }
 
-  const [orgFields, orgMappings, normalizationSettings, termRecommendations] =
-    await Promise.all([
-      fetchBackend("/api/org/fields"),
-      fetchBackend("/api/org/mappings"),
-      fetchBackend("/api/org/normalization-settings"),
-      fetchBackend("/api/org/recommendations/terms"),
-    ]);
+  const [
+    orgFields,
+    orgMappings,
+    normalizationSettings,
+    termRecommendations,
+    systemDefaults,
+  ] = await Promise.all([
+    fetchBackend("/api/org/fields"),
+    fetchBackend("/api/org/mappings"),
+    fetchBackend("/api/org/normalization-settings"),
+    fetchBackend("/api/org/recommendations/terms"),
+    fetchBackend("/api/org/normalization-settings/system-defaults"),
+  ]);
 
   return NextResponse.json({
     org_fields: orgFields,
     org_mappings: orgMappings,
     normalization_settings: normalizationSettings,
+    system_defaults: systemDefaults,
     parse_failure_recommendations: Array.isArray(termRecommendations)
       ? termRecommendations.filter(
           (r: { recommendation_type?: string }) =>

@@ -15,6 +15,7 @@ from shared.models import InvoiceRecord
 from shared.normalization._utils import vendor_matches
 from shared.normalization.engine import NormalizationEngine
 from shared.normalization.types import NormalizationResult, OrgConfig, SystemConfig
+from shared.repositories.format_options_repo import FormatOptionsRepository
 from shared.repositories.invoice_repo import InvoiceRepository
 from shared.repositories.line_item_repo import LineItemRepository
 from shared.repositories.org_canonical_field_repo import OrgCanonicalFieldRepository
@@ -63,6 +64,7 @@ class NormalizeStep:
         sys_category_repo: SystemCategoryRepository | None = None,
         sys_rule_repo: SystemCategoryRuleRepository | None = None,
         sys_settings_repo: SystemNormalizationSettingsRepository | None = None,
+        format_options_repo: FormatOptionsRepository | None = None,
     ) -> None:
         self._invoice_repo = invoice_repo
         self._line_item_repo = line_item_repo
@@ -77,9 +79,11 @@ class NormalizeStep:
         self._sys_category_repo = sys_category_repo
         self._sys_rule_repo = sys_rule_repo
         self._sys_settings_repo = sys_settings_repo
+        self._format_options_repo = format_options_repo
         self._engine = NormalizationEngine()
         self._system_config_cache: SystemConfig | None = None
         self._system_config_loaded_at: float = 0.0
+        self._system_defaults_cache: dict[str, str] | None = None
 
     async def should_run(self, invoice: InvoiceRecord) -> bool:
         # Skip if no raw_extraction (old invoices pre-Phase 3)
@@ -106,8 +110,16 @@ class NormalizeStep:
                 invoice.org_id
             )
 
+            # Load system defaults from format_options (cached after first load)
+            if self._system_defaults_cache is None and self._format_options_repo:
+                self._system_defaults_cache = self._format_options_repo.get_defaults()
+
             result = self._engine.normalize(
-                invoice.raw_extraction, org_config, system_config
+                invoice.raw_extraction,
+                org_config,
+                system_config,
+                detected_settings=invoice.detected_settings or None,
+                system_defaults=self._system_defaults_cache,
             )
 
             # Persist invoice-level normalization results

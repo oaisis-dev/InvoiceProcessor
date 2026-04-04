@@ -51,18 +51,15 @@ export type NormalizationSetting = {
   vendor_name_pattern: string | null;
 };
 
-// Hardcoded defaults (Tier 0) — mirrors backend NormalizationDefaults
-const DEFAULTS: Record<string, string> = {
-  currency_code: "USD",
-  date_input_format: "auto",
-  date_display_format: "YYYY-MM-DD",
-  decimal_separator: "auto",
-  thousands_separator: "auto",
-};
+export const SETTING_KEYS = [
+  "currency_code",
+  "date_input_format",
+  "date_display_format",
+  "decimal_separator",
+  "thousands_separator",
+];
 
-export const SETTING_KEYS = Object.keys(DEFAULTS);
-
-export type SettingTier = "def" | "sys" | "org" | "vndr";
+export type SettingTier = "sys" | "org" | "det" | "vndr";
 
 export type EffectiveSetting = {
   key: string;
@@ -72,10 +69,14 @@ export type EffectiveSetting = {
 
 /**
  * Resolve effective settings for a vendor, showing which tier each comes from.
+ *
+ * Priority (highest wins): vendor override > LLM detected > org default > system default
  */
 export function resolveEffectiveSettings(
   allSettings: NormalizationSetting[],
   vendorName: string | null,
+  systemDefaults: Record<string, string>,
+  detectedSettings: Record<string, string> | null,
 ): EffectiveSetting[] {
   const orgDefaults = new Map<string, string>();
   const vendorOverrides = new Map<string, string>();
@@ -92,10 +93,17 @@ export function resolveEffectiveSettings(
     if (vendorOverrides.has(key)) {
       return { key, value: vendorOverrides.get(key)!, tier: "vndr" as const };
     }
+    if (detectedSettings?.[key]) {
+      return { key, value: detectedSettings[key], tier: "det" as const };
+    }
     if (orgDefaults.has(key)) {
       return { key, value: orgDefaults.get(key)!, tier: "org" as const };
     }
-    return { key, value: DEFAULTS[key], tier: "def" as const };
+    if (systemDefaults[key]) {
+      return { key, value: systemDefaults[key], tier: "sys" as const };
+    }
+    // Fallback — should not happen if system defaults are seeded
+    return { key, value: "—", tier: "sys" as const };
   });
 }
 

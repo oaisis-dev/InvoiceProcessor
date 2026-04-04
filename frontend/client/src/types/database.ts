@@ -168,6 +168,7 @@ export type Invoice = {
   normalized_document: Record<string, unknown> | null;
   normalization_status: "pending" | "completed" | "failed" | "skipped";
   normalized_with_config_version: number | null;
+  detected_settings: Record<string, string> | null;
   needs_reexport: boolean;
   created_at: string;
   updated_at: string;

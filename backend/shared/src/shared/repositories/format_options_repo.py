@@ -36,6 +36,18 @@ class FormatOptionsRepository:
         )
         return [self._to_model(r) for r in (response.data or [])]
 
+    def get_defaults(self) -> dict[str, str]:
+        """Return system defaults as {setting_key: option_value} from rows with is_default=True."""
+        response = (
+            self._db.client.table(TABLE)
+            .select("setting_key, option_value")
+            .eq("is_default", True)
+            .eq("is_active", True)
+            .execute()
+        )
+        rows: list[dict[str, Any]] = response.data or []  # type: ignore[assignment]
+        return {row["setting_key"]: row["option_value"] for row in rows}
+
     @staticmethod
     def _to_model(row: dict[str, Any]) -> FormatOption:
         return FormatOption(
@@ -46,5 +58,6 @@ class FormatOptionsRepository:
             region_hint=row.get("region_hint"),
             sort_order=row.get("sort_order", 0),
             is_active=row.get("is_active", True),
+            is_default=row.get("is_default", False),
             created_at=row.get("created_at"),
         )

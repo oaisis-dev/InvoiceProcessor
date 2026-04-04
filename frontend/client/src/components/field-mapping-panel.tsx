@@ -28,6 +28,7 @@ interface FieldMappingPanelProps {
   invoiceId: string;
   vendorName: string | null;
   rawExtraction: Record<string, unknown> | null;
+  detectedSettings: Record<string, string> | null;
   onUnmappedCount: (count: number) => void;
   onClose: () => void;
 }
@@ -38,12 +39,14 @@ export function FieldMappingPanel({
   invoiceId,
   vendorName,
   rawExtraction,
+  detectedSettings,
   onUnmappedCount,
   onClose,
 }: FieldMappingPanelProps) {
   const [orgFields, setOrgFields] = useState<OrgField[]>([]);
   const [orgMappings, setOrgMappings] = useState<OrgMapping[]>([]);
   const [normSettings, setNormSettings] = useState<NormalizationSetting[]>([]);
+  const [systemDefaults, setSystemDefaults] = useState<Record<string, string>>({});
   const [parseFailures, setParseFailures] = useState<ParseFailureRec[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export function FieldMappingPanel({
       setOrgFields(data.org_fields ?? []);
       setOrgMappings(data.org_mappings ?? []);
       setNormSettings(data.normalization_settings ?? []);
+      setSystemDefaults(data.system_defaults ?? {});
       setParseFailures(data.parse_failure_recommendations ?? []);
     } catch {
       setError("Failed to connect to the server.");
@@ -155,6 +159,8 @@ export function FieldMappingPanel({
         <ParsingSettingsSection
           vendorName={vendorName}
           allSettings={normSettings}
+          systemDefaults={systemDefaults}
+          detectedSettings={detectedSettings}
           parseFailures={parseFailures}
           onSettingCreated={fetchData}
         />
