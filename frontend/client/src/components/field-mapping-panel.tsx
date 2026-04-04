@@ -31,6 +31,8 @@ interface FieldMappingPanelProps {
   detectedSettings: Record<string, string> | null;
   onUnmappedCount: (count: number) => void;
   onClose: () => void;
+  /** When false the panel is hidden (CSS) but stays mounted to preserve state. */
+  visible?: boolean;
 }
 
 type FilterMode = "all" | "unmapped" | "excluded";
@@ -42,6 +44,7 @@ export function FieldMappingPanel({
   detectedSettings,
   onUnmappedCount,
   onClose,
+  visible = true,
 }: FieldMappingPanelProps) {
   const [orgFields, setOrgFields] = useState<OrgField[]>([]);
   const [orgMappings, setOrgMappings] = useState<OrgMapping[]>([]);
@@ -53,6 +56,7 @@ export function FieldMappingPanel({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterMode>("all");
   const [search, setSearch] = useState("");
+  const [hasFetched, setHasFetched] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -67,15 +71,13 @@ export function FieldMappingPanel({
       setOrgFields(data.org_fields ?? []);
       setOrgMappings(data.org_mappings ?? []);
       setNormSettings(data.normalization_settings ?? []);
-      // system_defaults is a {key: value} dict from the backend.
-      // If the column doesn't exist yet (migration not run), the BFF
-      // returns [] (fetchBackend error fallback). Normalise to object.
       const sd = data.system_defaults;
       setSystemDefaults(
         sd && typeof sd === "object" && !Array.isArray(sd) ? sd : {}
       );
       setFormatOptions(data.format_options ?? {});
       setParseFailures(data.parse_failure_recommendations ?? []);
+      setHasFetched(true);
     } catch {
       setError("Failed to connect to the server.");
     } finally {
@@ -83,9 +85,12 @@ export function FieldMappingPanel({
     }
   }, [invoiceId]);
 
+  // Only fetch when first made visible (lazy load)
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (visible && !hasFetched) {
+      fetchData();
+    }
+  }, [visible, hasFetched, fetchData]);
 
   // Compute field entries (memoized to avoid recomputation on every render)
   const allEntries = useMemo(
