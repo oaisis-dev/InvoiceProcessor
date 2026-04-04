@@ -411,6 +411,57 @@ export async function getRecentInvoices(limit = 5): Promise<Invoice[]> {
 }
 
 /**
+ * Fetch invoices ordered by review priority for the home dashboard.
+ *
+ * Sort priority (highest first):
+ *   1. needs_manual_review  — invoices flagged for manual review
+ *      (has_total_mismatch = true OR is_non_invoice = true)
+ *   2. suspected_duplicate  — invoices with duplicate_status = 'suspected'
+ *   3. ready_for_review     — invoices awaiting human review
+ *   4. everything else      — all other invoices
+ *
+ * Secondary sort is by total_amount DESC (higher amounts first).
+ */
+export async function getPriorityInvoices(limit: number): Promise<Invoice[]> {
+  const supabase = await createServerClient();
+  const safeLimit = Math.max(1, Math.min(limit, 50));
+
+  // Over-fetch a window so we can sort by computed priority in JS without
+  // losing the most important rows. Cap the window to keep the query cheap.
+  const windowSize = Math.min(200, Math.max(safeLimit * 4, 50));
+
+  const { data, error } = await supabase
+    .from("invoices")
+    .select("*")
+    .order("uploaded_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(windowSize);
+
+  if (error) {
+    throw new Error(`Failed to fetch priority invoices: ${error.message}`);
+  }
+
+  const rows = (data ?? []) as Invoice[];
+
+  const priorityRank = (invoice: Invoice): number => {
+    if (invoice.has_total_mismatch || invoice.is_non_invoice) return 0;
+    if (invoice.duplicate_status === "suspected") return 1;
+    if (invoice.status === "ready_for_review") return 2;
+    return 3;
+  };
+
+  const sorted = [...rows].sort((a, b) => {
+    const rankDiff = priorityRank(a) - priorityRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    const amountA = a.total_amount ?? 0;
+    const amountB = b.total_amount ?? 0;
+    return amountB - amountA;
+  });
+
+  return sorted.slice(0, safeLimit);
+}
+
+/**
  * Count invoices by source for dashboard summary cards.
  */
 export async function getInvoiceSourceCount(source: InvoiceSource): Promise<number> {
