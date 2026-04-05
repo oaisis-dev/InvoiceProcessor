@@ -5,6 +5,7 @@ import { formatCurrency } from "@/lib/format";
 export interface TotalMismatchBannerProps {
   expectedTotal: number;
   computedTotal: number;
+  currencyCode?: string;
   extractionConfidence?: string;
   className?: string;
 }
@@ -12,6 +13,7 @@ export interface TotalMismatchBannerProps {
 export function TotalMismatchBanner({
   expectedTotal,
   computedTotal,
+  currencyCode,
   extractionConfidence,
   className,
 }: TotalMismatchBannerProps) {
@@ -36,11 +38,11 @@ export function TotalMismatchBanner({
           <p className="font-medium">Total mismatch</p>
           <p className="mt-1 text-xs text-amber-700">
             Invoice total is{" "}
-            <span className="font-semibold">{formatCurrency(expectedTotal)}</span>{" "}
+            <span className="font-semibold">{formatCurrency(expectedTotal, currencyCode)}</span>{" "}
             but computed total is{" "}
-            <span className="font-semibold">{formatCurrency(computedTotal)}</span>.
+            <span className="font-semibold">{formatCurrency(computedTotal, currencyCode)}</span>.
             Difference:{" "}
-            <span className="font-semibold">{formatCurrency(difference)}</span>.
+            <span className="font-semibold">{formatCurrency(difference, currencyCode)}</span>.
           </p>
           {isLowConfidence ? (
             <p className="mt-1 text-xs font-medium text-amber-700">

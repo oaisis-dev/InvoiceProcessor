@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
 import type { InvoiceWithLineItems } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -30,6 +30,7 @@ export function SummarySheet({
   invoiceCharges,
   totalMismatch,
 }: SummarySheetProps) {
+  const currency = getInvoiceCurrency(invoice);
   return (
     <div className="flex-1 overflow-auto p-6">
       <div className="max-w-lg space-y-4">
@@ -67,6 +68,7 @@ export function SummarySheet({
                   (s, li) => s + (li.extended_price ?? 0),
                   0,
                 ),
+                currency,
               )}
             </span>
           </div>
@@ -74,7 +76,7 @@ export function SummarySheet({
             <div className="flex justify-between px-4 py-2.5 text-sm">
               <span className="text-muted-foreground">Tax</span>
               <span className="font-medium">
-                {formatCurrency(invoiceCharges.tax)}
+                {formatCurrency(invoiceCharges.tax, currency)}
               </span>
             </div>
           )}
@@ -82,7 +84,7 @@ export function SummarySheet({
             <div className="flex justify-between px-4 py-2.5 text-sm">
               <span className="text-muted-foreground">Freight</span>
               <span className="font-medium">
-                {formatCurrency(invoiceCharges.freight)}
+                {formatCurrency(invoiceCharges.freight, currency)}
               </span>
             </div>
           )}
@@ -90,7 +92,7 @@ export function SummarySheet({
             <div className="flex justify-between px-4 py-2.5 text-sm">
               <span className="text-muted-foreground">Shipping</span>
               <span className="font-medium">
-                {formatCurrency(invoiceCharges.shipping)}
+                {formatCurrency(invoiceCharges.shipping, currency)}
               </span>
             </div>
           )}
@@ -98,20 +100,20 @@ export function SummarySheet({
             <div className="flex justify-between px-4 py-2.5 text-sm">
               <span className="text-muted-foreground">Discount</span>
               <span className="font-medium text-emerald-600">
-                -{formatCurrency(invoiceCharges.discount)}
+                -{formatCurrency(invoiceCharges.discount, currency)}
               </span>
             </div>
           )}
           <div className="flex justify-between px-4 py-3 text-sm font-semibold bg-muted/20">
             <span>Total</span>
-            <span>{formatCurrency(invoice.total_amount)}</span>
+            <span>{formatCurrency(invoice.total_amount, currency)}</span>
           </div>
         </div>
         {totalMismatch && (
           <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Computed total ({formatCurrency(totalMismatch.computedTotal)}) does
+            Computed total ({formatCurrency(totalMismatch.computedTotal, currency)}) does
             not match invoice total (
-            {formatCurrency(totalMismatch.expectedTotal)})
+            {formatCurrency(totalMismatch.expectedTotal, currency)})
           </div>
         )}
       </div>
