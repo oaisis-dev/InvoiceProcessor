@@ -186,6 +186,7 @@ export function NotificationCenter() {
           size="icon"
           className="rounded-full w-8 h-8 flex items-center relative"
           aria-label={`Notifications${hasUnread ? ` (${count} unread)` : ""}`}
+          suppressHydrationWarning
         >
           {hasUnread && (
             <div
