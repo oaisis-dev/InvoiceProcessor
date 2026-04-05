@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 type Item = {
   path: string;
   label: string;
-  match?: (pathname: string) => boolean;
+  /** When set, the item is active if the pathname starts with this prefix. */
+  matchPrefix?: string;
 };
 
 type Props = {
@@ -24,8 +25,9 @@ export function SecondaryMenu({ items }: Props) {
     <nav className="py-4">
       <ul className="flex space-x-6 overflow-auto text-sm scrollbar-hide">
         {items.map((item) => {
-          const isActive = item.match
-            ? item.match(pathname)
+          const isActive = item.matchPrefix
+            ? pathname === item.path ||
+              pathname.startsWith(`${item.matchPrefix}/`)
             : pathname === item.path;
           return (
             <Link

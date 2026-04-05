@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Home,
+  ChevronDown,
   FileText,
-  Upload,
-  Mail,
-  Settings,
   History,
-  Users,
+  Home,
+  Mail,
   PanelLeft,
+  Settings,
+  Upload,
+  Users,
 } from "lucide-react";
 import { LogoIcon } from "@/components/logo";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -32,12 +33,18 @@ export const SIDEBAR_WIDTH_EXPANDED = 240;
 // Nav structure
 // ---------------------------------------------------------------------------
 
+interface NavChild {
+  title: string;
+  href: string;
+}
+
 interface NavItem {
   title: string;
   href: string;
   icon: LucideIcon;
   badge?: number;
   disabled?: boolean;
+  children?: NavChild[];
 }
 
 interface NavSection {
@@ -45,13 +52,27 @@ interface NavSection {
   items: NavItem[];
 }
 
+const SETTINGS_CHILDREN: NavChild[] = [
+  { title: "General", href: "/settings" },
+  { title: "Billing", href: "/settings/billing" },
+  { title: "Members", href: "/settings/members" },
+  { title: "Data Model", href: "/settings/data-model" },
+  { title: "Notifications", href: "/settings/notifications" },
+  { title: "Security", href: "/settings/security" },
+];
+
 function useNavSections(): NavSection[] {
   const { count: unreadCount } = useUnreadCountContext();
 
-  return [
+  return useMemo(() => [
     {
       items: [
-        { title: "Home", href: "/home", icon: Home, badge: unreadCount > 0 ? unreadCount : undefined },
+        {
+          title: "Home",
+          href: "/home",
+          icon: Home,
+          badge: unreadCount > 0 ? unreadCount : undefined,
+        },
       ],
     },
     {
@@ -64,18 +85,21 @@ function useNavSections(): NavSection[] {
     },
     {
       label: "Inbox",
-      items: [
-        { title: "Email Inbox", href: "/email-inbox", icon: Mail },
-      ],
+      items: [{ title: "Email Inbox", href: "/email-inbox", icon: Mail }],
     },
     {
       label: "Workspace",
       items: [
         { title: "Team", href: "/settings/members", icon: Users },
-        { title: "Settings", href: "/settings", icon: Settings },
+        {
+          title: "Settings",
+          href: "/settings",
+          icon: Settings,
+          children: SETTINGS_CHILDREN,
+        },
       ],
     },
-  ];
+  ], [unreadCount]);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +128,36 @@ function findBestMatch(pathname: string, sections: NavSection[]): string | null 
   return bestHref;
 }
 
+function childMatches(pathname: string, href: string): boolean {
+  if (pathname === href) return true;
+  // Data Model tab owns its nested routes.
+  if (href !== "/settings" && pathname.startsWith(`${href}/`)) return true;
+  return false;
+}
+
+// Resolve the active child for the Settings sub-nav so that /settings/foo/bar
+// highlights the right tab (picking the longest prefix that isn't /settings).
+function activeChildHref(
+  pathname: string,
+  children: NavChild[],
+): string | null {
+  let best: string | null = null;
+  let bestLen = 0;
+  for (const child of children) {
+    let len = 0;
+    if (pathname === child.href) len = child.href.length;
+    else if (child.href !== "/settings" && pathname.startsWith(`${child.href}/`))
+      len = child.href.length;
+    if (len > bestLen) {
+      bestLen = len;
+      best = child.href;
+    }
+  }
+  // Fall back to /settings only when nothing else matches.
+  if (best === null && pathname === "/settings") return "/settings";
+  return best;
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -116,28 +170,47 @@ export function AppSidebar() {
   const activeHref = findBestMatch(pathname, navSections);
 
   // Pin state is persisted to localStorage so it survives reloads.
-  // Default: collapsed (pinned = false).
   const [isPinned, setIsPinned] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [expandedItem, setExpandedItem] = useState<string | null>(null);
 
-  // Read persisted pin state on mount.
   useEffect(() => {
     try {
       const stored = localStorage.getItem(PIN_STORAGE_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing once with external persisted state
       if (stored === "true") setIsPinned(true);
     } catch {
       // localStorage unavailable — fall back to default
     }
   }, []);
 
-  // Sync pin state to a CSS variable the dashboard layout reads for its
-  // left margin. Only pin state pushes content — hover peeks OVER content.
+  const isExpanded = isPinned || isHovered;
+
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--sidebar-offset",
-      isPinned ? "240px" : "70px"
+      isPinned ? "240px" : "70px",
     );
   }, [isPinned]);
+
+  // Auto-expand the item whose children contain the current route, but only
+  // while the sidebar itself is expanded. Collapsing the sidebar resets.
+  useEffect(() => {
+    if (!isExpanded) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting nav state when sidebar collapses
+      setExpandedItem(null);
+      return;
+    }
+    for (const section of navSections) {
+      for (const item of section.items) {
+        if (!item.children) continue;
+        if (item.children.some((child) => childMatches(pathname, child.href))) {
+          setExpandedItem(item.href);
+          return;
+        }
+      }
+    }
+  }, [pathname, isExpanded, navSections]);
 
   const togglePin = () => {
     setIsPinned((prev) => {
@@ -151,15 +224,12 @@ export function AppSidebar() {
     });
   };
 
-  // Effective expanded = pinned OR being hovered.
-  const isExpanded = isPinned || isHovered;
-
   return (
     <aside
       className={cn(
         "fixed top-0 left-0 z-40 hidden h-svh flex-col border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] md:flex",
         "transition-[width] duration-200",
-        isExpanded ? "w-[240px]" : "w-[70px]"
+        isExpanded ? "w-[240px]" : "w-[70px]",
       )}
       style={{ transitionTimingFunction: EASE }}
       onMouseEnter={() => setIsHovered(true)}
@@ -182,7 +252,7 @@ export function AppSidebar() {
           aria-pressed={isPinned}
           className={cn(
             "absolute right-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-all duration-200 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30",
-            isExpanded ? "opacity-100" : "pointer-events-none opacity-0"
+            isExpanded ? "opacity-100" : "pointer-events-none opacity-0",
           )}
           style={{ transitionTimingFunction: EASE }}
           title={isPinned ? "Collapse sidebar" : "Keep sidebar open"}
@@ -191,7 +261,7 @@ export function AppSidebar() {
         </button>
       </div>
 
-      {/* Org switcher — only renders when user has 2+ orgs; handles its own expanded/collapsed */}
+      {/* Org switcher */}
       <div className="overflow-hidden">
         <OrgSwitcher isExpanded={isExpanded} />
       </div>
@@ -204,7 +274,7 @@ export function AppSidebar() {
             className={cn(
               sectionIdx > 0 &&
                 isExpanded &&
-                "border-t border-[var(--sidebar-border)] pt-2"
+                "border-t border-[var(--sidebar-border)] pt-2",
             )}
           >
             {section.label && (
@@ -212,7 +282,7 @@ export function AppSidebar() {
                 className={cn(
                   "overflow-hidden px-[22px] text-[12px] font-semibold uppercase tracking-wider text-[var(--sidebar-text-muted)]",
                   "transition-[height,opacity] duration-200",
-                  isExpanded ? "h-5 opacity-100" : "h-0 opacity-0"
+                  isExpanded ? "h-5 opacity-100" : "h-0 opacity-0",
                 )}
                 style={{ transitionTimingFunction: EASE }}
               >
@@ -223,6 +293,7 @@ export function AppSidebar() {
               {section.items.map((item) => {
                 const active = item.href === activeHref;
                 const Icon = item.icon;
+                const isItemExpanded = expandedItem === item.href;
                 return (
                   <li key={item.href}>
                     <NavLink
@@ -233,6 +304,18 @@ export function AppSidebar() {
                       active={active}
                       disabled={item.disabled}
                       isExpanded={isExpanded}
+                      subItems={item.children}
+                      isItemExpanded={isItemExpanded}
+                      activeChildHref={
+                        item.children
+                          ? activeChildHref(pathname, item.children)
+                          : null
+                      }
+                      onToggle={() =>
+                        setExpandedItem((prev) =>
+                          prev === item.href ? null : item.href,
+                        )
+                      }
                     />
                   </li>
                 );
@@ -257,6 +340,10 @@ interface NavLinkProps {
   active: boolean;
   disabled?: boolean;
   isExpanded: boolean;
+  subItems?: NavChild[];
+  isItemExpanded?: boolean;
+  activeChildHref?: string | null;
+  onToggle?: () => void;
 }
 
 function NavLink({
@@ -267,74 +354,170 @@ function NavLink({
   active,
   disabled,
   isExpanded,
+  subItems,
+  isItemExpanded = false,
+  activeChildHref = null,
+  onToggle,
 }: NavLinkProps) {
+  const hasChildren = Boolean(subItems && subItems.length > 0);
+  const shouldShowChildren = isExpanded && isItemExpanded && hasChildren;
+
+  const handleChevronClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggle?.();
+  };
+
   const content = (
     <div className="relative h-[40px]">
-      {/* Active background — icon-only when collapsed, full-width when expanded.
-          Square corners, matching Midday exactly. */}
+      {/* Active background */}
       <div
         className={cn(
           "absolute left-[15px] top-0 h-[40px] border border-transparent",
           "transition-[width,background-color,border-color] duration-200",
           active &&
             "bg-[#f7f7f7] dark:bg-[#1c1c1c] border-[#e6e6e6] dark:border-[#2a2a2a]",
-          isExpanded ? "w-[calc(100%-30px)]" : "w-[40px]"
+          isExpanded ? "w-[calc(100%-30px)]" : "w-[40px]",
         )}
         style={{ transitionTimingFunction: EASE }}
       />
 
-      {/* Icon — fixed at left-[15px], same 40×40 box as the pill */}
+      {/* Icon */}
       <div
         className={cn(
           "pointer-events-none absolute left-[15px] top-0 flex h-[40px] w-[40px] items-center justify-center",
           active
             ? "text-[var(--sidebar-text-active)]"
             : "text-[var(--sidebar-text)] group-hover:text-[var(--sidebar-text-active)]",
-          "transition-colors duration-150"
+          "transition-colors duration-150",
         )}
       >
         <Icon className="h-4 w-4" />
       </div>
 
-      {/* Label — appears on expand */}
+      {/* Label + chevron */}
       <div
         className={cn(
-          "pointer-events-none absolute left-[55px] right-[20px] top-0 flex h-[40px] items-center gap-2",
+          "absolute left-[55px] right-[4px] top-0 flex h-[40px] items-center gap-2",
           "transition-opacity duration-200",
-          isExpanded ? "opacity-100 delay-75" : "opacity-0"
+          isExpanded ? "opacity-100 delay-75" : "opacity-0 pointer-events-none",
         )}
         style={{ transitionTimingFunction: EASE }}
       >
         <span
           className={cn(
-            "truncate text-[14px]",
+            "pointer-events-none truncate text-[14px]",
             active
               ? "font-bold text-[var(--sidebar-text-active)]"
-              : "font-medium text-[var(--sidebar-text)] group-hover:text-[var(--sidebar-text-active)]"
+              : "font-medium text-[var(--sidebar-text)] group-hover:text-[var(--sidebar-text-active)]",
           )}
         >
           {title}
         </span>
         {badge != null && badge > 0 && (
-          <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--sidebar-badge-bg)] px-1.5 text-[11px] font-semibold leading-none text-[var(--sidebar-badge-text)]">
+          <span className="pointer-events-none ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--sidebar-badge-bg)] px-1.5 text-[11px] font-semibold leading-none text-[var(--sidebar-badge-text)]">
             {badge > 99 ? "99+" : badge}
           </span>
+        )}
+        {hasChildren && badge == null && (
+          <button
+            type="button"
+            onClick={handleChevronClick}
+            aria-label={isItemExpanded ? `Collapse ${title}` : `Expand ${title}`}
+            aria-expanded={isItemExpanded}
+            className={cn(
+              "ml-auto mr-3 flex h-8 w-8 items-center justify-center transition-all duration-200",
+              "text-[var(--sidebar-text-muted)] hover:text-[var(--sidebar-text-active)]",
+              active && "text-[var(--sidebar-text-active)]/70",
+              shouldShowChildren && "rotate-180",
+            )}
+            style={{ transitionTimingFunction: EASE }}
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
         )}
       </div>
     </div>
   );
 
-  if (disabled) {
-    return (
-      <div className="group block opacity-40" aria-disabled="true">
-        {content}
-      </div>
-    );
-  }
-
-  return (
+  const wrapper = disabled ? (
+    <div className="group block opacity-40" aria-disabled="true">
+      {content}
+    </div>
+  ) : (
     <Link href={href} className="group block">
       {content}
+    </Link>
+  );
+
+  return (
+    <>
+      {wrapper}
+      {hasChildren && (
+        <div
+          className={cn(
+            "overflow-hidden transition-all duration-300 ease-out",
+            shouldShowChildren ? "mt-1 max-h-96" : "max-h-0",
+          )}
+        >
+          {subItems!.map((child, index) => (
+            <ChildLink
+              key={child.href}
+              child={child}
+              isActive={child.href === activeChildHref}
+              shouldShow={shouldShowChildren}
+              index={index}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ChildLink — sub-nav row under an expanded parent
+// ---------------------------------------------------------------------------
+
+function ChildLink({
+  child,
+  isActive,
+  shouldShow,
+  index,
+}: {
+  child: NavChild;
+  isActive: boolean;
+  shouldShow: boolean;
+  index: number;
+}) {
+  return (
+    <Link href={child.href} className="block group/child">
+      <div
+        className={cn(
+          "ml-[35px] mr-[15px] flex h-[32px] items-center",
+          "border-l border-[var(--sidebar-border)] pl-3",
+          "transition-all duration-200 ease-out",
+          shouldShow
+            ? "translate-x-0 opacity-100"
+            : "-translate-x-2 opacity-0",
+        )}
+        style={{
+          transitionDelay: shouldShow
+            ? `${40 + index * 20}ms`
+            : `${index * 20}ms`,
+        }}
+      >
+        <span
+          className={cn(
+            "overflow-hidden whitespace-nowrap text-xs font-medium transition-colors duration-200",
+            isActive
+              ? "text-[var(--sidebar-text-active)]"
+              : "text-[var(--sidebar-text-muted)] group-hover/child:text-[var(--sidebar-text-active)]",
+          )}
+        >
+          {child.title}
+        </span>
+      </div>
     </Link>
   );
 }
