@@ -13,13 +13,9 @@ import { NotificationTicker } from "@/components/dashboard/notification-ticker";
 import { NeedsYourAttention } from "@/components/dashboard/needs-your-attention";
 import { IngestionCards } from "@/components/dashboard/ingestion-cards";
 import { ExcelTemplateCard } from "@/components/dashboard/excel-template-card";
-import { RecentlyProcessedGrid } from "@/components/dashboard/recently-processed-grid";
+import { RecentlyProcessedTable } from "@/components/dashboard/recently-processed-table";
 import { ExportCtaSection } from "@/components/dashboard/export-cta-section";
 import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
-import { RightRail } from "@/components/dashboard/right-rail";
-import { RightRailCalendar } from "@/components/dashboard/right-rail-calendar";
-import { RightRailTasks } from "@/components/dashboard/right-rail-tasks";
-import { RightRailProcessed } from "@/components/dashboard/right-rail-processed";
 
 // ---------------------------------------------------------------------------
 // Page component (Server Component)
@@ -32,14 +28,6 @@ export default async function DashboardPage() {
     getRecentInvoices(20),
     currentUser(),
   ]);
-
-  // Derive filtered lists
-  const pendingInvoices = priorityInvoices.filter(
-    (i) => i.status === "ready_for_review",
-  );
-  const processedInvoices = recentInvoices.filter(
-    (i) => i.status === "approved" || i.status === "exported",
-  );
 
   // Manual uploads: invoices uploaded today that came via web upload
   const startOfDay = new Date();
@@ -68,10 +56,8 @@ export default async function DashboardPage() {
     null;
 
   return (
-    <div className="flex gap-6">
-      {/* ── Center Column ─────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col gap-6">
-        {/* Greeting hero — greeting + ask-anything + notification ticker */}
+    <div className="flex min-w-0 flex-col gap-6">
+      {/* Greeting hero — greeting + ask-anything + notification ticker */}
         <SectionReveal>
           <div className="flex flex-col gap-4">
             <HomeGreeting firstName={user?.firstName ?? null} />
@@ -109,21 +95,8 @@ export default async function DashboardPage() {
           />
         </SectionReveal>
 
-        {/* 4. Recently processed — compact invoice grid */}
+        {/* 4. This week at a glance — quick stat tiles */}
         <SectionReveal delay={0.08}>
-          <RecentlyProcessedGrid invoices={processedInvoices} />
-        </SectionReveal>
-
-        {/* 5. Export CTA — approved invoices ready */}
-        <SectionReveal delay={0.1}>
-          <ExportCtaSection
-            approvedReady={stats.approved}
-            lastExport={lastExport}
-          />
-        </SectionReveal>
-
-        {/* 6. This week at a glance — demoted footer stats */}
-        <SectionReveal delay={0.12}>
           <WeekAtAGlance
             processed={stats.processed_today}
             approved={stats.approved}
@@ -131,22 +104,19 @@ export default async function DashboardPage() {
             pending={stats.pending}
           />
         </SectionReveal>
-      </div>
 
-      {/* ── Right Rail ────────────────────────────── */}
-      <div className="hidden xl:block">
-        <RightRail>
-          <SectionReveal delay={0.03}>
-            <RightRailCalendar recentUploads={recentInvoices} />
-          </SectionReveal>
-          <SectionReveal delay={0.06}>
-            <RightRailTasks invoices={pendingInvoices} />
-          </SectionReveal>
-          <SectionReveal delay={0.09}>
-            <RightRailProcessed invoices={processedInvoices} />
-          </SectionReveal>
-        </RightRail>
-      </div>
+        {/* 5. Recently processed — invoice table with filter tabs */}
+        <SectionReveal delay={0.1}>
+          <RecentlyProcessedTable invoices={recentInvoices} />
+        </SectionReveal>
+
+      {/* 6. Export CTA — approved invoices ready */}
+      <SectionReveal delay={0.12}>
+        <ExportCtaSection
+          approvedReady={stats.approved}
+          lastExport={lastExport}
+        />
+      </SectionReveal>
     </div>
   );
 }
