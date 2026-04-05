@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { Input } from "@/components/ui/input";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 export type AutocompleteOption = {
   value: string;
@@ -39,7 +40,7 @@ export function AutocompleteInput({
     : options;
 
   // Close dropdown when clicking outside
-  useEffect(() => {
+  useMountEffect(() => {
     function handleClick(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -47,7 +48,7 @@ export function AutocompleteInput({
     }
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
+  });
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (!open || filtered.length === 0) return;

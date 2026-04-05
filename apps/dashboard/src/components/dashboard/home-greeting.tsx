@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 export function getGreetingForHour(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -25,9 +26,9 @@ interface HomeGreetingProps {
 export function HomeGreeting({ firstName, className }: HomeGreetingProps) {
   const [greeting, setGreeting] = useState<string>("Hello");
 
-  useEffect(() => {
+  useMountEffect(() => {
     setGreeting(getGreetingForHour(new Date().getHours()));
-  }, []);
+  });
 
   const suffix = firstName ? `, ${firstName}` : "";
 

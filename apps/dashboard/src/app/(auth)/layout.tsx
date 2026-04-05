@@ -2,16 +2,16 @@
 
 import { EnvironmentBadge } from "@/components/beta-badge";
 import { LogoLockup } from "@/components/logo";
-import { useEffect } from "react";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 export default function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  useEffect(() => {
+  useMountEffect(() => {
     document.title = "Invoice Intelligence";
-  }, []);
+  });
 
   return (
     <main

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import Script from "next/script";
 import { EnvironmentBadge } from "@/components/beta-badge";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import "@/styles/landing.css";
 
 /* Global functions defined in /scripts/landing.js */
@@ -33,9 +33,9 @@ interface LandingPageProps {
 }
 
 export function LandingPage({ plans: _plans, isAuthenticated = false }: LandingPageProps) {
-  useEffect(() => {
+  useMountEffect(() => {
     window.dispatchEvent(new Event("landing:init"));
-  }, []);
+  });
 
   return (
     <div className="landing-page text-gray-800" style={{ fontFamily: "var(--font-outfit), system-ui, sans-serif" }}>
