@@ -1,10 +1,19 @@
 "use client";
 
-import { UserButton, useUser } from "@clerk/nextjs";
+import { useUser } from "@clerk/nextjs";
 import { ChevronDown } from "lucide-react";
+import dynamic from "next/dynamic";
 import { NotificationBell } from "@/components/notification-bell";
 import { OpenSearchButton } from "@/components/search/open-search-button";
 import { ThemeToggle } from "@/components/theme-toggle";
+
+const UserButton = dynamic(
+  () => import("@clerk/nextjs").then((m) => m.UserButton),
+  {
+    ssr: false,
+    loading: () => <div className="h-8 w-8 rounded-full bg-[var(--bg-tertiary)]" />,
+  },
+);
 
 interface AppHeaderProps {
   title: string;
