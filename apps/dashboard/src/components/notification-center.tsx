@@ -254,14 +254,14 @@ export function NotificationCenter() {
             )}
 
             {!isLoading && inbox.length > 0 && (
-              <div className="h-12 w-full absolute bottom-0 flex items-center justify-center border-t">
-                <Button
-                  variant="secondary"
-                  className="bg-transparent"
+              <div className="h-12 w-full absolute bottom-0 flex items-center justify-center border-t bg-popover pb-3">
+                <button
+                  type="button"
                   onClick={handleArchiveAll}
+                  className="text-sm font-medium text-foreground hover:text-foreground/80 transition-colors px-3 py-1"
                 >
                   Archive all
-                </Button>
+                </button>
               </div>
             )}
           </TabsContent>
