@@ -69,27 +69,25 @@ function NotificationRow({
   };
 
   return (
-    <div className="flex items-center space-x-4 px-3 py-3">
+    <div className="flex items-center gap-3 px-4 py-2.5">
       <button
         type="button"
         onClick={handleClick}
-        className="flex items-center space-x-4 flex-1 text-left"
+        className="flex items-center gap-3 flex-1 text-left"
       >
-        <div>
-          <div className="h-9 w-9 flex items-center justify-center space-y-0 border rounded-full">
-            <MdOutlineNotificationsNone size={16} />
-          </div>
+        <div className="h-9 w-9 shrink-0 flex items-center justify-center border rounded-full">
+          <MdOutlineNotificationsNone size={16} />
         </div>
-        <div>
+        <div className="flex flex-col gap-0.5 min-w-0">
           <p
             className={cn(
-              "text-sm",
+              "text-sm leading-tight truncate",
               notification.is_unread && "font-medium",
             )}
           >
             {notification.title}
           </p>
-          <span className="text-xs text-[#606060]">
+          <span className="text-xs leading-tight text-[#606060]">
             {timeAgo(notification.created_at)}
           </span>
         </div>
@@ -205,17 +203,17 @@ export function NotificationCenter() {
         sideOffset={10}
       >
         <Tabs defaultValue="inbox">
-          <TabsList className="w-full justify-between bg-transparent border-b rounded-none py-3 px-2 h-auto">
+          <TabsList className="w-full justify-between !bg-transparent !backdrop-blur-none !shadow-none border-b !rounded-none h-12 px-4 py-0">
             <div className="flex">
               <TabsTrigger
                 value="inbox"
-                className="font-normal focus-visible:outline-none focus-visible:ring-0"
+                className="font-medium pl-0 pr-4 py-0 h-auto rounded-none data-[state=active]:!bg-transparent data-[state=active]:!shadow-none data-[state=active]:!backdrop-blur-none data-[state=active]:text-foreground text-muted-foreground focus-visible:outline-none focus-visible:ring-0"
               >
                 Inbox
               </TabsTrigger>
               <TabsTrigger
                 value="archive"
-                className="font-normal focus-visible:outline-none focus-visible:ring-0"
+                className="font-medium px-0 py-0 h-auto rounded-none data-[state=active]:!bg-transparent data-[state=active]:!shadow-none data-[state=active]:!backdrop-blur-none data-[state=active]:text-foreground text-muted-foreground focus-visible:outline-none focus-visible:ring-0"
               >
                 Archive
               </TabsTrigger>
@@ -228,7 +226,7 @@ export function NotificationCenter() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="items-center justify-center transition-colors h-9 w-9 rounded-full bg-transparent hover:bg-accent mr-2"
+                className="items-center justify-center transition-colors h-8 w-8 rounded-full bg-transparent hover:bg-accent"
               >
                 <MdSettings size={16} />
               </Button>
@@ -241,7 +239,7 @@ export function NotificationCenter() {
             )}
 
             {!isLoading && inbox.length > 0 && (
-              <ScrollArea className="pb-12 h-[475px]">
+              <ScrollArea className="pb-12 h-[485px]">
                 <div className="divide-y">
                   {inbox.map((n) => (
                     <NotificationRow
@@ -274,7 +272,7 @@ export function NotificationCenter() {
             )}
 
             {!isLoading && archive.length > 0 && (
-              <ScrollArea className="h-[475px]">
+              <ScrollArea className="h-[490px]">
                 <div className="divide-y">
                   {archive.map((n) => (
                     <NotificationRow

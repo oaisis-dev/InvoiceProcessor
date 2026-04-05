@@ -4,16 +4,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Building2,
   ChevronDown,
   FileText,
   History,
   Home,
   Mail,
+  Moon,
   PanelLeft,
   Settings,
+  Sun,
   Upload,
   Users,
 } from "lucide-react";
+import { useTheme } from "next-themes";
 import { LogoIcon } from "@/components/logo";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { useUnreadCountContext } from "@/components/unread-count-provider";
@@ -329,7 +333,78 @@ export function AppSidebar() {
           </div>
         ))}
       </nav>
+
+      {/* Footer: active org + theme toggle icon */}
+      <div className="shrink-0 border-t border-[var(--sidebar-border)] py-2">
+        <ActiveOrgRow isExpanded={isExpanded} />
+      </div>
     </aside>
+  );
+}
+
+function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
+  const [orgName, setOrgName] = useState<string | null>(null);
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/memberships", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { activeOrgId: string | null; memberships: { orgId: string; name: string }[] } | null) => {
+        if (cancelled || !data) return;
+        const active =
+          data.memberships.find((m) => m.orgId === data.activeOrgId) ??
+          data.memberships[0];
+        if (active) setOrgName(active.name);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isDark = mounted && resolvedTheme === "dark";
+  const ThemeIcon = isDark ? Sun : Moon;
+  const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
+  const toggleTheme = () => setTheme(isDark ? "light" : "dark");
+
+  return (
+    <div className={cn("relative", isExpanded ? "h-[32px]" : "h-[40px]")}>
+      <div
+        className={cn(
+          "pointer-events-none absolute left-[15px] top-0 flex items-center justify-center text-[var(--sidebar-text-muted)]",
+          isExpanded ? "h-[32px] w-[32px]" : "h-[40px] w-[40px]",
+        )}
+        title={orgName ?? undefined}
+      >
+        <Building2 className="h-4 w-4" />
+      </div>
+      <div
+        className={cn(
+          "absolute left-[47px] right-[4px] top-0 flex h-[32px] items-center gap-2 transition-opacity duration-200",
+          isExpanded ? "opacity-100 delay-75" : "opacity-0 pointer-events-none",
+        )}
+        style={{ transitionTimingFunction: EASE }}
+      >
+        <span className="pointer-events-none truncate text-[14px] font-semibold text-[var(--sidebar-text-active)]">
+          {orgName ?? ""}
+        </span>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={themeLabel}
+          title={themeLabel}
+          className="ml-auto mr-2 flex h-7 w-7 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-colors duration-150 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30"
+        >
+          <ThemeIcon className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   );
 }
 
