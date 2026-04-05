@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
+  AlertTriangle,
   Link2,
   Loader2,
   MailPlus,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  ApiError,
   createOrganizationInvitation,
   deactivateOrganizationMember,
   getOrganizationMembers,
@@ -38,6 +40,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type Member = OrganizationMemberPayload["members"][0];
 type Invitation = OrganizationMemberPayload["invitations"][0];
@@ -55,11 +67,24 @@ export function MembersClient() {
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [orgDomain, setOrgDomain] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Member["role"]>("manager");
   const [isPending, startTransition] = useTransition();
+  const [domainWarning, setDomainWarning] = useState<
+    { email: string; inviteDomain: string; orgDomain: string } | null
+  >(null);
+
+  const inviteEmailDomain = useMemo(() => {
+    const at = inviteEmail.indexOf("@");
+    return at >= 0 ? inviteEmail.slice(at + 1).toLowerCase() : "";
+  }, [inviteEmail]);
+  const outsideOrgDomain =
+    orgDomain != null
+    && inviteEmailDomain !== ""
+    && inviteEmailDomain !== orgDomain;
 
   const ownerCount = useMemo(
     () => members.filter((member) => member.role === "admin" && member.is_active).length,
@@ -72,6 +97,7 @@ export function MembersClient() {
       setAccessDenied(false);
       const data = await getOrganizationMembers();
       setCurrentUserId(data.currentUserId);
+      setOrgDomain(data.orgDomain);
       setMembers(data.members);
       setInvitations(data.invitations);
     } catch (error) {
@@ -92,33 +118,66 @@ export function MembersClient() {
     void loadDirectory();
   }, [loadDirectory]);
 
+  const sendInvite = useCallback(
+    (email: string, role: Member["role"], confirmOutsideDomain: boolean) => {
+      startTransition(async () => {
+        try {
+          const { invitation, created } = await createOrganizationInvitation({
+            email,
+            role,
+            confirmOutsideDomain,
+          });
+
+          setInvitations((prev) => {
+            const next = prev.filter((item) => item.id !== invitation.id);
+            return [invitation, ...next];
+          });
+          setInviteEmail("");
+          setInviteRole("manager");
+          setDomainWarning(null);
+          toast.success(created ? "Invitation created." : "Invitation refreshed.");
+        } catch (error) {
+          if (
+            error instanceof ApiError
+            && error.status === 409
+            && typeof error.details === "object"
+            && error.details
+            && "code" in error.details
+            && (error.details as { code: string }).code === "DOMAIN_MISMATCH"
+          ) {
+            const d = error.details as {
+              orgDomain?: string;
+              inviteDomain?: string;
+            };
+            setDomainWarning({
+              email,
+              orgDomain: d.orgDomain ?? "",
+              inviteDomain: d.inviteDomain ?? "",
+            });
+            return;
+          }
+          toast.error(
+            error instanceof Error ? error.message : "Failed to create invitation."
+          );
+        }
+      });
+    },
+    []
+  );
+
   const handleInvite = useCallback(() => {
-    if (!inviteEmail.trim()) {
+    const email = inviteEmail.trim();
+    if (!email) {
       toast.error("Enter an email address to invite.");
       return;
     }
+    sendInvite(email, inviteRole, false);
+  }, [inviteEmail, inviteRole, sendInvite]);
 
-    startTransition(async () => {
-      try {
-        const { invitation, created } = await createOrganizationInvitation({
-          email: inviteEmail.trim(),
-          role: inviteRole,
-        });
-
-        setInvitations((prev) => {
-          const next = prev.filter((item) => item.id !== invitation.id);
-          return [invitation, ...next];
-        });
-        setInviteEmail("");
-        setInviteRole("manager");
-        toast.success(created ? "Invitation created." : "Invitation refreshed.");
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to create invitation."
-        );
-      }
-    });
-  }, [inviteEmail, inviteRole]);
+  const handleConfirmOutsideDomain = useCallback(() => {
+    if (!domainWarning) return;
+    sendInvite(domainWarning.email, inviteRole, true);
+  }, [domainWarning, inviteRole, sendInvite]);
 
   const handleCopyInvite = useCallback(async (invitation: Invitation) => {
     try {
@@ -256,8 +315,22 @@ export function MembersClient() {
               type="email"
               value={inviteEmail}
               onChange={(event) => setInviteEmail(event.target.value)}
-              placeholder="manager@example.com"
+              placeholder={orgDomain ? `person@${orgDomain}` : "manager@example.com"}
             />
+            {orgDomain && (
+              <p
+                className={`flex items-center gap-1.5 text-xs ${
+                  outsideOrgDomain
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                {outsideOrgDomain && <AlertTriangle className="size-3" />}
+                {outsideOrgDomain
+                  ? `Outside your domain (@${orgDomain}) — you'll be asked to confirm`
+                  : `Organization domain: @${orgDomain}`}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Role</Label>
@@ -454,6 +527,45 @@ export function MembersClient() {
           </TableBody>
         </Table>
       </GlassCard>
+
+      <AlertDialog
+        open={domainWarning !== null}
+        onOpenChange={(open) => {
+          if (!open) setDomainWarning(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-amber-500" />
+              Outside your organization domain
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-medium text-[var(--text-primary)]">
+                {domainWarning?.email}
+              </span>{" "}
+              is not on{" "}
+              <span className="font-medium text-[var(--text-primary)]">
+                @{domainWarning?.orgDomain}
+              </span>
+              . This is usually for external accountants, contractors, or
+              auditors. Continue sending the invite?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmOutsideDomain}
+              disabled={isPending}
+            >
+              {isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : null}
+              Send anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

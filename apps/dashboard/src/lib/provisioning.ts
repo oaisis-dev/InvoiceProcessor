@@ -159,6 +159,14 @@ export async function buildUniqueWorkspaceSlug(
   return `${baseSlug}-${Date.now().toString(36).slice(-6)}`;
 }
 
+export function resolveOrganizationDomain(email: string): string | null {
+  const domain = extractEmailDomain(email);
+  if (!domain || PERSONAL_EMAIL_DOMAINS.has(domain)) {
+    return null;
+  }
+  return domain;
+}
+
 export async function configureProvisionedWorkspace(
   supabase: SupabaseClient,
   params: {
@@ -166,6 +174,7 @@ export async function configureProvisionedWorkspace(
     workspaceName: string;
     workspaceType: WorkspaceType;
     planId?: string;
+    ownerEmail?: string;
   }
 ) {
   const normalizedName = normalizeWorkspaceName(params.workspaceName);
@@ -191,16 +200,28 @@ export async function configureProvisionedWorkspace(
     resolvedPlan = await getFreePlan(supabase, params.workspaceType);
   }
 
+  const updateFields: Record<string, unknown> = {
+    name: normalizedName,
+    slug,
+    workspace_type: params.workspaceType,
+    plan_id: resolvedPlan.id,
+    monthly_invoice_limit: resolvedPlan.monthly_invoice_limit,
+    max_users: resolvedPlan.max_users,
+  };
+
+  // Auto-populate the org's verified domain from the owner's email when it's
+  // on a real business domain (not gmail/outlook/etc.) and only for
+  // organization workspaces.
+  if (params.workspaceType === "organization" && params.ownerEmail) {
+    const resolvedDomain = resolveOrganizationDomain(params.ownerEmail);
+    if (resolvedDomain) {
+      updateFields.domain = resolvedDomain;
+    }
+  }
+
   const { error } = await supabase
     .from("organizations")
-    .update({
-      name: normalizedName,
-      slug,
-      workspace_type: params.workspaceType,
-      plan_id: resolvedPlan.id,
-      monthly_invoice_limit: resolvedPlan.monthly_invoice_limit,
-      max_users: resolvedPlan.max_users,
-    })
+    .update(updateFields)
     .eq("id", params.orgId);
 
   if (error) {
@@ -282,6 +303,29 @@ export async function linkExistingUserIdentity(
       orgId: null,
       role: null,
       error: updateError.message,
+    };
+  }
+
+  // Ensure a membership row exists for the user's currently-active org.
+  // (Harmless no-op if 001_memberships_table.sql already backfilled it.)
+  const { error: membershipError } = await supabase
+    .from("user_organization_memberships")
+    .upsert(
+      {
+        user_id: existingUser.id as string,
+        org_id: existingUser.org_id as string,
+        role: existingUser.role as string,
+        is_active: true,
+      },
+      { onConflict: "user_id,org_id" }
+    );
+
+  if (membershipError) {
+    return {
+      userId: null,
+      orgId: null,
+      role: null,
+      error: `Failed to upsert membership: ${membershipError.message}`,
     };
   }
 

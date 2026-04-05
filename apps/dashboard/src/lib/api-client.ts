@@ -30,13 +30,15 @@ export class ApiError extends Error {
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let details: unknown = undefined;
     try {
       const body = await res.json();
       message = body?.error?.message ?? body?.error ?? body?.detail ?? message;
+      details = body?.error ?? body;
     } catch {
       // Response body was not JSON; use the default message.
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, details);
   }
   // 204 No Content — nothing to parse
   if (res.status === 204) {
@@ -324,6 +326,7 @@ export type EmailAccountPayload = {
 
 export type OrganizationMemberPayload = {
   currentUserId: string;
+  orgDomain: string | null;
   members: Array<{
     id: string;
     email: string;
@@ -474,6 +477,7 @@ export async function getOrganizationMembers(): Promise<OrganizationMemberPayloa
 export async function createOrganizationInvitation(data: {
   email: string;
   role: "admin" | "manager";
+  confirmOutsideDomain?: boolean;
 }): Promise<{ invitation: OrganizationMemberPayload["invitations"][0]; created: boolean }> {
   const res = await fetch("/api/settings/members", {
     method: "POST",

@@ -32,22 +32,22 @@ function CustomTooltip({
   const row = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-border-input bg-surface-primary p-3 shadow-md">
-      <p className="text-[12px] text-text-secondary">
+    <div className="rounded-lg border border-[var(--dashboard-hairline)] bg-[var(--dashboard-panel)] p-3 shadow-[var(--shadow-card)]">
+      <p className="text-[12px] text-[var(--text-secondary)]">
         {formatAxisDate(row.period_start, interval)}
       </p>
       <div className="mt-1 space-y-0.5">
-        <p className="text-[13px] text-text-primary">
-          <span className="inline-block size-2 rounded-full bg-[#22c55e]" />{" "}
+        <p className="text-[13px] text-[var(--text-primary)]">
+          <span className="inline-block size-2 rounded-full" style={{ background: CHART_COLORS.success }} />{" "}
           Processed: {row.processed_count}
         </p>
-        <p className="text-[13px] text-text-primary">
-          <span className="inline-block size-2 rounded-full bg-[#ef4444]" />{" "}
+        <p className="text-[13px] text-[var(--text-primary)]">
+          <span className="inline-block size-2 rounded-full" style={{ background: CHART_COLORS.danger }} />{" "}
           Failed: {row.failed_count}
         </p>
         {row.avg_processing_minutes != null && (
-          <p className="text-[13px] text-text-primary">
-            <span className="inline-block size-2 rounded-full bg-[#f59e0b]" />{" "}
+          <p className="text-[13px] text-[var(--text-primary)]">
+            <span className="inline-block size-2 rounded-full" style={{ background: CHART_COLORS.warning }} />{" "}
             Avg time: {row.avg_processing_minutes.toFixed(1)} min
           </p>
         )}
@@ -76,20 +76,20 @@ export function ProcessingLineChart({
       >
         <CartesianGrid
           strokeDasharray="3 3"
-          stroke="hsl(var(--border))"
+          stroke="var(--dashboard-hairline)"
           vertical={false}
         />
         <XAxis
           dataKey="period_start"
           tickFormatter={(v: string) => formatAxisDate(v, interval)}
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           dy={8}
         />
         <YAxis
           yAxisId="count"
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           width={40}
@@ -97,7 +97,7 @@ export function ProcessingLineChart({
         <YAxis
           yAxisId="minutes"
           orientation="right"
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           width={40}
@@ -108,7 +108,7 @@ export function ProcessingLineChart({
           verticalAlign="top"
           height={28}
           iconSize={8}
-          wrapperStyle={{ fontSize: 12 }}
+          wrapperStyle={{ fontSize: 12, color: "var(--text-secondary)" }}
         />
         <Bar
           yAxisId="count"

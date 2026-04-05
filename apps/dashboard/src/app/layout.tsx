@@ -1,30 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
-import { Hedvig_Letters_Serif } from "next/font/google";
+import { Geist, Geist_Mono, Hedvig_Letters_Serif } from "next/font/google";
 import { headers } from "next/headers";
 import Providers from "./providers";
 import "./globals.css";
 
-const inter = localFont({
-  variable: "--font-inter",
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
   display: "swap",
-  src: [
-    {
-      path: "../assets/fonts/inter/Inter-400.ttf",
-      weight: "400",
-      style: "normal",
-    },
-    {
-      path: "../assets/fonts/inter/Inter-500.ttf",
-      weight: "500",
-      style: "normal",
-    },
-    {
-      path: "../assets/fonts/inter/Inter-600.ttf",
-      weight: "600",
-      style: "normal",
-    },
-  ],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 const hedvigSerif = Hedvig_Letters_Serif({
@@ -68,7 +57,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f7f6" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f0ea" },
     { media: "(prefers-color-scheme: dark)", color: "#0f1412" },
   ],
 };
@@ -84,7 +73,7 @@ export default async function RootLayout({
 
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
-      <body className={`${inter.variable} ${hedvigSerif.variable} min-h-full font-sans antialiased`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} ${hedvigSerif.variable} min-h-full font-sans antialiased`}>
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{

@@ -1,11 +1,9 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ChatWidget } from "@/components/chat/chat-widget";
 import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 import { UnreadCountProvider } from "@/components/unread-count-provider";
@@ -50,29 +48,30 @@ export default async function DashboardLayout({
 
   return (
     <SubscriptionProvider>
-      <SidebarProvider>
-        <UnreadCountProvider>
-          <AppSidebar />
-          <main className="flex min-h-svh flex-1 flex-col overflow-auto">
-            <DashboardHeader />
-            <div
-              id="main-content"
-              tabIndex={-1}
-              className="relative flex-1 overflow-hidden bg-gradient-to-br from-[#e8f0eb] via-[#f0f4f1] to-[#e6eef0] p-4 focus:outline-none sm:p-6 lg:p-8"
-            >
-              <DottedGrid />
-              {/* Liquid glass ambient orbs */}
-              <div className="glass-bg-orb left-[10%] top-[15%] h-[400px] w-[400px] bg-[var(--primary)]/15" style={{ animationDelay: "0s" }} aria-hidden="true" />
-              <div className="glass-bg-orb right-[10%] top-[40%] h-[350px] w-[350px] bg-[#3bb574]/12" style={{ animationDelay: "-7s" }} aria-hidden="true" />
-              <div className="glass-bg-orb left-[30%] bottom-[10%] h-[300px] w-[300px] bg-[#6b7c73]/10" style={{ animationDelay: "-14s" }} aria-hidden="true" />
-              <div className="relative z-[1]">
-                <PageTransition>{children}</PageTransition>
-              </div>
+      <UnreadCountProvider>
+        <AppSidebar />
+        <main
+          className="flex min-h-svh flex-col overflow-auto transition-[margin-left] duration-200 md:ml-[var(--sidebar-offset,70px)]"
+          style={{ transitionTimingFunction: "cubic-bezier(0.4,0,0.2,1)" }}
+        >
+          <DashboardHeader />
+          <div
+            id="main-content"
+            tabIndex={-1}
+            data-dashboard-shell
+            className="dashboard-shell relative flex-1 overflow-hidden p-4 focus:outline-none sm:p-6 lg:p-8"
+          >
+            <DottedGrid />
+            {/* Soft warm ambient washes */}
+            <div className="glass-bg-orb left-[10%] top-[15%] h-[400px] w-[400px] bg-[var(--primary)]/10" style={{ animationDelay: "0s" }} aria-hidden="true" />
+            <div className="glass-bg-orb right-[10%] top-[40%] h-[350px] w-[350px] bg-[#d4a574]/8" style={{ animationDelay: "-7s" }} aria-hidden="true" />
+            <div className="glass-bg-orb left-[30%] bottom-[10%] h-[300px] w-[300px] bg-[#a89078]/6" style={{ animationDelay: "-14s" }} aria-hidden="true" />
+            <div className="relative z-[1]">
+              <PageTransition>{children}</PageTransition>
             </div>
-          </main>
-          <ChatWidget />
-        </UnreadCountProvider>
-      </SidebarProvider>
+          </div>
+        </main>
+      </UnreadCountProvider>
     </SubscriptionProvider>
   );
 }

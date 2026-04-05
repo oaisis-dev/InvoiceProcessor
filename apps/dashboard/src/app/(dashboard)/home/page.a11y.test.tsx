@@ -10,6 +10,19 @@ vi.mock("@/lib/queries/invoices", () => ({
   getPriorityInvoices: vi.fn(),
 }));
 
+vi.mock("@/lib/queries/analytics", () => ({
+  getSpendByPeriod: vi.fn().mockResolvedValue([]),
+  getSpendByVendor: vi.fn().mockResolvedValue([]),
+  getProcessingMetrics: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  currentUser: vi.fn().mockResolvedValue({
+    firstName: "Test",
+    fullName: "Test User",
+  }),
+}));
+
 import { getDashboardStats, getPriorityInvoices } from "@/lib/queries/invoices";
 import DashboardPage from "./page";
 
@@ -67,7 +80,9 @@ describe("DashboardPage accessibility", () => {
     mockedGetDashboardStats.mockResolvedValue(stats);
     mockedGetRecentInvoices.mockResolvedValue(invoices);
 
-    const component = await DashboardPage();
+    const component = await DashboardPage({
+      searchParams: Promise.resolve({}),
+    });
     const { container } = render(component);
 
     const results = await axe(container, {

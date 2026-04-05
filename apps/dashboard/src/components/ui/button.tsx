@@ -9,15 +9,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-[var(--shadow-button)] hover:bg-primary/90 hover:shadow-[var(--shadow-glass-hover)]",
+        default: "bg-primary text-primary-foreground shadow-[var(--shadow-button)] hover:bg-primary/85 hover:shadow-[var(--shadow-glass-hover)]",
         destructive:
           "bg-destructive text-white shadow-[var(--shadow-button)] hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         outline:
-          "glass-sm hover:bg-white/50 hover:shadow-[var(--shadow-button)]",
+          "bg-[var(--dashboard-panel)] border border-[var(--dashboard-hairline)] shadow-[var(--shadow-button)] hover:bg-[var(--dashboard-panel-muted)] hover:shadow-[var(--shadow-glass-hover)]",
         secondary:
-          "glass-sm text-secondary-foreground hover:bg-white/50",
+          "bg-[var(--dashboard-panel-muted)] border border-[var(--dashboard-hairline)] text-secondary-foreground hover:bg-[var(--dashboard-panel)]",
         ghost:
-          "hover:bg-white/30 hover:backdrop-blur-sm",
+          "hover:bg-[var(--dashboard-panel-muted)]",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

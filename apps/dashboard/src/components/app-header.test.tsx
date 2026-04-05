@@ -6,9 +6,14 @@ vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/"),
 }));
 
-// Mock Clerk's UserButton since it requires ClerkProvider context
+// Mock Clerk's UserButton and useUser since they require ClerkProvider context
 vi.mock("@clerk/nextjs", () => ({
   UserButton: () => <div data-testid="clerk-user-button">UserButton</div>,
+  useUser: () => ({
+    user: { fullName: "Test User", firstName: "Test" },
+    isLoaded: true,
+    isSignedIn: true,
+  }),
 }));
 
 // Mock NotificationBell since it depends on Supabase/Clerk context

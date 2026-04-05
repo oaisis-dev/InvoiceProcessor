@@ -8,12 +8,13 @@ describe("GlassCard", () => {
     expect(screen.getByText("Card content")).toBeInTheDocument();
   });
 
-  it("applies glass morphism classes", () => {
+  it("applies warm panel classes", () => {
     render(<GlassCard data-testid="card">Content</GlassCard>);
     const card = screen.getByTestId("card");
-    expect(card).toHaveClass("bg-white/70");
-    expect(card).toHaveClass("border-white/20");
-    expect(card).toHaveClass("rounded-2xl");
+    expect(card).toHaveAttribute("data-slot", "glass-card");
+    expect(card.className).toContain("bg-[var(--dashboard-panel)]");
+    expect(card.className).toContain("border-[var(--dashboard-hairline)]/60");
+    expect(card.className).toContain("rounded-[var(--radius-lg)]");
   });
 
   it("merges custom className", () => {

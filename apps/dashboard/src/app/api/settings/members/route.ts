@@ -14,10 +14,15 @@ import {
 type InvitePayload = {
   email?: string;
   role?: "admin" | "manager";
+  confirmOutsideDomain?: boolean;
 };
 
 function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function extractDomain(email: string) {
+  return email.split("@")[1]?.toLowerCase() ?? "";
 }
 
 export async function GET() {
@@ -33,15 +38,21 @@ export async function GET() {
   }
 
   try {
-    const [members, invitations] = await Promise.all([
+    const [members, invitations, orgResult] = await Promise.all([
       listOrganizationMembers(context.supabase, context.orgId),
       listOrganizationPendingInvitations(context.supabase, context.orgId),
+      context.supabase
+        .from("organizations")
+        .select("domain")
+        .eq("id", context.orgId)
+        .maybeSingle(),
     ]);
 
     return NextResponse.json({
       currentUserId: context.appUserId,
       members,
       invitations,
+      orgDomain: (orgResult.data?.domain as string | null) ?? null,
     });
   } catch (error) {
     return NextResponse.json(
@@ -112,6 +123,31 @@ export async function POST(request: NextRequest) {
         ? "INDIVIDUAL_WORKSPACE"
         : "USER_LIMIT_REACHED";
     return forbiddenResponse(code, inviteCheck.reason ?? "Cannot invite users");
+  }
+
+  // Domain soft-enforcement: if the org has a verified domain and the
+  // invited email falls outside it, require explicit confirmation.
+  const { data: orgRow } = await context.supabase
+    .from("organizations")
+    .select("domain")
+    .eq("id", context.orgId)
+    .maybeSingle();
+  const orgDomain = (orgRow?.domain as string | null) ?? null;
+  if (orgDomain) {
+    const inviteDomain = extractDomain(email);
+    if (inviteDomain && inviteDomain !== orgDomain && !body.confirmOutsideDomain) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "DOMAIN_MISMATCH",
+            message: `This email is outside your organization's domain (@${orgDomain}). Confirm to send anyway.`,
+            orgDomain,
+            inviteDomain,
+          },
+        },
+        { status: 409 }
+      );
+    }
   }
 
   try {

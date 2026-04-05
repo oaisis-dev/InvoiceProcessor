@@ -297,6 +297,7 @@ export async function POST(request: Request) {
       workspaceName,
       workspaceType,
       planId: !isPaidPlan ? selectedPlan?.id : undefined,
+      ownerEmail: primaryEmail,
     });
   } catch (error) {
     return NextResponse.json(

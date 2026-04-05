@@ -21,9 +21,9 @@ export function LogoIcon({ className }: LogoProps) {
       <g mask="url(#ii-icon-mask)">
         <path
           d="M2,10c0-3.866,3.134-7,7-7h21l18,18v41c0,3.866-3.134,7-7,7H9c-3.866,0-7-3.134-7-7V10Z"
-          fill="#27653d"
+          fill="currentColor"
         />
-        <path d="M30,3v12c0,3.314,2.686,6,6,6h12L30,3Z" fill="#1e5030" />
+        <path d="M30,3v12c0,3.314,2.686,6,6,6h12L30,3Z" fill="currentColor" opacity="0.7" />
       </g>
     </svg>
   );
@@ -55,13 +55,13 @@ export function LogoLockup({ className }: LogoProps) {
       <g mask="url(#ii-lockup-mask)">
         <path
           d="M4,10c0-3.866,3.134-7,7-7h23l18,18v45c0,3.866-3.134,7-7,7H11c-3.866,0-7-3.134-7-7V10Z"
-          fill="#27653d"
+          fill="currentColor"
         />
-        <path d="M34,3v12c0,3.314,2.686,6,6,6h12L34,3Z" fill="#1e5030" />
+        <path d="M34,3v12c0,3.314,2.686,6,6,6h12L34,3Z" fill="currentColor" opacity="0.7" />
       </g>
       <text
         transform="translate(68 36)"
-        fill="#27653d"
+        fill="currentColor"
         fontFamily="Helvetica-Bold, Helvetica"
         fontSize="28"
         fontWeight="700"
@@ -73,7 +73,7 @@ export function LogoLockup({ className }: LogoProps) {
       </text>
       <text
         transform="translate(68 60)"
-        fill="#27653d"
+        fill="currentColor"
         fontFamily="Helvetica-Light, Helvetica"
         fontSize="28"
         fontWeight="300"

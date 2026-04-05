@@ -82,6 +82,19 @@ vi.mock("@/lib/queries/invoices", () => ({
   getPriorityInvoices: vi.fn(),
 }));
 
+vi.mock("@/lib/queries/analytics", () => ({
+  getSpendByPeriod: vi.fn().mockResolvedValue([]),
+  getSpendByVendor: vi.fn().mockResolvedValue([]),
+  getProcessingMetrics: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  currentUser: vi.fn().mockResolvedValue({
+    firstName: "Peter",
+    fullName: "Peter Maltby",
+  }),
+}));
+
 import {
   getDashboardStats,
   getPriorityInvoices,
@@ -104,11 +117,12 @@ describe("DashboardPage", () => {
   describe("stat cards", () => {
     it("renders stat cards with correct labels", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
       expect(screen.getByText("Total Invoices")).toBeInTheDocument();
-      // "Ready for Review" may also appear as a status badge, so use getAllByText
       expect(screen.getAllByText("Ready for Review").length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText("Processing").length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText("Approved").length).toBeGreaterThanOrEqual(1);
@@ -116,18 +130,23 @@ describe("DashboardPage", () => {
 
     it("displays stat values", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
       expect(screen.getByText("127")).toBeInTheDocument(); // total
-      expect(screen.getByText("8")).toBeInTheDocument(); // pending
-      expect(screen.getByText("5")).toBeInTheDocument(); // queued
-      expect(screen.getByText("12")).toBeInTheDocument(); // approved
+      // Values may appear in multiple places (stat cards, greeting card, right rail)
+      expect(screen.getAllByText("8").length).toBeGreaterThanOrEqual(1); // pending
+      expect(screen.getAllByText("5").length).toBeGreaterThanOrEqual(1); // queued
+      expect(screen.getAllByText("12").length).toBeGreaterThanOrEqual(1); // approved
     });
 
     it("displays subtitles for stat cards", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
       expect(screen.getByText("All time")).toBeInTheDocument();
@@ -138,13 +157,14 @@ describe("DashboardPage", () => {
 
     it("uses GlassCard components for stat cards", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       const { container } = render(Component);
 
       const glassCards = container.querySelectorAll(
         "[data-slot='glass-card']"
       );
-      // 4 stat cards + quick actions card + email ingestion card + recent invoices card
       expect(glassCards.length).toBeGreaterThanOrEqual(4);
     });
   });
@@ -152,23 +172,27 @@ describe("DashboardPage", () => {
   describe("recent invoices table", () => {
     it("renders table header with correct columns", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
-      expect(screen.getByText("Invoice #")).toBeInTheDocument();
-      expect(screen.getByText("Vendor")).toBeInTheDocument();
-      expect(screen.getByText("Date")).toBeInTheDocument();
-      expect(screen.getByText("Amount")).toBeInTheDocument();
-      expect(screen.getByText("Status")).toBeInTheDocument();
-      expect(screen.getByText("Source")).toBeInTheDocument();
+      // "Name" may appear in multiple places (table header + right rail headers)
+      expect(screen.getAllByText("Name").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("Date").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("Amount").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("Status").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("Source").length).toBeGreaterThanOrEqual(1);
     });
 
     it("renders section heading and subtitle", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
-      expect(screen.getByText("Recent Invoices")).toBeInTheDocument();
+      expect(screen.getByText("List of Invoices to Review")).toBeInTheDocument();
       expect(
         screen.getByText("Latest invoice processing activity")
       ).toBeInTheDocument();
@@ -176,61 +200,81 @@ describe("DashboardPage", () => {
 
     it("renders invoice rows from query response", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
-      expect(screen.getByText("INV-001")).toBeInTheDocument();
-      expect(screen.getByText("US Foods")).toBeInTheDocument();
-      expect(screen.getByText("INV-002")).toBeInTheDocument();
-      expect(screen.getByText("Sysco Corp")).toBeInTheDocument();
+      // Invoice numbers may appear in table + right rail + activity feed
+      expect(screen.getAllByText("INV-001").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("INV-002").length).toBeGreaterThanOrEqual(1);
     });
 
     it("renders status badges", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       const { container } = render(Component);
 
       const statusBadges = container.querySelectorAll(
         "[data-slot='status-badge']"
       );
-      expect(statusBadges.length).toBe(2);
+      // 2 in table + potentially more in right rail processed section
+      expect(statusBadges.length).toBeGreaterThanOrEqual(2);
     });
 
     it("formats amounts with dollar sign and commas", async () => {
       setupMocks();
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
-      expect(screen.getByText("$2,450.00")).toBeInTheDocument();
-      expect(screen.getByText("$1,890.50")).toBeInTheDocument();
+      // Amounts appear in table + right rail task list
+      expect(screen.getAllByText("$2,450.00").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("$1,890.50").length).toBeGreaterThanOrEqual(1);
     });
   });
 
   describe("query integration", () => {
     it("calls getDashboardStats", async () => {
       setupMocks();
-      await DashboardPage();
+      await DashboardPage({ searchParams: Promise.resolve({}) });
 
       expect(mockedGetStats).toHaveBeenCalledOnce();
     });
 
     it("calls getPriorityInvoices for recent invoices", async () => {
       setupMocks();
-      await DashboardPage();
+      await DashboardPage({ searchParams: Promise.resolve({}) });
 
       expect(mockedGetRecentInvoices).toHaveBeenCalledWith(10);
     });
-
   });
 
   describe("empty state", () => {
     it("renders empty state when no invoices", async () => {
       mockedGetStats.mockResolvedValue(mockStats);
       mockedGetRecentInvoices.mockResolvedValue([]);
-      const Component = await DashboardPage();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
       render(Component);
 
       expect(screen.getByText("No invoices yet")).toBeInTheDocument();
+    });
+  });
+
+  describe("greeting card", () => {
+    it("renders greeting with user name", async () => {
+      setupMocks();
+      const Component = await DashboardPage({
+        searchParams: Promise.resolve({}),
+      });
+      render(Component);
+
+      expect(screen.getByText("Hello Peter")).toBeInTheDocument();
     });
   });
 });

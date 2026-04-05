@@ -36,14 +36,14 @@ function CustomTooltip({
   const row = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-border-input bg-surface-primary p-3 shadow-md">
-      <p className="text-[12px] text-text-secondary">
+    <div className="rounded-lg border border-[var(--dashboard-hairline)] bg-[var(--dashboard-panel)] p-3 shadow-[var(--shadow-card)]">
+      <p className="text-[12px] text-[var(--text-secondary)]">
         {formatAxisDate(row.period_start, interval)}
       </p>
-      <p className="text-[14px] font-semibold text-text-primary">
+      <p className="text-[14px] font-semibold text-[var(--text-primary)]">
         {formatCurrency(row.total_amount)}
       </p>
-      <p className="text-[12px] text-text-secondary">
+      <p className="text-[12px] text-[var(--text-secondary)]">
         {row.invoice_count} invoice{row.invoice_count !== 1 ? "s" : ""}
       </p>
     </div>
@@ -73,27 +73,27 @@ export function SpendAreaChart({ data, interval }: SpendAreaChartProps) {
         </defs>
         <CartesianGrid
           strokeDasharray="3 3"
-          stroke="hsl(var(--border))"
+          stroke="var(--dashboard-hairline)"
           vertical={false}
         />
         <XAxis
           dataKey="period_start"
           tickFormatter={(v: string) => formatAxisDate(v, interval)}
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           dy={8}
         />
         <YAxis
           tickFormatter={formatCompactCurrency}
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           width={yAxisWidth}
         />
         <Tooltip
           content={<CustomTooltip interval={interval} />}
-          cursor={{ stroke: "hsl(var(--border))", strokeDasharray: "3 3" }}
+          cursor={{ stroke: "var(--dashboard-hairline)", strokeDasharray: "3 3" }}
         />
         <Area
           type="monotone"
