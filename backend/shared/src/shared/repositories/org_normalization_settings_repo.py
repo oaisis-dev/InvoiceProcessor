@@ -75,6 +75,30 @@ class OrgNormalizationSettingsRepository:
             return None
         return self._to_model(response.data)
 
+    def find_by_scope(
+        self,
+        *,
+        org_id: str,
+        vendor_name_pattern: str | None,
+        setting_key: str,
+    ) -> OrgNormalizationSetting | None:
+        """Find a single setting row matching the unique scope."""
+        query = (
+            self._db.client.table(TABLE)
+            .select("*")
+            .eq("org_id", org_id)
+            .eq("setting_key", setting_key)
+        )
+        if vendor_name_pattern is None:
+            query = query.is_("vendor_name_pattern", "null")
+        else:
+            query = query.eq("vendor_name_pattern", vendor_name_pattern)
+        response = query.limit(1).execute()
+        rows = response.data or []
+        if not rows:
+            return None
+        return self._to_model(rows[0])
+
     def upsert(self, data: dict[str, Any]) -> OrgNormalizationSetting:
         response = (
             self._db.client.table(TABLE)
