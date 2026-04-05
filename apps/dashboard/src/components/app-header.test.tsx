@@ -21,6 +21,11 @@ vi.mock("@/components/notification-bell", () => ({
   NotificationBell: () => <div data-testid="notification-bell">NotificationBell</div>,
 }));
 
+// Mock OpenSearchButton since it depends on SearchProvider context
+vi.mock("@/components/search/open-search-button", () => ({
+  OpenSearchButton: () => <div data-testid="open-search-button">OpenSearchButton</div>,
+}));
+
 // Mock useSidebar since it requires SidebarProvider context
 vi.mock("@/components/ui/sidebar", () => ({
   useSidebar: () => ({ open: true, isMobile: false, toggleSidebar: vi.fn() }),
