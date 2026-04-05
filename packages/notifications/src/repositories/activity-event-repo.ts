@@ -98,10 +98,13 @@ export class ActivityEventRepository {
 
   /** Find pending/processing events older than the given threshold. */
   async listStale(olderThanMinutes = 2): Promise<Record<string, unknown>[]> {
-    const { data, error } = await this.db.client.rpc(
-      "list_stale_activity_events",
-      { p_older_than_minutes: olderThanMinutes },
-    );
+    const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000).toISOString();
+    const { data, error } = await this.db.client
+      .from(TABLE)
+      .select("*")
+      .in("notification_status", ["pending", "processing"])
+      .lt("created_at", cutoff)
+      .order("created_at", { ascending: true });
     if (error) throw error;
     return (data as Record<string, unknown>[]) ?? [];
   }
