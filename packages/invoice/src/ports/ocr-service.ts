@@ -65,13 +65,34 @@ export interface OcrQualityScore {
   passesUsed: number;
 }
 
-export interface ParseAndExtractResponse {
+export interface OcrPageRange {
+  start: number;
+  end: number;
+}
+
+export interface PerInvoiceResult {
   extraction: OcrInvoiceExtraction;
   quality: OcrQualityScore;
+  pages: OcrPageRange;
+}
+
+export interface ParseAndExtractResponse {
+  /**
+   * One entry per distinct invoice detected in the uploaded PDF. Always
+   * populated; single-invoice PDFs produce a 1-element array.
+   */
+  invoices: PerInvoiceResult[];
+
+  /** @deprecated Mirrors invoices[0] — will be removed once all callers read invoices[]. */
+  extraction: OcrInvoiceExtraction;
+  /** @deprecated Mirrors invoices[0] — will be removed once all callers read invoices[]. */
+  quality: OcrQualityScore;
+
   parsing: {
     strategyUsed: string;
     pageCount: number;
     tablesFound: number;
+    segmentCount?: number;
   };
   processingTimeMs: number;
 }

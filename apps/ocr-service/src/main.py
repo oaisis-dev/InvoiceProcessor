@@ -14,11 +14,22 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
+import asyncio
+
 from src.adapters.llm_providers import configure_gemini, get_model
 from src.adapters.storage import StorageClient
 from src.config import get_settings
 from src.extraction.engine import ExtractionEngine
-from src.extraction.models import ExtractionRequest, ExtractionResponse, OrgContext
+from src.extraction.models import (
+    ExtractionRequest,
+    ExtractionResponse,
+    InvoiceExtraction,
+    OrgContext,
+    PageRange,
+    PerInvoiceResult,
+    QualityScore,
+)
+from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
 from src.logging_config import configure_logging, get_handler
 from src.parsing.llamaparse_parser import LlamaParseParser
 from src.parsing.unstructured_parser import UnstructuredParser
@@ -61,6 +72,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         quality_threshold=settings.quality_threshold,
         max_passes=settings.max_passes,
         timeout_llm=settings.timeout_llm,
+    )
+    application.state.segmenter = InvoiceSegmenter(
+        model=get_model("pro"),
+        timeout=settings.timeout_llm,
     )
     application.state.sampler = TailSampler(
         slow_threshold_ms=settings.slow_request_threshold_ms,
@@ -157,27 +172,53 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         elements_parsed=len(parse_result.elements),
     )
 
-    # 3. Extract with multi-pass engine
-    extraction_result = await engine.extract(
-        parse_result=parse_result,
-        org_context=body.org_context or OrgContext(),
-        max_passes=body.max_passes,
-    )
+    # 3. Segment into distinct invoices (single-invoice PDFs → one segment)
+    segmenter: InvoiceSegmenter = request.app.state.segmenter
+    segments = await segmenter.segment(parse_result)
+
+    RequestContext.bind(segment_count=len(segments))
+
+    # 4. Run extraction per segment (in parallel across segments)
+    org_ctx = body.org_context or OrgContext()
+    extraction_results = await asyncio.gather(*[
+        engine.extract(
+            parse_result=filter_parse_result(parse_result, seg),
+            org_context=org_ctx,
+            max_passes=body.max_passes,
+        )
+        for seg in segments
+    ])
+
+    per_invoice: list[PerInvoiceResult] = [
+        PerInvoiceResult(
+            extraction=res.data,
+            quality=res.quality,
+            pages=PageRange(start=seg.start_page, end=seg.end_page),
+        )
+        for seg, res in zip(segments, extraction_results, strict=True)
+    ]
 
     RequestContext.bind(
-        passes_used=extraction_result.quality.passes_used,
-        quality_score=extraction_result.quality.score,
+        passes_used=extraction_results[0].quality.passes_used,
+        quality_score=extraction_results[0].quality.score,
     )
 
     elapsed_ms = int((time.monotonic() - start) * 1000)
 
+    # Backward-compat: expose invoices[0] at top level for callers still on
+    # the old response shape. Remove once all clients read `invoices[]`.
+    head_extraction = per_invoice[0].extraction if per_invoice else InvoiceExtraction()
+    head_quality = per_invoice[0].quality if per_invoice else QualityScore()
+
     return ExtractionResponse(
-        extraction=extraction_result.data,
-        quality=extraction_result.quality,
+        invoices=per_invoice,
+        extraction=head_extraction,
+        quality=head_quality,
         parsing={
             "strategy_used": body.strategy,
             "page_count": parse_result.page_count,
             "tables_found": len(parse_result.tables),
+            "segment_count": len(per_invoice),
         },
         processing_time_ms=elapsed_ms,
     )

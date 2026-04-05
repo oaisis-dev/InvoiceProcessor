@@ -504,7 +504,7 @@ function NavLink({
           {title}
         </span>
         {badge != null && badge > 0 && (
-          <span className="pointer-events-none ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--sidebar-badge-bg)] px-1.5 text-[11px] font-semibold leading-none text-[var(--sidebar-badge-text)]">
+          <span className="pointer-events-none ml-auto mr-6 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--sidebar-badge-bg)] px-1.5 text-[11px] font-semibold leading-none text-[var(--sidebar-badge-text)]">
             {badge > 99 ? "99+" : badge}
           </span>
         )}

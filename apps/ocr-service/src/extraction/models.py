@@ -69,8 +69,26 @@ class ExtractionResult(BaseModel):
     quality: QualityScore
 
 
-class ExtractionResponse(BaseModel):
+class PageRange(BaseModel):
+    start: int
+    end: int
+
+
+class PerInvoiceResult(BaseModel):
     extraction: InvoiceExtraction
     quality: QualityScore
+    pages: PageRange
+
+
+class ExtractionResponse(BaseModel):
+    # New shape: one entry per distinct invoice detected in the PDF. Always
+    # populated (single-invoice PDFs produce a 1-element array).
+    invoices: list[PerInvoiceResult] = Field(default_factory=list)
+
+    # Backward-compat: mirrors invoices[0] so existing callers that read
+    # extraction/quality at the top level keep working during migration.
+    extraction: InvoiceExtraction
+    quality: QualityScore
+
     parsing: dict = Field(default_factory=dict)
     processing_time_ms: int = 0

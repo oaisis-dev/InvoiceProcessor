@@ -32,6 +32,8 @@ export interface InvoiceRecord {
   normalization_status: string;
   normalized_with_config_version: number | null;
   needs_reexport: boolean;
+  uploaded_by: string | null;
+  parent_invoice_id: string | null;
 }
 
 export interface LineItem {

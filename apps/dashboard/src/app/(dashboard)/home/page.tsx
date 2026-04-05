@@ -1,21 +1,10 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { Activity } from "lucide-react";
-import {
-  GlassCard,
-  GlassCardHeader,
-  GlassCardContent,
-} from "@/components/ui/glass-card";
 import { SectionReveal } from "@/components/ui/section-reveal";
-import { ProcessingLineChart } from "@/components/charts/processing-line-chart";
 import {
   getDashboardStats,
   getPriorityInvoices,
 } from "@/lib/queries/invoices";
-import {
-  getSpendByPeriod,
-  getSpendByVendor,
-  getProcessingMetrics,
-} from "@/lib/queries/analytics";
+import { getProcessingMetrics } from "@/lib/queries/analytics";
 import { DEFAULT_RANGE, resolveRange } from "@/lib/date-range";
 import type { DateRangePreset } from "@/types/analytics";
 
@@ -23,13 +12,10 @@ import type { DateRangePreset } from "@/types/analytics";
 import { HomeGreeting } from "@/components/dashboard/home-greeting";
 import { AskAnythingInput } from "@/components/dashboard/ask-anything-input";
 import { NotificationTicker } from "@/components/dashboard/notification-ticker";
-import { GreetingCard } from "@/components/dashboard/greeting-card";
 import { StatsGridEnhanced } from "@/components/dashboard/stats-grid-enhanced";
 import { DuplicateAlertInline } from "@/components/dashboard/duplicate-alert-inline";
 import { RecentInvoicesTable } from "@/components/dashboard/recent-invoices-table";
 import { ActivityFeed } from "@/components/dashboard/activity-feed";
-import { SpendBreakdownCard } from "@/components/dashboard/spend-breakdown-card";
-import { VendorTrendsTable } from "@/components/dashboard/vendor-trends-table";
 import { RightRail } from "@/components/dashboard/right-rail";
 import { RightRailCalendar } from "@/components/dashboard/right-rail-calendar";
 import { RightRailTasks } from "@/components/dashboard/right-rail-tasks";
@@ -61,17 +47,13 @@ export default async function DashboardPage({
   const range = parseRange(params.range);
   const { interval, startDate, endDate } = resolveRange(range);
 
-  const [stats, recentInvoices, spendByPeriod, spendByVendor, processingMetrics, user] =
-    await Promise.all([
-      getDashboardStats(),
-      getPriorityInvoices(10),
-      getSpendByPeriod(interval, startDate, endDate),
-      getSpendByVendor(startDate, endDate, 10),
-      getProcessingMetrics(interval, startDate, endDate),
-      currentUser(),
-    ]);
+  const [stats, recentInvoices, processingMetrics, user] = await Promise.all([
+    getDashboardStats(),
+    getPriorityInvoices(10),
+    getProcessingMetrics(interval, startDate, endDate),
+    currentUser(),
+  ]);
 
-  const userName = user?.firstName ?? user?.fullName ?? "there";
 
   // Derive filtered lists for right rail
   const pendingInvoices = recentInvoices.filter(
@@ -94,15 +76,6 @@ export default async function DashboardPage({
           </div>
         </SectionReveal>
 
-        {/* Greeting Card */}
-        <SectionReveal delay={0.02}>
-          <GreetingCard
-            userName={userName}
-            pendingCount={stats.pending}
-            processingCount={stats.queued}
-          />
-        </SectionReveal>
-
         {/* Stats Grid */}
         <SectionReveal delay={0.04}>
           <StatsGridEnhanced
@@ -123,46 +96,9 @@ export default async function DashboardPage({
           <RecentInvoicesTable invoices={recentInvoices} />
         </SectionReveal>
 
-        {/* Activity Feed + Spend Chart */}
+        {/* Activity Feed */}
         <SectionReveal delay={0.08}>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <ActivityFeed invoices={recentInvoices} />
-            <SpendBreakdownCard
-              data={spendByPeriod}
-              interval={interval}
-              currentRange={range}
-            />
-          </div>
-        </SectionReveal>
-
-        {/* Vendor Trends + Processing Chart */}
-        <SectionReveal delay={0.1}>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <VendorTrendsTable data={spendByVendor} />
-            <GlassCard>
-              <GlassCardHeader>
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-8 items-center justify-center rounded-[10px] bg-[var(--primary)]/8">
-                    <Activity className="size-4 text-[var(--primary)]" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                      Processing
-                    </h2>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
-                      Volume and performance
-                    </p>
-                  </div>
-                </div>
-              </GlassCardHeader>
-              <GlassCardContent>
-                <ProcessingLineChart
-                  data={processingMetrics}
-                  interval={interval}
-                />
-              </GlassCardContent>
-            </GlassCard>
-          </div>
+          <ActivityFeed invoices={recentInvoices} />
         </SectionReveal>
       </div>
 
