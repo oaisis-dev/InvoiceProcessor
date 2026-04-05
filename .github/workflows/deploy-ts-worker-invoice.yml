@@ -1,0 +1,123 @@
+name: Deploy TS Invoice Worker
+
+on:
+  push:
+    branches: [feature/bun-hono-migration]
+    paths:
+      - "apps/worker-invoice/**"
+      - "packages/invoice/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "bun.lock"
+      - "turbo.json"
+      - ".github/workflows/deploy-ts-worker-invoice.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
+
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check worker-invoice
+        run: bunx tsc --noEmit -p apps/worker-invoice/tsconfig.json
+
+      - name: Type check packages/invoice
+        run: bunx tsc --noEmit -p packages/invoice/tsconfig.json
+
+      - name: Type check packages/shared
+        run: bunx tsc --noEmit -p packages/shared/tsconfig.json
+
+  deploy:
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
+            echo "SERVICE_NAME=invoice-worker-ts" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${SHA}" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-worker-ts-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}" >> $GITHUB_ENV
+          fi
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      # Build and push — staging only
+      - name: Build TS worker image
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/worker-invoice/Dockerfile \
+            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-latest \
+            .
+
+      - name: Push TS worker image
+        if: env.ENVIRONMENT != 'production'
+        run: docker push ${{ env.REGISTRY }}/invoice-worker-ts --all-tags
+
+      # Deploy — both environments (production promotes the staging image)
+      - name: Deploy TS worker
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.IMAGE_REF }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=invoice-worker${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"

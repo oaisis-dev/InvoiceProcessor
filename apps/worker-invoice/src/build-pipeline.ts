@@ -1,74 +1,43 @@
 /**
- * Pipeline builder — wires repos, adapters, and pipeline steps.
+ * Pipeline builder — wires repos, adapters, and the real pipeline steps.
  *
- * Uses the real @invoiceprocessor/invoice pipeline steps with the
- * OCR service client pointing at the external OCR microservice.
+ * Uses the ported pipeline from @invoiceprocessor/invoice end-to-end:
+ * RotatePdf → SmartExtract → VerifyDocument → DuplicateCheck → Validate →
+ * Classify → Normalize. Replaces the previous stub-step scaffolding.
  */
 
-import { OcrServiceClient } from "@invoiceprocessor/invoice";
+import {
+	ClassifyStep,
+	DuplicateCheckStep,
+	InvoicePipeline,
+	NormalizeStep,
+	OcrServiceClient,
+	RotatePdfStep,
+	SmartExtractStep,
+	ValidateStep,
+	VerifyDocumentStep,
+} from "@invoiceprocessor/invoice";
 import {
 	InvoiceRepository,
 	LineItemRepository,
+	NormalizationEngine,
+	OrgCanonicalFieldRepository,
+	OrgCategoryRepository,
+	OrgCategoryRuleRepository,
+	OrgNormalizationSettingsRepository,
+	OrgTermMappingRepository,
 	ProcessingJobRepository,
 	SupabaseClientManager,
+	SystemCanonicalFieldRepository,
+	SystemCategoryRepository,
+	SystemCategoryRuleRepository,
+	SystemNormalizationSettingsRepository,
+	SystemTermMappingRepository,
 } from "@invoiceprocessor/shared";
 import { GcsFileStorage } from "./adapters/gcs-storage.js";
 import type { NotificationPublisher } from "./adapters/pubsub-publisher.js";
 import { PubSubNotificationPublisher } from "./adapters/pubsub-publisher.js";
 import type { WorkerConfig } from "./config.js";
-
-// ---------------------------------------------------------------------------
-// Pipeline types (local stubs until full orchestrator is wired)
-// ---------------------------------------------------------------------------
-
-export interface PipelineStep {
-	name: string;
-	execute(context: PipelineContext): Promise<PipelineContext>;
-}
-
-export interface PipelineContext {
-	invoiceId: string;
-	orgId: string;
-	attempt: number;
-	[key: string]: unknown;
-}
-
-export class InvoicePipeline {
-	constructor(
-		private readonly steps: PipelineStep[],
-		private readonly config: {
-			stepTimeout: number;
-			staleLockMinutes: number;
-		},
-	) {}
-
-	async process(
-		invoiceId: string,
-		orgId: string,
-		attempt: number,
-	): Promise<void> {
-		let context: PipelineContext = { invoiceId, orgId, attempt };
-
-		for (const step of this.steps) {
-			console.info(`Running step: ${step.name}`);
-			context = await step.execute(context);
-		}
-
-		console.info(
-			`Pipeline complete for invoice ${invoiceId} (${this.steps.length} steps)`,
-		);
-	}
-}
-
-function stubStep(name: string): PipelineStep {
-	return {
-		name,
-		async execute(context: PipelineContext) {
-			console.info(`[stub] ${name} — no-op`);
-			return context;
-		},
-	};
-}
 
 // ---------------------------------------------------------------------------
 // Deps & builder
@@ -86,7 +55,7 @@ export interface PipelineDeps {
 }
 
 export function buildPipeline(config: WorkerConfig): PipelineDeps {
-	// Supabase
+	// Supabase + repos
 	const supabase = new SupabaseClientManager(
 		config.supabaseUrl,
 		config.supabaseSecretKey,
@@ -94,6 +63,16 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 	const invoiceRepo = new InvoiceRepository(supabase);
 	const lineItemRepo = new LineItemRepository(supabase);
 	const processingJobRepo = new ProcessingJobRepository(supabase);
+	const fieldRepo = new OrgCanonicalFieldRepository(supabase);
+	const mappingRepo = new OrgTermMappingRepository(supabase);
+	const categoryRepo = new OrgCategoryRepository(supabase);
+	const ruleRepo = new OrgCategoryRuleRepository(supabase);
+	const settingsRepo = new OrgNormalizationSettingsRepository(supabase);
+	const sysFieldRepo = new SystemCanonicalFieldRepository(supabase);
+	const sysMappingRepo = new SystemTermMappingRepository(supabase);
+	const sysCategoryRepo = new SystemCategoryRepository(supabase);
+	const sysRuleRepo = new SystemCategoryRuleRepository(supabase);
+	const sysSettingsRepo = new SystemNormalizationSettingsRepository(supabase);
 
 	// Adapters
 	const storage = new GcsFileStorage({
@@ -112,20 +91,41 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 		config.gcpProjectId,
 	);
 
-	// Pipeline steps — RotatePdf is a no-op, SmartExtract calls the real OCR service.
-	// Remaining steps are stubs until their logic is wired.
-	const steps: PipelineStep[] = [
-		stubStep("RotatePdf"),
-		stubStep("SmartExtract"),
-		stubStep("VerifyDocument"),
-		stubStep("DuplicateCheck"),
-		stubStep("Validate"),
-		stubStep("Classify"),
-		stubStep("Normalize"),
+	// Normalization engine (shared by NormalizeStep)
+	const normalizationEngine = new NormalizationEngine();
+
+	// Real pipeline steps
+	const steps = [
+		new RotatePdfStep(invoiceRepo),
+		new SmartExtractStep(ocrClient, invoiceRepo, lineItemRepo),
+		new VerifyDocumentStep(invoiceRepo),
+		new DuplicateCheckStep(invoiceRepo),
+		new ValidateStep(invoiceRepo, lineItemRepo),
+		new ClassifyStep(ocrClient, lineItemRepo),
+		new NormalizeStep(
+			{
+				invoiceRepo,
+				lineItemRepo,
+				fieldRepo,
+				mappingRepo,
+				categoryRepo,
+				ruleRepo,
+				settingsRepo,
+				sysFieldRepo,
+				sysMappingRepo,
+				sysCategoryRepo,
+				sysRuleRepo,
+				sysSettingsRepo,
+			},
+			normalizationEngine,
+		),
 	];
 
-	const pipeline = new InvoicePipeline(steps, {
-		stepTimeout: config.timeoutStep,
+	const pipeline = new InvoicePipeline({
+		steps,
+		invoiceRepo,
+		jobRepo: processingJobRepo,
+		stepTimeout: config.timeoutStep * 1000,
 		staleLockMinutes: config.staleLockMinutes,
 	});
 
