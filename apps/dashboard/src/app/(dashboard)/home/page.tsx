@@ -3,71 +3,75 @@ import { SectionReveal } from "@/components/ui/section-reveal";
 import {
   getDashboardStats,
   getPriorityInvoices,
+  getRecentInvoices,
 } from "@/lib/queries/invoices";
-import { getProcessingMetrics } from "@/lib/queries/analytics";
-import { DEFAULT_RANGE, resolveRange } from "@/lib/date-range";
-import type { DateRangePreset } from "@/types/analytics";
 
 // Dashboard components
 import { HomeGreeting } from "@/components/dashboard/home-greeting";
 import { AskAnythingInput } from "@/components/dashboard/ask-anything-input";
 import { NotificationTicker } from "@/components/dashboard/notification-ticker";
-import { StatsGridEnhanced } from "@/components/dashboard/stats-grid-enhanced";
-import { DuplicateAlertInline } from "@/components/dashboard/duplicate-alert-inline";
-import { RecentInvoicesTable } from "@/components/dashboard/recent-invoices-table";
-import { ActivityFeed } from "@/components/dashboard/activity-feed";
+import { NeedsYourAttention } from "@/components/dashboard/needs-your-attention";
+import { IngestionCards } from "@/components/dashboard/ingestion-cards";
+import { ExcelTemplateCard } from "@/components/dashboard/excel-template-card";
+import { RecentlyProcessedGrid } from "@/components/dashboard/recently-processed-grid";
+import { ExportCtaSection } from "@/components/dashboard/export-cta-section";
+import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 import { RightRail } from "@/components/dashboard/right-rail";
 import { RightRailCalendar } from "@/components/dashboard/right-rail-calendar";
 import { RightRailTasks } from "@/components/dashboard/right-rail-tasks";
 import { RightRailProcessed } from "@/components/dashboard/right-rail-processed";
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const VALID_RANGES = new Set<string>(["7d", "30d", "90d", "12m"]);
-
-function parseRange(raw: string | string[] | undefined): DateRangePreset {
-  if (typeof raw === "string" && VALID_RANGES.has(raw)) {
-    return raw as DateRangePreset;
-  }
-  return DEFAULT_RANGE;
-}
-
-// ---------------------------------------------------------------------------
 // Page component (Server Component)
 // ---------------------------------------------------------------------------
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  const params = await searchParams;
-  const range = parseRange(params.range);
-  const { interval, startDate, endDate } = resolveRange(range);
-
-  const [stats, recentInvoices, processingMetrics, user] = await Promise.all([
+export default async function DashboardPage() {
+  const [stats, priorityInvoices, recentInvoices, user] = await Promise.all([
     getDashboardStats(),
     getPriorityInvoices(10),
-    getProcessingMetrics(interval, startDate, endDate),
+    getRecentInvoices(20),
     currentUser(),
   ]);
 
-
-  // Derive filtered lists for right rail
-  const pendingInvoices = recentInvoices.filter(
-    (i) => i.status === "ready_for_review"
+  // Derive filtered lists
+  const pendingInvoices = priorityInvoices.filter(
+    (i) => i.status === "ready_for_review",
   );
   const processedInvoices = recentInvoices.filter(
-    (i) => i.status === "approved" || i.status === "exported"
+    (i) => i.status === "approved" || i.status === "exported",
   );
+
+  // Manual uploads: invoices uploaded today that came via web upload
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const manualUploadsToday = recentInvoices.filter(
+    (i) =>
+      i.source === "web_upload" &&
+      new Date(i.uploaded_at).getTime() >= startOfDay.getTime(),
+  );
+  const manualUploads = recentInvoices.filter((i) => i.source === "web_upload");
+
+  // TODO: wire real queries for these — stubbed with reasonable empty values
+  // so the UI renders consistently even when data isn't available yet.
+  const emailAccounts: {
+    provider: "gmail" | "microsoft" | "imap";
+    count: number;
+  }[] = [];
+  const emailInvoicesThisWeek = stats.email_invoices;
+  const lastEmailSyncAt: string | null = null;
+  const unmappedFieldsCount = 0;
+  const templateFilename: string | null = null;
+  const fieldsMapped = 0;
+  const fieldsUnmapped = 0;
+  const coveragePercent = 0;
+  const lastExport: { date: string; count: number; filename: string } | null =
+    null;
 
   return (
     <div className="flex gap-6">
       {/* ── Center Column ─────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col gap-5">
-        {/* Greeting hero — Hedvig serif greeting + ask-anything + notification ticker */}
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        {/* Greeting hero — greeting + ask-anything + notification ticker */}
         <SectionReveal>
           <div className="flex flex-col gap-4">
             <HomeGreeting firstName={user?.firstName ?? null} />
@@ -76,29 +80,56 @@ export default async function DashboardPage({
           </div>
         </SectionReveal>
 
-        {/* Stats Grid */}
-        <SectionReveal delay={0.04}>
-          <StatsGridEnhanced
-            stats={stats}
-            processingMetrics={processingMetrics}
+        {/* 1. Needs your attention — hero action surface */}
+        <SectionReveal delay={0.02}>
+          <NeedsYourAttention
+            invoices={priorityInvoices}
+            unmappedCount={unmappedFieldsCount}
           />
         </SectionReveal>
 
-        {/* Duplicate Alert (inline) */}
-        {stats.suspected_duplicates > 0 && (
-          <SectionReveal delay={0.05}>
-            <DuplicateAlertInline count={stats.suspected_duplicates} />
-          </SectionReveal>
-        )}
-
-        {/* Recent Invoices Table */}
-        <SectionReveal delay={0.06}>
-          <RecentInvoicesTable invoices={recentInvoices} />
+        {/* 2. Dual ingestion cards — Email intake + Manual uploads */}
+        <SectionReveal delay={0.04}>
+          <IngestionCards
+            emailAccounts={emailAccounts}
+            emailInvoicesThisWeek={emailInvoicesThisWeek}
+            lastSyncAt={lastEmailSyncAt}
+            uploadedToday={manualUploadsToday.length}
+            recentUploads={manualUploads}
+          />
         </SectionReveal>
 
-        {/* Activity Feed */}
+        {/* 3. Excel template — customer schema */}
+        <SectionReveal delay={0.06}>
+          <ExcelTemplateCard
+            filename={templateFilename}
+            fieldsMapped={fieldsMapped}
+            fieldsUnmapped={fieldsUnmapped}
+            coveragePercent={coveragePercent}
+          />
+        </SectionReveal>
+
+        {/* 4. Recently processed — compact invoice grid */}
         <SectionReveal delay={0.08}>
-          <ActivityFeed invoices={recentInvoices} />
+          <RecentlyProcessedGrid invoices={processedInvoices} />
+        </SectionReveal>
+
+        {/* 5. Export CTA — approved invoices ready */}
+        <SectionReveal delay={0.1}>
+          <ExportCtaSection
+            approvedReady={stats.approved}
+            lastExport={lastExport}
+          />
+        </SectionReveal>
+
+        {/* 6. This week at a glance — demoted footer stats */}
+        <SectionReveal delay={0.12}>
+          <WeekAtAGlance
+            processed={stats.processed_today}
+            approved={stats.approved}
+            failed={stats.failed}
+            pending={stats.pending}
+          />
         </SectionReveal>
       </div>
 
