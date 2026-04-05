@@ -1,6 +1,11 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
+import {
+  MdArrowUpward,
+  MdBolt,
+  MdOutlineAdd,
+  MdOutlineAddLink,
+} from "react-icons/md";
 import { cn } from "@/lib/utils";
 
 interface AskAnythingInputProps {
@@ -8,40 +13,76 @@ interface AskAnythingInputProps {
 }
 
 /**
- * Disabled "Ask anything about your invoices..." input placeholder.
- *
- * Ships visually only for now — a "Coming soon" pill in the top-right
- * signals it's not wired up yet.
+ * Disabled "How can I help you today?" input placeholder styled after
+ * the Midday chat input. Visual only — not yet wired up.
  */
 export function AskAnythingInput({ className }: AskAnythingInputProps) {
   return (
-    <div
-      className={cn(
-        "glass relative rounded-2xl p-4",
-        className
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="absolute right-3 top-3 inline-flex items-center rounded-full border border-border-input bg-white/50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-text-secondary"
-      >
-        Coming soon
-      </span>
-      <div className="flex items-end gap-3">
-        <textarea
-          disabled
-          aria-label="Ask anything about your invoices"
-          placeholder="Ask anything about your invoices..."
-          rows={2}
-          className="flex-1 resize-none bg-transparent pr-24 text-[15px] leading-relaxed text-text-primary placeholder:text-text-secondary focus:outline-none disabled:cursor-not-allowed disabled:opacity-70"
-        />
+    <div className={cn("glass relative rounded-2xl", className)}>
+      <div className="relative px-4 pt-4 pb-2.5 min-h-[52px]">
+        <div className="text-sm leading-[22px] text-text-secondary/60 select-none">
+          How can I help you today?
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between px-3 pb-2.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled
+            aria-label="Add attachment"
+            className="flex h-6 items-center cursor-not-allowed"
+          >
+            <MdOutlineAdd
+              size={16}
+              className="text-text-secondary/60"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            disabled
+            aria-label="Suggestions"
+            className="flex h-6 items-center cursor-not-allowed"
+          >
+            <MdBolt
+              size={16}
+              className="text-text-secondary/60"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            disabled
+            aria-label="Mention app"
+            className="flex h-6 items-center text-sm font-medium text-text-secondary/60 cursor-not-allowed"
+          >
+            @
+          </button>
+
+          <button
+            type="button"
+            disabled
+            aria-label="Connect"
+            className="flex h-6 items-center cursor-not-allowed"
+          >
+            <MdOutlineAddLink
+              size={16}
+              className="-rotate-45 text-text-secondary/60"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+
         <button
           type="button"
           disabled
           aria-label="Submit question"
-          className="flex size-9 flex-shrink-0 items-center justify-center rounded-full bg-primary text-white opacity-50 disabled:cursor-not-allowed"
+          className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground opacity-60 cursor-not-allowed"
         >
-          <ArrowUp className="size-4" aria-hidden="true" />
+          <MdArrowUpward className="size-3.5" aria-hidden="true" />
         </button>
       </div>
     </div>

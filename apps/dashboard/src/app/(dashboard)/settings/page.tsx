@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import { AutoApproveThresholdCard } from "@/components/settings/auto-approve-threshold-card";
+import { ExportFormatCard } from "@/components/settings/export-format-card";
+import { ExportRoutingCard } from "@/components/settings/export-routing-card";
+import { OrgNameCard } from "@/components/settings/org-name-card";
 import {
   getCurrentUserRole,
   getOrgSettingsBundle,
 } from "@/lib/queries/settings";
-import { SettingsForm } from "./settings-form";
-import { SectionReveal } from "@/components/ui/section-reveal";
+import { parseOrgSettings } from "@/lib/settings/export-routing";
 
 export default async function GeneralSettingsPage() {
   const role = await getCurrentUserRole();
@@ -13,12 +16,27 @@ export default async function GeneralSettingsPage() {
   }
 
   const { organization, locations } = await getOrgSettingsBundle();
+  const rawSettings = (organization?.settings ?? {}) as Record<string, unknown>;
+  const parsed = parseOrgSettings(rawSettings);
 
   return (
-    <div className="space-y-8">
-      <SectionReveal>
-        <SettingsForm org={organization} locations={locations} />
-      </SectionReveal>
+    <div className="space-y-6">
+      <OrgNameCard initialName={organization?.name ?? ""} />
+      <ExportFormatCard
+        initialFormat={parsed.default_export_format}
+        existingSettings={rawSettings}
+      />
+      <AutoApproveThresholdCard
+        initialThreshold={parsed.auto_approve_threshold}
+        existingSettings={rawSettings}
+      />
+      <ExportRoutingCard
+        initialMode={parsed.export_routing.mode}
+        initialOrgDestination={parsed.export_routing.org_default_destination}
+        initialLocationOverrides={parsed.export_routing.location_overrides}
+        locations={locations}
+        existingSettings={rawSettings}
+      />
     </div>
   );
 }

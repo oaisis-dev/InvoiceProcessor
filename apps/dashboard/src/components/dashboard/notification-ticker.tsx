@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   AlertCircle,
@@ -8,7 +9,6 @@ import {
   Info,
   type LucideIcon,
 } from "lucide-react";
-import { NotificationSheet } from "@/components/notification-sheet";
 import { useNotifications } from "@/hooks/use-notifications";
 import type {
   NotificationSeverity,
@@ -95,7 +95,7 @@ export function NotificationTicker({
   limit = 5,
 }: NotificationTickerProps) {
   const { notifications } = useNotifications({ limit: 20 });
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const router = useRouter();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [shouldAnimate, setShouldAnimate] = useState(false);
@@ -124,7 +124,7 @@ export function NotificationTicker({
     return null;
   }
 
-  const handleClick = () => setSheetOpen(true);
+  const handleClick = () => router.push("/notifications");
 
   return (
     <>
@@ -171,7 +171,6 @@ export function NotificationTicker({
           </div>
         )}
       </div>
-      <NotificationSheet open={sheetOpen} onOpenChange={setSheetOpen} />
     </>
   );
 }

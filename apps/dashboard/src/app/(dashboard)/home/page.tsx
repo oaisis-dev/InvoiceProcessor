@@ -23,7 +23,6 @@ import type { DateRangePreset } from "@/types/analytics";
 import { HomeGreeting } from "@/components/dashboard/home-greeting";
 import { AskAnythingInput } from "@/components/dashboard/ask-anything-input";
 import { NotificationTicker } from "@/components/dashboard/notification-ticker";
-import { DashboardSearchBar } from "@/components/dashboard/dashboard-search-bar";
 import { GreetingCard } from "@/components/dashboard/greeting-card";
 import { StatsGridEnhanced } from "@/components/dashboard/stats-grid-enhanced";
 import { DuplicateAlertInline } from "@/components/dashboard/duplicate-alert-inline";
@@ -93,11 +92,6 @@ export default async function DashboardPage({
             <AskAnythingInput />
             <NotificationTicker />
           </div>
-        </SectionReveal>
-
-        {/* Search Bar */}
-        <SectionReveal delay={0.01}>
-          <DashboardSearchBar />
         </SectionReveal>
 
         {/* Greeting Card */}

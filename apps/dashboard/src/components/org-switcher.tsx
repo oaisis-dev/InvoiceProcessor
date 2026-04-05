@@ -79,16 +79,11 @@ export function OrgSwitcher({ isExpanded = true }: { isExpanded?: boolean }) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="px-[15px] py-2">
-        <div className="h-10 w-10 animate-pulse rounded-md bg-[var(--sidebar-bg-hover)]/50" />
-      </div>
-    );
-  }
-
-  // Hide the switcher if the user only has one org — nothing to switch to.
-  if (memberships.length <= 1) {
+  // Render nothing while loading OR when the user only has one org —
+  // avoids a skeleton flash on initial page load for single-org users
+  // (the common case), and for multi-org users the switcher simply
+  // fades in once memberships resolve.
+  if (loading || memberships.length <= 1) {
     return null;
   }
 

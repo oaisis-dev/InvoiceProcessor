@@ -10,7 +10,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { GlassCard } from "@/components/ui/glass-card";
+import {
+  SettingsCard,
+  SettingsCardContent,
+  SettingsCardDescription,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "@/components/settings/settings-card";
 import {
   getNotificationPreferences,
   updateNotificationPreference,
@@ -205,9 +211,9 @@ export function NotificationPreferencesForm() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <GlassCard className="h-16 animate-pulse" />
-        <GlassCard className="h-64 animate-pulse" />
+      <div className="space-y-6">
+        <SettingsCard className="h-16 animate-pulse" />
+        <SettingsCard className="h-64 animate-pulse" />
       </div>
     );
   }
@@ -215,29 +221,29 @@ export function NotificationPreferencesForm() {
   if (!preferences) return null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Pause all toggle */}
-      <GlassCard className="p-5">
-        <div className="flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
-              Pause all notifications
-            </p>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Temporarily mute all in-app and email notifications
-            </p>
+      <SettingsCard>
+        <SettingsCardHeader>
+          <div className="flex items-center justify-between">
+            <div className="min-w-0">
+              <SettingsCardTitle>Pause all notifications</SettingsCardTitle>
+              <SettingsCardDescription className="mt-1">
+                Temporarily mute all in-app and email notifications.
+              </SettingsCardDescription>
+            </div>
+            <Switch
+              id="pause-all"
+              checked={isPausedAll}
+              disabled={isPausing}
+              onCheckedChange={(checked) => handlePauseAll(checked)}
+            />
           </div>
-          <Switch
-            id="pause-all"
-            checked={isPausedAll}
-            disabled={isPausing}
-            onCheckedChange={(checked) => handlePauseAll(checked)}
-          />
-        </div>
-      </GlassCard>
+        </SettingsCardHeader>
+      </SettingsCard>
 
       {/* Preferences table */}
-      <GlassCard className="p-0 overflow-hidden">
+      <SettingsCard className="overflow-hidden">
         {/* Desktop header */}
         <div className="hidden md:grid grid-cols-[1fr_80px_80px_140px] items-center gap-x-2 border-b border-[var(--border-glass)] px-5 py-3">
           <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
@@ -390,7 +396,7 @@ export function NotificationPreferencesForm() {
             </div>
           );
         })}
-      </GlassCard>
+      </SettingsCard>
     </div>
   );
 }
