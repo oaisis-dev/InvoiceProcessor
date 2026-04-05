@@ -14,12 +14,12 @@
   --primary-05: rgba(37, 99, 235, 0.05);
 
   /* ── Page & Surface Colors ────────────────────── */
-  --bg-page: #f5f0ea;
+  --bg-page: #ffffff;
   --bg-card: #ffffff;
   --bg-card-border: #ece6dd;
-  --bg-input: #faf8f5;
-  --bg-sidebar: #fefdfb;
-  --bg-header: #fffffe;
+  --bg-input: #ffffff;
+  --bg-sidebar: #ffffff;
+  --bg-header: #ffffff;
 
   /* ── Glass Effect Tokens (kept for compat) ───── */
   --glass-blur: 24px;
@@ -111,15 +111,15 @@
   --tracking-wide: 0.4px;
 
   /* ── Dashboard-specific tokens ─────────────────── */
-  --dashboard-bg-start: #f5f0ea;
-  --dashboard-bg-end: #ede7df;
+  --dashboard-bg-start: #ffffff;
+  --dashboard-bg-end: #ffffff;
   --dashboard-panel: #ffffff;
-  --dashboard-panel-muted: #faf8f5;
+  --dashboard-panel-muted: #ffffff;
   --dashboard-nav-active: #eff6ff;
   --dashboard-hairline: #f0ebe4;
 
   /* ── Sidebar (light) ──────────────────────────── */
-  --sidebar-bg: #fefdfb;
+  --sidebar-bg: #ffffff;
   --sidebar-bg-hover: rgba(0, 0, 0, 0.04);
   --sidebar-bg-active: rgba(37, 99, 235, 0.08);
   --sidebar-text: #57534e;
@@ -166,12 +166,12 @@
   --primary-10: rgba(59, 130, 246, 0.15);
   --primary-05: rgba(59, 130, 246, 0.07);
 
-  --bg-page: #0f0f0f;
+  --bg-page: #000000;
   --bg-card: #1a1a1a;
   --bg-card-border: #2a2a2a;
-  --bg-input: #1e1e1e;
-  --bg-sidebar: #1a1a1a;
-  --bg-header: #141414;
+  --bg-input: #1a1a1a;
+  --bg-sidebar: #000000;
+  --bg-header: #000000;
 
   --glass-border: #2a2a2a;
   --glass-border-strong: #333333;
@@ -197,15 +197,15 @@
   --shadow-glass-hover: 0 4px 12px rgba(0, 0, 0, 0.4),
     0 2px 4px rgba(0, 0, 0, 0.2);
 
-  --dashboard-bg-start: #0f0f0f;
-  --dashboard-bg-end: #141414;
+  --dashboard-bg-start: #000000;
+  --dashboard-bg-end: #000000;
   --dashboard-panel: #1a1a1a;
-  --dashboard-panel-muted: #1e1e1e;
+  --dashboard-panel-muted: #1a1a1a;
   --dashboard-nav-active: rgba(59, 130, 246, 0.12);
   --dashboard-hairline: #2a2a2a;
 
   /* Sidebar goes dark in dark mode */
-  --sidebar-bg: #111111;
+  --sidebar-bg: #000000;
   --sidebar-bg-hover: rgba(255, 255, 255, 0.06);
   --sidebar-bg-active: rgba(255, 255, 255, 0.1);
   --sidebar-text: rgba(255, 255, 255, 0.65);

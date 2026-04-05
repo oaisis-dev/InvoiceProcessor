@@ -181,7 +181,7 @@ export function AppSidebar() {
           aria-label={isPinned ? "Collapse sidebar" : "Pin sidebar open"}
           aria-pressed={isPinned}
           className={cn(
-            "absolute right-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-all duration-200 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30",
+            "absolute right-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-all duration-200 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30",
             isExpanded ? "opacity-100" : "pointer-events-none opacity-0"
           )}
           style={{ transitionTimingFunction: EASE }}
