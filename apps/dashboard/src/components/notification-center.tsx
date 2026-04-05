@@ -113,6 +113,7 @@ function NotificationRow({
 
 export function NotificationCenter() {
   const [isOpen, setOpen] = useState(false);
+  const router = useRouter();
   const { notifications, isLoading, refetch } = useNotifications({ limit: 50 });
   const { count, refresh: refreshCount } = useUnreadCountContext();
 
@@ -157,6 +158,10 @@ export function NotificationCenter() {
   const handleOpenChange = useCallback(
     (open: boolean) => {
       setOpen(open);
+      if (open) {
+        // Prefetch the settings page so clicking the gear feels instant
+        router.prefetch("/settings/notifications");
+      }
       if (open && hasUnread) {
         const unreadIds = inbox.filter((n) => n.is_unread).map((n) => n.id);
         if (unreadIds.length > 0) {
@@ -169,7 +174,7 @@ export function NotificationCenter() {
         }
       }
     },
-    [hasUnread, inbox, refetch, refreshCount],
+    [hasUnread, inbox, refetch, refreshCount, router],
   );
 
   // suppress lint: markAllNotificationsRead imported for potential future use
@@ -200,17 +205,24 @@ export function NotificationCenter() {
         sideOffset={10}
       >
         <Tabs defaultValue="inbox">
-          <TabsList className="w-full justify-between bg-transparent border-b rounded-none py-6">
+          <TabsList className="w-full justify-between bg-transparent border-b rounded-none py-3 px-2 h-auto">
             <div className="flex">
-              <TabsTrigger value="inbox" className="font-normal">
+              <TabsTrigger
+                value="inbox"
+                className="font-normal focus-visible:outline-none focus-visible:ring-0"
+              >
                 Inbox
               </TabsTrigger>
-              <TabsTrigger value="archive" className="font-normal">
+              <TabsTrigger
+                value="archive"
+                className="font-normal focus-visible:outline-none focus-visible:ring-0"
+              >
                 Archive
               </TabsTrigger>
             </div>
             <Link
               href="/settings/notifications"
+              prefetch
               onClick={() => setOpen(false)}
             >
               <Button
@@ -229,7 +241,7 @@ export function NotificationCenter() {
             )}
 
             {!isLoading && inbox.length > 0 && (
-              <ScrollArea className="pb-12 h-[485px]">
+              <ScrollArea className="pb-12 h-[475px]">
                 <div className="divide-y">
                   {inbox.map((n) => (
                     <NotificationRow
@@ -262,7 +274,7 @@ export function NotificationCenter() {
             )}
 
             {!isLoading && archive.length > 0 && (
-              <ScrollArea className="h-[490px]">
+              <ScrollArea className="h-[475px]">
                 <div className="divide-y">
                   {archive.map((n) => (
                     <NotificationRow

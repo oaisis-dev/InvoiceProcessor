@@ -90,7 +90,7 @@ function useNavSections(): NavSection[] {
     {
       label: "Workspace",
       items: [
-        { title: "Team", href: "/settings/members", icon: Users },
+        { title: "Company", href: "/settings/members", icon: Users },
         {
           title: "Settings",
           href: "/settings",
@@ -237,7 +237,7 @@ export function AppSidebar() {
       aria-label="Main navigation"
     >
       {/* Logo header + pin toggle */}
-      <div className="relative flex h-14 shrink-0 items-center border-b border-[var(--sidebar-border)]">
+      <div className="relative flex h-[70px] shrink-0 items-center border-b border-[var(--sidebar-border)]">
         <Link
           href="/home"
           className="absolute left-[22px] flex items-center"
@@ -274,7 +274,7 @@ export function AppSidebar() {
             className={cn(
               sectionIdx > 0 &&
                 isExpanded &&
-                "border-t border-[var(--sidebar-border)] pt-2",
+                "border-t border-[var(--sidebar-border)] pt-3",
             )}
           >
             {section.label && (
@@ -289,7 +289,12 @@ export function AppSidebar() {
                 {section.label}
               </div>
             )}
-            <ul className={cn("flex flex-col gap-2", isExpanded && "mt-1")}>
+            <ul
+              className={cn(
+                "flex flex-col",
+                isExpanded ? "gap-0.5 mt-0.5" : "gap-2",
+              )}
+            >
               {section.items.map((item) => {
                 const active = item.href === activeHref;
                 const Icon = item.icon;
@@ -369,15 +374,15 @@ function NavLink({
   };
 
   const content = (
-    <div className="relative h-[40px]">
+    <div className={cn("relative", isExpanded ? "h-[32px]" : "h-[40px]")}>
       {/* Active background */}
       <div
         className={cn(
-          "absolute left-[15px] top-0 h-[40px] border border-transparent",
-          "transition-[width,background-color,border-color] duration-200",
+          "absolute left-[15px] top-0 border border-transparent",
+          "transition-[width,height,background-color,border-color] duration-200",
           active &&
             "bg-[#f7f7f7] dark:bg-[#1c1c1c] border-[#e6e6e6] dark:border-[#2a2a2a]",
-          isExpanded ? "w-[calc(100%-30px)]" : "w-[40px]",
+          isExpanded ? "h-[32px] w-[calc(100%-30px)]" : "h-[40px] w-[40px]",
         )}
         style={{ transitionTimingFunction: EASE }}
       />
@@ -385,7 +390,8 @@ function NavLink({
       {/* Icon */}
       <div
         className={cn(
-          "pointer-events-none absolute left-[15px] top-0 flex h-[40px] w-[40px] items-center justify-center",
+          "pointer-events-none absolute left-[15px] top-0 flex items-center justify-center",
+          isExpanded ? "h-[32px] w-[32px]" : "h-[40px] w-[40px]",
           active
             ? "text-[var(--sidebar-text-active)]"
             : "text-[var(--sidebar-text)] group-hover:text-[var(--sidebar-text-active)]",
@@ -398,7 +404,7 @@ function NavLink({
       {/* Label + chevron */}
       <div
         className={cn(
-          "absolute left-[55px] right-[4px] top-0 flex h-[40px] items-center gap-2",
+          "absolute left-[47px] right-[4px] top-0 flex h-[32px] items-center gap-2",
           "transition-opacity duration-200",
           isExpanded ? "opacity-100 delay-75" : "opacity-0 pointer-events-none",
         )}
