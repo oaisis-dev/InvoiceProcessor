@@ -112,6 +112,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - UI system:
   - shadcn/ui configuration in `frontend/client/components.json` (style `new-york`, base color `neutral`, CSS variables enabled).
   - Icons: `lucide-react`.
+- **Direct `useEffect` is banned** in `apps/dashboard` and `apps/admin`. An ESLint `no-restricted-syntax` rule warns on every direct call. Use `useMountEffect` (`src/hooks/use-mount-effect.ts`) for genuine mount-only external sync; otherwise derive state inline, handle events in handlers, or reset via `key`. Full rationale + decision tree in `docs/frontend-no-useeffect.md` — **read that before adding any effect**.
 
 ## Key Architecture Notes (from docs)
 
