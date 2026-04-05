@@ -344,7 +344,6 @@ export function AppSidebar() {
 
 function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
   const [orgName, setOrgName] = useState<string | null>(null);
-  const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -368,11 +367,6 @@ function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
     };
   }, []);
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const ThemeIcon = isDark ? Sun : Moon;
-  const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
-  const toggleTheme = () => setTheme(isDark ? "light" : "dark");
-
   return (
     <div className={cn("relative", isExpanded ? "h-[32px]" : "h-[40px]")}>
       <div
@@ -394,17 +388,31 @@ function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
         <span className="pointer-events-none truncate text-[14px] font-semibold text-[var(--sidebar-text-active)]">
           {orgName ?? ""}
         </span>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={themeLabel}
-          title={themeLabel}
-          className="ml-auto mr-2 flex h-7 w-7 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-colors duration-150 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30"
-        >
-          <ThemeIcon className="h-4 w-4" />
-        </button>
+        {/* Fixed-size placeholder slot — always a 7x7 box so the DOM tree stays
+            identical server vs client. Real theme button mounts after hydration. */}
+        <div className="ml-auto mr-2 h-7 w-7">
+          {mounted ? <ThemeIconButton /> : null}
+        </div>
       </div>
     </div>
+  );
+}
+
+function ThemeIconButton() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const ThemeIcon = isDark ? Sun : Moon;
+  const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={themeLabel}
+      title={themeLabel}
+      className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-colors duration-150 hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-text-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30"
+    >
+      <ThemeIcon className="h-4 w-4" />
+    </button>
   );
 }
 

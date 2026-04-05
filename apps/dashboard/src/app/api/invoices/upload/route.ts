@@ -199,7 +199,16 @@ export async function POST(request: NextRequest) {
 
     // 1. Generate UUID upfront (matches email intake pattern)
     const invoiceId = crypto.randomUUID();
-    const storedPath = `invoices/${invoiceId}/${file.name}`;
+    // Supabase Storage disallows a number of characters in object keys (spaces,
+    // colons, *, ?, etc.). Sanitize the filename for the stored path; the
+    // original filename is preserved separately in `original_filename`.
+    const safeFileName = file.name
+      .normalize("NFKD")
+      .replace(/[^\w.-]+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      || "file.pdf";
+    const storedPath = `invoices/${invoiceId}/${safeFileName}`;
 
     // 2. Upload PDF to GCS
     try {
