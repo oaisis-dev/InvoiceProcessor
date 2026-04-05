@@ -155,6 +155,12 @@ export async function POST(request: NextRequest) {
         .limit(1);
 
     if (duplicateLookupError) {
+      console.error("[upload] duplicate lookup failed", {
+        file: file.name,
+        orgId: context.orgId,
+        locationId: targetLocationId,
+        error: duplicateLookupError,
+      });
       results.push({
         fileName: file.name,
         fileId: clientFileId,
@@ -199,6 +205,13 @@ export async function POST(request: NextRequest) {
     try {
       await uploadToGcs(storedPath, fileBuffer, file.type || "application/octet-stream");
     } catch (err) {
+      console.error("[upload] GCS upload failed", {
+        file: file.name,
+        storedPath,
+        mime: file.type,
+        size: file.size,
+        error: err,
+      });
       results.push({
         fileName: file.name,
         fileId: clientFileId,
@@ -226,6 +239,13 @@ export async function POST(request: NextRequest) {
       });
 
     if (insertError) {
+      console.error("[upload] invoice insert failed", {
+        file: file.name,
+        invoiceId,
+        orgId: context.orgId,
+        locationId: targetLocationId,
+        error: insertError,
+      });
       results.push({
         fileName: file.name,
         fileId: clientFileId,
@@ -246,6 +266,11 @@ export async function POST(request: NextRequest) {
       });
 
     if (jobError) {
+      console.error("[upload] processing_jobs insert failed", {
+        file: file.name,
+        invoiceId,
+        error: jobError,
+      });
       await context.supabase
         .from("invoices")
         .update({ status: "uploaded", error_message: `Failed to queue job: ${jobError.message}` })
@@ -269,6 +294,12 @@ export async function POST(request: NextRequest) {
         source: "web_upload",
       });
     } catch (err) {
+      console.error("[upload] Pub/Sub publish failed", {
+        file: file.name,
+        invoiceId,
+        orgId: context.orgId,
+        error: err,
+      });
       // Revert status so UI shows it wasn't queued
       await context.supabase
         .from("invoices")
