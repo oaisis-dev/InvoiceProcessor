@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { currentUser } from "@clerk/nextjs/server";
+import { HomeGreeting } from "@/components/dashboard/home-greeting";
+import { AskAnythingInput } from "@/components/dashboard/ask-anything-input";
+import { NotificationTicker } from "@/components/dashboard/notification-ticker";
 import {
   AlertTriangle,
   Bell,
@@ -319,8 +323,9 @@ export default async function DashboardPage({
   const range = parseRange(params.range);
   const { interval, startDate, endDate } = resolveRange(range);
 
-  const [stats, recentInvoices, spendByPeriod, spendByVendor, processingMetrics] =
+  const [user, stats, recentInvoices, spendByPeriod, spendByVendor, processingMetrics] =
     await Promise.all([
+      currentUser(),
       getDashboardStats(),
       getRecentInvoices(5),
       getSpendByPeriod(interval, startDate, endDate),
@@ -330,8 +335,17 @@ export default async function DashboardPage({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Stat cards */}
+      {/* Greeting hero */}
       <SectionReveal>
+        <div className="flex flex-col gap-4">
+          <HomeGreeting firstName={user?.firstName ?? null} />
+          <AskAnythingInput />
+          <NotificationTicker />
+        </div>
+      </SectionReveal>
+
+      {/* Stat cards */}
+      <SectionReveal delay={0.02}>
         <StatsGrid stats={stats} />
       </SectionReveal>
 
