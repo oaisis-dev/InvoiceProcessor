@@ -10,8 +10,13 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+# Load .env file for local development. In production (Cloud Run), env vars are
+# injected by the runtime and load_dotenv() is a no-op.
+load_dotenv()
 
 from src.dependencies import ServiceContainer
 from src.routes.admin import router as admin_router
