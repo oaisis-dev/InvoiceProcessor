@@ -34,8 +34,24 @@ export class OrgNormalizationSettingsService {
 
   async create(orgId: string, data: Record<string, unknown>): Promise<OrgNormalizationSetting> {
     data.org_id = orgId;
-    const result = await this.repo.create(data);
-    if (REBUILD_KEYS.has(data.setting_key as string)) {
+
+    // The table has a unique constraint on
+    // (org_id, COALESCE(vendor_name_pattern, ''), setting_key) so re-posting the
+    // same key would otherwise raise a 23505. Look up the existing row first
+    // and update it in place; otherwise insert. Avoids relying on PostgREST's
+    // onConflict target matching the expression index.
+    const settingKey = data.setting_key as string;
+    const vendorNamePattern = (data.vendor_name_pattern as string | null | undefined) ?? null;
+    const existing = await this.repo.findByScopeKey(orgId, vendorNamePattern, settingKey);
+
+    let result: OrgNormalizationSetting;
+    if (existing) {
+      result = await this.repo.update(orgId, existing.id, data);
+    } else {
+      result = await this.repo.create(data);
+    }
+
+    if (REBUILD_KEYS.has(settingKey)) {
       await this.bumpVersion(orgId);
     }
     return result;

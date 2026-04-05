@@ -45,6 +45,25 @@ export class OrgNormalizationSettingsRepository {
     return (data ?? []).map(toModel);
   }
 
+  async findByScopeKey(
+    orgId: string,
+    vendorNamePattern: string | null,
+    settingKey: string,
+  ): Promise<OrgNormalizationSetting | null> {
+    let query = this.db.client
+      .from(TABLE)
+      .select("*")
+      .eq("org_id", orgId)
+      .eq("setting_key", settingKey);
+    query = vendorNamePattern === null
+      ? query.is("vendor_name_pattern", null)
+      : query.eq("vendor_name_pattern", vendorNamePattern);
+    const { data, error } = await query.maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return toModel(data as Record<string, unknown>);
+  }
+
   async getById(orgId: string, settingId: string): Promise<OrgNormalizationSetting | null> {
     const { data, error } = await this.db.client
       .from(TABLE)
