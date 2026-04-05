@@ -42,9 +42,30 @@ class OrgNormalizationSettingsService:
         return self._repo.list_all(org_id)
 
     def create(self, org_id: str, data: dict[str, Any]) -> OrgNormalizationSetting:
+        """Create or update a setting for the given scope.
+
+        The unique scope is (org_id, vendor_name_pattern, setting_key). If a
+        matching row exists we update the value instead of raising a conflict,
+        which matches user expectations and avoids DB unique-constraint errors.
+        """
         data["org_id"] = org_id
-        result = self._repo.create(data)
-        if data.get("setting_key") in REBUILD_KEYS:
+        vendor_pattern = data.get("vendor_name_pattern")
+        setting_key = data.get("setting_key", "")
+
+        # Look up existing row with the same scope
+        existing = self._repo.find_by_scope(
+            org_id=org_id,
+            vendor_name_pattern=vendor_pattern,
+            setting_key=setting_key,
+        )
+        if existing is not None:
+            result = self._repo.update(
+                org_id, existing.id, {"value": data.get("value", "")}
+            )
+        else:
+            result = self._repo.create(data)
+
+        if setting_key in REBUILD_KEYS:
             self._bump_version(org_id)
         return result
 
