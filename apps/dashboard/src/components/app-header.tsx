@@ -1,10 +1,10 @@
 "use client";
 
 import { UserButton, useUser } from "@clerk/nextjs";
-import { Search, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
+import { OpenSearchButton } from "@/components/search/open-search-button";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Input } from "@/components/ui/input";
 
 interface AppHeaderProps {
   title: string;
@@ -34,17 +34,10 @@ export function AppHeader({ title, subtitle, hideSearch }: AppHeaderProps) {
         </div>
       </div>
 
-      {/* Center: search field (hidden on home page where search is in center column) */}
+      {/* Center: command-palette search trigger (hidden on home page where search is in center column) */}
       {!hideSearch && (
         <div className="hidden sm:flex flex-1 max-w-lg mx-auto">
-          <div className="relative w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-[var(--text-secondary)]" aria-hidden="true" />
-            <Input
-              type="search"
-              placeholder="Search invoices..."
-              className="pl-10 rounded-full h-9 bg-[var(--dashboard-panel-muted)] border-transparent shadow-none"
-            />
-          </div>
+          <OpenSearchButton />
         </div>
       )}
 
