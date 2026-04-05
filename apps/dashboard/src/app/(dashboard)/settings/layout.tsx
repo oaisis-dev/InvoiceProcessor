@@ -32,14 +32,7 @@ export default async function SettingsLayout({
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || item.roles.includes(role),
-  ).map((item) => ({
-    path: item.path,
-    label: item.label,
-    match: item.matchPrefix
-      ? (pathname: string) =>
-          pathname === item.path || pathname.startsWith(`${item.matchPrefix}/`)
-      : undefined,
-  }));
+  ).map(({ path, label, matchPrefix }) => ({ path, label, matchPrefix }));
 
   return (
     <div className="max-w-[800px]">
