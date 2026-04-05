@@ -1,6 +1,18 @@
 "use client";
 
-import { FileText, Upload, Bell, Settings, Inbox, FileSearch, Plus, ArrowUpRight } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  Bell,
+  CornerDownLeft,
+  FileSearch,
+  FileText,
+  Inbox,
+  Plus,
+  Settings,
+  Upload,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -46,25 +58,43 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
+function SearchFooter() {
+  return (
+    <div className="flex px-3 h-[40px] w-full border border-border border-t-0 items-center bg-background backdrop-filter backdrop-blur-lg dark:bg-[#0C0C0C]/[0.99]">
+      <div className="ml-auto flex space-x-2">
+        <div className="size-6 select-none items-center border bg-accent flex justify-center">
+          <ArrowUp className="size-3 dark:text-[#666666] text-black" />
+        </div>
+        <div className="size-6 select-none items-center border bg-accent flex justify-center">
+          <ArrowDown className="size-3 dark:text-[#666666] text-black" />
+        </div>
+        <div className="size-6 select-none items-center border bg-accent flex justify-center">
+          <CornerDownLeft className="size-3 dark:text-[#666666] text-black" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GlobalSearch({ open, onOpenChange }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [invoices, setInvoices] = useState<InvoiceHit[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Reset on close
   useEffect(() => {
     if (!open) {
       setQuery("");
       setInvoices([]);
       setIsLoading(false);
+      setIsFetching(false);
       abortRef.current?.abort();
     }
   }, [open]);
 
-  // Debounced fetch
   useEffect(() => {
     if (!open) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -73,14 +103,16 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
     if (trimmed.length === 0) {
       setInvoices([]);
       setIsLoading(false);
+      setIsFetching(false);
       return;
     }
 
-    setIsLoading(true);
+    setIsFetching(true);
     debounceRef.current = setTimeout(async () => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      setIsLoading(true);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
@@ -94,6 +126,7 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
         }
       } finally {
         setIsLoading(false);
+        setIsFetching(false);
       }
     }, 200);
 
@@ -121,94 +154,97 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="overflow-hidden p-0 max-w-[640px] rounded-xl"
+        className="overflow-hidden !p-0 max-w-full w-full md:max-w-[740px] m-0 select-text !bg-transparent !border-0 !shadow-none !rounded-none flex flex-col !duration-0"
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <Command
           shouldFilter={false}
-          className="bg-transparent [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-[var(--text-secondary)]"
+          className="search-container overflow-hidden p-0 relative w-full bg-background backdrop-filter backdrop-blur-lg dark:bg-[#0C0C0C]/[0.99] h-auto border border-border rounded-none [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
         >
-          <div className="relative border-b border-[var(--dashboard-hairline)]/50">
+          <div className="border-b border-border relative">
             <CommandInput
               value={query}
               onValueChange={setQuery}
               placeholder="Type a command or search..."
-              className="h-[55px] px-4 py-0 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
+              className="px-4 h-[55px] py-0"
             />
-            {isLoading && (
-              <div className="absolute bottom-0 left-0 h-[2px] w-full overflow-hidden">
-                <div className="h-full w-24 animate-pulse bg-[var(--text-secondary)]/40" />
+            {isFetching && (
+              <div className="absolute bottom-0 h-[2px] w-full overflow-hidden">
+                <div className="absolute top-[1px] h-full w-40 animate-pulse bg-gradient-to-r dark:from-gray-800 dark:via-white dark:via-80% dark:to-gray-800 from-gray-200 via-black via-80% to-gray-200" />
               </div>
             )}
           </div>
 
-          <CommandList className="max-h-[420px] px-2 py-2">
-            {!isLoading && trimmedQuery && !hasResults && (
-              <CommandEmpty>
-                No results found for &ldquo;{trimmedQuery}&rdquo;.
-              </CommandEmpty>
-            )}
+          <div className="px-2 global-search-list">
+            <CommandList className="scrollbar-hide max-h-[438px]">
+              {!isLoading && trimmedQuery && !hasResults && (
+                <CommandEmpty>
+                  No results found for &ldquo;{trimmedQuery}&rdquo;.
+                </CommandEmpty>
+              )}
 
-            {invoices.length > 0 && (
-              <CommandGroup heading="Invoices">
-                {invoices.map((inv) => {
-                  const title =
-                    inv.invoice_number ||
-                    inv.vendor_name ||
-                    inv.original_filename ||
-                    "Untitled invoice";
-                  const subtitle =
-                    inv.invoice_number && inv.vendor_name
-                      ? inv.vendor_name
-                      : inv.original_filename;
-                  return (
-                    <CommandItem
-                      key={inv.id}
-                      value={`invoice-${inv.id}`}
-                      onSelect={() => navigate(`/invoices/${inv.id}`)}
-                      className="group/item flex items-center gap-2 py-2"
-                    >
-                      <FileText className="size-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                      <span className="flex-grow truncate text-[var(--text-primary)]">{title}</span>
-                      {subtitle && subtitle !== title && (
-                        <span className="truncate text-xs text-[var(--text-secondary)]">
-                          {subtitle}
-                        </span>
-                      )}
-                      <ArrowUpRight
-                        className="invisible size-4 text-[var(--text-secondary)] group-aria-selected/item:visible"
-                        aria-hidden="true"
-                      />
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            )}
+              {invoices.length > 0 && (
+                <CommandGroup heading="Invoices">
+                  {invoices.map((inv) => {
+                    const title =
+                      inv.invoice_number ||
+                      inv.vendor_name ||
+                      inv.original_filename ||
+                      "Untitled invoice";
+                    const subtitle =
+                      inv.invoice_number && inv.vendor_name
+                        ? inv.vendor_name
+                        : inv.original_filename;
+                    return (
+                      <CommandItem
+                        key={inv.id}
+                        value={`invoice-${inv.id}`}
+                        onSelect={() => navigate(`/invoices/${inv.id}`)}
+                        className="text-sm flex items-center gap-2 py-2 group/item"
+                      >
+                        <FileText className="size-4 dark:text-[#666] text-primary" aria-hidden="true" />
+                        <span className="flex-grow truncate">{title}</span>
+                        {subtitle && subtitle !== title && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {subtitle}
+                          </span>
+                        )}
+                        <ArrowUpRight
+                          className="invisible size-4 dark:text-[#666] text-primary group-aria-selected/item:visible"
+                          aria-hidden="true"
+                        />
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              )}
 
-            {filteredShortcuts.length > 0 && (
-              <CommandGroup heading="Shortcuts">
-                {filteredShortcuts.map((s) => {
-                  const Icon = s.icon;
-                  return (
-                    <CommandItem
-                      key={s.id}
-                      value={s.id}
-                      onSelect={() => navigate(s.path)}
-                      className="group/item flex items-center gap-2 py-2"
-                    >
-                      <Icon className="size-4 text-[var(--text-secondary)]" aria-hidden="true" />
-                      <span className="flex-grow text-[var(--text-primary)]">{s.label}</span>
-                      <ArrowUpRight
-                        className="invisible size-4 text-[var(--text-secondary)] group-aria-selected/item:visible"
-                        aria-hidden="true"
-                      />
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            )}
-          </CommandList>
+              {filteredShortcuts.length > 0 && (
+                <CommandGroup heading="Shortcuts">
+                  {filteredShortcuts.map((s) => {
+                    const Icon = s.icon;
+                    return (
+                      <CommandItem
+                        key={s.id}
+                        value={s.id}
+                        onSelect={() => navigate(s.path)}
+                        className="text-sm flex items-center gap-2 py-2 group/item"
+                      >
+                        <Icon className="size-4 dark:text-[#666] text-primary" aria-hidden="true" />
+                        <span className="flex-grow">{s.label}</span>
+                        <ArrowUpRight
+                          className="invisible size-4 dark:text-[#666] text-primary group-aria-selected/item:visible"
+                          aria-hidden="true"
+                        />
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              )}
+            </CommandList>
+          </div>
         </Command>
+        <SearchFooter />
       </DialogContent>
     </Dialog>
   );

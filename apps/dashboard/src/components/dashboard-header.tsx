@@ -36,6 +36,5 @@ function getPageMeta(pathname: string): { title: string; subtitle: string } {
 export function DashboardHeader() {
   const pathname = usePathname();
   const meta = getPageMeta(pathname);
-  const hideSearch = pathname === "/home" || pathname === "/";
-  return <AppHeader title={meta.title} subtitle={meta.subtitle} hideSearch={hideSearch} />;
+  return <AppHeader title={meta.title} subtitle={meta.subtitle} />;
 }

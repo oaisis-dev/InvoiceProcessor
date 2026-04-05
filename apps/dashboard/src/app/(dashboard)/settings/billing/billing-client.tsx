@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, ExternalLink, ArrowUpRight, Users, FileText } from "lucide-react";
+import { ArrowUpRight, ExternalLink, FileText, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { useSubscription } from "@/components/subscription/subscription-provider";
@@ -9,12 +9,16 @@ import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";
 import { UsageMeter } from "@/components/subscription/usage-meter";
 import { ConvertWorkspaceDialog } from "@/components/subscription/convert-workspace-dialog";
 import {
-  GlassCard,
-  GlassCardHeader,
-  GlassCardContent,
-} from "@/components/ui/glass-card";
-import { Button } from "@/components/ui/button";
+  SettingsCard,
+  SettingsCardContent,
+  SettingsCardDescription,
+  SettingsCardFooter,
+  SettingsCardHeader,
+  SettingsCardTitle,
+} from "@/components/settings/settings-card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function BillingClient() {
   const { usage, plan, loading, refresh } = useSubscription();
@@ -33,22 +37,29 @@ export function BillingClient() {
       const { url } = await res.json();
       window.location.href = url;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to open billing portal");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to open billing portal",
+      );
       setPortalLoading(false);
     }
   }
 
   if (loading) {
     return (
-      <GlassCard>
-        <GlassCardContent className="p-8">
-          <div className="animate-pulse space-y-4">
-            <div className="h-6 w-48 rounded bg-muted" />
-            <div className="h-4 w-72 rounded bg-muted" />
-            <div className="h-2 w-full rounded bg-muted" />
-          </div>
-        </GlassCardContent>
-      </GlassCard>
+      <div className="space-y-6">
+        <SettingsCard>
+          <SettingsCardHeader>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-64" />
+          </SettingsCardHeader>
+          <SettingsCardContent>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          </SettingsCardContent>
+        </SettingsCard>
+      </div>
     );
   }
 
@@ -65,66 +76,71 @@ export function BillingClient() {
 
   return (
     <div className="space-y-6">
-      {/* Payment warning */}
       {isPastDue && (
-        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">
-          <p className="font-medium">Payment overdue</p>
-          <p className="mt-1">
-            {isGracePeriodExpired
-              ? "Your grace period has expired. Uploads are blocked until payment is resolved."
-              : `Your payment is past due. Please update your payment method before ${gracePeriodEnd?.toLocaleDateString()}.`}
-          </p>
+        <SettingsCard destructive>
+          <SettingsCardHeader>
+            <SettingsCardTitle className="text-red-700 dark:text-red-400">
+              Payment overdue
+            </SettingsCardTitle>
+            <SettingsCardDescription>
+              {isGracePeriodExpired
+                ? "Your grace period has expired. Uploads are blocked until payment is resolved."
+                : `Your payment is past due. Please update your payment method before ${gracePeriodEnd?.toLocaleDateString()}.`}
+            </SettingsCardDescription>
+          </SettingsCardHeader>
           {isPaid && (
-            <Button
-              size="sm"
-              variant="destructive"
-              className="mt-3"
-              onClick={openPortal}
-              disabled={portalLoading}
-            >
-              {portalLoading ? "Opening..." : "Update Payment Method"}
-            </Button>
+            <SettingsCardFooter>
+              <span />
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={openPortal}
+                disabled={portalLoading}
+                className="h-8"
+              >
+                {portalLoading ? "Opening…" : "Update payment method"}
+              </Button>
+            </SettingsCardFooter>
           )}
-        </div>
+        </SettingsCard>
       )}
 
-      {/* Current plan */}
-      <GlassCard>
-        <GlassCardHeader className="px-6 pt-6 pb-0">
+      <SettingsCard>
+        <SettingsCardHeader>
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <CreditCard className="size-5 text-muted-foreground" />
-              <h2 className="text-base font-semibold">Current Plan</h2>
-            </div>
+            <SettingsCardTitle>Current plan</SettingsCardTitle>
             {plan && (
               <Badge variant={isFreePlan ? "secondary" : "default"}>
                 {plan.display_name}
               </Badge>
             )}
           </div>
-        </GlassCardHeader>
-        <GlassCardContent className="px-6 pb-6 pt-4 space-y-4">
+          <SettingsCardDescription>
+            Your active plan and this month&rsquo;s usage.
+          </SettingsCardDescription>
+        </SettingsCardHeader>
+        <SettingsCardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border p-4 space-y-1">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="space-y-1 border border-[var(--dashboard-hairline)]/60 p-4">
+              <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                 <FileText className="size-4" />
-                Invoice Quota
+                Invoice quota
               </div>
-              <p className="text-2xl font-semibold">
+              <p className="text-2xl font-semibold text-[var(--text-primary)]">
                 {usage?.monthlyInvoiceCount ?? 0}{" "}
-                <span className="text-sm font-normal text-muted-foreground">
+                <span className="text-sm font-normal text-[var(--text-secondary)]">
                   / {usage?.monthlyInvoiceLimit ?? 0} per month
                 </span>
               </p>
             </div>
-            <div className="rounded-lg border p-4 space-y-1">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="space-y-1 border border-[var(--dashboard-hairline)]/60 p-4">
+              <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                 <Users className="size-4" />
-                Team Members
+                Team members
               </div>
-              <p className="text-2xl font-semibold">
+              <p className="text-2xl font-semibold text-[var(--text-primary)]">
                 {usage?.activeUserCount ?? 0}{" "}
-                <span className="text-sm font-normal text-muted-foreground">
+                <span className="text-sm font-normal text-[var(--text-secondary)]">
                   / {usage?.maxUsers ?? 0} seats
                 </span>
               </p>
@@ -133,70 +149,78 @@ export function BillingClient() {
 
           {usage && <UsageMeter />}
 
-          {plan && plan.price_cents > 0 && (
-            <p className="text-sm text-muted-foreground">
-              ${(plan.price_cents / 100).toFixed(0)}/month
-            </p>
-          )}
-
           {isEnterprise && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-[var(--text-secondary)]">
               Enterprise plan with custom limits. Contact support for changes.
             </p>
           )}
-        </GlassCardContent>
-      </GlassCard>
-
-      {/* Actions */}
-      <GlassCard>
-        <GlassCardContent className="px-6 py-6">
-          <div className="flex flex-wrap gap-3">
+        </SettingsCardContent>
+        <SettingsCardFooter>
+          <span>
+            {plan && plan.price_cents > 0
+              ? `$${(plan.price_cents / 100).toFixed(0)}/month`
+              : "No active subscription."}
+          </span>
+          <div className="flex gap-2">
             {isFreePlan && (
-              <Button onClick={startUpgrade} disabled={upgradeLoading}>
+              <Button
+                size="sm"
+                onClick={startUpgrade}
+                disabled={upgradeLoading}
+                className="h-8 bg-[var(--primary)] text-white hover:bg-[var(--primary)]/90"
+              >
                 <ArrowUpRight className="size-4" />
-                {upgradeLoading ? "Redirecting..." : "Upgrade Plan"}
+                {upgradeLoading ? "Redirecting…" : "Upgrade"}
               </Button>
             )}
-
             {isPaid && (
-              <Button onClick={openPortal} disabled={portalLoading}>
+              <Button
+                size="sm"
+                onClick={openPortal}
+                disabled={portalLoading}
+                className="h-8"
+                variant="outline"
+              >
                 <ExternalLink className="size-4" />
-                {portalLoading ? "Opening..." : "Manage Billing"}
+                {portalLoading ? "Opening…" : "Manage billing"}
               </Button>
             )}
-
             {isIndividual && (
               <Button
+                size="sm"
                 variant="outline"
+                className="h-8"
                 onClick={() => setConvertOpen(true)}
               >
-                Convert to Organization
+                Convert to organization
               </Button>
             )}
           </div>
-        </GlassCardContent>
-      </GlassCard>
+        </SettingsCardFooter>
+      </SettingsCard>
 
-      {/* Features list */}
       {plan && plan.features.length > 0 && (
-        <GlassCard>
-          <GlassCardHeader className="px-6 pt-6 pb-0">
-            <h2 className="text-base font-semibold">Plan Features</h2>
-          </GlassCardHeader>
-          <GlassCardContent className="px-6 pb-6 pt-4">
+        <SettingsCard>
+          <SettingsCardHeader>
+            <SettingsCardTitle>Plan features</SettingsCardTitle>
+            <SettingsCardDescription>
+              What&rsquo;s included in your {plan.display_name} plan.
+            </SettingsCardDescription>
+          </SettingsCardHeader>
+          <SettingsCardContent>
             <ul className="grid gap-2 sm:grid-cols-2">
               {plan.features.map((feature) => (
                 <li
                   key={feature}
-                  className="flex items-center gap-2 text-sm text-muted-foreground"
+                  className="flex items-center gap-2 text-sm text-[var(--text-secondary)]"
                 >
-                  <span className="size-1.5 rounded-full bg-primary shrink-0" />
+                  <span className="size-1.5 shrink-0 rounded-full bg-[var(--primary)]" />
                   {feature}
                 </li>
               ))}
             </ul>
-          </GlassCardContent>
-        </GlassCard>
+          </SettingsCardContent>
+        </SettingsCard>
       )}
 
       <ConvertWorkspaceDialog
