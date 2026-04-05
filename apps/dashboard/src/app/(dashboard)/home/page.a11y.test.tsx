@@ -7,14 +7,14 @@ expect.extend(toHaveNoViolations);
 
 vi.mock("@/lib/queries/invoices", () => ({
   getDashboardStats: vi.fn(),
-  getRecentInvoices: vi.fn(),
+  getPriorityInvoices: vi.fn(),
 }));
 
-import { getDashboardStats, getRecentInvoices } from "@/lib/queries/invoices";
+import { getDashboardStats, getPriorityInvoices } from "@/lib/queries/invoices";
 import DashboardPage from "./page";
 
 const mockedGetDashboardStats = vi.mocked(getDashboardStats);
-const mockedGetRecentInvoices = vi.mocked(getRecentInvoices);
+const mockedGetRecentInvoices = vi.mocked(getPriorityInvoices);
 
 const stats: DashboardStats = {
   total: 12,

@@ -79,17 +79,17 @@ const mockInvoices: Invoice[] = [
 
 vi.mock("@/lib/queries/invoices", () => ({
   getDashboardStats: vi.fn(),
-  getRecentInvoices: vi.fn(),
+  getPriorityInvoices: vi.fn(),
 }));
 
 import {
   getDashboardStats,
-  getRecentInvoices,
+  getPriorityInvoices,
 } from "@/lib/queries/invoices";
 import DashboardPage from "./page";
 
 const mockedGetStats = vi.mocked(getDashboardStats);
-const mockedGetRecentInvoices = vi.mocked(getRecentInvoices);
+const mockedGetRecentInvoices = vi.mocked(getPriorityInvoices);
 
 function setupMocks() {
   mockedGetStats.mockResolvedValue(mockStats);
@@ -214,11 +214,11 @@ describe("DashboardPage", () => {
       expect(mockedGetStats).toHaveBeenCalledOnce();
     });
 
-    it("calls getRecentInvoices for recent invoices", async () => {
+    it("calls getPriorityInvoices for recent invoices", async () => {
       setupMocks();
       await DashboardPage();
 
-      expect(mockedGetRecentInvoices).toHaveBeenCalledWith(5);
+      expect(mockedGetRecentInvoices).toHaveBeenCalledWith(10);
     });
 
   });
