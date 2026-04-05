@@ -126,7 +126,7 @@ export function NotificationTicker({
   return (
     <div
       className={cn(
-        "relative flex h-9 w-full items-stretch overflow-hidden rounded-md border border-border bg-muted/40 text-foreground",
+        "relative flex h-9 w-full items-stretch overflow-hidden rounded-md border border-border bg-card text-foreground",
         className,
       )}
       aria-label="Recent notifications"
@@ -134,8 +134,8 @@ export function NotificationTicker({
       {/* Fixed brand badge on the left */}
       {brandLabel && (
         <>
-          <div className="flex shrink-0 items-center bg-foreground/[0.04] px-3">
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+          <div className="flex shrink-0 items-center bg-muted/50 px-3">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-foreground/80">
               {brandLabel}
             </span>
           </div>
@@ -148,9 +148,9 @@ export function NotificationTicker({
 
       {/* Marquee viewport */}
       <div className="relative flex-1 overflow-hidden">
-        {/* Edge fades use the same token as the strip background so they blend */}
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-muted/60 to-transparent" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-muted/60 to-transparent" />
+        {/* Edge fades match the strip background (bg-card) so they blend cleanly */}
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-card to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-card to-transparent" />
 
         <div
           className={cn(
