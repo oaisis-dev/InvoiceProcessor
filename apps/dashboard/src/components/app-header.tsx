@@ -20,7 +20,7 @@ interface AppHeaderProps {
 export function AppHeader({ title, subtitle }: AppHeaderProps) {
   return (
     <header
-      className="flex h-[70px] items-center justify-between bg-background px-4 sm:px-6"
+      className="flex h-[70px] items-center justify-between bg-background px-4 sm:px-6 border-b border-[var(--sidebar-border)]"
       aria-label={`${title} — ${subtitle}`}
     >
       {/* Left: search */}
