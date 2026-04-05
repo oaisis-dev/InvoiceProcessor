@@ -38,10 +38,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AutocompleteInput, type AutocompleteOption } from "@/components/ui/autocomplete-input";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const API_BASE = "/api/settings/data-model/normalization-settings";
+
+type FormatOption = {
+  option_value: string;
+  display_label: string;
+  region_hint: string | null;
+  is_default: boolean;
+  symbol?: string | null;
+};
 
 type NormalizationSetting = {
   id: string;
@@ -79,6 +88,7 @@ const emptyForm: FormData = {
 export default function NormalizationSettingsPage() {
   const [defaults, setDefaults] = useState<NormalizationSetting[]>([]);
   const [overrides, setOverrides] = useState<NormalizationSetting[]>([]);
+  const [formatOptions, setFormatOptions] = useState<Record<string, FormatOption[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,14 +102,20 @@ export default function NormalizationSettingsPage() {
   const fetchData = useCallback(async () => {
     try {
       setError(null);
-      const res = await fetch(API_BASE);
-      if (!res.ok) {
+      const [settingsRes, optionsRes] = await Promise.all([
+        fetch(API_BASE),
+        fetch("/api/format-options/grouped"),
+      ]);
+      if (!settingsRes.ok) {
         setError("Failed to load normalization settings.");
         return;
       }
-      const all: NormalizationSetting[] = await res.json();
+      const all: NormalizationSetting[] = await settingsRes.json();
       setDefaults(all.filter((s) => s.vendor_name_pattern == null));
       setOverrides(all.filter((s) => s.vendor_name_pattern != null));
+      if (optionsRes.ok) {
+        setFormatOptions(await optionsRes.json());
+      }
     } catch {
       setError("Failed to connect to the server.");
     } finally {
@@ -411,14 +427,19 @@ export default function NormalizationSettingsPage() {
             )}
             <div className="space-y-2">
               <Label htmlFor="value">Value</Label>
-              <Input
+              <AutocompleteInput
                 id="value"
                 placeholder={
                   SETTING_KEYS.find((sk) => sk.key === formData.setting_key)?.placeholder ??
-                  "Enter value..."
+                  "Type or select..."
                 }
                 value={formData.value}
-                onChange={(e) => setFormData((f) => ({ ...f, value: e.target.value }))}
+                onChange={(v) => setFormData((f) => ({ ...f, value: v }))}
+                options={(formatOptions[formData.setting_key] ?? []).map((opt): AutocompleteOption => ({
+                  value: opt.option_value,
+                  label: opt.symbol ? `${opt.symbol} ${opt.display_label}` : opt.display_label,
+                  badge: opt.is_default ? "system default" : undefined,
+                }))}
               />
             </div>
           </div>

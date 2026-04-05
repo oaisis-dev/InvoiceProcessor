@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, getInvoiceCurrency } from "@/lib/format";
 import type { InvoiceWithLineItems } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -17,6 +17,7 @@ export interface CategoriesSheetProps {
 // ---------------------------------------------------------------------------
 
 export function CategoriesSheet({ invoice }: CategoriesSheetProps) {
+  const currency = getInvoiceCurrency(invoice);
   const { categories, grandTotal } = useMemo(() => {
     const categoryMap = new Map<string, { count: number; amount: number }>();
     for (const li of invoice.line_items) {
@@ -65,7 +66,7 @@ export function CategoriesSheet({ invoice }: CategoriesSheetProps) {
                     {count}
                   </td>
                   <td className="px-4 py-2.5 text-right">
-                    {formatCurrency(amount)}
+                    {formatCurrency(amount, currency)}
                   </td>
                 </tr>
               ))}
@@ -75,7 +76,7 @@ export function CategoriesSheet({ invoice }: CategoriesSheetProps) {
                   {invoice.line_items.length}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  {formatCurrency(grandTotal)}
+                  {formatCurrency(grandTotal, currency)}
                 </td>
               </tr>
             </tbody>

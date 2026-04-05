@@ -12,6 +12,28 @@ const currencyFormatter = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
+// Cache formatters by currency code to avoid re-creating on every call
+const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
+
+function getFormatter(currencyCode: string): Intl.NumberFormat {
+  let fmt = currencyFormatterCache.get(currencyCode);
+  if (!fmt) {
+    try {
+      fmt = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: currencyCode,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    } catch {
+      // Invalid currency code — fall back to USD
+      fmt = currencyFormatter;
+    }
+    currencyFormatterCache.set(currencyCode, fmt);
+  }
+  return fmt;
+}
+
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -28,12 +50,28 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
 });
 
 /**
- * Format a numeric amount as USD currency.
+ * Format a numeric amount as currency.
+ * Defaults to USD if no currency code is provided.
  * Returns "$1,234.56" or an em-dash for null/undefined.
  */
-export function formatCurrency(amount: number | null | undefined): string {
+export function formatCurrency(
+  amount: number | null | undefined,
+  currencyCode?: string | null,
+): string {
   if (amount == null) return DASH;
-  return currencyFormatter.format(amount);
+  const fmt = currencyCode ? getFormatter(currencyCode) : currencyFormatter;
+  return fmt.format(amount);
+}
+
+/**
+ * Extract the effective currency code from an invoice's detected_settings.
+ * Returns undefined if no currency was detected (caller can pass through to
+ * formatCurrency which will default to USD).
+ */
+export function getInvoiceCurrency(invoice: {
+  detected_settings?: Record<string, string> | null;
+}): string | undefined {
+  return invoice.detected_settings?.currency_code ?? undefined;
 }
 
 /**

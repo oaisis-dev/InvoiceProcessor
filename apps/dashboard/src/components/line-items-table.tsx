@@ -27,6 +27,7 @@ interface LineItemsTableProps {
   lineItems: InvoiceLineItem[];
   onChange: (items: InvoiceLineItem[]) => void;
   charges?: InvoiceCharges;
+  currencyCode?: string;
 }
 
 type EditableLineItemField =
@@ -45,12 +46,13 @@ interface EditingCell {
 
 function getCellDisplayValue(
   item: InvoiceLineItem,
-  field: EditableLineItemField
+  field: EditableLineItemField,
+  currencyCode?: string,
 ): string {
   const value = item[field];
   if (value == null) return "";
   if (field === "unit_price" || field === "extended_price" || field === "tax_amount") {
-    return formatCurrency(value as number);
+    return formatCurrency(value as number, currencyCode);
   }
   return String(value);
 }
@@ -81,12 +83,17 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     account: null,
     sub_account: null,
     extra: {},
+    raw_payload: null,
+    normalized_payload: null,
+    unresolved_labels: null,
+    excluded_labels: null,
+    matched_mapping_ids: null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
 }
 
-export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: LineItemsTableProps) {
+export function LineItemsTable({ invoiceId, lineItems, onChange, charges, currencyCode }: LineItemsTableProps) {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editValue, setEditValue] = useState<string>("");
 
@@ -275,7 +282,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                           />
                         ) : (
                           <span className="text-sm">
-                            {getCellDisplayValue(item, col.field) || (
+                            {getCellDisplayValue(item, col.field, currencyCode) || (
                               <span className="text-muted-foreground/50">--</span>
                             )}
                           </span>
@@ -305,7 +312,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                       Subtotal
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground">
-                      {formatCurrency(lineSubtotal + (hasLineTax ? lineTax : 0))}
+                      {formatCurrency(lineSubtotal + (hasLineTax ? lineTax : 0), currencyCode)}
                     </TableCell>
                     <TableCell colSpan={3} />
                   </TableRow>
@@ -315,7 +322,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                         Tax
                       </TableCell>
                       <TableCell className="text-right text-xs text-muted-foreground">
-                        {formatCurrency(c.tax)}
+                        {formatCurrency(c.tax, currencyCode)}
                       </TableCell>
                       <TableCell colSpan={3} />
                     </TableRow>
@@ -326,7 +333,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                         Freight
                       </TableCell>
                       <TableCell className="text-right text-xs text-muted-foreground">
-                        {formatCurrency(c.freight)}
+                        {formatCurrency(c.freight, currencyCode)}
                       </TableCell>
                       <TableCell colSpan={3} />
                     </TableRow>
@@ -337,7 +344,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                         Shipping
                       </TableCell>
                       <TableCell className="text-right text-xs text-muted-foreground">
-                        {formatCurrency(c.shipping)}
+                        {formatCurrency(c.shipping, currencyCode)}
                       </TableCell>
                       <TableCell colSpan={3} />
                     </TableRow>
@@ -348,7 +355,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                         Discount
                       </TableCell>
                       <TableCell className="text-right text-xs text-muted-foreground">
-                        {formatCurrency(-c.discount)}
+                        {formatCurrency(-c.discount, currencyCode)}
                       </TableCell>
                       <TableCell colSpan={3} />
                     </TableRow>
@@ -360,7 +367,7 @@ export function LineItemsTable({ invoiceId, lineItems, onChange, charges }: Line
                   Total
                 </TableCell>
                 <TableCell className="text-right font-semibold">
-                  {formatCurrency(computedTotal)}
+                  {formatCurrency(computedTotal, currencyCode)}
                 </TableCell>
                 <TableCell colSpan={3} />
               </TableRow>

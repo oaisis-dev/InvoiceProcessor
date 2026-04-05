@@ -12,11 +12,18 @@ import { useInvoicePolling } from "@/hooks/use-invoice-polling";
 import { isNonTerminalStatus, formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
 import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
 import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
-import { formatCurrency, formatDate } from "@/lib/format";
-import { AlertTriangle } from "lucide-react";
+import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
+import { AlertTriangle, FileText, Columns3 } from "lucide-react";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
+import { Button } from "@/components/ui/button";
+// ResizablePanelGroup deferred — using flex layout to avoid Univer remount on toggle
+import { getDocumentKind } from "@/lib/document-kind";
 import { SpreadsheetGrid } from "./spreadsheet";
 import type { SpreadsheetGridHandle, SaveState } from "./spreadsheet";
+import { FieldMappingPanel } from "./field-mapping-panel";
+import { DocumentViewer } from "./document-viewer";
+
+type RightPanel = "none" | "pdf" | "field-map";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -157,6 +164,11 @@ function fromSpreadsheetData(
         account: parseNum(row[8]),
         sub_account: existing?.sub_account ?? null,
         extra: existing?.extra ?? {},
+        raw_payload: existing?.raw_payload ?? null,
+        normalized_payload: existing?.normalized_payload ?? null,
+        unresolved_labels: existing?.unresolved_labels ?? null,
+        excluded_labels: existing?.excluded_labels ?? null,
+        matched_mapping_ids: existing?.matched_mapping_ids ?? null,
         created_at: existing?.created_at ?? new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -181,7 +193,18 @@ export function InvoiceSpreadsheetView({
   const [saveError, setSaveError] = useState<string | null>(null); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Tabs managed by Univer's built-in sheet tab bar
 
-  // PDF split
+  // Right panel (PDF or Field Map)
+  const [rightPanel, setRightPanel] = useState<RightPanel>("none");
+  const [unmappedCount, setUnmappedCount] = useState(0);
+  const togglePanel = useCallback((panel: "pdf" | "field-map") => {
+    setRightPanel((p) => (p === panel ? "none" : panel));
+  }, []);
+  const documentKind = useMemo(
+    () => getDocumentKind({ storedPath: invoice.stored_path, originalFilename: invoice.original_filename }),
+    [invoice.stored_path, invoice.original_filename]
+  );
+  const hasRightPanel = rightPanel !== "none";
+  const currency = getInvoiceCurrency(invoice);
 
   const baselineRef = useRef(initialInvoice);
   const invoiceRef = useRef(invoice);
@@ -485,16 +508,43 @@ export function InvoiceSpreadsheetView({
             </span>
           )}
         </div>
-        <InvoiceActionsBar
-          invoice={invoice}
-          onApprove={handleApprove}
-          onExport={handleExport}
-          onReject={handleReject}
-          onRetry={handleRetry}
-          onCheckDuplicate={handleDuplicateCheck}
-          onDelete={handleDelete}
-          documentUrl={documentUrl}
-        />
+        <div className="flex items-center gap-2">
+          {documentUrl && (
+            <Button
+              variant={rightPanel === "pdf" ? "default" : "outline"}
+              size="sm"
+              onClick={() => togglePanel("pdf")}
+            >
+              <FileText className="size-4 mr-1" />
+              PDF
+            </Button>
+          )}
+          {!isProcessing && invoice.raw_extraction && (
+            <Button
+              variant={rightPanel === "field-map" ? "default" : "outline"}
+              size="sm"
+              onClick={() => togglePanel("field-map")}
+            >
+              <Columns3 className="size-4 mr-1" />
+              Field Map
+              {unmappedCount > 0 && (
+                <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800">
+                  {unmappedCount}
+                </span>
+              )}
+            </Button>
+          )}
+          <InvoiceActionsBar
+            invoice={invoice}
+            onApprove={handleApprove}
+            onExport={handleExport}
+            onReject={handleReject}
+            onRetry={handleRetry}
+            onCheckDuplicate={handleDuplicateCheck}
+            onDelete={handleDelete}
+            documentUrl={documentUrl}
+          />
+        </div>
       </div>
 
       {/* Banners — between title and card */}
@@ -526,13 +576,13 @@ export function InvoiceSpreadsheetView({
           {liveErrorMessage && <ValidationErrorsBanner errorMessage={liveErrorMessage} />}
           {totalMismatch && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal)}, computed {formatCurrency(totalMismatch.computedTotal)}
+              Total mismatch: expected {formatCurrency(totalMismatch.expectedTotal, currency)}, computed {formatCurrency(totalMismatch.computedTotal, currency)}
             </div>
           )}
         </div>
       )}
 
-      {/* Card — spreadsheet section only */}
+      {/* Card — spreadsheet + optional right panel */}
       {isProcessing ? (
         <div className="flex-1 flex items-center justify-center border border-border bg-card p-8">
           <InvoiceProcessingState
@@ -544,18 +594,37 @@ export function InvoiceSpreadsheetView({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col border border-border bg-white overflow-hidden">
-          <SpreadsheetGrid
-            ref={gridRef}
-            data={spreadsheetData}
-            columns={COLUMN_CONFIG}
-            columnHeaders={COLUMN_HEADERS}
-            minRows={invoice.line_items.length}
-            enabled={!isProcessing}
-            onDataChange={syncFromSpreadsheet}
-            onSelectionChange={handleSelectionChange}
-            extraSheets={extraSheets}
-          />
+        <div className="flex flex-1 min-h-0">
+          <div className={`${hasRightPanel ? "w-[60%]" : "w-full"} flex flex-col border border-border bg-white overflow-hidden`}>
+            <SpreadsheetGrid
+              ref={gridRef}
+              data={spreadsheetData}
+              columns={COLUMN_CONFIG}
+              columnHeaders={COLUMN_HEADERS}
+              minRows={invoice.line_items.length}
+              enabled={!isProcessing}
+              onDataChange={syncFromSpreadsheet}
+              onSelectionChange={handleSelectionChange}
+              extraSheets={extraSheets}
+            />
+          </div>
+          {rightPanel === "pdf" && documentUrl && (
+            <div className="w-[40%] border border-l-0 border-border overflow-hidden">
+              <DocumentViewer documentUrl={documentUrl} documentKind={documentKind} />
+            </div>
+          )}
+          {/* Always mounted (hidden when inactive) to preserve state across toggles */}
+          <div className={`w-[40%] border border-l-0 border-border overflow-hidden ${rightPanel === "field-map" ? "" : "hidden"}`}>
+            <FieldMappingPanel
+              invoiceId={invoice.id}
+              vendorName={invoice.vendor_name}
+              rawExtraction={invoice.raw_extraction}
+              detectedSettings={invoice.detected_settings ?? null}
+              onUnmappedCount={setUnmappedCount}
+              onClose={() => setRightPanel("none")}
+              visible={rightPanel === "field-map"}
+            />
+          </div>
         </div>
       )}
     </div>
