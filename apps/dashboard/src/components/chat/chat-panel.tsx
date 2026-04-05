@@ -3,6 +3,7 @@
 import { useRef, useEffect, useState } from "react";
 import { Send, RotateCcw, MessageSquare } from "lucide-react";
 import type { ChatMessage } from "@/hooks/use-chat";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { ChatMessageBubble } from "./chat-message";
 
 interface ChatPanelProps {
@@ -26,9 +27,9 @@ export function ChatPanel({ messages, isLoading, onSend, onReset, onNavigate }: 
   }, [messages]);
 
   // Focus input on mount
-  useEffect(() => {
+  useMountEffect(() => {
     inputRef.current?.focus();
-  }, []);
+  });
 
   const handleSend = () => {
     if (!input.trim() || isLoading) return;
