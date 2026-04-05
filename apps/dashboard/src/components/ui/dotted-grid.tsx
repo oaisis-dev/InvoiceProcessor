@@ -14,7 +14,7 @@ function DottedGrid() {
           height="30"
           patternUnits="userSpaceOnUse"
         >
-          <circle cx="2" cy="2" r="1" fill="rgba(0,0,0,0.15)" />
+          <circle cx="2" cy="2" r="0.8" fill="rgba(0,0,0,0.06)" />
         </pattern>
       </defs>
       <rect width="100%" height="100%" fill="url(#dottedGrid)" />

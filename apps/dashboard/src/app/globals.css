@@ -21,7 +21,7 @@
   /* ── Colors mapped from design tokens ─────────── */
   --color-background: var(--bg-page);
   --color-foreground: var(--text-primary);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
   --color-primary: var(--primary);
@@ -29,13 +29,13 @@
   --color-primary-10: var(--primary-10);
   --color-primary-05: var(--primary-05);
 
-  --color-secondary: rgba(255, 255, 255, 0.35);
+  --color-secondary: var(--dashboard-panel-muted);
   --color-secondary-foreground: var(--text-primary);
 
-  --color-muted: rgba(255, 255, 255, 0.3);
+  --color-muted: #f0ebe4;
   --color-muted-foreground: var(--text-secondary);
 
-  --color-accent: rgba(39, 101, 61, 0.08);
+  --color-accent: rgba(37, 99, 235, 0.08);
   --color-accent-foreground: var(--primary);
 
   --color-destructive: var(--error);
@@ -44,7 +44,7 @@
   --color-card-foreground: var(--text-primary);
   --color-card-border: var(--bg-card-border);
 
-  --color-popover: rgba(255, 255, 255, 0.6);
+  --color-popover: #ffffff;
   --color-popover-foreground: var(--text-primary);
 
   --color-border: var(--border-input);
@@ -71,22 +71,22 @@
   --color-border-input: var(--border-input);
   --color-border-table: var(--border-table);
 
-  /* ── Sidebar ──────────────────────────────────── */
-  --color-sidebar: var(--bg-sidebar);
-  --color-sidebar-foreground: var(--text-primary);
+  /* ── Sidebar ────────────────────────────────────── */
+  --color-sidebar: var(--sidebar-bg);
+  --color-sidebar-foreground: var(--sidebar-text);
   --color-sidebar-primary: var(--primary);
   --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--primary-10);
-  --color-sidebar-accent-foreground: var(--primary);
-  --color-sidebar-border: var(--border-glass);
+  --color-sidebar-accent: var(--sidebar-bg-active);
+  --color-sidebar-accent-foreground: var(--sidebar-text-active);
+  --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--primary);
 
   /* ── Charts ───────────────────────────────────── */
-  --color-chart-1: #27653d;
-  --color-chart-2: #2d9960;
-  --color-chart-3: #6b7c73;
-  --color-chart-4: #3bb574;
-  --color-chart-5: #1a5a36;
+  --color-chart-1: var(--accent-blue);
+  --color-chart-2: var(--accent-purple);
+  --color-chart-3: var(--accent-purple);
+  --color-chart-4: var(--accent-green);
+  --color-chart-5: var(--accent-red);
 
   /* ── Landing page brand colors ────────────────── */
   --color-brand-50: #edfff3;
@@ -126,8 +126,26 @@
   * {
     @apply border-border outline-ring/50;
   }
+
+  /* Slightly larger base size — scales all rem-based text + spacing up ~6% */
+  html {
+    font-size: 17px;
+  }
+
   body {
     @apply bg-background text-foreground;
+    /* Floor body weight above the browser default so nothing reads "thin" */
+    font-weight: 450;
+  }
+
+  /* Clamp ultra-light Tailwind weights so text never looks anemic */
+  .font-thin,
+  .font-extralight,
+  .font-light {
+    font-weight: 500;
+  }
+  .font-normal {
+    font-weight: 450;
   }
 
   .skip-link {
@@ -231,7 +249,7 @@
   position: relative;
   display: block;
   user-select: none;
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   letter-spacing: -0.05em;
   font-weight: 500;
   color: var(--text-primary);
@@ -397,35 +415,53 @@
   padding-block: 1em;
 }
 
-/* ── Liquid Glass Utilities ──────────────────── */
+/* ── Glass & Panel Utilities ─────────────────── */
 @layer utilities {
   .glass {
-    background: var(--bg-card);
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-    border: 1px solid var(--glass-border);
+    background: var(--dashboard-panel);
+    border: 1px solid var(--dashboard-hairline);
     box-shadow: var(--shadow-card);
+    border-radius: var(--radius-lg);
   }
 
   .glass-sm {
-    background: rgba(255, 255, 255, 0.35);
-    backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturation));
-    -webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturation));
-    border: 1px solid var(--glass-border);
+    background: var(--dashboard-panel-muted);
+    border: 1px solid var(--dashboard-hairline);
+    border-radius: var(--radius-md);
   }
 
   .glass-strong {
-    background: rgba(255, 255, 255, 0.6);
-    backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-saturation));
-    -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(var(--glass-saturation));
-    border: 1px solid var(--glass-border-strong);
+    background: var(--dashboard-panel);
+    border: 1px solid var(--bg-card-border);
     box-shadow: var(--shadow-card);
+    border-radius: var(--radius-lg);
   }
 
   .glass-subtle {
-    background: rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(var(--glass-blur-sm)) saturate(1.4);
-    -webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(1.4);
+    background: var(--dashboard-panel-muted);
+  }
+
+  .glass-warm {
+    background: var(--glass-warm-bg);
+    border: 1px solid var(--glass-warm-border);
+    box-shadow: var(--shadow-glass-soft), var(--shadow-glass-inset);
+    border-radius: var(--radius-lg);
+    backdrop-filter: blur(var(--glass-blur-sm));
+  }
+
+  .glass-frosted {
+    background: var(--glass-frosted-bg);
+    border: 1px solid var(--glass-frosted-border);
+    box-shadow: var(--shadow-glass-soft);
+    border-radius: var(--radius-lg);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+
+  .glass-tinted {
+    background: var(--glass-tinted-bg);
+    border: 1px solid var(--glass-tinted-border);
+    box-shadow: var(--shadow-glass-soft), var(--shadow-glass-inset);
+    border-radius: var(--radius-lg);
   }
 
   .glass-highlight {
@@ -439,14 +475,15 @@
     border-radius: inherit;
     background: var(--glass-highlight);
     pointer-events: none;
+    opacity: 0.3;
   }
 
-  /* Animated background orbs for the dashboard */
+  /* Animated background orbs for the dashboard — very subtle warm washes */
   .glass-bg-orb {
     position: absolute;
     border-radius: 50%;
-    filter: blur(80px);
-    opacity: 0.5;
+    filter: blur(100px);
+    opacity: 0.15;
     animation: float-orb 20s ease-in-out infinite;
     pointer-events: none;
   }
@@ -456,5 +493,81 @@
     25% { transform: translate(30px, -20px) scale(1.05); }
     50% { transform: translate(-20px, 20px) scale(0.95); }
     75% { transform: translate(10px, 10px) scale(1.02); }
+  }
+}
+
+/* ── Dashboard Shell & Utility Classes ───────── */
+@layer components {
+  .dashboard-shell {
+    background: linear-gradient(160deg, var(--dashboard-bg-start), var(--dashboard-bg-end));
+    min-height: 100svh;
+  }
+
+  .dashboard-main {
+    padding: 24px;
+  }
+
+  @media (min-width: 640px) {
+    .dashboard-main {
+      padding: 32px;
+    }
+  }
+
+  .dashboard-panel {
+    background: var(--dashboard-panel);
+    border: 1px solid var(--dashboard-hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .dashboard-panel-muted {
+    background: var(--dashboard-panel-muted);
+    border: 1px solid var(--dashboard-hairline);
+    border-radius: var(--radius-lg);
+  }
+
+  .dashboard-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--section-label);
+  }
+
+  .dashboard-stat-card {
+    background: var(--dashboard-panel);
+    border: 1px solid var(--dashboard-hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    padding: 24px;
+  }
+
+  .dashboard-right-rail {
+    width: 100%;
+  }
+
+  @media (min-width: 1024px) {
+    .dashboard-right-rail {
+      width: 320px;
+      flex-shrink: 0;
+    }
+  }
+
+  .dashboard-search {
+    background: var(--dashboard-panel-muted);
+    border: 1px solid transparent;
+    border-radius: 9999px;
+  }
+
+  .dashboard-dot-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+
+  .dashboard-avatar-ring {
+    border: 2px solid var(--dashboard-hairline);
+    border-radius: 50%;
   }
 }

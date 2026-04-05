@@ -15,7 +15,9 @@ describe("StatusBadge", () => {
       </StatusBadge>
     );
     const badge = screen.getByTestId("badge");
-    expect(badge.className).toContain("text-success");
+    expect(badge).toHaveAttribute("data-slot", "status-badge");
+    expect(badge).toHaveClass("rounded-full");
+    expect(badge.className).toContain("text-[#15803d]");
   });
 
   it("applies warning variant styles", () => {
@@ -25,7 +27,9 @@ describe("StatusBadge", () => {
       </StatusBadge>
     );
     const badge = screen.getByTestId("badge");
-    expect(badge.className).toContain("text-text-primary");
+    expect(badge).toHaveAttribute("data-slot", "status-badge");
+    expect(badge).toHaveClass("rounded-full");
+    expect(badge.className).toContain("text-[#b45309]");
   });
 
   it("applies error variant styles", () => {
@@ -35,7 +39,9 @@ describe("StatusBadge", () => {
       </StatusBadge>
     );
     const badge = screen.getByTestId("badge");
-    expect(badge.className).toContain("text-error");
+    expect(badge).toHaveAttribute("data-slot", "status-badge");
+    expect(badge).toHaveClass("rounded-full");
+    expect(badge.className).toContain("text-[#dc2626]");
   });
 
   it("renders as a pill (rounded-full)", () => {

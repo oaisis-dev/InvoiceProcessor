@@ -23,7 +23,7 @@ export function NotificationBell() {
           type="button"
           size="icon"
           variant="ghost"
-          className="relative size-9 rounded-[var(--radius-sm)] hover:bg-white/50"
+          className="relative size-9 rounded-full bg-[var(--dashboard-panel)] shadow-[var(--shadow-card)] border border-[var(--dashboard-hairline)]/50 hover:bg-[var(--dashboard-panel-muted)]"
           aria-label={`Notifications${count > 0 ? ` (${count} unread)` : ""}`}
           onClick={() => setOpen(true)}
         >
@@ -32,7 +32,7 @@ export function NotificationBell() {
             <span
               data-testid="notification-dot"
               aria-hidden="true"
-              className="absolute left-6 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1"
+              className="absolute left-6 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-red)] px-1"
             >
               <span className="text-[10px] font-medium leading-none text-white">
                 {count > 99 ? "99+" : count}

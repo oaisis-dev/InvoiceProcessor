@@ -264,8 +264,10 @@ export async function listOrganizationMembers(
   orgId: string
 ) {
   const { data, error } = await supabase
-    .from("users")
-    .select("id, email, display_name, role, is_active, created_at, updated_at")
+    .from("user_organization_memberships")
+    .select(
+      "role, is_active, created_at, updated_at, users!inner(id, email, display_name, is_active)"
+    )
     .eq("org_id", orgId)
     .eq("is_active", true)
     .order("created_at", { ascending: true });
@@ -274,7 +276,30 @@ export async function listOrganizationMembers(
     throw new Error(`Failed to fetch organization members: ${error.message}`);
   }
 
-  return (data ?? []) as OrganizationMember[];
+  type MembershipRow = {
+    role: string;
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+    users: {
+      id: string;
+      email: string;
+      display_name: string | null;
+      is_active: boolean;
+    };
+  };
+
+  return ((data ?? []) as unknown as MembershipRow[])
+    .filter((row) => row.users?.is_active)
+    .map<OrganizationMember>((row) => ({
+      id: row.users.id,
+      email: row.users.email,
+      display_name: row.users.display_name,
+      role: row.role as Extract<UserRole, "admin" | "manager">,
+      is_active: row.is_active,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }));
 }
 
 export async function listOrganizationPendingInvitations(
@@ -367,38 +392,22 @@ export async function createOrRefreshInvitation(
 ) {
   const normalizedEmail = normalizeEmail(params.email);
 
-  const { data: existingMember, error: existingMemberError } = await supabase
-    .from("users")
-    .select("id")
+  // Block only if the email is already an active member of THIS org.
+  // A user may belong to other orgs — that's what memberships enable.
+  const { data: existingMembership, error: existingMembershipError } = await supabase
+    .from("user_organization_memberships")
+    .select("id, users!inner(id, email, is_active)")
     .eq("org_id", params.orgId)
     .eq("is_active", true)
-    .ilike("email", normalizedEmail)
+    .ilike("users.email", normalizedEmail)
     .maybeSingle();
 
-  if (existingMemberError) {
-    throw new Error(`Failed to validate existing members: ${existingMemberError.message}`);
+  if (existingMembershipError) {
+    throw new Error(`Failed to validate existing members: ${existingMembershipError.message}`);
   }
 
-  if (existingMember) {
+  if (existingMembership) {
     throw new Error("An active member with that email already exists in this organization.");
-  }
-
-  const { data: existingActiveWorkspaceUser, error: existingActiveWorkspaceUserError } =
-    await supabase
-      .from("users")
-      .select("id, org_id")
-      .ilike("email", normalizedEmail)
-      .eq("is_active", true)
-      .maybeSingle();
-
-  if (existingActiveWorkspaceUserError) {
-    throw new Error(
-      `Failed to validate active workspace memberships: ${existingActiveWorkspaceUserError.message}`
-    );
-  }
-
-  if (existingActiveWorkspaceUser) {
-    throw new Error("This email address is already active in another workspace.");
   }
 
   const token = createInvitationToken();
@@ -523,7 +532,7 @@ export async function countOwners(
   orgId: string
 ) {
   const { count, error } = await supabase
-    .from("users")
+    .from("user_organization_memberships")
     .select("id", { count: "exact", head: true })
     .eq("org_id", orgId)
     .eq("is_active", true)
@@ -536,6 +545,39 @@ export async function countOwners(
   return count ?? 0;
 }
 
+async function loadMembership(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string
+) {
+  const { data, error } = await supabase
+    .from("user_organization_memberships")
+    .select(
+      "id, role, is_active, created_at, updated_at, users!inner(id, email, display_name, is_active)"
+    )
+    .eq("org_id", orgId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to load member: ${error.message}`);
+  }
+
+  return data as unknown as {
+    id: string;
+    role: string;
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+    users: {
+      id: string;
+      email: string;
+      display_name: string | null;
+      is_active: boolean;
+    };
+  } | null;
+}
+
 export async function updateMemberRole(
   supabase: SupabaseClient,
   params: {
@@ -544,22 +586,13 @@ export async function updateMemberRole(
     role: Extract<UserRole, "admin" | "manager">;
   }
 ) {
-  const { data: member, error: memberError } = await supabase
-    .from("users")
-    .select("id, org_id, role, is_active")
-    .eq("id", params.memberId)
-    .eq("org_id", params.orgId)
-    .maybeSingle();
+  const membership = await loadMembership(supabase, params.orgId, params.memberId);
 
-  if (memberError) {
-    throw new Error(`Failed to load member: ${memberError.message}`);
-  }
-
-  if (!member || !member.is_active) {
+  if (!membership || !membership.is_active) {
     return null;
   }
 
-  if (member.role === "admin" && params.role !== "admin") {
+  if (membership.role === "admin" && params.role !== "admin") {
     const ownerCount = await countOwners(supabase, params.orgId);
     if (ownerCount <= 1) {
       throw new Error("At least one owner must remain on the organization.");
@@ -567,19 +600,34 @@ export async function updateMemberRole(
   }
 
   const { data: updated, error: updateError } = await supabase
-    .from("users")
+    .from("user_organization_memberships")
     .update({ role: params.role })
-    .eq("id", params.memberId)
-    .select("id, email, display_name, role, is_active, created_at, updated_at")
+    .eq("id", membership.id)
+    .select("id, role, is_active, created_at, updated_at")
     .single();
 
   if (updateError || !updated) {
     throw new Error(`Failed to update member role: ${updateError?.message}`);
   }
 
+  // Keep users.role in sync if this is the user's currently-active org.
+  await supabase
+    .from("users")
+    .update({ role: params.role })
+    .eq("id", params.memberId)
+    .eq("org_id", params.orgId);
+
   return {
-    member: updated as OrganizationMember,
-    previousRole: member.role as Extract<UserRole, "admin" | "manager">,
+    member: {
+      id: membership.users.id,
+      email: membership.users.email,
+      display_name: membership.users.display_name,
+      role: updated.role as Extract<UserRole, "admin" | "manager">,
+      is_active: updated.is_active,
+      created_at: updated.created_at,
+      updated_at: updated.updated_at,
+    } satisfies OrganizationMember,
+    previousRole: membership.role as Extract<UserRole, "admin" | "manager">,
   };
 }
 
@@ -590,22 +638,13 @@ export async function deactivateMember(
     memberId: string;
   }
 ) {
-  const { data: member, error: memberError } = await supabase
-    .from("users")
-    .select("id, org_id, role, is_active")
-    .eq("id", params.memberId)
-    .eq("org_id", params.orgId)
-    .maybeSingle();
+  const membership = await loadMembership(supabase, params.orgId, params.memberId);
 
-  if (memberError) {
-    throw new Error(`Failed to load member: ${memberError.message}`);
-  }
-
-  if (!member || !member.is_active) {
+  if (!membership || !membership.is_active) {
     return null;
   }
 
-  if (member.role === "admin") {
+  if (membership.role === "admin") {
     const ownerCount = await countOwners(supabase, params.orgId);
     if (ownerCount <= 1) {
       throw new Error("At least one owner must remain on the organization.");
@@ -613,20 +652,36 @@ export async function deactivateMember(
   }
 
   const { data: updated, error: updateError } = await supabase
-    .from("users")
+    .from("user_organization_memberships")
     .update({ is_active: false })
-    .eq("id", params.memberId)
-    .select("id, email, display_name, role, is_active, created_at, updated_at")
+    .eq("id", membership.id)
+    .select("id, role, is_active, created_at, updated_at")
     .single();
 
   if (updateError || !updated) {
     throw new Error(`Failed to deactivate member: ${updateError?.message}`);
   }
 
+  // If the user's currently-active org was this one, deactivate them.
+  // (Phase B: revisit — could move them to another membership instead.)
+  await supabase
+    .from("users")
+    .update({ is_active: false })
+    .eq("id", params.memberId)
+    .eq("org_id", params.orgId);
+
   return {
-    member: updated as OrganizationMember,
-    previousRole: member.role as Extract<UserRole, "admin" | "manager">,
-    previousIsActive: member.is_active as boolean,
+    member: {
+      id: membership.users.id,
+      email: membership.users.email,
+      display_name: membership.users.display_name,
+      role: updated.role as Extract<UserRole, "admin" | "manager">,
+      is_active: updated.is_active,
+      created_at: updated.created_at,
+      updated_at: updated.updated_at,
+    } satisfies OrganizationMember,
+    previousRole: membership.role as Extract<UserRole, "admin" | "manager">,
+    previousIsActive: membership.is_active,
   };
 }
 

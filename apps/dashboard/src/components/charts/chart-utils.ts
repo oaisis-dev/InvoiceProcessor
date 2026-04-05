@@ -55,12 +55,16 @@ export function formatAxisDate(dateStr: string, interval: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** Chart color palette — matches the app's primary/accent tokens. */
+/** Chart color palette — blue-led palette with semantic accents. */
 export const CHART_COLORS = {
-  primary: "hsl(var(--primary))",
-  primaryLight: "hsl(var(--primary) / 0.15)",
-  success: "#22c55e",
+  primary: "#2563eb",
+  primaryLight: "rgba(37, 99, 235, 0.15)",
+  success: "#16a34a",
   danger: "#ef4444",
   warning: "#f59e0b",
-  muted: "hsl(var(--muted-foreground))",
+  muted: "#a8a29e",
+  blue: "#2563eb",
+  purple: "#9333ea",
+  red: "#ef4444",
+  green: "#16a34a",
 } as const;

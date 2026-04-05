@@ -1,52 +1,84 @@
 "use client";
 
-import { UserButton } from "@clerk/nextjs";
-import { PanelLeftOpen } from "lucide-react";
+import { UserButton, useUser } from "@clerk/nextjs";
+import { Search, ChevronDown } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
-import { useSidebar } from "@/components/ui/sidebar";
-import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Input } from "@/components/ui/input";
 
 interface AppHeaderProps {
   title: string;
   subtitle: string;
+  hideSearch?: boolean;
 }
 
-export function AppHeader({ title, subtitle }: AppHeaderProps) {
-  const { open, isMobile, toggleSidebar } = useSidebar();
+export function AppHeader({ title, subtitle, hideSearch }: AppHeaderProps) {
+  const { user } = useUser();
+
+  const displayName = user?.fullName ?? user?.firstName ?? "User";
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-white/30 bg-white/35 backdrop-blur-xl px-4 sm:px-8" style={{ WebkitBackdropFilter: "blur(var(--glass-blur)) saturate(var(--glass-saturation))", backdropFilter: "blur(var(--glass-blur)) saturate(var(--glass-saturation))" }}>
+    <header
+      className="flex h-14 items-center justify-between bg-[var(--bg-header)] px-4 sm:px-6"
+      aria-label={`${title} — ${subtitle}`}
+    >
+      {/* Left: sidebar toggle + page context */}
       <div className="flex items-center gap-3">
-        {(isMobile || !open) && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleSidebar}
-            className="size-8"
-            aria-label="Open sidebar"
-          >
-            <PanelLeftOpen className="size-4" />
-          </Button>
-        )}
         <div className="flex flex-col">
-          <p className="text-[20px] font-semibold leading-[28px] tracking-[var(--tracking-tight)] text-[var(--text-primary)] text-balance">
+          <h1 className="text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
             {title}
-          </p>
-          <p className="text-[14px] font-normal leading-[20px] tracking-[var(--tracking-normal)] text-[var(--text-secondary)] text-pretty">
+          </h1>
+          <span className="text-[12px] text-[var(--text-secondary)] leading-tight">
             {subtitle}
-          </p>
+          </span>
         </div>
       </div>
 
+      {/* Center: search field (hidden on home page where search is in center column) */}
+      {!hideSearch && (
+        <div className="hidden sm:flex flex-1 max-w-lg mx-auto">
+          <div className="relative w-full">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-[var(--text-secondary)]" aria-hidden="true" />
+            <Input
+              type="search"
+              placeholder="Search invoices..."
+              className="pl-10 rounded-full h-9 bg-[var(--dashboard-panel-muted)] border-transparent shadow-none"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Right: theme toggle + notification + user */}
       <div className="flex items-center gap-3">
+        <ThemeToggle />
         <NotificationBell />
-        <UserButton
-          appearance={{
-            elements: {
-              avatarBox: "h-8 w-8",
-            },
-          }}
-        />
+        <div className="hidden md:flex items-center gap-2">
+          <div className="flex flex-col items-end">
+            <span className="text-[13px] font-medium text-[var(--text-primary)] leading-tight">
+              {displayName}
+            </span>
+            <span className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-secondary)] leading-tight">
+              Admin
+            </span>
+          </div>
+          <UserButton
+            appearance={{
+              elements: {
+                avatarBox: "h-8 w-8",
+              },
+            }}
+          />
+          <ChevronDown className="size-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
+        </div>
+        <div className="md:hidden">
+          <UserButton
+            appearance={{
+              elements: {
+                avatarBox: "h-8 w-8",
+              },
+            }}
+          />
+        </div>
       </div>
     </header>
   );

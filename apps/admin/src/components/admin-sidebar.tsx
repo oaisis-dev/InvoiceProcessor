@@ -87,7 +87,7 @@ export function AdminSidebar() {
                     >
                       <Link href={item.href}>
                         <Icon className="h-5 w-5 shrink-0" />
-                        <span className="text-[14px] font-medium leading-[20px] tracking-[var(--tracking-normal)]">
+                        <span className={`text-[15px] leading-[20px] tracking-[var(--tracking-normal)] ${active ? "font-bold" : "font-semibold"}`}>
                           {item.title}
                         </span>
                       </Link>

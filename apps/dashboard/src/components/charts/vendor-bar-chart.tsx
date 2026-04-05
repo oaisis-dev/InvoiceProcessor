@@ -30,14 +30,14 @@ function CustomTooltip({
   const row = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-border-input bg-surface-primary p-3 shadow-md">
-      <p className="text-[14px] font-semibold text-text-primary">
+    <div className="rounded-lg border border-[var(--dashboard-hairline)] bg-[var(--dashboard-panel)] p-3 shadow-[var(--shadow-card)]">
+      <p className="text-[14px] font-semibold text-[var(--text-primary)]">
         {row.vendor_name}
       </p>
-      <p className="text-[13px] text-text-primary">
+      <p className="text-[13px] text-[var(--text-primary)]">
         {formatCurrency(row.total_amount)}
       </p>
-      <p className="text-[12px] text-text-secondary">
+      <p className="text-[12px] text-[var(--text-secondary)]">
         {row.invoice_count} invoice{row.invoice_count !== 1 ? "s" : ""} &middot;{" "}
         {row.pct_of_total}% of total
       </p>
@@ -76,13 +76,13 @@ export function VendorBarChart({ data }: VendorBarChartProps) {
       >
         <CartesianGrid
           strokeDasharray="3 3"
-          stroke="hsl(var(--border))"
+          stroke="var(--dashboard-hairline)"
           horizontal={false}
         />
         <XAxis
           type="number"
           tickFormatter={formatCompactCurrency}
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           width={xAxisWidth}
@@ -90,12 +90,12 @@ export function VendorBarChart({ data }: VendorBarChartProps) {
         <YAxis
           type="category"
           dataKey="short_name"
-          tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+          tick={{ fontSize: 12, fill: CHART_COLORS.muted }}
           axisLine={false}
           tickLine={false}
           width={120}
         />
-        <Tooltip content={<CustomTooltip />} cursor={{ fill: "hsl(var(--primary) / 0.05)" }} />
+        <Tooltip content={<CustomTooltip />} cursor={{ fill: "rgba(217, 119, 6, 0.04)" }} />
         <Bar
           dataKey="total_amount"
           radius={[0, 4, 4, 0]}

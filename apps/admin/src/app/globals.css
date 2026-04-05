@@ -100,8 +100,26 @@
   * {
     @apply border-border outline-ring/50;
   }
+
+  /* Slightly larger base size — scales all rem-based text + spacing up ~6% */
+  html {
+    font-size: 17px;
+  }
+
   body {
     @apply bg-background text-foreground;
+    /* Floor body weight above the browser default so nothing reads "thin" */
+    font-weight: 450;
+  }
+
+  /* Clamp ultra-light Tailwind weights so text never looks anemic */
+  .font-thin,
+  .font-extralight,
+  .font-light {
+    font-weight: 500;
+  }
+  .font-normal {
+    font-weight: 450;
   }
 
   .skip-link {
