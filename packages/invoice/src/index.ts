@@ -17,6 +17,8 @@ export type {
   OcrInvoiceExtraction,
   OcrQualityScore,
   OcrLineItem,
+  OcrPageRange,
+  PerInvoiceResult,
   LineItemInput,
   ClassificationResult,
 } from "./ports/ocr-service.js";

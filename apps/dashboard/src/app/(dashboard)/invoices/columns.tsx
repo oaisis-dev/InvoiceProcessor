@@ -34,14 +34,25 @@ export const invoiceColumns: ColumnDef<Invoice>[] = [
         },
         cell: ({ row }) => {
             const invoice = row.original;
+            const isSibling = Boolean(invoice.parent_invoice_id);
             return (
-                <Link
-                    href={`/invoices/${invoice.id}`}
-                    className="text-sm font-medium text-foreground underline-offset-4 hover:underline"
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {invoice.invoice_number ?? invoice.original_filename}
-                </Link>
+                <div className="flex items-center gap-2 min-w-0">
+                    <Link
+                        href={`/invoices/${invoice.id}`}
+                        className="text-sm font-medium text-foreground underline-offset-4 hover:underline truncate"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {invoice.invoice_number ?? invoice.original_filename}
+                    </Link>
+                    {isSibling && (
+                        <span
+                            className="shrink-0 inline-flex items-center rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                            title={`Part of a multi-invoice batch from ${invoice.original_filename}`}
+                        >
+                            batch
+                        </span>
+                    )}
+                </div>
             );
         },
     },

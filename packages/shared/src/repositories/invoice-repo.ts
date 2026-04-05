@@ -129,6 +129,9 @@ export class InvoiceRepository {
     status?: string;
     locationId?: string | null;
     fileHash?: string | null;
+    uploadedBy?: string | null;
+    parentInvoiceId?: string | null;
+    metadata?: Record<string, unknown> | null;
   }): Promise<void> {
     const now = new Date().toISOString();
     const payload: Record<string, unknown> = {
@@ -142,6 +145,9 @@ export class InvoiceRepository {
     };
     if (params.locationId != null) payload.location_id = params.locationId;
     if (params.fileHash != null) payload.file_hash = params.fileHash;
+    if (params.uploadedBy != null) payload.uploaded_by = params.uploadedBy;
+    if (params.parentInvoiceId != null) payload.parent_invoice_id = params.parentInvoiceId;
+    if (params.metadata != null) payload.metadata = params.metadata;
     const { error } = await this.db.client.from(TABLE).insert(payload);
     if (error) throw error;
   }
@@ -335,5 +341,7 @@ function toRecord(row: Record<string, unknown>): InvoiceRecord {
     normalized_with_config_version:
       (row.normalized_with_config_version as number) ?? null,
     needs_reexport: Boolean(row.needs_reexport ?? false),
+    uploaded_by: (row.uploaded_by as string) ?? null,
+    parent_invoice_id: (row.parent_invoice_id as string) ?? null,
   };
 }

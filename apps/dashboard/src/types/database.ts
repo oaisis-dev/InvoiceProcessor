@@ -146,6 +146,7 @@ export type Invoice = {
   original_filename: string;
   stored_path: string;
   file_hash?: string | null;
+  parent_invoice_id?: string | null;
   metadata: Record<string, unknown>;
   raw_text: string | null;
   confidence_scores: Record<string, unknown> | null;
