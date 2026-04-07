@@ -88,8 +88,8 @@ function useNavSections(): NavSection[] {
       ],
     },
     {
-      label: "Inbox",
-      items: [{ title: "Email Inbox", href: "/email-inbox", icon: Mail }],
+      label: "Email Inbox",
+      items: [{ title: "Inbox", href: "/email-inbox", icon: Mail }],
     },
     {
       label: "Workspace",

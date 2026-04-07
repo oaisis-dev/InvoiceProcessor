@@ -2,15 +2,16 @@ import { createServerClient } from "@/lib/supabase/server";
 import type {
   EmailIngestionWithAttachments,
   EmailIngestionFilters,
+  InboxCursorFilters,
 } from "@/types/database";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 25;
+const DEFAULT_CURSOR_PAGE_SIZE = 30;
 
 /**
- * Fetch paginated email ingestion records with their attachments.
- * Each attachment may optionally be linked to an invoice (for status display).
- * RLS on email_ingestions is org-scoped; email_attachments scoped via FK join.
+ * Fetch paginated email ingestion records with their attachments (offset-based).
+ * Kept for backwards compatibility.
  */
 export async function getEmailIngestions(
   filters: EmailIngestionFilters = {}
@@ -61,6 +62,110 @@ export async function getEmailIngestions(
     data: (data ?? []) as unknown as EmailIngestionWithAttachments[],
     count: count ?? 0,
   };
+}
+
+/**
+ * Cursor-based paginated query for infinite scroll.
+ * Returns items + nextCursor for the next page.
+ */
+export async function getEmailIngestionsCursor(
+  filters: InboxCursorFilters = {}
+): Promise<{
+  data: EmailIngestionWithAttachments[];
+  nextCursor: string | null;
+}> {
+  const supabase = await createServerClient();
+  const pageSize = filters.pageSize ?? DEFAULT_CURSOR_PAGE_SIZE;
+  const sort = filters.sort ?? "date";
+  const order = filters.order ?? "asc";
+
+  // Determine sort column and direction
+  let sortColumn: string;
+  let ascending: boolean;
+  switch (sort) {
+    case "alphabetical":
+      sortColumn = "display_name";
+      ascending = order === "asc";
+      break;
+    case "document_date":
+      sortColumn = "received_at";
+      ascending = order === "asc";
+      break;
+    default: // "date"
+      sortColumn = "created_at";
+      ascending = order === "asc";
+      break;
+  }
+
+  let query = supabase
+    .from("email_ingestions")
+    .select(
+      "*, email_attachments(*, invoice:invoices(id, status, vendor_name))"
+    )
+    .order(sortColumn, { ascending })
+    .order("id", { ascending })
+    .limit(pageSize + 1); // Fetch one extra to check for next page
+
+  // Tab filter
+  if (filters.tab === "other") {
+    query = query.eq("status", "other");
+  } else if (filters.tab === "all" || !filters.tab) {
+    query = query.neq("status", "other");
+  }
+
+  // Status filter (overrides tab)
+  if (filters.status) {
+    query = query.eq("status", filters.status);
+  }
+
+  // Search
+  if (filters.search) {
+    query = query.or(
+      `from_email.ilike.%${filters.search}%,subject.ilike.%${filters.search}%,display_name.ilike.%${filters.search}%`
+    );
+  }
+
+  // Cursor-based pagination
+  if (filters.cursor) {
+    const [cursorDate, cursorId] = filters.cursor.split("|");
+    if (cursorDate && cursorId) {
+      if (ascending) {
+        query = query.or(
+          `${sortColumn}.gt.${cursorDate},and(${sortColumn}.eq.${cursorDate},id.gt.${cursorId})`
+        );
+      } else {
+        query = query.or(
+          `${sortColumn}.lt.${cursorDate},and(${sortColumn}.eq.${cursorDate},id.lt.${cursorId})`
+        );
+      }
+    }
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(
+      `Failed to fetch email ingestions: ${error.message}`
+    );
+  }
+
+  const items = (data ?? []) as unknown as EmailIngestionWithAttachments[];
+  const hasMore = items.length > pageSize;
+  const pageItems = hasMore ? items.slice(0, pageSize) : items;
+
+  let nextCursor: string | null = null;
+  if (hasMore && pageItems.length > 0) {
+    const last = pageItems[pageItems.length - 1]!;
+    const cursorValue =
+      sortColumn === "display_name"
+        ? last.display_name ?? last.created_at
+        : sortColumn === "received_at"
+          ? last.received_at ?? last.created_at
+          : last.created_at;
+    nextCursor = `${cursorValue}|${last.id}`;
+  }
+
+  return { data: pageItems, nextCursor };
 }
 
 /**

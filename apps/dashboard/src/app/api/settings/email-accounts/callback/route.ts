@@ -134,31 +134,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(settingsUrl);
   }
 
-  const { data: existingAccount, error: existingAccountError } = await adminSupabase
-    .from("email_accounts")
-    .select("id, email_address, is_active")
-    .eq("org_id", state.org_id)
-    .order("is_active", { ascending: false })
-    .order("updated_at", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (existingAccountError) {
-    console.error("Failed to inspect current inbox:", existingAccountError);
-    settingsUrl.searchParams.set("error", "save_failed");
-    return NextResponse.redirect(settingsUrl);
-  }
-
-  if (
-    existingAccount &&
-    existingAccount.email_address !== mailboxIdentity.emailAddress
-  ) {
-    settingsUrl.searchParams.set("error", "active_inbox_exists");
-    settingsUrl.searchParams.set("existing_email", existingAccount.email_address);
-    return NextResponse.redirect(settingsUrl);
-  }
-
   let verificationStatus: "verified" | "failed" = "verified";
   let verificationMessage: string | null = null;
   let verifiedAt: string | null = null;

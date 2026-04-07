@@ -21,6 +21,22 @@ export {
   checkPermission,
 } from "./auth/admin-middleware.js";
 
+// Errors
+export {
+  InboxAuthError,
+  InboxSyncError,
+  isInboxAuthError,
+  isInboxSyncError,
+} from "./errors/inbox-errors.js";
+export type {
+  InboxAuthErrorCode,
+  InboxSyncErrorCode,
+  InboxProvider,
+} from "./errors/inbox-errors.js";
+
+// Utils
+export { generateDeterministicId } from "./utils/generate-deterministic-id.js";
+
 // Repositories
 export { InvoiceRepository } from "./repositories/invoice-repo.js";
 export { LineItemRepository } from "./repositories/line-item-repo.js";
@@ -28,6 +44,7 @@ export { ProcessingJobRepository } from "./repositories/processing-job-repo.js";
 export { EmailIngestionRepository } from "./repositories/email-ingestion-repo.js";
 export { EmailAccountRepository } from "./repositories/email-account-repo.js";
 export { EmailSenderRepository } from "./repositories/email-sender-repo.js";
+export { EmailBlocklistRepository } from "./repositories/email-blocklist-repo.js";
 export { ContactRequestRepository } from "./repositories/contact-request-repo.js";
 export { FormatOptionsRepository } from "./repositories/format-options-repo.js";
 export {

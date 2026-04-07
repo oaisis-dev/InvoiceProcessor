@@ -19,6 +19,11 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["admin"],
     matchPrefix: "/settings/data-model",
   },
+  {
+    path: "/settings/email-accounts",
+    label: "Email Accounts",
+    roles: ["admin", "manager"],
+  },
   { path: "/settings/notifications", label: "Notifications" },
   { path: "/settings/security", label: "Security" },
 ];
