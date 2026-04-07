@@ -22,20 +22,78 @@ export async function GET(
 
   try {
     if (type === "attachment") {
-      // Fetch attachment with parent ingestion
-      const { data, error } = await auth.supabase
-        .from("email_attachments")
-        .select("id, filename, stored_path, status, created_at, email_ingestion_id, invoice:invoices(id, status, vendor_name), ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)")
-        .eq("id", id)
-        .single();
+      // Fetch attachment — try extended columns, fall back to base if they don't exist
+      const EXTENDED = "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
+      const BASE = "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions(id, org_id, from_email, subject, status, created_at)";
 
-      if (error || !data) {
+      let data: Record<string, unknown> | null = null;
+      {
+        const extended = await auth.supabase
+          .from("email_attachments")
+          .select(EXTENDED)
+          .eq("id", id)
+          .single();
+        if (!extended.error) {
+          data = extended.data as Record<string, unknown> | null;
+        } else {
+          const base = await auth.supabase
+            .from("email_attachments")
+            .select(BASE)
+            .eq("id", id)
+            .single();
+          if (!base.error) {
+            data = base.data as Record<string, unknown> | null;
+          }
+        }
+      }
+
+      if (!data) {
         return NextResponse.json(
           { error: { message: "Attachment not found" } },
           { status: 404 },
         );
       }
-      return NextResponse.json(data);
+
+      // Find linked invoice: by invoice_id first, then by stored_path
+      let invoice: Record<string, unknown> | null = null;
+      if (typeof data.invoice_id === "string" && data.invoice_id.length > 0) {
+        const { data: invoiceRow, error: invoiceError } = await auth.supabase
+          .from("invoices")
+          .select("id, status, vendor_name, total_amount, raw_extraction, metadata")
+          .eq("id", data.invoice_id)
+          .maybeSingle();
+        if (invoiceError) {
+          return NextResponse.json(
+            { error: { message: `Failed to fetch linked invoice: ${invoiceError.message}` } },
+            { status: 500 },
+          );
+        }
+        invoice = (invoiceRow as Record<string, unknown> | null) ?? null;
+      }
+
+      // Fallback: match by stored_path or original_filename if no invoice_id link
+      if (!invoice) {
+        const orConditions: string[] = [];
+        if (typeof data.stored_path === "string" && data.stored_path.length > 0) {
+          orConditions.push(`stored_path.eq.${data.stored_path}`);
+        }
+        if (typeof data.filename === "string" && data.filename.length > 0) {
+          orConditions.push(`original_filename.eq.${data.filename}`);
+        }
+        if (orConditions.length > 0) {
+          const { data: fallbackMatch } = await auth.supabase
+            .from("invoices")
+            .select("id, status, vendor_name, total_amount, raw_extraction, metadata")
+            .or(orConditions.join(","))
+            .limit(1)
+            .maybeSingle();
+          if (fallbackMatch) {
+            invoice = fallbackMatch as Record<string, unknown>;
+          }
+        }
+      }
+
+      return NextResponse.json({ ...data, invoice });
     }
 
     // Default: fetch ingestion with attachments

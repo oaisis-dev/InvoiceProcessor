@@ -48,9 +48,19 @@ export async function GET(
     } else {
       // Use admin client for Supabase Storage (bypasses RLS)
       const adminClient = createAdminClient();
-      const { data, error: downloadError } = await adminClient.storage
+      let { data, error: downloadError } = await adminClient.storage
         .from("vault")
         .download(attachment.stored_path);
+
+      // Older inbox uploads were mistakenly stored in the "invoices" bucket.
+      // Fall back so existing attachments remain previewable during migration.
+      if (downloadError || !data) {
+        const fallback = await adminClient.storage
+          .from("invoices")
+          .download(attachment.stored_path);
+        data = fallback.data;
+        downloadError = fallback.error;
+      }
 
       if (downloadError || !data) {
         throw new Error(downloadError?.message ?? "File not found in storage");

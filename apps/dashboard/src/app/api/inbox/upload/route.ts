@@ -13,6 +13,63 @@ const ALLOWED_TYPES = [
   "image/avif",
 ];
 
+const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
+
+type InboxClassificationResult = {
+  isInvoice: boolean;
+  vendorName: string | null;
+  totalAmount: number | null;
+  currency: string | null;
+  invoiceDate: string | null;
+  invoiceNumber: string | null;
+};
+
+async function classifyInboxFile(
+  storagePath: string,
+): Promise<InboxClassificationResult | null> {
+  if (!OCR_SERVICE_URL) return null;
+
+  const response = await fetch(`${OCR_SERVICE_URL}/parse-and-extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      file_path: storagePath,
+      strategy: "fast",
+      max_passes: 1,
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`OCR service returned ${response.status}: ${await response.text()}`);
+  }
+
+  const data = await response.json();
+  const extraction = data?.extraction ?? data?.invoices?.[0]?.extraction;
+  if (!extraction || typeof extraction !== "object") return null;
+
+  return {
+    isInvoice: Boolean(
+      extraction.total_amount != null ||
+      extraction.vendor_name ||
+      extraction.invoice_number,
+    ),
+    vendorName:
+      typeof extraction.vendor_name === "string" ? extraction.vendor_name : null,
+    totalAmount:
+      typeof extraction.total_amount === "number"
+        ? extraction.total_amount
+        : typeof extraction.subtotal === "number"
+          ? extraction.subtotal
+          : null,
+    currency: typeof extraction.currency === "string" ? extraction.currency : null,
+    invoiceDate:
+      typeof extraction.invoice_date === "string" ? extraction.invoice_date : null,
+    invoiceNumber:
+      typeof extraction.invoice_number === "string" ? extraction.invoice_number : null,
+  };
+}
+
 /**
  * POST /api/inbox/upload — upload files directly to the inbox.
  * Creates email_ingestion records with source='upload' and status='pending'.
@@ -95,7 +152,7 @@ export async function POST(request: NextRequest) {
     const storagePath = `${context.orgId}/inbox/${ingestionId}/${file.name}`;
     const arrayBuffer = await file.arrayBuffer();
     const { error: uploadError } = await context.supabase.storage
-      .from("invoices")
+      .from("vault")
       .upload(storagePath, arrayBuffer, {
         contentType: file.type,
         upsert: false,
@@ -112,24 +169,62 @@ export async function POST(request: NextRequest) {
     }
 
     // Create attachment record
+    const attachmentId = crypto.randomUUID();
     await context.supabase
       .from("email_attachments")
       .insert({
-        id: crypto.randomUUID(),
+        id: attachmentId,
         email_ingestion_id: ingestionId,
         filename: file.name,
         status: "queued",
         stored_path: storagePath,
       });
 
-    // Update ingestion with file path
+    const ingestionUpdate: Record<string, unknown> = {
+      file_path: [storagePath],
+      status: "processing",
+    };
+    const attachmentUpdate: Record<string, unknown> = {};
+
+    try {
+      const classification = await classifyInboxFile(storagePath);
+      if (classification) {
+        if (classification.vendorName) {
+          ingestionUpdate.display_name = classification.vendorName;
+          attachmentUpdate.vendor_name = classification.vendorName;
+        }
+        if (classification.totalAmount != null) {
+          ingestionUpdate.amount = classification.totalAmount;
+          attachmentUpdate.amount = classification.totalAmount;
+        }
+        if (classification.currency) {
+          ingestionUpdate.currency = classification.currency;
+          attachmentUpdate.currency = classification.currency;
+        }
+        if (classification.invoiceDate) {
+          attachmentUpdate.invoice_date = classification.invoiceDate;
+        }
+        if (classification.invoiceNumber) {
+          attachmentUpdate.invoice_number = classification.invoiceNumber;
+        }
+        attachmentUpdate.is_invoice = classification.isInvoice;
+        ingestionUpdate.status = classification.isInvoice ? "completed" : "other";
+      }
+    } catch (classificationError) {
+      console.error(`Failed to classify ${file.name}:`, classificationError);
+    }
+
     await context.supabase
       .from("email_ingestions")
-      .update({
-        file_path: [storagePath],
-        status: "processing",
-      })
+      .update(ingestionUpdate)
       .eq("id", ingestionId);
+
+    if (Object.keys(attachmentUpdate).length > 0) {
+      await context.supabase
+        .from("email_attachments")
+        .update(attachmentUpdate)
+        .eq("id", attachmentId);
+    }
 
     created.push(ingestionId);
   }

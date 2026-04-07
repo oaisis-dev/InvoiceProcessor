@@ -47,6 +47,8 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
     queryFn: async ({ pageParam }) => {
       const searchParams = new URLSearchParams();
       if (filterParams.q) searchParams.set("q", filterParams.q);
+      if (params.sort) searchParams.set("sort", params.sort);
+      if (params.order) searchParams.set("order", params.order);
       if (pageParam) searchParams.set("cursor", pageParam);
       searchParams.set("pageSize", "30");
 

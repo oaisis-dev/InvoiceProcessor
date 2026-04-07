@@ -1,17 +1,11 @@
 /**
- * Invoice classifier using Gemini Flash.
+ * Invoice classifier and extractor.
  *
- * After a PDF is uploaded to Supabase Storage, this module sends it to
- * Gemini to determine:
- *   1. Is this document an invoice/receipt/bill?
- *   2. If yes, extract: vendor_name, total_amount, currency, invoice_date
+ * After a PDF is uploaded to Supabase Storage, this module calls the
+ * OCR service to extract structured invoice data (vendor, amount, date, etc.).
  *
- * Uses Gemini Flash for speed and cost efficiency.
+ * Falls back to Gemini Flash if the OCR service is unavailable.
  */
-
-import { GoogleGenAI } from "@google/genai";
-
-const MODEL = "gemini-2.0-flash";
 
 export interface ClassificationResult {
   isInvoice: boolean;
@@ -22,36 +16,80 @@ export interface ClassificationResult {
   invoiceNumber: string | null;
 }
 
-const PROMPT = `You are an invoice classifier. Analyze this PDF document and determine if it is an invoice, receipt, or bill.
+const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL || "http://localhost:8080";
 
-Respond with ONLY a valid JSON object (no markdown, no code fences):
+/**
+ * Call the OCR service to extract invoice data from an uploaded PDF.
+ * @param storagePath - The path in Supabase Storage (vault bucket)
+ * @param filename - Original filename for logging
+ */
+export async function classifyInvoice(
+  pdfBuffer: Buffer,
+  filename: string,
+  storagePath?: string,
+): Promise<ClassificationResult> {
+  // Try OCR service first if storagePath is available
+  if (storagePath) {
+    try {
+      const result = await callOcrService(storagePath);
+      if (result) return result;
+    } catch (err) {
+      console.warn(`[invoice-classifier] OCR service failed for ${filename}, falling back to Gemini:`, err);
+    }
+  }
 
-{
-  "is_invoice": true/false,
-  "vendor_name": "string or null",
-  "total_amount": number or null,
-  "currency": "USD/EUR/etc or null",
-  "invoice_date": "YYYY-MM-DD or null",
-  "invoice_number": "string or null"
+  // Fallback to Gemini Flash
+  return classifyWithGemini(pdfBuffer, filename);
 }
 
-Rules:
-- is_invoice should be true for invoices, receipts, bills, statements, purchase orders, credit notes
-- is_invoice should be false for contracts, marketing materials, newsletters, general documents
-- Extract the vendor/seller name (not the buyer/customer)
-- Extract the final total amount (including tax)
-- Use ISO 4217 currency codes
-- Use YYYY-MM-DD date format`;
+async function callOcrService(storagePath: string): Promise<ClassificationResult | null> {
+  const res = await fetch(`${OCR_SERVICE_URL}/parse-and-extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      file_path: storagePath,
+      strategy: "fast",
+      max_passes: 1,
+    }),
+    signal: AbortSignal.timeout(90_000), // 90s timeout
+  });
 
-export async function classifyInvoice(
+  if (!res.ok) {
+    throw new Error(`OCR service returned ${res.status}: ${await res.text()}`);
+  }
+
+  const data = await res.json();
+  const extraction = data?.extraction ?? data?.invoices?.[0]?.extraction;
+
+  if (!extraction) {
+    return null;
+  }
+
+  const hasInvoiceFields = !!(
+    extraction.total_amount != null ||
+    extraction.vendor_name ||
+    extraction.invoice_number
+  );
+
+  return {
+    isInvoice: hasInvoiceFields,
+    vendorName: extraction.vendor_name ?? null,
+    totalAmount: extraction.total_amount ?? null,
+    currency: extraction.currency ?? null,
+    invoiceDate: extraction.invoice_date ?? null,
+    invoiceNumber: extraction.invoice_number ?? null,
+  };
+}
+
+async function classifyWithGemini(
   pdfBuffer: Buffer,
   filename: string,
 ): Promise<ClassificationResult> {
   const apiKey = process.env.OCR_GEMINI_API_KEY || process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.warn("[invoice-classifier] No Gemini API key found, skipping classification");
+    console.warn("[invoice-classifier] No Gemini API key, skipping classification");
     return {
-      isInvoice: true, // assume yes if we can't classify
+      isInvoice: true,
       vendorName: null,
       totalAmount: null,
       currency: null,
@@ -60,18 +98,22 @@ export async function classifyInvoice(
     };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-
   try {
+    const { GoogleGenAI } = await import("@google/genai");
+    const ai = new GoogleGenAI({ apiKey });
     const base64 = pdfBuffer.toString("base64");
 
     const response = await ai.models.generateContent({
-      model: MODEL,
+      model: "gemini-2.0-flash",
       contents: [
         {
           role: "user",
           parts: [
-            { text: PROMPT },
+            {
+              text: `Analyze this PDF. Respond with ONLY valid JSON (no markdown):
+{"is_invoice":true/false,"vendor_name":"string or null","total_amount":number or null,"currency":"USD/EUR/etc or null","invoice_date":"YYYY-MM-DD or null","invoice_number":"string or null"}
+Rules: is_invoice=true for invoices/receipts/bills. Extract vendor/seller name, final total, currency (ISO 4217), date (YYYY-MM-DD).`,
+            },
             {
               inlineData: {
                 mimeType: "application/pdf",
@@ -84,10 +126,7 @@ export async function classifyInvoice(
     });
 
     const text = response.text?.trim() ?? "";
-
-    // Strip markdown code fences if present
     const jsonStr = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-
     const parsed = JSON.parse(jsonStr);
 
     return {
@@ -99,8 +138,7 @@ export async function classifyInvoice(
       invoiceNumber: parsed.invoice_number ?? null,
     };
   } catch (err) {
-    console.error("[invoice-classifier] Classification failed:", err);
-    // Default to treating as invoice so we don't lose documents
+    console.error("[invoice-classifier] Gemini classification failed:", err);
     return {
       isInvoice: true,
       vendorName: null,

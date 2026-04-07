@@ -1,4 +1,6 @@
 import { createServerClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Invoice } from "@/types/database";
 import type {
   EmailIngestionWithAttachments,
   EmailIngestionFilters,
@@ -8,6 +10,332 @@ import type {
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 25;
 const DEFAULT_CURSOR_PAGE_SIZE = 30;
+const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
+
+type InboxInvoiceSummary = Pick<
+  Invoice,
+  "id" | "status" | "vendor_name" | "total_amount" | "raw_extraction" | "metadata"
+>;
+
+type OcrRefreshResult = {
+  vendorName: string | null;
+  totalAmount: number | null;
+  currency: string | null;
+  invoiceDate: string | null;
+  invoiceNumber: string | null;
+  isInvoice: boolean;
+};
+
+function getNestedRecord(
+  record: Record<string, unknown> | null | undefined,
+  key: string,
+): Record<string, unknown> | null {
+  const value = record?.[key];
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function getInvoiceDisplayAmount(invoice: InboxInvoiceSummary | null | undefined): number | null {
+  if (!invoice) return null;
+  if (invoice.total_amount != null) return invoice.total_amount;
+
+  const rawSummary = getNestedRecord(invoice.raw_extraction ?? null, "summary");
+  const rawHeader = getNestedRecord(invoice.raw_extraction ?? null, "header");
+  const metadataInfo = getNestedRecord(invoice.metadata ?? null, "Invoice Information");
+
+  const candidates = [
+    rawSummary?.total,
+    rawHeader?.total_amount,
+    rawHeader?.total,
+    metadataInfo?.total,
+    rawSummary?.subtotal,
+    rawHeader?.subtotal,
+    metadataInfo?.subtotal,
+  ];
+
+  for (const value of candidates) {
+    if (typeof value === "number") return value;
+  }
+
+  return null;
+}
+
+async function classifyStoredPathWithOcr(
+  storedPath: string,
+): Promise<OcrRefreshResult | null> {
+  if (!OCR_SERVICE_URL) return null;
+
+  const response = await fetch(`${OCR_SERVICE_URL}/parse-and-extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      file_path: storedPath,
+      strategy: "fast",
+      max_passes: 1,
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`OCR service returned ${response.status}: ${await response.text()}`);
+  }
+
+  const data = await response.json();
+  const extraction = data?.extraction ?? data?.invoices?.[0]?.extraction;
+  if (!extraction || typeof extraction !== "object") return null;
+
+  const totalAmount =
+    typeof extraction.total_amount === "number"
+      ? extraction.total_amount
+      : typeof extraction.subtotal === "number"
+        ? extraction.subtotal
+        : null;
+
+  return {
+    vendorName:
+      typeof extraction.vendor_name === "string" ? extraction.vendor_name : null,
+    totalAmount,
+    currency: typeof extraction.currency === "string" ? extraction.currency : null,
+    invoiceDate:
+      typeof extraction.invoice_date === "string" ? extraction.invoice_date : null,
+    invoiceNumber:
+      typeof extraction.invoice_number === "string" ? extraction.invoice_number : null,
+    isInvoice: Boolean(
+      totalAmount != null ||
+      extraction.vendor_name ||
+      extraction.invoice_number,
+    ),
+  };
+}
+
+async function ensureStoredPathAvailableForOcr(storedPath: string): Promise<void> {
+  const adminClient = createAdminClient();
+
+  const vaultDownload = await adminClient.storage.from("vault").download(storedPath);
+  if (vaultDownload.data) return;
+
+  const invoicesDownload = await adminClient.storage.from("invoices").download(storedPath);
+  if (!invoicesDownload.data) {
+    throw new Error(
+      invoicesDownload.error?.message ??
+        vaultDownload.error?.message ??
+        "Stored file not found in vault or invoices bucket",
+    );
+  }
+
+  const buffer = await invoicesDownload.data.arrayBuffer();
+  const upload = await adminClient.storage.from("vault").upload(
+    storedPath,
+    buffer,
+    {
+      upsert: true,
+      contentType: invoicesDownload.data.type || "application/pdf",
+    },
+  );
+
+  if (upload.error) {
+    throw new Error(`Failed to copy file into vault bucket: ${upload.error.message}`);
+  }
+}
+
+async function hydrateAttachmentInvoices(
+  items: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  const supabase = await createServerClient();
+
+  // ── Pass 1: hydrate by invoice_id (direct FK link) ──
+  const invoiceIds = Array.from(
+    new Set(
+      items
+        .map((item) => item.invoice_id)
+        .filter((value): value is string => typeof value === "string" && value.length > 0),
+    ),
+  );
+
+  const invoiceByIdMap = new Map<string, InboxInvoiceSummary>();
+  if (invoiceIds.length > 0) {
+    const { data, error } = await supabase
+      .from("invoices")
+      .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path")
+      .in("id", invoiceIds);
+
+    if (error) {
+      throw new Error(`Failed to fetch linked invoices: ${error.message}`);
+    }
+
+    for (const row of (data ?? []) as (InboxInvoiceSummary & { stored_path?: string })[]) {
+      invoiceByIdMap.set(row.id, row);
+    }
+  }
+
+  // Apply invoice_id matches first
+  let result = items.map((item) => {
+    const invoiceId = item.invoice_id;
+    if (typeof invoiceId !== "string") return item;
+    return { ...item, invoice: invoiceByIdMap.get(invoiceId) ?? null };
+  });
+
+  // ── Pass 2: for items still missing invoice data, match by stored_path or filename ──
+  const unmatched = result.filter((item) => !item.invoice);
+
+  if (unmatched.length > 0) {
+    const storedPaths = unmatched
+      .map((item) => item.stored_path)
+      .filter((v): v is string => typeof v === "string" && v.length > 0);
+    const filenames = unmatched
+      .map((item) => item.filename)
+      .filter((v): v is string => typeof v === "string" && v.length > 0);
+
+    // Query invoices matching either stored_path or original_filename
+    const orConditions: string[] = [];
+    if (storedPaths.length > 0) {
+      orConditions.push(`stored_path.in.(${storedPaths.map((p) => `"${p}"`).join(",")})`);
+    }
+    if (filenames.length > 0) {
+      orConditions.push(`original_filename.in.(${filenames.map((f) => `"${f}"`).join(",")})`);
+    }
+
+    if (orConditions.length > 0) {
+      const { data: matches, error: matchError } = await supabase
+        .from("invoices")
+        .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path, original_filename")
+        .or(orConditions.join(","));
+
+      if (!matchError && matches && matches.length > 0) {
+        const invoiceByPathMap = new Map<string, InboxInvoiceSummary>();
+        const invoiceByFilenameMap = new Map<string, InboxInvoiceSummary>();
+        for (const row of matches as (InboxInvoiceSummary & { stored_path?: string; original_filename?: string })[]) {
+          if (row.stored_path) invoiceByPathMap.set(row.stored_path, row);
+          if (row.original_filename) invoiceByFilenameMap.set(row.original_filename, row);
+        }
+
+        result = result.map((item) => {
+          if (item.invoice) return item;
+          const storedPath = item.stored_path as string | undefined;
+          const filename = item.filename as string | undefined;
+          const invoice =
+            (storedPath ? invoiceByPathMap.get(storedPath) : null) ??
+            (filename ? invoiceByFilenameMap.get(filename) : null);
+          if (!invoice) return item;
+          return { ...item, invoice, invoice_id: invoice.id };
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+async function enrichIncompleteInboxItems(
+  items: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  if (!OCR_SERVICE_URL) return items;
+
+  const supabase = await createServerClient();
+  const enrichedItems = [...items];
+
+  for (let index = 0; index < enrichedItems.length; index += 1) {
+    const item = enrichedItems[index];
+    if (!item) continue;
+
+    const storedPath =
+      typeof item.stored_path === "string" && item.stored_path.length > 0
+        ? item.stored_path
+        : null;
+    const invoice = (item.invoice as InboxInvoiceSummary | null | undefined) ?? null;
+    const hasVendor =
+      typeof item.vendor_name === "string" && item.vendor_name.trim().length > 0;
+    const rawAmount = item.amount;
+    const hasAmount =
+      (typeof rawAmount === "number") ||
+      (typeof rawAmount === "string" && rawAmount.trim() !== "" && !Number.isNaN(Number(rawAmount))) ||
+      getInvoiceDisplayAmount(invoice) != null;
+
+    if (!storedPath || (hasVendor && hasAmount)) continue;
+
+    try {
+      await ensureStoredPathAvailableForOcr(storedPath);
+      const classification = await classifyStoredPathWithOcr(storedPath);
+      if (!classification) continue;
+
+      const attachmentUpdates: Record<string, unknown> = {
+        is_invoice: classification.isInvoice,
+      };
+      const ingestionUpdates: Record<string, unknown> = {};
+
+      if (classification.vendorName) {
+        attachmentUpdates.vendor_name = classification.vendorName;
+        ingestionUpdates.display_name = classification.vendorName;
+      }
+      if (classification.totalAmount != null) {
+        attachmentUpdates.amount = classification.totalAmount;
+        ingestionUpdates.amount = classification.totalAmount;
+      }
+      if (classification.currency) {
+        attachmentUpdates.currency = classification.currency;
+        ingestionUpdates.currency = classification.currency;
+      }
+      if (classification.invoiceDate) {
+        attachmentUpdates.invoice_date = classification.invoiceDate;
+      }
+      if (classification.invoiceNumber) {
+        attachmentUpdates.invoice_number = classification.invoiceNumber;
+      }
+      ingestionUpdates.status = classification.isInvoice ? "completed" : "other";
+
+      await supabase
+        .from("email_attachments")
+        .update(attachmentUpdates)
+        .eq("id", item.id as string);
+
+      await supabase
+        .from("email_ingestions")
+        .update(ingestionUpdates)
+        .eq("id", item.email_ingestion_id as string);
+
+      enrichedItems[index] = {
+        ...item,
+        vendor_name:
+          (attachmentUpdates.vendor_name as string | undefined) ??
+          (item.vendor_name as string | null | undefined) ??
+          null,
+        amount:
+          (attachmentUpdates.amount as number | undefined) ??
+          (item.amount as number | null | undefined) ??
+          null,
+        currency:
+          (attachmentUpdates.currency as string | undefined) ??
+          (item.currency as string | null | undefined) ??
+          null,
+        invoice_date:
+          (attachmentUpdates.invoice_date as string | undefined) ??
+          (item.invoice_date as string | null | undefined) ??
+          null,
+        invoice_number:
+          (attachmentUpdates.invoice_number as string | undefined) ??
+          (item.invoice_number as string | null | undefined) ??
+          null,
+        is_invoice:
+          (attachmentUpdates.is_invoice as boolean | undefined) ??
+          (item.is_invoice as boolean | null | undefined) ??
+          null,
+        ingestion: {
+          ...((item.ingestion as Record<string, unknown> | null | undefined) ?? {}),
+          ...ingestionUpdates,
+        },
+      };
+    } catch (error) {
+      console.error("Failed to OCR-refresh inbox item", {
+        itemId: item.id,
+        storedPath,
+        error,
+      });
+    }
+  }
+
+  return enrichedItems;
+}
 
 /**
  * Fetch paginated email ingestion records with their attachments (offset-based).
@@ -180,22 +508,45 @@ export async function getInboxAttachmentsCursor(
 }> {
   const supabase = await createServerClient();
   const pageSize = filters.pageSize ?? DEFAULT_CURSOR_PAGE_SIZE;
+  const sort = filters.sort ?? "date";
+  const order = filters.order ?? "asc";
+
+  // Try with extended columns first; fall back to base columns if they don't exist
+  const EXTENDED_SELECT =
+    "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
+  const BASE_SELECT =
+    "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions(id, org_id, from_email, subject, status, created_at)";
+
+  let selectString = EXTENDED_SELECT;
+  {
+    // Probe: try extended select with limit 0 to detect missing columns
+    const probe = await supabase
+      .from("email_attachments")
+      .select(EXTENDED_SELECT)
+      .not("stored_path", "is", null)
+      .limit(0);
+    if (probe.error) {
+      selectString = BASE_SELECT;
+    }
+  }
 
   let query = supabase
     .from("email_attachments")
-    .select(
-      "id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, invoice:invoices(id, status, vendor_name), ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)"
-    )
+    .select(selectString)
     .not("stored_path", "is", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(pageSize + 1);
 
-  // Search across ingestion fields
+  // Search
   if (filters.search) {
-    query = query.or(
-      `filename.ilike.%${filters.search}%,ingestion.display_name.ilike.%${filters.search}%,ingestion.from_email.ilike.%${filters.search}%`
-    );
+    if (selectString === EXTENDED_SELECT) {
+      query = query.or(
+        `filename.ilike.%${filters.search}%,vendor_name.ilike.%${filters.search}%`
+      );
+    } else {
+      query = query.ilike("filename", `%${filters.search}%`);
+    }
   }
 
   // Cursor
@@ -214,7 +565,35 @@ export async function getInboxAttachmentsCursor(
     throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
   }
 
-  const items = (data ?? []) as Record<string, unknown>[];
+  let items = await hydrateAttachmentInvoices((data ?? []) as Record<string, unknown>[]);
+  items = await enrichIncompleteInboxItems(items);
+
+  // Client-side sort since we need to sort by joined/computed fields
+  items.sort((a, b) => {
+    const ascending = order === "asc";
+    let cmp = 0;
+
+    if (sort === "alphabetical") {
+      const aName = ((a.vendor_name as string) ?? (a.filename as string) ?? "").toLowerCase();
+      const bName = ((b.vendor_name as string) ?? (b.filename as string) ?? "").toLowerCase();
+      cmp = aName.localeCompare(bName);
+    } else if (sort === "document_date") {
+      // Use invoice_date from classification
+      const aDate = (a.invoice_date as string) ?? (a.created_at as string);
+      const bDate = (b.invoice_date as string) ?? (b.created_at as string);
+      cmp = aDate.localeCompare(bDate);
+    } else {
+      // "date" — sort by email received date
+      const aIngestion = a.ingestion as Record<string, unknown> | null;
+      const bIngestion = b.ingestion as Record<string, unknown> | null;
+      const aDate = (aIngestion?.created_at as string) ?? (a.created_at as string);
+      const bDate = (bIngestion?.created_at as string) ?? (b.created_at as string);
+      cmp = aDate.localeCompare(bDate);
+    }
+
+    return ascending ? cmp : -cmp;
+  });
+
   const hasMore = items.length > pageSize;
   const pageItems = hasMore ? items.slice(0, pageSize) : items;
 

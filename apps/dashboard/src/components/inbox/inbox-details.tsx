@@ -27,6 +27,7 @@ import {
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { toast } from "sonner";
 import { PdfViewer } from "@/components/viewers/pdf-viewer";
+import { formatCurrency } from "@/lib/format";
 import type { InboxInvoiceItem } from "./inbox-item";
 
 interface InboxDetailsProps {
@@ -35,22 +36,73 @@ interface InboxDetailsProps {
   onDeleted: () => void;
 }
 
-function parseVendorName(
-  displayName: string | null,
-  fromEmail: string | null,
-  filename: string | null,
-  invoiceVendor: string | null,
-): string {
-  if (invoiceVendor) return invoiceVendor;
-  if (filename) {
-    const fnMatch = filename.match(/^invoice_(.+?)_\d+\.pdf$/i);
-    if (fnMatch?.[1]) return fnMatch[1];
-  }
-  const name = displayName || fromEmail || "Unknown";
+function parseVendorName(item: InboxInvoiceItem): string {
+  // Use invoice vendor name if available (linked invoice record)
+  if (item.invoice?.vendor_name) return item.invoice.vendor_name;
+  // Use OCR-extracted vendor name from attachment classification
+  if (item.vendor_name) return item.vendor_name;
+  // Use OCR-extracted display_name from ingestion
+  const ingestion = item.ingestion;
+  if (ingestion?.display_name) return ingestion.display_name;
+  // Parse from filename
+  const filename = item.filename ?? "";
+  const fnMatch = filename.match(/^invoice_(.+?)_\d+\.pdf$/i);
+  if (fnMatch?.[1]) return fnMatch[1];
+  // Parse from from_email
+  const name = ingestion?.from_email || filename || "Unknown";
   const match = name.match(/^(.+?)\s*<[^>]+>$/);
   if (match?.[1]) return match[1].trim();
   if (name.includes("@")) return name.split("@")[0] ?? name;
   return name;
+}
+
+function toNumber(value: unknown): number | null {
+  if (typeof value === "number" && !Number.isNaN(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    return Number.isNaN(n) ? null : n;
+  }
+  return null;
+}
+
+function readRecordNumber(
+  record: Record<string, unknown> | null | undefined,
+  key: string,
+): number | null {
+  const value = record?.[key];
+  return typeof value === "number" ? value : null;
+}
+
+function readNestedRecord(
+  record: Record<string, unknown> | null | undefined,
+  key: string,
+): Record<string, unknown> | null {
+  const value = record?.[key];
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function getInvoiceSummaryAmount(item: InboxInvoiceItem): number | null {
+  const invoice = item.invoice;
+  if (!invoice) return null;
+  if (invoice.total_amount != null) return invoice.total_amount;
+
+  const rawExtraction = invoice.raw_extraction ?? null;
+  const rawSummary = readNestedRecord(rawExtraction, "summary");
+  const rawHeader = readNestedRecord(rawExtraction, "header");
+  const metadataInfo = readNestedRecord(invoice.metadata ?? null, "Invoice Information");
+
+  return (
+    readRecordNumber(rawSummary, "total") ??
+    readRecordNumber(rawHeader, "total_amount") ??
+    readRecordNumber(rawHeader, "total") ??
+    readRecordNumber(metadataInfo, "total") ??
+    readRecordNumber(rawSummary, "subtotal") ??
+    readRecordNumber(rawHeader, "subtotal") ??
+    readRecordNumber(metadataInfo, "subtotal") ??
+    null
+  );
 }
 
 function formatDetailDate(dateStr: string): string {
@@ -149,12 +201,13 @@ export function InboxDetails({ itemId, onClose, onDeleted }: InboxDetailsProps) 
 
   const ingestion = item.ingestion as InboxInvoiceItem["ingestion"];
   const source = (ingestion?.source ?? "email") as string;
-  const vendorName = parseVendorName(
-    ingestion?.display_name ?? null,
-    ingestion?.from_email ?? null,
-    item.filename ?? null,
-    item.invoice?.vendor_name ?? null,
-  );
+  const vendorName = parseVendorName(item as InboxInvoiceItem);
+  const summaryAmount =
+    getInvoiceSummaryAmount(item) ??
+    toNumber(item.amount) ??
+    toNumber(ingestion?.amount) ??
+    null;
+  const summaryCurrency = item.currency ?? ingestion?.currency ?? null;
   const hasPdf = !!item.stored_path;
 
   return (
@@ -244,7 +297,9 @@ export function InboxDetails({ itemId, onClose, onDeleted }: InboxDetailsProps) 
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={async () => {
-                        const domain = ingestion?.from_email.split("@")[1];
+                        const fromEmail = ingestion?.from_email;
+                        if (!fromEmail) return;
+                        const domain = fromEmail.split("@")[1];
                         if (!domain) return;
                         const res = await fetch("/api/settings/email-accounts/blocklist", {
                           method: "POST",
@@ -283,7 +338,7 @@ export function InboxDetails({ itemId, onClose, onDeleted }: InboxDetailsProps) 
           <div className="grid gap-1">
             <div className="font-semibold text-foreground">{vendorName}</div>
             <div className="text-xs text-muted-foreground">
-              {ingestion?.currency ?? "$"}{Number(ingestion?.amount ?? 0).toFixed(2)}
+              {summaryAmount != null ? formatCurrency(summaryAmount, summaryCurrency) : "$0.00"}
             </div>
           </div>
         </div>
