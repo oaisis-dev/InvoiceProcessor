@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ErrorFallback } from "@/components/error-fallback";
+import { ErrorFallback } from "@/components/common/error-fallback";
 
 export default function GlobalError({
   error,

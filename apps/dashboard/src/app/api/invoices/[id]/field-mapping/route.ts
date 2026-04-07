@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { requireAuthContext } from "@/lib/authz";
+import { requireAuthContext } from "@/lib/auth/authz";
 
 const BACKEND_API_URL =
   process.env.BACKEND_API_URL ?? "http://localhost:8001";

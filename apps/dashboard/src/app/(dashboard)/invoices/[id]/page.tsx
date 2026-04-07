@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getInvoiceById, getOrgConfigVersion } from "@/lib/queries/invoices";
-import { StaleConfigBanner } from "@/components/stale-config-banner";
-import { InvoiceSpreadsheetView } from "@/components/invoice-spreadsheet-view";
+import { StaleConfigBanner } from "@/components/invoice/stale-config-banner";
+import { InvoiceSpreadsheetView } from "@/components/invoice/invoice-spreadsheet-view";
 
 export default async function InvoiceReviewPage({
   params,

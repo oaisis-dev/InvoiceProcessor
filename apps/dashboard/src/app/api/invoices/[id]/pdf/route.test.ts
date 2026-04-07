@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { GET } from "./route";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertLocationAccess: vi.fn(),
 }));
@@ -11,13 +11,13 @@ vi.mock("@/lib/gcp/storage", () => ({
   downloadFromGcs: vi.fn(),
 }));
 
-vi.mock("@/lib/image-preview", () => ({
+vi.mock("@/lib/invoice/image-preview", () => ({
   convertTiffToPng: vi.fn(),
 }));
 
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 import { downloadFromGcs } from "@/lib/gcp/storage";
-import { convertTiffToPng } from "@/lib/image-preview";
+import { convertTiffToPng } from "@/lib/invoice/image-preview";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);

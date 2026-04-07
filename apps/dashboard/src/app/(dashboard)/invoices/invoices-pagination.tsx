@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { Pagination } from "@/components/pagination";
+import { Pagination } from "@/components/common/pagination";
 
 interface InvoicesPaginationProps {
   currentPage: number;

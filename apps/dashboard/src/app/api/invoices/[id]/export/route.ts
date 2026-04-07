@@ -8,10 +8,10 @@ import {
   assertLocationAccess,
   assertRole,
   requireAuthContext,
-} from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+} from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
-import { parseInvoiceCharges } from "@/lib/mismatch";
+import { parseInvoiceCharges } from "@/lib/invoice/mismatch";
 
 export async function POST(
   _request: NextRequest,

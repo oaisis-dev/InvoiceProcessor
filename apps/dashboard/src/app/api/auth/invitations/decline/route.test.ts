@@ -9,12 +9,12 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/organization-members", () => ({
+vi.mock("@/lib/auth/organization-members", () => ({
   declineInvitation: vi.fn(),
 }));
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { declineInvitation } from "@/lib/organization-members";
+import { declineInvitation } from "@/lib/auth/organization-members";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 

@@ -14,12 +14,12 @@ import {
   SupabaseClientManager,
   EmailAccountRepository,
 } from "@invoiceprocessor/shared";
-import { config } from "./config.js";
+import { config } from "./core/config.js";
 import {
   type EmailAccount,
   processAllAccounts,
 } from "./email-intake-worker.js";
-import type { AccountCredentials, ProviderType } from "./email-provider-strategy.js";
+import type { AccountCredentials, ProviderType } from "./core/email-provider-strategy.js";
 
 const logger = createLogger({ service: "worker-email" });
 

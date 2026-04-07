@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import type { OrgField, SectionType } from "@/lib/field-mapping-utils";
+import type { OrgField, SectionType } from "@/lib/invoice/field-mapping-utils";
 
 interface InlineMapFormProps {
   rawLabel: string;

@@ -4,9 +4,9 @@ import {
   assertLocationAccess,
   assertRole,
   requireAuthContext,
-} from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
-import { computeHasMismatch, parseInvoiceCharges } from "@/lib/mismatch";
+} from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
+import { computeHasMismatch, parseInvoiceCharges } from "@/lib/invoice/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteFromGcs } from "@/lib/gcp/storage";
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSupabase } from "@/hooks/use-supabase";
-import { getNotifications } from "@/lib/api-client";
+import { getNotifications } from "@/lib/api/api-client";
 import { getNotificationHref } from "@/lib/notification-routes";
 import type { UserNotification, NotificationCategory } from "@/types/notifications";
 import { toast } from "sonner";

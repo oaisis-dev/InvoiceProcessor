@@ -42,9 +42,9 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { SourceBadge } from "@/components/source-badge";
+import { SourceBadge } from "@/components/invoice/source-badge";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import { cn } from "@/lib/utils";
 import type { Invoice } from "@/types/database";
 

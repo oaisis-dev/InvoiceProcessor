@@ -44,26 +44,26 @@ export function InboxBulkActions() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 100, opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-[#2a2a2a] bg-[rgba(10,10,10,0.85)] px-4 py-2.5 shadow-xl backdrop-blur-lg"
+          className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-popover/95 px-4 py-2.5 shadow-lg backdrop-blur"
         >
-          <span className="text-sm font-medium text-white">
+          <span className="text-sm font-medium text-foreground">
             {selectedCount} selected
           </span>
 
           <button
             type="button"
             onClick={clearSelection}
-            className="rounded-md p-1 text-[#666] hover:bg-[#1a1a1a] hover:text-white"
+            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X className="size-4" />
           </button>
 
-          <div className="h-4 w-px bg-[#2a2a2a]" />
+          <div className="h-4 w-px bg-border" />
 
           <button
             type="button"
             onClick={() => setShowDeleteDialog(true)}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/10"
+            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/10"
           >
             <Trash2 className="size-3.5" />
             Delete
@@ -71,19 +71,19 @@ export function InboxBulkActions() {
 
           <AlertDialog.Root open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
             <AlertDialog.Portal>
-              <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-              <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-[#2a2a2a] bg-[#141414] p-6 shadow-xl">
-                <AlertDialog.Title className="text-base font-semibold text-white">
+              <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+              <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-border bg-popover p-6 shadow-xl">
+                <AlertDialog.Title className="text-base font-semibold text-foreground">
                   Delete {selectedCount} item{selectedCount !== 1 ? "s" : ""}?
                 </AlertDialog.Title>
-                <AlertDialog.Description className="mt-2 text-sm text-[#888]">
+                <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
                   This will permanently delete the selected items and their attachments.
                 </AlertDialog.Description>
                 <div className="mt-4 flex justify-end gap-2">
                   <AlertDialog.Cancel asChild>
                     <button
                       type="button"
-                      className="rounded-md border border-[#2a2a2a] px-3 py-1.5 text-sm text-[#999] hover:bg-[#1a1a1a] hover:text-white"
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       Cancel
                     </button>
@@ -93,7 +93,7 @@ export function InboxBulkActions() {
                       type="button"
                       onClick={() => deleteMutation.mutate()}
                       disabled={deleteMutation.isPending}
-                      className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-500 disabled:opacity-50"
+                      className="rounded-md bg-destructive px-3 py-1.5 text-sm text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                     >
                       {deleteMutation.isPending ? "Deleting..." : "Delete"}
                     </button>

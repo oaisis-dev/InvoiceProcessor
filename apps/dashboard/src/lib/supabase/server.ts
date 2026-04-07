@@ -3,7 +3,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
-import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/runtime-config";
+import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/supabase/runtime-config";
 
 const getSupabaseToken = cache(async () => {
   const { getToken } = await auth();

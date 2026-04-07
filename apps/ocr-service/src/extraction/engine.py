@@ -20,7 +20,7 @@ from src.parsing.unstructured_parser import ParseResult
 from src.prompts.factory import create_invoice_prompt
 from src.prompts.field_specific import FIELD_PROMPTS, FIELD_SCHEMAS
 from src.prompts.format_detection import detect_format
-from src.request_context import RequestContext
+from src.core.request_context import RequestContext
 
 logger = logging.getLogger(__name__)
 

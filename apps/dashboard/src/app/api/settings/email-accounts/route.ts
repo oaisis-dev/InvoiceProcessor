@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 import {
   EMAIL_DISCOVERY_KEYWORDS,
   getEffectiveAllowedSenderScope,
-} from "@/lib/email-sender-governance";
-import { getDefaultLocationForOrg } from "@/lib/default-location";
+} from "@/lib/email-providers/email-sender-governance";
+import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
 
 /**
  * GET /api/settings/email-accounts

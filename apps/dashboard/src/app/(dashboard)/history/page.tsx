@@ -15,10 +15,10 @@ import {
 } from "@/components/ui/table";
 import { ClickableTableRow } from "@/components/ui/clickable-table-row";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { SourceBadge } from "@/components/source-badge";
-import { EmptyState } from "@/components/empty-state";
+import { SourceBadge } from "@/components/invoice/source-badge";
+import { EmptyState } from "@/components/common/empty-state";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import { getInvoices } from "@/lib/queries/invoices";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import type { InvoiceStatus } from "@/types/database";

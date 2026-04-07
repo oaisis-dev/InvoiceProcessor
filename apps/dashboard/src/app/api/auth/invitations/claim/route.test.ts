@@ -9,18 +9,18 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/provisioning", () => ({
+vi.mock("@/lib/auth/provisioning", () => ({
   buildDisplayName: vi.fn(),
   getIdentityColumnFromEnv: vi.fn(),
 }));
 
-vi.mock("@/lib/organization-members", () => ({
+vi.mock("@/lib/auth/organization-members", () => ({
   claimInvitation: vi.fn(),
 }));
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { claimInvitation } from "@/lib/organization-members";
-import { buildDisplayName, getIdentityColumnFromEnv } from "@/lib/provisioning";
+import { claimInvitation } from "@/lib/auth/organization-members";
+import { buildDisplayName, getIdentityColumnFromEnv } from "@/lib/auth/provisioning";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 

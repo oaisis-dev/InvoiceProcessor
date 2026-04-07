@@ -6,13 +6,13 @@ vi.mock("next/navigation", () => ({
   useRouter: vi.fn(),
 }));
 
-vi.mock("@/lib/api-client", () => ({
+vi.mock("@/lib/api/api-client", () => ({
   updateInvoice: vi.fn(),
   saveReviewCorrections: vi.fn().mockResolvedValue({}),
 }));
 
 import { useRouter } from "next/navigation";
-import { updateInvoice } from "@/lib/api-client";
+import { updateInvoice } from "@/lib/api/api-client";
 import { InvoiceReviewClient } from "./review-client";
 import type { InvoiceWithLineItems } from "@/types/database";
 

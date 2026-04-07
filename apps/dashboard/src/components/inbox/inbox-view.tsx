@@ -8,12 +8,11 @@ import { useInboxParams } from "@/hooks/use-inbox-params";
 import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
 import { useInboxStore } from "@/store/inbox";
 import { useEmailIngestions } from "@/hooks/use-email-ingestions";
-import { InboxItem } from "./inbox-item";
+import { InboxItem, type InboxInvoiceItem } from "./inbox-item";
 import { InboxDetails } from "./inbox-details";
 import { InboxEmpty } from "./inbox-empty";
-import type { EmailIngestionWithAttachments } from "@/types/database";
 
-const ITEM_HEIGHT = 90;
+const ITEM_HEIGHT = 88;
 const ITEM_GAP = 16;
 
 interface InboxViewProps {
@@ -44,21 +43,17 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
     isLoading,
     refetch,
   } = useInfiniteQuery({
-    queryKey: ["inbox", filterParams.q, filterParams.status, filterParams.tab, params.sort, params.order],
+    queryKey: ["inbox-invoices", filterParams.q, filterParams.status, filterParams.tab, params.sort, params.order],
     queryFn: async ({ pageParam }) => {
       const searchParams = new URLSearchParams();
       if (filterParams.q) searchParams.set("q", filterParams.q);
-      if (filterParams.status) searchParams.set("status", filterParams.status);
-      if (filterParams.tab) searchParams.set("tab", filterParams.tab);
-      if (params.sort) searchParams.set("sort", params.sort);
-      if (params.order) searchParams.set("order", params.order);
       if (pageParam) searchParams.set("cursor", pageParam);
       searchParams.set("pageSize", "30");
 
-      const res = await fetch(`/api/inbox?${searchParams.toString()}`);
+      const res = await fetch(`/api/inbox/invoices?${searchParams.toString()}`);
       if (!res.ok) throw new Error("Failed to fetch inbox");
       return res.json() as Promise<{
-        data: EmailIngestionWithAttachments[];
+        data: InboxInvoiceItem[];
         nextCursor: string | null;
       }>;
     },
@@ -99,7 +94,7 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
   }, [allItems.length, params.inboxId, setParams]);
 
   const handleItemClick = useCallback(
-    (item: EmailIngestionWithAttachments, index: number, e: React.MouseEvent) => {
+    (item: InboxInvoiceItem, index: number, e: React.MouseEvent) => {
       if (e.metaKey || e.ctrlKey) {
         toggleSelection(item.id);
         setLastClickedIndex(index);
@@ -160,7 +155,7 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <div className="size-6 animate-spin rounded-full border-2 border-white/30 border-t-white/80" />
+        <div className="size-6 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/60" />
       </div>
     );
   }
@@ -186,8 +181,8 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
   }
 
   return (
-    <div className="flex flex-1 min-h-0 gap-8 px-0">
-      {/* Left pane - Invoice list */}
+    <div className="flex flex-1 min-h-0 gap-8">
+      {/* Left pane - Invoice list (56%) */}
       <div className="flex-1 min-w-0">
         <div
           ref={parentRef}
@@ -228,13 +223,13 @@ export function InboxView({ hasAccounts }: InboxViewProps) {
 
           {isFetchingNextPage && (
             <div className="flex justify-center py-4">
-              <div className="size-5 animate-spin rounded-full border-2 border-white/30 border-t-white/80" />
+              <div className="size-5 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/60" />
             </div>
           )}
         </div>
       </div>
 
-      {/* Right pane - Details/preview */}
+      {/* Right pane - Details/preview (44%) */}
       <InboxDetails
         itemId={params.inboxId ?? undefined}
         onClose={() => setParams({ inboxId: null })}

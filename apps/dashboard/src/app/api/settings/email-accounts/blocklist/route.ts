@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 
 /**
  * GET /api/settings/email-accounts/blocklist — list blocklist entries.

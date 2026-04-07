@@ -3,7 +3,7 @@
 import { useSession } from "@clerk/nextjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useMemo } from "react";
-import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/runtime-config";
+import { getSupabaseUrl, getSupabasePublishableKey } from "@/lib/supabase/runtime-config";
 
 /**
  * Creates a Supabase client authenticated with the current Clerk session JWT.

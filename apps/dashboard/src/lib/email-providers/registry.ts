@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isEmailAccountProvider } from "@/lib/email-provider-catalog";
+import { isEmailAccountProvider } from "@/lib/email-providers/email-provider-catalog";
 
 import { googleEmailProvider } from "./providers/google";
 import { microsoftEmailProvider } from "./providers/microsoft";

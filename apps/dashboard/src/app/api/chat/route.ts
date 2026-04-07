@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuthContext } from "@/lib/authz";
+import { requireAuthContext } from "@/lib/auth/authz";
 
 const CHAT_AGENT_URL = process.env.CHAT_AGENT_URL ?? "";
 

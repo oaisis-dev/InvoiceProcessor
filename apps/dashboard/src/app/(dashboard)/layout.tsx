@@ -1,13 +1,13 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { AppSidebar } from "@/components/app-sidebar";
-import { DashboardHeader } from "@/components/dashboard-header";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { DashboardHeader } from "@/components/layout/dashboard-header";
 import { SearchProvider } from "@/components/search/search-provider";
 import { PageTransition } from "@/components/ui/page-transition";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
-import { UnreadCountProvider } from "@/components/unread-count-provider";
+import { UnreadCountProvider } from "@/components/notifications/unread-count-provider";
 
 export default async function DashboardLayout({
   children,

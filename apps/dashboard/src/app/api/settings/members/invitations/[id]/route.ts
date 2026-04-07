@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 import {
   createOrRefreshInvitation,
   revokeInvitation,
-} from "@/lib/organization-members";
+} from "@/lib/auth/organization-members";
 
 type RouteParams = {
   params: Promise<{ id: string }>;

@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(() => null),
 }));
 
-vi.mock("@/lib/organization-members", () => ({
+vi.mock("@/lib/auth/organization-members", () => ({
   deactivateMember: vi.fn(),
   updateMemberRole: vi.fn(),
 }));
 
-import { requireAuthContext } from "@/lib/authz";
-import { deactivateMember, updateMemberRole } from "@/lib/organization-members";
+import { requireAuthContext } from "@/lib/auth/authz";
+import { deactivateMember, updateMemberRole } from "@/lib/auth/organization-members";
 import { DELETE, PATCH } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);

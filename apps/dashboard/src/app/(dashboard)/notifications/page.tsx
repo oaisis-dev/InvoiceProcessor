@@ -3,15 +3,15 @@
 import { useCallback, useState } from "react";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import { GlassCard } from "@/components/ui/glass-card";
-import { NotificationFilters, type NotificationFilter } from "@/components/notification-filters";
-import { NotificationList } from "@/components/notification-list";
+import { NotificationFilters, type NotificationFilter } from "@/components/notifications/notification-filters";
+import { NotificationList } from "@/components/notifications/notification-list";
 import { useNotifications } from "@/hooks/use-notifications";
 import { useUnreadCount } from "@/hooks/use-unread-count";
 import {
   markNotificationsRead,
   markAllNotificationsRead,
   dismissNotifications,
-} from "@/lib/api-client";
+} from "@/lib/api/api-client";
 import type { NotificationCategory } from "@/types/notifications";
 
 export default function NotificationsPage() {

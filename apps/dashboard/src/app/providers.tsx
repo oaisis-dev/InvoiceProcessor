@@ -7,7 +7,7 @@ import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Toaster } from "sonner";
-import { getClerkAppearance } from "@/lib/clerk-appearance";
+import { getClerkAppearance } from "@/lib/auth/clerk-appearance";
 
 // Static appearance — the theme-aware colors come from CSS custom
 // properties on :root, which automatically flip when the `dark` class

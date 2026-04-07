@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { appendActivityEvent } from "@/lib/activity-events";
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 
 type RouteParams = { params: Promise<{ id: string }> };
 

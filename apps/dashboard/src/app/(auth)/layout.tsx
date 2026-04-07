@@ -1,7 +1,7 @@
 "use client";
 
-import { EnvironmentBadge } from "@/components/beta-badge";
-import { LogoLockup } from "@/components/logo";
+import { EnvironmentBadge } from "@/components/layout/beta-badge";
+import { LogoLockup } from "@/components/layout/logo";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 export default function AuthLayout({

@@ -6,7 +6,7 @@ import {
   GlassCardContent,
 } from "@/components/ui/glass-card";
 import { getEmailIngestions } from "@/lib/queries/email-inbox";
-import { EmailIngestionStatus } from "@/components/email-ingestion-status";
+import { EmailIngestionStatus } from "@/components/email/email-ingestion-status";
 import { formatRelativeTime } from "@/lib/format";
 import { UploadSection } from "./upload-section";
 import { SectionReveal } from "@/components/ui/section-reveal";

@@ -9,7 +9,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/provisioning", () => ({
+vi.mock("@/lib/auth/provisioning", () => ({
   buildDisplayName: vi.fn(),
   configureProvisionedWorkspace: vi.fn(),
   getIdentityColumnFromEnv: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("@/lib/provisioning", () => ({
   provisionNewAccount: vi.fn(),
 }));
 
-vi.mock("@/lib/organization-members", () => ({
+vi.mock("@/lib/auth/organization-members", () => ({
   listPendingInvitationsForEmail: vi.fn(),
 }));
 
@@ -28,14 +28,14 @@ vi.mock("@/lib/billing/config", () => ({
 }));
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
-import { listPendingInvitationsForEmail } from "@/lib/organization-members";
+import { listPendingInvitationsForEmail } from "@/lib/auth/organization-members";
 import {
   buildDisplayName,
   configureProvisionedWorkspace,
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
   provisionNewAccount,
-} from "@/lib/provisioning";
+} from "@/lib/auth/provisioning";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlanById, getBillingService } from "@/lib/billing/config";
 import { POST } from "./route";

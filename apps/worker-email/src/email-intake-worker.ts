@@ -27,17 +27,12 @@ function createLoggerWithContext(ctx: string) {
     warn: (msg: string, meta?: Record<string, unknown>) => console.warn(`[${ctx}] ${msg}`, meta ?? ""),
   };
 }
-import { uploadToGcs } from "./adapters/gcs-storage.js";
-import {
-  type InvoiceMessage,
-  publishInvoiceMessage,
-} from "./adapters/pubsub-publisher.js";
-import { config } from "./config.js";
-import { isLikelyInvoiceEmail } from "./email-discovery.js";
+import { config } from "./core/config.js";
+import { classifyInvoice } from "./adapters/invoice-classifier.js";
 import {
   type AccountCredentials,
   createEmailClient,
-} from "./email-provider-strategy.js";
+} from "./core/email-provider-strategy.js";
 import type { EmailAttachment, EmailMessage } from "./ports/email-client.js";
 
 const logger = createLoggerWithContext("email-intake");
@@ -174,12 +169,8 @@ export async function processAccount(
       continue;
     }
 
-    if (!isLikelyInvoiceEmail(email.subject)) {
-      continue;
-    }
-
     stats.invoicesFound++;
-    logger.info(`Invoice email detected: "${email.subject}"`);
+    logger.info(`Processing email: "${email.subject}"`);
 
     let attachments: EmailAttachment[];
     try {
@@ -196,8 +187,37 @@ export async function processAccount(
       continue;
     }
 
-    // Create ingestion record for this email
-    const ingestionId = crypto.randomUUID();
+    // Check if already ingested (dedup by message_id)
+    const existingIngestion = await ingestionRepo.getIngestionByMessageId(
+      account.teamId,
+      account.locationId,
+      email.id,
+    );
+    let ingestionId: string;
+
+    if (existingIngestion) {
+      // Check if attachments were actually uploaded (stored_path not null)
+      const existingId = existingIngestion.id as string;
+      const { data: atts } = await db.client
+        .from("email_attachments")
+        .select("id, stored_path")
+        .eq("email_ingestion_id", existingId);
+
+      const hasUploaded = (atts ?? []).some((a: Record<string, unknown>) => a.stored_path);
+
+      if (hasUploaded) {
+        logger.info(`Skipping already-ingested email ${email.id}, marking as read`);
+        try { await client.markAsRead(email.id); } catch { /* best-effort */ }
+        continue;
+      }
+
+      // Attachments missing — delete the broken record and re-process
+      logger.info(`Re-processing email ${email.id} (attachments missing)`);
+      await db.client.from("email_attachments").delete().eq("email_ingestion_id", existingId);
+      await db.client.from("email_ingestions").delete().eq("id", existingId);
+    }
+
+    ingestionId = crypto.randomUUID();
     try {
       await ingestionRepo.createIngestion(
         ingestionId,
@@ -210,6 +230,11 @@ export async function processAccount(
       );
     } catch (err) {
       const detail = err instanceof Error ? err.message : (err && typeof err === "object" ? JSON.stringify(err) : String(err));
+      // Skip duplicate key errors silently
+      if (typeof detail === "string" && detail.includes("23505")) {
+        logger.info(`Skipping duplicate email ${email.id}`);
+        continue;
+      }
       logger.error(`Failed to create ingestion record for email ${email.id}`, {
         error: detail,
       });
@@ -246,32 +271,69 @@ export async function processAccount(
             EmailAttachmentStatus.pending,
           );
 
-          const gcsUri = await uploadToGcs(
-            account.teamId,
-            att.filename,
-            att.data,
-          );
+          // Upload to Supabase Storage
+          const storagePath = `${account.teamId}/inbox/${ingestionId}/${att.filename}`;
+          const { error: uploadError } = await db.client.storage
+            .from("vault")
+            .upload(storagePath, att.data, {
+              contentType: "application/pdf",
+              upsert: true,
+            });
 
-          const msg: InvoiceMessage = {
-            teamId: account.teamId,
-            gcsUri,
-            filename: att.filename,
-            senderEmail: email.from,
-            senderDomain: extractRootDomain(email.from),
-            subject: email.subject,
-          };
+          if (uploadError) {
+            throw new Error(`Storage upload failed: ${uploadError.message}`);
+          }
 
-          await publishInvoiceMessage(msg);
+          // Classify the PDF using Gemini
+          const classification = await classifyInvoice(att.data, att.filename);
+
+          logger.info(`Classified ${att.filename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
 
           // Update attachment record with success
           await ingestionRepo.updateAttachmentStatus(
             attachmentId,
             EmailAttachmentStatus.queued,
             null,
-            gcsUri,
+            storagePath,
           );
 
-          logger.info(`Uploaded ${att.filename} -> ${gcsUri}`);
+          // Update the ingestion record with extracted data
+          const ingestionUpdate: Record<string, unknown> = {
+            file_path: [storagePath],
+            content_type: "application/pdf",
+          };
+          if (classification.vendorName) {
+            ingestionUpdate.display_name = classification.vendorName;
+          }
+          if (classification.totalAmount != null) {
+            ingestionUpdate.amount = classification.totalAmount;
+          }
+          if (classification.currency) {
+            ingestionUpdate.currency = classification.currency;
+          }
+          if (!classification.isInvoice) {
+            ingestionUpdate.status = "other";
+          }
+
+          await db.client
+            .from("email_ingestions")
+            .update(ingestionUpdate)
+            .eq("id", ingestionId);
+
+          // Also store classification data on the attachment itself
+          await db.client
+            .from("email_attachments")
+            .update({
+              vendor_name: classification.vendorName,
+              amount: classification.totalAmount,
+              currency: classification.currency,
+              invoice_date: classification.invoiceDate,
+              invoice_number: classification.invoiceNumber,
+              is_invoice: classification.isInvoice,
+            })
+            .eq("id", attachmentId);
+
+          logger.info(`Uploaded & classified ${att.filename} -> ${storagePath}`);
           return { skipped: false, filename: att.filename };
         }),
       );

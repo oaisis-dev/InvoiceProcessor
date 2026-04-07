@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type { FieldEntry, SectionType } from "@/lib/field-mapping-utils";
+import type { FieldEntry, SectionType } from "@/lib/invoice/field-mapping-utils";
 
 const SECTION_LABELS: Record<SectionType, string> = {
   header: "Header",

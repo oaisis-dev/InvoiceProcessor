@@ -5,8 +5,8 @@ import {
   assertLocationAccess,
   forbiddenResponse,
   requireAuthContext,
-} from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+} from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 import {
   getSubscriptionUsage,
   canUploadInvoices,

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
-import { proxyToBackendApi } from "@/lib/backend-api";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
+import { proxyToBackendApi } from "@/lib/api/backend-api";
 
 export async function GET(
   _request: NextRequest,

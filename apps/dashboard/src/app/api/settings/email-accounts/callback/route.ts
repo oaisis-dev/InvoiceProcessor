@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encryptToken } from "@/lib/crypto";
+import { encryptToken } from "@/lib/auth/crypto";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
-} from "@/lib/default-location";
+} from "@/lib/supabase/default-location";
 import {
   exchangeAuthorizationCode,
   fetchMailboxIdentity,
   parseEmailOAuthState,
   verifyMailboxAccess,
-} from "@/lib/email-providers";
+} from "@/lib/email-providers/email-providers";
 
 /**
  * GET /api/settings/email-accounts/callback?code=...&state=...
