@@ -4,7 +4,7 @@ import {
   requireAuthContext,
   assertRole,
   forbiddenResponse,
-} from "@/lib/authz";
+} from "@/lib/auth/authz";
 import { getBillingService, getPlanById } from "@/lib/billing/config";
 
 export async function POST(request: NextRequest) {

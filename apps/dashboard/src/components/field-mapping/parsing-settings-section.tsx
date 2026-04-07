@@ -18,7 +18,7 @@ import {
   SETTING_KEYS,
   type NormalizationSetting,
   type SettingTier,
-} from "@/lib/field-mapping-utils";
+} from "@/lib/invoice/field-mapping-utils";
 
 const TIER_BADGE: Record<SettingTier, { label: string; className: string }> = {
   sys: { label: "system", className: "bg-blue-50 text-blue-600" },

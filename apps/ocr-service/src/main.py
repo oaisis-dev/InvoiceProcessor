@@ -18,7 +18,7 @@ import asyncio
 
 from src.adapters.llm_providers import configure_gemini, get_model
 from src.adapters.storage import StorageClient
-from src.config import get_settings
+from src.core.config import get_settings
 from src.extraction.engine import ExtractionEngine
 from src.extraction.models import (
     ExtractionRequest,
@@ -30,11 +30,11 @@ from src.extraction.models import (
     QualityScore,
 )
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
-from src.logging_config import configure_logging, get_handler
+from src.core.logging_config import configure_logging, get_handler
 from src.parsing.llamaparse_parser import LlamaParseParser
 from src.parsing.unstructured_parser import UnstructuredParser
-from src.request_context import RequestContext
-from src.tail_sampling import TailSampler
+from src.core.request_context import RequestContext
+from src.core.tail_sampling import TailSampler
 
 logger = logging.getLogger(__name__)
 

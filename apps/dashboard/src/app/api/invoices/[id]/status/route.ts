@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 
 export async function GET(
   _request: NextRequest,

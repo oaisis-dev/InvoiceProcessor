@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, forbiddenResponse, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+import { assertRole, forbiddenResponse, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 import {
   getSubscriptionUsage,
   canInviteUsers,
@@ -9,7 +9,7 @@ import {
   createOrRefreshInvitation,
   listOrganizationMembers,
   listOrganizationPendingInvitations,
-} from "@/lib/organization-members";
+} from "@/lib/auth/organization-members";
 
 type InvitePayload = {
   email?: string;

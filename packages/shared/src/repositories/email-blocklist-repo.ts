@@ -2,6 +2,11 @@ import type { SupabaseClientManager } from "../db.js";
 
 const TABLE = "email_blocklist";
 
+function extractEmail(raw: string): string {
+  const match = raw.match(/<([^>]+)>/);
+  return (match?.[1] ?? raw).toLowerCase().trim();
+}
+
 export class EmailBlocklistRepository {
   constructor(private readonly db: SupabaseClientManager) {}
 
@@ -46,22 +51,34 @@ export class EmailBlocklistRepository {
 
   /**
    * Check if a sender email is blocked by the org's blocklist.
-   * Checks both exact email matches and domain matches.
+   * Extracts the email address from "Name <email>" format first.
    */
   async isBlocked(orgId: string, senderEmail: string): Promise<boolean> {
-    const normalizedEmail = senderEmail.toLowerCase().trim();
-    const domain = normalizedEmail.split("@")[1];
+    const email = extractEmail(senderEmail);
+    const domain = email.split("@")[1];
+    if (!domain) return false;
 
-    const { data, error } = await this.db.client
+    // Use separate queries to avoid PostgREST filter escaping issues
+    const { data: emailMatch, error: emailError } = await this.db.client
       .from(TABLE)
       .select("id")
       .eq("org_id", orgId)
-      .or(
-        `and(type.eq.email,value.eq.${normalizedEmail}),and(type.eq.domain,value.eq.${domain})`,
-      )
+      .eq("type", "email")
+      .eq("value", email)
       .limit(1);
 
-    if (error) throw error;
-    return (data ?? []).length > 0;
+    if (emailError) throw emailError;
+    if ((emailMatch ?? []).length > 0) return true;
+
+    const { data: domainMatch, error: domainError } = await this.db.client
+      .from(TABLE)
+      .select("id")
+      .eq("org_id", orgId)
+      .eq("type", "domain")
+      .eq("value", domain)
+      .limit(1);
+
+    if (domainError) throw domainError;
+    return (domainMatch ?? []).length > 0;
   }
 }

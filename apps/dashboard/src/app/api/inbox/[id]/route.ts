@@ -1,22 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuthContext } from "@/lib/authz";
+import { requireAuthContext } from "@/lib/auth/authz";
 import { getEmailIngestionById } from "@/lib/queries/email-inbox";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 /**
- * GET /api/inbox/:id — fetch a single inbox item with attachments.
+ * GET /api/inbox/:id — fetch a single inbox item.
+ * ?type=attachment — fetch an attachment with its parent ingestion data.
+ * Default — fetch an ingestion with all its attachments.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: RouteContext,
 ) {
   const authResult = await requireAuthContext();
   if (authResult.error) return authResult.error;
+  const { context: auth } = authResult;
 
   const { id } = await context.params;
+  const type = request.nextUrl.searchParams.get("type");
 
   try {
+    if (type === "attachment") {
+      // Fetch attachment with parent ingestion
+      const { data, error } = await auth.supabase
+        .from("email_attachments")
+        .select("id, filename, stored_path, status, created_at, email_ingestion_id, invoice:invoices(id, status, vendor_name), ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)")
+        .eq("id", id)
+        .single();
+
+      if (error || !data) {
+        return NextResponse.json(
+          { error: { message: "Attachment not found" } },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json(data);
+    }
+
+    // Default: fetch ingestion with attachments
     const item = await getEmailIngestionById(id);
     if (!item) {
       return NextResponse.json(

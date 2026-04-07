@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertLocationAccess: vi.fn(),
 }));
 
 const mockProxyToBackendApi = vi.fn();
-vi.mock("@/lib/backend-api", () => ({
+vi.mock("@/lib/api/backend-api", () => ({
   proxyToBackendApi: (...args: unknown[]) => mockProxyToBackendApi(...args),
 }));
 
 import { GET } from "./route";
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);

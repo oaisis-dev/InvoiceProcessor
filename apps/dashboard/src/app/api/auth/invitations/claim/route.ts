@@ -1,12 +1,12 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { appendActivityEventAdmin } from "@/lib/activity-events";
+import { appendActivityEventAdmin } from "@/lib/api/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
   getIdentityColumnFromEnv,
-} from "@/lib/provisioning";
-import { claimInvitation } from "@/lib/organization-members";
+} from "@/lib/auth/provisioning";
+import { claimInvitation } from "@/lib/auth/organization-members";
 
 type ClaimPayload = {
   invitationId?: string;

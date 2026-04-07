@@ -2,15 +2,15 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { InvoiceDetailTabs } from "@/components/invoice-detail-tabs";
-import { InvoiceActionsBar } from "@/components/invoice-actions-bar";
-import { InvoiceProcessingState } from "@/components/invoice-processing-state";
-import { NonInvoiceBanner } from "@/components/non-invoice-banner";
-import { ValidationErrorsBanner } from "@/components/validation-errors-banner";
+import { InvoiceDetailTabs } from "@/components/invoice/invoice-detail-tabs";
+import { InvoiceActionsBar } from "@/components/invoice/invoice-actions-bar";
+import { InvoiceProcessingState } from "@/components/invoice/invoice-processing-state";
+import { NonInvoiceBanner } from "@/components/invoice/non-invoice-banner";
+import { ValidationErrorsBanner } from "@/components/invoice/validation-errors-banner";
 import { useInvoicePolling } from "@/hooks/use-invoice-polling";
-import { isNonTerminalStatus } from "@/lib/invoice-status";
-import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/mismatch";
-import { updateInvoice, saveReviewCorrections } from "@/lib/api-client";
+import { isNonTerminalStatus } from "@/lib/invoice/invoice-status";
+import { computeMismatchDetails, parseInvoiceCharges } from "@/lib/invoice/mismatch";
+import { updateInvoice, saveReviewCorrections } from "@/lib/api/api-client";
 import { Loader2, Save, Undo2, Redo2, RotateCcw, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Invoice, InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";

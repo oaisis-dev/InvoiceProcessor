@@ -2,7 +2,7 @@ import Link from "next/link";
 import { GlassCard } from "@/components/ui/glass-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatRelativeTime } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import type { Invoice } from "@/types/database";
 
 interface RightRailProcessedProps {

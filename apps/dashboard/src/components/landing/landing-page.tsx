@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Script from "next/script";
-import { EnvironmentBadge } from "@/components/beta-badge";
+import { EnvironmentBadge } from "@/components/layout/beta-badge";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import "@/styles/landing.css";
 

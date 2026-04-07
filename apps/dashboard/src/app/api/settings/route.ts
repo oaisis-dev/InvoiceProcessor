@@ -3,8 +3,8 @@ import {
   validateExportRouting,
 } from "@/lib/settings/export-routing";
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, type AuthContext, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+import { assertRole, type AuthContext, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 
 async function getOrgContext(context: AuthContext) {
   const { data: organization, error: orgError } = await context.supabase

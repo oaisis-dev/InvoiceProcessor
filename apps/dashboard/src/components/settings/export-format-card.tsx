@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateOrgSettings } from "@/lib/api-client";
+import { updateOrgSettings } from "@/lib/api/api-client";
 import {
   SettingsCard,
   SettingsCardContent,

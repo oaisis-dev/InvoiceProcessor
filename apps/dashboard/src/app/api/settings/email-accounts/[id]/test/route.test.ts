@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/crypto", () => ({
+vi.mock("@/lib/auth/crypto", () => ({
   decryptToken: vi.fn((value: string) => value.replace("encrypted:", "")),
   encryptToken: vi.fn((value: string) => `encrypted:${value}`),
 }));
 
-vi.mock("@/lib/email-providers", () => ({
+vi.mock("@/lib/email-providers/email-providers", () => ({
   shouldRefreshAccessToken: vi.fn(),
   refreshAccessToken: vi.fn(),
   fetchMailboxIdentity: vi.fn(),
   verifyMailboxAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/default-location", () => ({
+vi.mock("@/lib/supabase/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
   syncDefaultLocationInboxEmail: vi.fn(),
 }));
@@ -26,17 +26,17 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 import {
   fetchMailboxIdentity,
   refreshAccessToken,
   shouldRefreshAccessToken,
   verifyMailboxAccess,
-} from "@/lib/email-providers";
+} from "@/lib/email-providers/email-providers";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
-} from "@/lib/default-location";
+} from "@/lib/supabase/default-location";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
 

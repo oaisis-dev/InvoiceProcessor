@@ -20,7 +20,7 @@ import google.generativeai as genai
 from pydantic import BaseModel, Field
 
 from src.parsing.unstructured_parser import ParseResult
-from src.request_context import RequestContext
+from src.core.request_context import RequestContext
 
 logger = logging.getLogger(__name__)
 

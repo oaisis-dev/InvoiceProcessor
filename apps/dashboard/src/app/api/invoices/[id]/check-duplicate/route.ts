@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 
 /**
  * Compute a stable lock key from the composite business key.

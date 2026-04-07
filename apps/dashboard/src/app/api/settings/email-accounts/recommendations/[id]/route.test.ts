@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import * as senderRecommendations from "@/lib/email-sender-recommendations";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import * as senderRecommendations from "@/lib/email-providers/email-sender-recommendations";
 import { PATCH } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);

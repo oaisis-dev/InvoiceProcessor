@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { requireAuthContext, assertRole } from "@/lib/authz";
+import { requireAuthContext, assertRole } from "@/lib/auth/authz";
 import { getBillingService } from "@/lib/billing/config";
 
 export async function POST(request: NextRequest) {

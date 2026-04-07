@@ -5,11 +5,11 @@ import {
   buildSuggestedWorkspaceName,
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
-} from "@/lib/provisioning";
+} from "@/lib/auth/provisioning";
 import {
   getPendingInvitationForToken,
   listPendingInvitationsForEmail,
-} from "@/lib/organization-members";
+} from "@/lib/auth/organization-members";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**

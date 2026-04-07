@@ -5,9 +5,9 @@ import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, RefreshCw, Upload } fro
 import type { ColumnDef } from "@tanstack/react-table";
 import type { Invoice } from "@/types/database";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { SourceBadge } from "@/components/source-badge";
+import { SourceBadge } from "@/components/invoice/source-badge";
 import { formatCurrency, formatDate, formatRelativeTime } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import { Button } from "@/components/ui/button";
 
 export const invoiceColumns: ColumnDef<Invoice>[] = [

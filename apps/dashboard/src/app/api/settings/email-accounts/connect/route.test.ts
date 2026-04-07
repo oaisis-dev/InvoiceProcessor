@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(),
 }));
 
-vi.mock("@/lib/default-location", () => ({
+vi.mock("@/lib/supabase/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { getDefaultLocationForOrg } from "@/lib/default-location";
-import { parseEmailOAuthState } from "@/lib/email-providers";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
+import { parseEmailOAuthState } from "@/lib/email-providers/email-providers";
 import { POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);

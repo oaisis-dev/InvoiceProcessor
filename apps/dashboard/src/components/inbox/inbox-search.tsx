@@ -1,100 +1,134 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { Search, X } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
-import type { EmailIngestionStatus } from "@/types/database";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
+import { useHotkeys } from "react-hotkeys-hook";
 
-const STATUS_OPTIONS: { value: EmailIngestionStatus | ""; label: string }[] = [
-  { value: "", label: "All statuses" },
-  { value: "completed", label: "Completed" },
-  { value: "processing", label: "Processing" },
-  { value: "received", label: "Received" },
-  { value: "pending", label: "Pending" },
-  { value: "failed", label: "Failed" },
-  { value: "other", label: "Other" },
+const statusFilters = [
+  { id: "all", name: "All" },
+  { id: "completed", name: "Matched" },
+  { id: "pending", name: "Pending" },
+  { id: "processing", name: "Suggested Match" },
+  { id: "failed", name: "Unmatched" },
 ];
 
 export function InboxSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { params, setParams, hasFilter } = useInboxFilterParams();
+  const { params: filterParams, setParams, hasFilter } = useInboxFilterParams();
+
+  useHotkeys("esc", () => setParams({ q: null }), {
+    enableOnFormTags: true,
+    enabled: Boolean(filterParams.q),
+  });
+
+  const handleSearch = (evt: React.ChangeEvent<HTMLInputElement>) => {
+    const value = evt.target.value;
+    if (value) {
+      setParams({ q: value });
+    } else {
+      setParams({ q: null });
+    }
+  };
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="relative w-[260px]">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#555] pointer-events-none" />
-        <input
+    <div className="flex items-center gap-1.5">
+      <div className="relative w-[280px]">
+        <Search className="absolute pointer-events-none left-3 top-[11px] size-4 text-muted-foreground/50" />
+        <Input
           ref={inputRef}
-          type="text"
           placeholder="Search"
-          value={params.q ?? ""}
-          onChange={(e) => setParams({ q: e.target.value || null })}
+          className="pl-9 w-full pr-9"
+          value={filterParams.q ?? ""}
+          onChange={handleSearch}
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          className="h-9 w-full rounded-sm border border-[#2a2a2a] bg-transparent pl-9 pr-9 text-sm text-white placeholder:text-[#555] focus-visible:outline-none focus-visible:border-[#444]"
         />
-        {params.q && (
+        {filterParams.q && (
           <button
             type="button"
             onClick={() => {
               setParams({ q: null });
               inputRef.current?.focus();
             }}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#555] hover:text-white"
+            className="absolute right-3 top-[10px] text-muted-foreground/50 hover:text-foreground"
           >
             <X className="size-3.5" />
           </button>
         )}
       </div>
 
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
           <button
             type="button"
             className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-sm border border-[#2a2a2a] bg-transparent text-[#555] transition-colors hover:bg-[#1a1a1a] hover:text-white",
-              hasFilter && "text-white border-[#444]",
+              "flex size-9 items-center justify-center rounded-lg border border-border/50 bg-background text-muted-foreground/50 transition-colors hover:text-foreground hover:border-border",
+              hasFilter && "text-foreground border-border",
             )}
           >
-            <svg width="14" height="14" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M1 3h13M3 7.5h9M5.5 12h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M2 4h12M4 8h8M6.5 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={4}
-            className="z-50 w-48 rounded-sm border border-[#2a2a2a] bg-[#141414] p-2 shadow-xl"
-          >
-            <p className="mb-1.5 px-1 text-xs font-medium text-[#666]">
-              Status
-            </p>
-            {STATUS_OPTIONS.map((option) => (
-              <DropdownMenu.Item
-                key={option.value}
-                onSelect={() =>
-                  setParams({
-                    status: option.value || null,
-                  } as Record<string, string | null>)
-                }
-                className={cn(
-                  "rounded-sm px-2 py-1.5 text-left text-sm text-[#999] outline-none cursor-pointer transition-colors hover:bg-[#1d1d1d] hover:text-white",
-                  (params.status === option.value ||
-                    (!params.status && option.value === "")) &&
-                    "bg-[#1d1d1d] text-white font-medium",
-                )}
-              >
-                {option.label}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="w-[280px]"
+          align="end"
+          sideOffset={4}
+          side="bottom"
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-4">
+                  <circle cx="7.5" cy="7.5" r="6" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M7.5 4.5v3h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                </svg>
+                Status
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent
+                  sideOffset={14}
+                  alignOffset={-4}
+                  className="p-0"
+                >
+                  <DropdownMenuRadioGroup
+                    value={filterParams.status ?? "all"}
+                    onValueChange={(value) =>
+                      setParams({
+                        status: value === "all" ? null : value,
+                      } as Record<string, string | null>)
+                    }
+                  >
+                    {statusFilters.map(({ id, name }) => (
+                      <DropdownMenuRadioItem key={id} value={id}>
+                        {name}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

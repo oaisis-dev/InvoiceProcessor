@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(),
   assertLocationAccess: vi.fn(),
@@ -15,7 +15,7 @@ import {
   assertLocationAccess,
   assertRole,
   requireAuthContext,
-} from "@/lib/authz";
+} from "@/lib/auth/authz";
 import { POST } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatCurrency } from "@/lib/format";
-import { formatStatusLabel, statusToVariant } from "@/lib/invoice-status";
+import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,

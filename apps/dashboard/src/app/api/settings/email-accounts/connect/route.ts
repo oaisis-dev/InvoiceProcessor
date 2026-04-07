@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { getDefaultLocationForOrg } from "@/lib/default-location";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
 import {
   buildProviderAuthorizationUrl,
   createEmailOAuthState,
   getEmailProviderConfig,
   resolveEmailProvider,
-} from "@/lib/email-providers";
+} from "@/lib/email-providers/email-providers";
 
 /**
  * POST /api/settings/email-accounts/connect?provider=google|microsoft&location_id=<uuid>

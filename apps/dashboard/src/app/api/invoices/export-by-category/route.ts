@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 import { generateCategoryXlsx } from "@/lib/export/generate-category-xlsx";
 import type {
   CategoryExportInvoice,

@@ -50,12 +50,12 @@ import {
   updateEmailAccount,
   updateSenderRecommendation,
   type EmailAccountPayload,
-} from "@/lib/api-client";
+} from "@/lib/api/api-client";
 import {
   EMAIL_PROVIDER_META,
   EMAIL_PROVIDER_OPTIONS,
   isEmailAccountProvider,
-} from "@/lib/email-provider-catalog";
+} from "@/lib/email-providers/email-provider-catalog";
 import type { EmailAccountProvider, UserRole } from "@/types/database";
 
 type EmailAccountRow = EmailAccountPayload["accounts"][0];

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appendActivityEvent } from "@/lib/activity-events";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { getDefaultLocationForOrg } from "@/lib/default-location";
-import { approveSenderRecommendations } from "@/lib/email-sender-recommendations";
-import { normalizeEmailAddress } from "@/lib/email-sender-governance";
+import { appendActivityEvent } from "@/lib/api/activity-events";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
+import { approveSenderRecommendations } from "@/lib/email-providers/email-sender-recommendations";
+import { normalizeEmailAddress } from "@/lib/email-providers/email-sender-governance";
 
 async function syncSenderRecommendations(
   params: Parameters<typeof approveSenderRecommendations>[0]

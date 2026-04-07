@@ -1,8 +1,8 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { appendActivityEventAdmin } from "@/lib/activity-events";
+import { appendActivityEventAdmin } from "@/lib/api/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { declineInvitation } from "@/lib/organization-members";
+import { declineInvitation } from "@/lib/auth/organization-members";
 
 type DeclinePayload = {
   invitationId?: string;

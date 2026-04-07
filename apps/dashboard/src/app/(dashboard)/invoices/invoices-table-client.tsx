@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback } from "react";
-import { InvoicePreviewSheet } from "@/components/invoice-preview-sheet";
+import { InvoicePreviewSheet } from "@/components/invoice/invoice-preview-sheet";
 
 const PreviewContext = createContext<((id: string) => void) | null>(null);
 

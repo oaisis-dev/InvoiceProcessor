@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireAuthContext } from "@/lib/authz";
+import { requireAuthContext } from "@/lib/auth/authz";
 import { getPlanById } from "@/lib/billing/config";
 import { getSubscriptionUsage } from "@/lib/billing/enforcement";
 

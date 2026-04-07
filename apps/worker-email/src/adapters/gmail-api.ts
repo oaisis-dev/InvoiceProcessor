@@ -5,7 +5,7 @@
  * Translates the Gmail API v1 REST endpoints into the EmailClient interface.
  */
 
-import { config } from "../config.js";
+import { config } from "../core/config.js";
 import type {
   EmailAttachment,
   EmailClient,
@@ -141,11 +141,7 @@ export class GmailApiClient implements EmailClient {
   async fetchEmails(options: FetchEmailsOptions): Promise<EmailMessage[]> {
     const maxResults = options.maxResults ?? config.maxEmailsPerPoll;
 
-    const parts: string[] = ["-from:me", "has:attachment", "filename:pdf"];
-    if (options.since) {
-      const formatted = options.since.toISOString().split("T")[0];
-      parts.push(`after:${formatted}`);
-    }
+    const parts: string[] = ["is:unread", "-from:me", "has:attachment", "filename:pdf"];
     const q = parts.join(" ");
 
     const messageIds: string[] = [];

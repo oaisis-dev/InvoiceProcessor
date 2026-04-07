@@ -3,7 +3,7 @@
  */
 
 import { Storage } from "@google-cloud/storage";
-import { config } from "../config.js";
+import { config } from "../core/config.js";
 
 let storage: Storage | null = null;
 

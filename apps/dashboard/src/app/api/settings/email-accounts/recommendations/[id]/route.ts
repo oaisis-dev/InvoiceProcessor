@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appendActivityEvent } from "@/lib/activity-events";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { approveSenderRecommendations } from "@/lib/email-sender-recommendations";
-import { normalizeEmailAddress } from "@/lib/email-sender-governance";
+import { appendActivityEvent } from "@/lib/api/activity-events";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { approveSenderRecommendations } from "@/lib/email-providers/email-sender-recommendations";
+import { normalizeEmailAddress } from "@/lib/email-providers/email-sender-governance";
 
 type RouteParams = { params: Promise<{ id: string }> };
 

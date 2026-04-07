@@ -10,13 +10,13 @@ import {
   GlassCardContent,
 } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { UploadProgressCard } from "@/components/upload-progress-card";
+import { UploadProgressCard } from "@/components/common/upload-progress-card";
 import { useSubscription } from "@/components/subscription/subscription-provider";
 import { UpgradeBanner } from "@/components/subscription/upgrade-banner";
 import { LimitReachedDialog } from "@/components/subscription/limit-reached-dialog";
-import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
+import { getInvoiceStatus, uploadInvoices } from "@/lib/api/api-client";
 import type { InvoiceStatus, ProcessingStage } from "@/types/database";
-import { isTerminalStatus, resolveStatusProgress, stageDescriptions } from "@/lib/invoice-status";
+import { isTerminalStatus, resolveStatusProgress, stageDescriptions } from "@/lib/invoice/invoice-status";
 
 // ---------------------------------------------------------------------------
 // Constants

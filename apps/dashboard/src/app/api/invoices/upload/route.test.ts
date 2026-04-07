@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertLocationAccess: vi.fn(),
   forbiddenResponse: vi.fn((code: string, message: string) =>
@@ -24,7 +24,7 @@ vi.mock("@/lib/gcp/pubsub", () => ({
 import {
   assertLocationAccess,
   requireAuthContext,
-} from "@/lib/authz";
+} from "@/lib/auth/authz";
 import { uploadToGcs } from "@/lib/gcp/storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 

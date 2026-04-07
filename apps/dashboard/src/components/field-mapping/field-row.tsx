@@ -10,10 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { FieldEntry } from "@/lib/field-mapping-utils";
+import type { FieldEntry } from "@/lib/invoice/field-mapping-utils";
 import { InlineMapForm } from "./inline-map-form";
 import { IgnoreConfirmation } from "./ignore-confirmation";
-import type { OrgField } from "@/lib/field-mapping-utils";
+import type { OrgField } from "@/lib/invoice/field-mapping-utils";
 
 const STATUS_DOT: Record<string, string> = {
   mapped: "bg-emerald-500",

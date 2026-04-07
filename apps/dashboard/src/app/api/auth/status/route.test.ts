@@ -9,14 +9,14 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/provisioning", () => ({
+vi.mock("@/lib/auth/provisioning", () => ({
   buildDisplayName: vi.fn(),
   buildSuggestedWorkspaceName: vi.fn(),
   getIdentityColumnFromEnv: vi.fn(),
   linkExistingUserIdentity: vi.fn(),
 }));
 
-vi.mock("@/lib/organization-members", () => ({
+vi.mock("@/lib/auth/organization-members", () => ({
   getPendingInvitationForToken: vi.fn(),
   listPendingInvitationsForEmail: vi.fn(),
 }));
@@ -28,11 +28,11 @@ import {
   buildSuggestedWorkspaceName,
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
-} from "@/lib/provisioning";
+} from "@/lib/auth/provisioning";
 import {
   getPendingInvitationForToken,
   listPendingInvitationsForEmail,
-} from "@/lib/organization-members";
+} from "@/lib/auth/organization-members";
 import { GET } from "./route";
 
 const mockedAuth = vi.mocked(auth);

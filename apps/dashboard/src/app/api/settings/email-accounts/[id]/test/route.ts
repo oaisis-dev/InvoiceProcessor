@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
-import { decryptToken, encryptToken } from "@/lib/crypto";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
+import { decryptToken, encryptToken } from "@/lib/auth/crypto";
 import {
   fetchMailboxIdentity,
   refreshAccessToken,
   shouldRefreshAccessToken,
   verifyMailboxAccess,
   type EmailProvider,
-} from "@/lib/email-providers";
+} from "@/lib/email-providers/email-providers";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
-} from "@/lib/default-location";
+} from "@/lib/supabase/default-location";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type RouteParams = { params: Promise<{ id: string }> };

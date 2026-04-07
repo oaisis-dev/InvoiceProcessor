@@ -169,6 +169,65 @@ export async function getEmailIngestionsCursor(
 }
 
 /**
+ * Fetch individual invoice attachments as flat list items for the inbox.
+ * Each attachment becomes its own row with parent ingestion data.
+ */
+export async function getInboxAttachmentsCursor(
+  filters: InboxCursorFilters = {}
+): Promise<{
+  data: Record<string, unknown>[];
+  nextCursor: string | null;
+}> {
+  const supabase = await createServerClient();
+  const pageSize = filters.pageSize ?? DEFAULT_CURSOR_PAGE_SIZE;
+
+  let query = supabase
+    .from("email_attachments")
+    .select(
+      "id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, invoice:invoices(id, status, vendor_name), ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)"
+    )
+    .not("stored_path", "is", null)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(pageSize + 1);
+
+  // Search across ingestion fields
+  if (filters.search) {
+    query = query.or(
+      `filename.ilike.%${filters.search}%,ingestion.display_name.ilike.%${filters.search}%,ingestion.from_email.ilike.%${filters.search}%`
+    );
+  }
+
+  // Cursor
+  if (filters.cursor) {
+    const [cursorDate, cursorId] = filters.cursor.split("|");
+    if (cursorDate && cursorId) {
+      query = query.or(
+        `created_at.lt.${cursorDate},and(created_at.eq.${cursorDate},id.lt.${cursorId})`
+      );
+    }
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
+  }
+
+  const items = (data ?? []) as Record<string, unknown>[];
+  const hasMore = items.length > pageSize;
+  const pageItems = hasMore ? items.slice(0, pageSize) : items;
+
+  let nextCursor: string | null = null;
+  if (hasMore && pageItems.length > 0) {
+    const last = pageItems[pageItems.length - 1]!;
+    nextCursor = `${last.created_at}|${last.id}`;
+  }
+
+  return { data: pageItems, nextCursor };
+}
+
+/**
  * Fetch a single email ingestion by ID with all attachments and linked invoices.
  */
 export async function getEmailIngestionById(

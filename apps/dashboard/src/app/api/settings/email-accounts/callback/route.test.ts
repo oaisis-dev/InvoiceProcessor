@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   requireAuthContext: vi.fn(),
   assertRole: vi.fn(),
 }));
@@ -9,22 +9,22 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/crypto", () => ({
+vi.mock("@/lib/auth/crypto", () => ({
   encryptToken: vi.fn((value: string) => `encrypted:${value}`),
 }));
 
-vi.mock("@/lib/default-location", () => ({
+vi.mock("@/lib/supabase/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
   syncDefaultLocationInboxEmail: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/authz";
+import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getDefaultLocationForOrg,
   syncDefaultLocationInboxEmail,
-} from "@/lib/default-location";
-import { createEmailOAuthState } from "@/lib/email-providers";
+} from "@/lib/supabase/default-location";
+import { createEmailOAuthState } from "@/lib/email-providers/email-providers";
 import { GET } from "./route";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);

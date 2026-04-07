@@ -4,8 +4,8 @@ import {
   assertLocationAccess,
   assertRole,
   requireAuthContext,
-} from "@/lib/authz";
-import { appendActivityEvent } from "@/lib/activity-events";
+} from "@/lib/auth/authz";
+import { appendActivityEvent } from "@/lib/api/activity-events";
 
 export async function POST(
   _request: NextRequest,

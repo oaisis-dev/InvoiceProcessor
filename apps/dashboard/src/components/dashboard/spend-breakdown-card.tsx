@@ -8,7 +8,7 @@ import {
   GlassCardContent,
 } from "@/components/ui/glass-card";
 import { SpendAreaChart } from "@/components/charts/spend-area-chart";
-import { DashboardDateFilter } from "@/components/dashboard-date-filter";
+import { DashboardDateFilter } from "@/components/dashboard/dashboard-date-filter";
 import type { SpendByPeriod, DateRangePreset } from "@/types/analytics";
 
 interface SpendBreakdownCardProps {

@@ -1,6 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { appendActivityEventAdmin } from "@/lib/activity-events";
+import { appendActivityEventAdmin } from "@/lib/api/activity-events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   buildDisplayName,
@@ -9,8 +9,8 @@ import {
   linkExistingUserIdentity,
   normalizeWorkspaceName,
   provisionNewAccount,
-} from "@/lib/provisioning";
-import { listPendingInvitationsForEmail } from "@/lib/organization-members";
+} from "@/lib/auth/provisioning";
+import { listPendingInvitationsForEmail } from "@/lib/auth/organization-members";
 import { getBillingService, getPlanById } from "@/lib/billing/config";
 import type { SubscriptionPlan, WorkspaceType } from "@/types/database";
 

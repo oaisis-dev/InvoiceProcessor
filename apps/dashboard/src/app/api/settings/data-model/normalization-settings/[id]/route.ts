@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { proxyToBackendApi } from "@/lib/backend-api";
+import { proxyToBackendApi } from "@/lib/api/backend-api";
 
 type RouteParams = { params: Promise<{ id: string }> };
 

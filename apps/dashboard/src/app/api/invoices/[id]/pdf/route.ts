@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { downloadFromGcs } from "@/lib/gcp/storage";
-import { assertLocationAccess, requireAuthContext } from "@/lib/authz";
-import { getDocumentContentType } from "@/lib/document-kind";
-import { convertTiffToPng } from "@/lib/image-preview";
+import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
+import { getDocumentContentType } from "@/lib/invoice/document-kind";
+import { convertTiffToPng } from "@/lib/invoice/image-preview";
 
 export async function GET(
   _request: NextRequest,

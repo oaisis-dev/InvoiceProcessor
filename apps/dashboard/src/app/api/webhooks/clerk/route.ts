@@ -5,7 +5,7 @@ import {
   buildDisplayName,
   getIdentityColumnFromEnv,
   linkExistingUserIdentity,
-} from "@/lib/provisioning";
+} from "@/lib/auth/provisioning";
 import { type NextRequest, NextResponse } from "next/server";
 
 function getWebhookSecret(): string | undefined {

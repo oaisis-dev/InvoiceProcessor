@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { getSupabaseUrl } from "@/lib/runtime-config";
+import { getSupabaseUrl } from "@/lib/supabase/runtime-config";
 
 /**
  * Admin Supabase client that uses the secret key.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSupabase } from "@/hooks/use-supabase";
-import { getUnreadCount } from "@/lib/api-client";
+import { getUnreadCount } from "@/lib/api/api-client";
 
 /**
  * Fetches and caches the unread notification count.

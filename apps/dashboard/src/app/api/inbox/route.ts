@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuthContext } from "@/lib/authz";
+import { requireAuthContext } from "@/lib/auth/authz";
 import { getEmailIngestionsCursor } from "@/lib/queries/email-inbox";
 import type { InboxCursorFilters, EmailIngestionStatus, InboxSort, InboxOrder, InboxTab } from "@/types/database";
 

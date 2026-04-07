@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import { getInvoiceStatus, type InvoiceStatusPayload } from "@/lib/api-client";
-import { isTerminalStatus } from "@/lib/invoice-status";
+import { getInvoiceStatus, type InvoiceStatusPayload } from "@/lib/api/api-client";
+import { isTerminalStatus } from "@/lib/invoice/invoice-status";
 import type { InvoiceStatus, ProcessingStage } from "@/types/database";
 
 const POLL_INTERVAL_MS = 3_000;

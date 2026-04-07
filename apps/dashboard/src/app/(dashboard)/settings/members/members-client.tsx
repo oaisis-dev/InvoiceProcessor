@@ -19,7 +19,7 @@ import {
   type OrganizationMemberPayload,
   updateOrganizationInvitation,
   updateOrganizationMember,
-} from "@/lib/api-client";
+} from "@/lib/api/api-client";
 import {
   SettingsCard,
   SettingsCardContent,

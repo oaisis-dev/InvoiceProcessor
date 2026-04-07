@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mock modules used by upload components
 // ---------------------------------------------------------------------------
 
-vi.mock("@/lib/api-client", () => ({
+vi.mock("@/lib/api/api-client", () => ({
   uploadInvoices: vi.fn(),
   getInvoiceStatus: vi.fn(),
 }));
@@ -25,7 +25,7 @@ vi.mock("@/lib/queries/email-inbox", () => ({
 }));
 
 import { UploadSection } from "./upload-section";
-import { getInvoiceStatus, uploadInvoices } from "@/lib/api-client";
+import { getInvoiceStatus, uploadInvoices } from "@/lib/api/api-client";
 
 beforeEach(() => {
   vi.clearAllMocks();
