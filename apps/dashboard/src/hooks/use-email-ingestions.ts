@@ -5,27 +5,29 @@ import { useSupabase } from "@/hooks/use-supabase";
 import type { EmailIngestion } from "@/types/database";
 
 /**
- * Subscribe to real-time INSERT events on the `email_ingestions` table.
- * Useful for showing live "new email received" notifications in the UI.
+ * Subscribe to real-time INSERT and UPDATE events on the `email_ingestions` table.
  *
- * RLS on email_ingestions is org-scoped, so only the current user's org
- * events are received.
- *
- * @returns
- *  - `newEmails`: Array of newly inserted email ingestion records.
- *  - `clearNew`: Resets the newEmails array.
+ * - `newEmails`: Newly inserted records (for "X new emails" banner).
+ * - `updatedIds`: IDs of items whose status changed (trigger refetch).
+ * - `clearNew`: Resets the newEmails array.
+ * - `clearUpdated`: Resets the updatedIds set.
  */
 export function useEmailIngestions() {
   const supabase = useSupabase();
   const [newEmails, setNewEmails] = useState<EmailIngestion[]>([]);
+  const [updatedIds, setUpdatedIds] = useState<Set<string>>(new Set());
 
   const clearNew = useCallback(() => {
     setNewEmails([]);
   }, []);
 
+  const clearUpdated = useCallback(() => {
+    setUpdatedIds(new Set());
+  }, []);
+
   useEffect(() => {
     const channel = supabase
-      .channel("new-email-ingestions")
+      .channel("inbox-realtime")
       .on(
         "postgres_changes",
         {
@@ -38,6 +40,18 @@ export function useEmailIngestions() {
           setNewEmails((prev) => [email, ...prev]);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "email_ingestions",
+        },
+        (payload: { new: Record<string, unknown> }) => {
+          const updated = payload.new as unknown as EmailIngestion;
+          setUpdatedIds((prev) => new Set([...prev, updated.id]));
+        }
+      )
       .subscribe();
 
     return () => {
@@ -45,5 +59,5 @@ export function useEmailIngestions() {
     };
   }, [supabase]);
 
-  return { newEmails, clearNew };
+  return { newEmails, updatedIds, clearNew, clearUpdated };
 }

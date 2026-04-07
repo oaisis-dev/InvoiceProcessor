@@ -34,7 +34,7 @@ export async function GET() {
     );
   }
 
-  const { data: currentAccount, error } = await context.supabase
+  const { data: allAccounts, error } = await context.supabase
     .from("email_accounts")
     .select(
       "id, org_id, location_id, provider, email_address, token_expires_at, subject_filter, is_active, last_polled_at, last_verified_at, last_verification_status, last_verification_error, last_error, consecutive_failures, disconnected_at, created_at, updated_at, location:locations(id, name, is_default)"
@@ -42,9 +42,7 @@ export async function GET() {
     .eq("org_id", context.orgId)
     .order("is_active", { ascending: false })
     .order("updated_at", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order("created_at", { ascending: false });
 
   if (error) {
     return NextResponse.json(
@@ -52,6 +50,8 @@ export async function GET() {
       { status: 500 }
     );
   }
+
+  const currentAccount = allAccounts?.[0] ?? null;
 
   const { data: allowedSenders, error: allowedSendersError } = await context.supabase
     .from("email_allowed_senders")
@@ -104,7 +104,8 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    accounts: currentAccount ? [currentAccount] : [],
+    accounts: allAccounts ?? [],
+    currentAccount: currentAccount ?? null,
     sender_policy: {
       mode: effectiveScope === "none" ? "discovery" : "enforcement",
       effective_scope: effectiveScope,

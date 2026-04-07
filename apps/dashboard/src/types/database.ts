@@ -53,7 +53,9 @@ export type EmailIngestionStatus =
   | "received"
   | "processing"
   | "completed"
-  | "failed";
+  | "failed"
+  | "pending"
+  | "other";
 
 export type EmailMarkReadStatus = "pending" | "completed" | "failed";
 
@@ -242,6 +244,8 @@ export type OrganizationInvitation = {
   updated_at: string;
 };
 
+export type EmailIngestionSource = "email" | "upload";
+
 export type EmailIngestion = {
   id: string;
   org_id: string;
@@ -250,11 +254,18 @@ export type EmailIngestion = {
   from_email: string;
   subject: string;
   status: EmailIngestionStatus;
+  source: EmailIngestionSource;
   mark_read_status: EmailMarkReadStatus;
   mark_read_error: string | null;
   marked_read_at: string | null;
   attachment_count: number;
   error_message: string | null;
+  display_name: string | null;
+  amount: number | null;
+  currency: string | null;
+  file_path: string[] | null;
+  content_type: string | null;
+  website: string | null;
   received_at: string | null;
   processed_at: string | null;
   created_at: string;
@@ -375,6 +386,17 @@ export type EmailIngestionWithAttachments = EmailIngestion & {
   email_attachments: EmailAttachmentWithInvoice[];
 };
 
+export type EmailBlocklistType = "email" | "domain";
+
+export type EmailBlocklistEntry = {
+  id: string;
+  org_id: string;
+  type: EmailBlocklistType;
+  value: string;
+  created_by: string | null;
+  created_at: string;
+};
+
 // ---- Dashboard stats ------------------------------------------------------
 
 export type DashboardStats = {
@@ -410,6 +432,20 @@ export type EmailIngestionFilters = {
   dateTo?: string;
   page?: number;
   perPage?: number;
+};
+
+export type InboxSort = "date" | "alphabetical" | "document_date";
+export type InboxOrder = "asc" | "desc";
+export type InboxTab = "all" | "other";
+
+export type InboxCursorFilters = {
+  status?: EmailIngestionStatus;
+  search?: string;
+  sort?: InboxSort;
+  order?: InboxOrder;
+  tab?: InboxTab;
+  cursor?: string; // ISO date + id composite
+  pageSize?: number;
 };
 
 // ---- Subscription / billing types -----------------------------------------

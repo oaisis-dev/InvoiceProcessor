@@ -6,6 +6,20 @@
  * processing. Marks processed emails as read to avoid re-processing.
  */
 
+import {
+  type SupabaseClientManager,
+  InboxAuthError,
+  InboxSyncError,
+  isInboxAuthError,
+  isInboxSyncError,
+  generateDeterministicId,
+  EmailBlocklistRepository,
+  EmailIngestionRepository,
+  EmailAccountRepository,
+  EmailIngestionStatus,
+  EmailAttachmentStatus,
+} from "@invoiceprocessor/shared";
+
 function createLoggerWithContext(ctx: string) {
   return {
     info: (msg: string, meta?: Record<string, unknown>) => console.log(`[${ctx}] ${msg}`, meta ?? ""),
@@ -28,9 +42,13 @@ import type { EmailAttachment, EmailMessage } from "./ports/email-client.js";
 
 const logger = createLoggerWithContext("email-intake");
 
+/** Batch size for processing attachments concurrently. */
+const ATTACHMENT_BATCH_SIZE = 5;
+
 export interface EmailAccount {
   id: string;
   teamId: string;
+  locationId: string;
   credentials: AccountCredentials;
   lastAccessed?: string;
 }
@@ -49,6 +67,7 @@ export interface WorkerStats {
  */
 export async function processAccount(
   account: EmailAccount,
+  db: SupabaseClientManager,
 ): Promise<WorkerStats> {
   const stats: WorkerStats = {
     accountsProcessed: 1,
@@ -57,6 +76,10 @@ export async function processAccount(
     attachmentsUploaded: 0,
     errors: 0,
   };
+
+  const accountRepo = new EmailAccountRepository(db);
+  const blocklistRepo = new EmailBlocklistRepository(db);
+  const ingestionRepo = new EmailIngestionRepository(db);
 
   const client = createEmailClient(account.credentials);
 
@@ -75,6 +98,64 @@ export async function processAccount(
       maxResults: config.maxEmailsPerPoll,
     });
   } catch (err) {
+    // Structured error classification
+    if (isInboxAuthError(err)) {
+      logger.error(`Auth error for account ${account.id}: ${err.code}`, {
+        provider: err.provider,
+        requiresReauth: err.requiresReauth,
+      });
+      if (err.requiresReauth) {
+        await accountRepo.recordFailure(account.id, err.message);
+      }
+      stats.errors++;
+      return stats;
+    }
+
+    if (isInboxSyncError(err)) {
+      logger.warn(`Sync error for account ${account.id}: ${err.code}`, {
+        provider: err.provider,
+        retryable: err.isRetryable(),
+      });
+      if (err.isRetryable()) {
+        await accountRepo.recordPollWarning(account.id, err.message);
+      }
+      stats.errors++;
+      return stats;
+    }
+
+    // Classify raw HTTP-like errors into structured types
+    const httpStatus = extractHttpStatus(err);
+    if (httpStatus === 401 || httpStatus === 403) {
+      const authErr = new InboxAuthError({
+        code: httpStatus === 401 ? "unauthorized" : "forbidden",
+        provider: account.credentials.provider,
+        message: err instanceof Error ? err.message : String(err),
+        requiresReauth: true,
+        cause: err instanceof Error ? err : undefined,
+      });
+      logger.error(`Auth error for account ${account.id}: ${authErr.code}`, {
+        provider: authErr.provider,
+      });
+      await accountRepo.recordFailure(account.id, authErr.message);
+      stats.errors++;
+      return stats;
+    }
+
+    if (httpStatus === 429) {
+      const syncErr = new InboxSyncError({
+        code: "rate_limited",
+        provider: account.credentials.provider,
+        message: err instanceof Error ? err.message : String(err),
+        cause: err instanceof Error ? err : undefined,
+      });
+      logger.warn(`Rate limited for account ${account.id}`, {
+        provider: syncErr.provider,
+      });
+      await accountRepo.recordPollWarning(account.id, syncErr.message);
+      stats.errors++;
+      return stats;
+    }
+
     logger.error(`Failed to fetch emails for account ${account.id}`, {
       error: err instanceof Error ? err.message : String(err),
     });
@@ -86,6 +167,13 @@ export async function processAccount(
   logger.info(`Fetched ${emails.length} emails for account ${account.id}`);
 
   for (const email of emails) {
+    // Blocklist check
+    const blocked = await blocklistRepo.isBlocked(account.teamId, email.from);
+    if (blocked) {
+      logger.info(`Skipping blocked sender: ${email.from}`);
+      continue;
+    }
+
     if (!isLikelyInvoiceEmail(email.subject)) {
       continue;
     }
@@ -108,43 +196,133 @@ export async function processAccount(
       continue;
     }
 
-    for (const att of attachments) {
-      try {
-        const gcsUri = await uploadToGcs(
-          account.teamId,
-          att.filename,
-          att.data,
-        );
+    // Create ingestion record for this email
+    const ingestionId = crypto.randomUUID();
+    try {
+      await ingestionRepo.createIngestion(
+        ingestionId,
+        account.teamId,
+        account.locationId,
+        email.id,
+        email.from,
+        email.subject,
+        attachments.length,
+      );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : (err && typeof err === "object" ? JSON.stringify(err) : String(err));
+      logger.error(`Failed to create ingestion record for email ${email.id}`, {
+        error: detail,
+      });
+      stats.errors++;
+      continue;
+    }
 
-        const msg: InvoiceMessage = {
-          teamId: account.teamId,
-          gcsUri,
-          filename: att.filename,
-          senderEmail: email.from,
-          senderDomain: extractRootDomain(email.from),
-          subject: email.subject,
-        };
+    // Process attachments in batches of ATTACHMENT_BATCH_SIZE
+    for (let i = 0; i < attachments.length; i += ATTACHMENT_BATCH_SIZE) {
+      const batch = attachments.slice(i, i + ATTACHMENT_BATCH_SIZE);
 
-        await publishInvoiceMessage(msg);
-        stats.attachmentsUploaded++;
+      const results = await Promise.allSettled(
+        batch.map(async (att) => {
+          // Dedup check
+          const dedupId = generateDeterministicId(email.id + "_" + att.filename);
+          const exists = await ingestionRepo.messageIdExists(
+            account.teamId,
+            account.locationId,
+            dedupId,
+          );
+          if (exists) {
+            logger.info(`Skipping duplicate attachment: ${att.filename}`);
+            return { skipped: true, filename: att.filename };
+          }
 
-        logger.info(`Uploaded ${att.filename} -> ${gcsUri}`);
-      } catch (err) {
-        logger.error(`Failed to process attachment ${att.filename}`, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        stats.errors++;
+          // Create attachment record as pending
+          const attachmentId = crypto.randomUUID();
+          await ingestionRepo.createAttachment(
+            attachmentId,
+            ingestionId,
+            att.filename,
+            null,
+            null,
+            EmailAttachmentStatus.pending,
+          );
+
+          const gcsUri = await uploadToGcs(
+            account.teamId,
+            att.filename,
+            att.data,
+          );
+
+          const msg: InvoiceMessage = {
+            teamId: account.teamId,
+            gcsUri,
+            filename: att.filename,
+            senderEmail: email.from,
+            senderDomain: extractRootDomain(email.from),
+            subject: email.subject,
+          };
+
+          await publishInvoiceMessage(msg);
+
+          // Update attachment record with success
+          await ingestionRepo.updateAttachmentStatus(
+            attachmentId,
+            EmailAttachmentStatus.queued,
+            null,
+            gcsUri,
+          );
+
+          logger.info(`Uploaded ${att.filename} -> ${gcsUri}`);
+          return { skipped: false, filename: att.filename };
+        }),
+      );
+
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          if (!result.value.skipped) {
+            stats.attachmentsUploaded++;
+          }
+        } else {
+          logger.error(`Failed to process attachment`, {
+            error: result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason),
+          });
+          stats.errors++;
+        }
       }
+    }
+
+    // Update ingestion status to completed
+    try {
+      await ingestionRepo.updateStatus(ingestionId, EmailIngestionStatus.completed);
+    } catch (err) {
+      logger.warn(`Failed to update ingestion status for ${ingestionId}`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     try {
       await client.markAsRead(email.id);
+      await ingestionRepo.recordMarkReadSuccess(ingestionId);
     } catch (err) {
       logger.error(`Failed to mark email ${email.id} as read`, {
         error: err instanceof Error ? err.message : String(err),
       });
+      await ingestionRepo.recordMarkReadFailure(
+        ingestionId,
+        err instanceof Error ? err.message : String(err),
+      ).catch(() => {});
       stats.errors++;
     }
+  }
+
+  // Update account's lastPolled timestamp on success
+  try {
+    await accountRepo.updateLastPolled(account.id);
+  } catch (err) {
+    logger.warn(`Failed to update lastPolled for account ${account.id}`, {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   return stats;
@@ -155,9 +333,10 @@ export async function processAccount(
  */
 export async function processAllAccounts(
   accounts: EmailAccount[],
+  db: SupabaseClientManager,
 ): Promise<WorkerStats> {
   const results = await Promise.allSettled(
-    accounts.map((account) => processAccount(account)),
+    accounts.map((account) => processAccount(account, db)),
   );
 
   const totals: WorkerStats = {
@@ -179,10 +358,17 @@ export async function processAllAccounts(
       totals.errors += s.errors;
     } else {
       const account = accounts[i]!;
+      const reason = result.reason;
+      let errorDetail: string;
+      if (reason instanceof Error) {
+        errorDetail = reason.message;
+      } else if (reason && typeof reason === "object") {
+        errorDetail = JSON.stringify(reason);
+      } else {
+        errorDetail = String(reason);
+      }
       logger.error(`Unhandled error processing account ${account.id}`, {
-        error: result.reason instanceof Error
-          ? result.reason.message
-          : String(result.reason),
+        error: errorDetail,
       });
       totals.errors++;
       totals.accountsProcessed++;
@@ -203,4 +389,23 @@ function extractRootDomain(email: string): string | undefined {
   const parts = domain.split(".");
   const len = parts.length;
   return len >= 2 ? `${parts[len - 2]}.${parts[len - 1]}` : domain;
+}
+
+/**
+ * Attempt to extract an HTTP status code from an error object.
+ * Handles common shapes: { status }, { statusCode }, { response: { status } }.
+ */
+function extractHttpStatus(err: unknown): number | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const obj = err as Record<string, unknown>;
+  if (typeof obj.status === "number") return obj.status;
+  if (typeof obj.statusCode === "number") return obj.statusCode;
+  if (
+    typeof obj.response === "object" &&
+    obj.response !== null &&
+    typeof (obj.response as Record<string, unknown>).status === "number"
+  ) {
+    return (obj.response as Record<string, unknown>).status as number;
+  }
+  return undefined;
 }

@@ -63,4 +63,11 @@ export const config = {
   maxAttachmentsPerEmail: Number(
     optionalEnv("MAX_ATTACHMENTS_PER_EMAIL", "5"),
   ),
+
+  /** Supabase connection */
+  supabaseUrl: requireEnv("SUPABASE_URL"),
+  supabaseSecretKey: requireEnv("SUPABASE_SECRET_KEY"),
+
+  /** Encryption key for OAuth tokens (64 hex chars = 32 bytes) */
+  emailTokenEncryptionKey: requireEnv("EMAIL_TOKEN_ENCRYPTION_KEY"),
 } as const;

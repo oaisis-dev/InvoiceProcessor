@@ -108,6 +108,9 @@ const YEAR = 365 * DAY;
  * Format an ISO date string as a relative time expression.
  * Returns "2 hours ago", "just now", "3 days ago", etc.
  */
+/** Alias for formatRelativeTime — matches common naming convention. */
+export const formatDistanceToNow = formatRelativeTime;
+
 export function formatRelativeTime(date: string): string {
   const parsed = new Date(date);
   if (isNaN(parsed.getTime())) return DASH;

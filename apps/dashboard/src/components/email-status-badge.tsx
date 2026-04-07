@@ -4,14 +4,13 @@ import {
   LoaderCircle,
   CircleCheck,
   CircleX,
+  Clock,
+  FileQuestion,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { EmailIngestionStatus } from "@/types/database";
 
-export type EmailIngestionStatus =
-  | "received"
-  | "processing"
-  | "completed"
-  | "failed";
+export type { EmailIngestionStatus };
 
 export interface EmailStatusBadgeProps {
   status: EmailIngestionStatus;
@@ -25,22 +24,32 @@ const statusConfig: Record<
   received: {
     label: "Received",
     icon: Inbox,
-    className: "bg-blue-50 text-blue-700",
+    className: "bg-blue-500/10 text-blue-400",
   },
   processing: {
     label: "Processing",
     icon: LoaderCircle,
-    className: "bg-warning-10 text-amber-700",
+    className: "bg-amber-500/10 text-amber-400",
   },
   completed: {
     label: "Completed",
     icon: CircleCheck,
-    className: "bg-success-10 text-success",
+    className: "bg-green-500/10 text-green-400",
   },
   failed: {
     label: "Failed",
     icon: CircleX,
-    className: "bg-error-10 text-error",
+    className: "bg-red-500/10 text-red-400",
+  },
+  pending: {
+    label: "Pending",
+    icon: Clock,
+    className: "bg-blue-500/10 text-blue-400",
+  },
+  other: {
+    label: "Other",
+    icon: FileQuestion,
+    className: "bg-gray-500/10 text-gray-400",
   },
 };
 
@@ -49,6 +58,7 @@ export function EmailStatusBadge({
   className,
 }: EmailStatusBadgeProps) {
   const config = statusConfig[status];
+  if (!config) return null;
   const Icon = config.icon;
 
   return (

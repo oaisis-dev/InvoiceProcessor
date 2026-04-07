@@ -42,6 +42,8 @@ export const EmailIngestionStatus = {
   processing: "processing",
   completed: "completed",
   failed: "failed",
+  pending: "pending",
+  other: "other",
 } as const;
 export type EmailIngestionStatus =
   (typeof EmailIngestionStatus)[keyof typeof EmailIngestionStatus];

@@ -8,26 +8,74 @@
  * a Kubernetes CronJob). Exits after a single pass.
  */
 
-import { createLogger } from "@invoiceprocessor/shared";
+import { createDecipheriv } from "node:crypto";
+import {
+  createLogger,
+  SupabaseClientManager,
+  EmailAccountRepository,
+} from "@invoiceprocessor/shared";
 import { config } from "./config.js";
 import {
   type EmailAccount,
   processAllAccounts,
 } from "./email-intake-worker.js";
+import type { AccountCredentials, ProviderType } from "./email-provider-strategy.js";
 
 const logger = createLogger({ service: "worker-email" });
 
+const db = new SupabaseClientManager(
+  config.supabaseUrl,
+  config.supabaseSecretKey,
+);
+
+function decryptToken(encryptedB64: string, keyHex: string): string {
+  const key = Buffer.from(keyHex, "hex");
+  const raw = Buffer.from(encryptedB64, "base64");
+  const nonce = raw.subarray(0, 12);
+  const authTag = raw.subarray(raw.length - 16);
+  const ciphertext = raw.subarray(12, raw.length - 16);
+  const decipher = createDecipheriv("aes-256-gcm", key, nonce);
+  decipher.setAuthTag(authTag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+}
+
+const PROVIDER_MAP: Record<string, ProviderType> = {
+  google: "gmail",
+  microsoft: "outlook",
+  gmail: "gmail",
+  outlook: "outlook",
+  imap: "imap",
+};
+
 /**
- * Load active email accounts.
- *
- * TODO: Replace this stub with a real database query once the DB schema
- * and query module for worker-email accounts are wired up. For now we
- * return an empty list so the worker starts cleanly.
+ * Load active email accounts from Supabase and map to EmailAccount shape.
  */
 async function loadAccounts(): Promise<EmailAccount[]> {
-  // Placeholder — will be replaced with a DB call, e.g.:
-  // return getActiveEmailAccounts(db);
-  return [];
+  const accountRepo = new EmailAccountRepository(db);
+  const rows = await accountRepo.getActiveAccounts();
+  const key = config.emailTokenEncryptionKey;
+
+  return rows.map((row) => {
+    const dbProvider = (row.provider as string) ?? "";
+    const provider = PROVIDER_MAP[dbProvider] ?? "gmail";
+    const accessTokenEnc = row.access_token_encrypted as string | undefined;
+    const refreshTokenEnc = row.refresh_token_encrypted as string | undefined;
+
+    const credentials: AccountCredentials = {
+      provider,
+      accessToken: accessTokenEnc ? decryptToken(accessTokenEnc, key) : undefined,
+      refreshToken: refreshTokenEnc ? decryptToken(refreshTokenEnc, key) : undefined,
+      expiryDate: (row.token_expires_at as string) ?? undefined,
+    };
+
+    return {
+      id: row.id as string,
+      teamId: row.org_id as string,
+      locationId: (row.location_id as string) ?? (row.org_id as string),
+      credentials,
+      lastAccessed: (row.last_polled_at as string) ?? undefined,
+    };
+  });
 }
 
 async function main(): Promise<void> {
@@ -51,7 +99,7 @@ async function main(): Promise<void> {
   });
 
   const start = performance.now();
-  const stats = await processAllAccounts(accounts);
+  const stats = await processAllAccounts(accounts, db);
   const durationMs = Math.round(performance.now() - start);
 
   logger.info("run.completed", {

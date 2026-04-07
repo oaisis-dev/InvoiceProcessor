@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "next-themes";
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Toaster } from "sonner";
 import { getClerkAppearance } from "@/lib/clerk-appearance";
 
@@ -12,14 +15,30 @@ import { getClerkAppearance } from "@/lib/clerk-appearance";
 const clerkAppearance = getClerkAppearance(undefined);
 
 export default function Providers({ children }: { children: React.ReactNode }) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30 * 1000,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
+
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-        <MotionConfig reducedMotion="user">
-          <LazyMotion features={domAnimation}>{children}</LazyMotion>
-        </MotionConfig>
-        <Toaster richColors position="top-right" />
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <NuqsAdapter>
+          <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+            <MotionConfig reducedMotion="user">
+              <LazyMotion features={domAnimation}>{children}</LazyMotion>
+            </MotionConfig>
+            <Toaster richColors position="top-right" />
+          </ThemeProvider>
+        </NuqsAdapter>
+      </QueryClientProvider>
     </ClerkProvider>
   );
 }

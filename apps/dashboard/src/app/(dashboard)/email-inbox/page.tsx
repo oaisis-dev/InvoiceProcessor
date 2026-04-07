@@ -1,81 +1,52 @@
-import { Mail } from "lucide-react";
-import { getEmailIngestions } from "@/lib/queries/email-inbox";
-import { EmptyState } from "@/components/empty-state";
-import { EmailInboxClient } from "@/components/email-inbox-client";
-import { EmailConnectionBanner } from "@/components/email-connection-banner";
-import type { EmailIngestionStatus, EmailIngestionFilters } from "@/types/database";
+"use client";
 
-const VALID_STATUSES: EmailIngestionStatus[] = [
-  "received",
-  "processing",
-  "completed",
-  "failed",
-];
+import { Suspense, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { InboxHeader } from "@/components/inbox/inbox-header";
+import { InboxView } from "@/components/inbox/inbox-view";
+import { InboxUploadZone } from "@/components/inbox/inbox-upload-zone";
+import { InboxBulkActions } from "@/components/inbox/inbox-bulk-actions";
+import { ConnectEmailModal } from "@/components/inbox/connect-email-modal";
 
-const DEFAULT_PER_PAGE = 25;
-
-function parseStatus(value: string | string[] | undefined): EmailIngestionStatus | undefined {
-  if (typeof value !== "string") return undefined;
-  if (VALID_STATUSES.includes(value as EmailIngestionStatus)) {
-    return value as EmailIngestionStatus;
-  }
-  return undefined;
+function InboxSkeleton() {
+  return (
+    <div className="flex h-full items-center justify-center">
+      <div className="size-6 animate-spin rounded-full border-2 border-white/30 border-t-white/80" />
+    </div>
+  );
 }
 
-function parseNumber(value: string | string[] | undefined, fallback: number): number {
-  if (typeof value !== "string") return fallback;
-  const parsed = parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
+export default function EmailInboxPage() {
+  const [showConnectModal, setShowConnectModal] = useState(false);
 
-function parseString(value: string | string[] | undefined): string | undefined {
-  if (typeof value !== "string" || value.trim() === "") return undefined;
-  return value.trim();
-}
+  const { data: accountsData } = useQuery({
+    queryKey: ["email-accounts-check"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/email-accounts");
+      if (!res.ok) return { currentAccount: null };
+      return res.json();
+    },
+    staleTime: 60 * 1000,
+  });
 
-export default async function EmailInboxPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  const params = await searchParams;
-
-  const status = parseStatus(params.status);
-  const search = parseString(params.search);
-  const page = parseNumber(params.page, 1);
-  const perPage = parseNumber(params.limit, DEFAULT_PER_PAGE);
-
-  const filters: EmailIngestionFilters = {
-    status,
-    search,
-    page,
-    perPage,
-  };
-
-  const { data: emails, count } = await getEmailIngestions(filters);
-  const totalPages = Math.ceil(count / perPage);
-
-  if (emails.length === 0 && page === 1 && !status && !search) {
-    return (
-      <div className="flex flex-col gap-6">
-        <EmailConnectionBanner />
-        <EmptyState
-          icon={<Mail className="size-6 text-muted-foreground" />}
-          title="No emails yet"
-          description="When emails with invoice attachments are received, they will appear here."
-        />
-      </div>
-    );
-  }
+  const hasAccounts = !!accountsData?.currentAccount;
 
   return (
-    <EmailInboxClient
-      initialEmails={emails}
-      totalPages={totalPages}
-      currentPage={page}
-      totalCount={count}
-      currentStatus={status}
-      currentSearch={search ?? ""}
-    />
+    <InboxUploadZone>
+      <div className="flex h-[calc(100vh-60px)] flex-col bg-black text-white -m-4 md:-m-6 p-0 overflow-hidden">
+        <InboxHeader />
+
+        <Suspense fallback={<InboxSkeleton />}>
+          <InboxView hasAccounts={hasAccounts} />
+        </Suspense>
+
+        <InboxBulkActions />
+      </div>
+
+      <ConnectEmailModal
+        open={showConnectModal}
+        onOpenChange={setShowConnectModal}
+      />
+    </InboxUploadZone>
   );
 }

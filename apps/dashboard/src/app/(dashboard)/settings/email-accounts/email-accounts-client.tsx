@@ -20,9 +20,15 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  SettingsCard,
+  SettingsCardHeader,
+  SettingsCardTitle,
+  SettingsCardDescription,
+  SettingsCardContent,
+} from "@/components/settings/settings-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -104,8 +110,6 @@ export function EmailAccountsClient({ role }: { role: UserRole | null }) {
   const [connecting, setConnecting] = useState(false);
 
   const isOwner = role === "admin";
-  const primaryAccount = accounts.find((account) => account.is_active) ?? accounts[0] ?? null;
-  const historicalCount = primaryAccount ? Math.max(accounts.length - 1, 0) : 0;
   const visibleRecommendations = useMemo(
     () => pendingRecommendations(recommendations),
     [recommendations]
@@ -165,58 +169,62 @@ export function EmailAccountsClient({ role }: { role: UserRole | null }) {
 
   if (loading) {
     return (
-      <GlassCard className="p-[25px]">
-        <div className="flex items-center justify-center py-12 text-[var(--text-secondary)]">
+      <SettingsCard>
+        <SettingsCardContent className="flex items-center justify-center py-12 text-[var(--text-secondary)]">
           <Loader2 className="mr-2 size-5 animate-spin" />
           Loading inbox settings...
-        </div>
-      </GlassCard>
+        </SettingsCardContent>
+      </SettingsCard>
     );
   }
 
   return (
     <div className="space-y-6">
-      <GlassCard className="p-[25px]">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight">
-                Workspace inbox
-              </h2>
-              <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">
-                One inbox per workspace
-              </Badge>
-            </div>
-            <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-              Connect a dedicated billing inbox to monitor and process approved invoice senders automatically.
-            </p>
+      <SettingsCard>
+        <SettingsCardHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <SettingsCardTitle>Workspace inbox</SettingsCardTitle>
+            <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">
+              {accounts.length} connected
+            </Badge>
           </div>
-          {!isOwner ? (
-            <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 px-3 py-2 text-sm text-[var(--text-secondary)]">
+          <SettingsCardDescription>
+            Connect a dedicated billing inbox to monitor and process approved invoice senders automatically.
+          </SettingsCardDescription>
+        </SettingsCardHeader>
+        {!isOwner ? (
+          <SettingsCardContent>
+            <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 dark:bg-white/5 px-3 py-2 text-sm text-[var(--text-secondary)]">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
               <span>Managers can monitor inbox health and sender policy here. Only owners can change it.</span>
             </div>
-          ) : null}
-        </div>
-      </GlassCard>
+          </SettingsCardContent>
+        ) : null}
+      </SettingsCard>
 
-      {primaryAccount ? (
+      {accounts.length === 0 && (
+        <EmptyInboxState isOwner={isOwner} connecting={connecting} onConnect={handleConnect} />
+      )}
+
+      {accounts.map((account) => (
         <InboxCard
-          account={primaryAccount}
-          historicalCount={historicalCount}
+          key={account.id}
+          account={account}
           isOwner={isOwner}
           senderPolicy={senderPolicy}
           onUpdated={loadInboxSettings}
         />
-      ) : (
-        <EmptyInboxState isOwner={isOwner} connecting={connecting} onConnect={handleConnect} />
+      ))}
+
+      {accounts.length > 0 && isOwner && (
+        <AddAccountButton connecting={connecting} onConnect={handleConnect} />
       )}
 
       <SenderGovernanceCard
         isOwner={isOwner}
         senderPolicy={senderPolicy}
         recommendations={visibleRecommendations}
-        hasConnectedInbox={Boolean(primaryAccount)}
+        hasConnectedInbox={accounts.length > 0}
         onUpdated={loadInboxSettings}
       />
     </div>
@@ -233,58 +241,96 @@ function EmptyInboxState({
   onConnect: (provider: EmailAccountProvider) => void;
 }) {
   return (
-    <GlassCard className="p-[25px]">
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-3">
-          <div className="flex size-12 items-center justify-center rounded-full bg-[var(--bg-secondary)]">
-            <Mail className="size-6 text-[var(--text-secondary)]" />
+    <SettingsCard>
+      <SettingsCardContent className="pt-6">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-3">
+            <div className="flex size-12 items-center justify-center rounded-full bg-[var(--bg-secondary)]">
+              <Mail className="size-6 text-[var(--text-secondary)]" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">No inbox connected yet</h3>
+              <p className="max-w-xl text-sm text-[var(--text-secondary)]">
+                Connect a dedicated billing inbox to monitor candidate invoice senders and
+                later process approved senders automatically.
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-[var(--text-primary)]">No inbox connected yet</h3>
-            <p className="max-w-xl text-sm text-[var(--text-secondary)]">
-              Connect a dedicated billing inbox to monitor candidate invoice senders and
-              later process approved senders automatically.
-            </p>
+          <div className="flex flex-col gap-2">
+            {isOwner ? (
+              EMAIL_PROVIDER_OPTIONS.map((provider, index) => (
+                <Button
+                  key={provider.provider}
+                  variant={index === 0 ? "default" : "outline"}
+                  onClick={() => onConnect(provider.provider)}
+                  disabled={connecting}
+                  className={
+                    index === 0
+                      ? "h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
+                      : "h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)] cursor-pointer"
+                  }
+                >
+                  {connecting && index === 0 ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
+                  {connecting ? "Redirecting..." : provider.connectLabel}
+                </Button>
+              ))
+            ) : (
+              <div className="rounded-[var(--radius-md)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                Ask an owner to connect the workspace inbox before email uploads can begin.
+              </div>
+            )}
           </div>
         </div>
-        <div className="flex flex-col gap-2">
-          {isOwner ? (
-            EMAIL_PROVIDER_OPTIONS.map((provider, index) => (
+      </SettingsCardContent>
+    </SettingsCard>
+  );
+}
+
+function AddAccountButton({
+  connecting,
+  onConnect,
+}: {
+  connecting: boolean;
+  onConnect: (provider: EmailAccountProvider) => void;
+}) {
+  return (
+    <SettingsCard>
+      <SettingsCardContent className="pt-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Connect another inbox</h3>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Add another email account to fetch invoices from.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {EMAIL_PROVIDER_OPTIONS.map((provider, index) => (
               <Button
                 key={provider.provider}
                 variant={index === 0 ? "default" : "outline"}
+                size="sm"
                 onClick={() => onConnect(provider.provider)}
                 disabled={connecting}
-                className={
-                  index === 0
-                    ? "h-10 px-4 rounded-[var(--radius-sm)] bg-[var(--primary)] text-white font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/90"
-                    : "h-10 px-4 text-sm border-[var(--border-input)] text-[var(--text-secondary)] cursor-pointer"
-                }
+                className="h-9 px-3 text-xs cursor-pointer"
               >
-                {connecting && index === 0 ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
+                {connecting ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
                 {connecting ? "Redirecting..." : provider.connectLabel}
               </Button>
-            ))
-          ) : (
-            <div className="rounded-[var(--radius-md)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              Ask an owner to connect the workspace inbox before email uploads can begin.
-            </div>
-          )}
+            ))}
+          </div>
         </div>
-      </div>
-    </GlassCard>
+      </SettingsCardContent>
+    </SettingsCard>
   );
 }
 
 function InboxCard({
   account,
-  historicalCount,
   isOwner,
   senderPolicy,
   onUpdated,
 }: {
   account: EmailAccountRow;
-  historicalCount: number;
   isOwner: boolean;
   senderPolicy: SenderPolicy;
   onUpdated: () => void;
@@ -334,8 +380,8 @@ function InboxCard({
   }, [account.id, onUpdated]);
 
   return (
-    <GlassCard className="p-[25px]">
-      <div className="flex flex-col gap-6">
+    <SettingsCard>
+      <SettingsCardContent className="pt-6 space-y-6">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--bg-secondary)]">
@@ -364,7 +410,7 @@ function InboxCard({
                 </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button variant="outline" size="sm" disabled={isPending} className="h-9 px-3 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer">
+                    <Button variant="outline" size="sm" disabled={isPending} className="h-9 px-3 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/10 dark:hover:text-red-400 cursor-pointer">
                       <Trash2 className="size-3.5" />
                       Disconnect
                     </Button>
@@ -386,7 +432,7 @@ function InboxCard({
                 </AlertDialog>
               </>
             ) : (
-              <div className="rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 px-3 py-2 text-sm text-[var(--text-secondary)]">
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 dark:bg-white/5 px-3 py-2 text-sm text-[var(--text-secondary)]">
                 Owner-only actions
               </div>
             )}
@@ -408,20 +454,14 @@ function InboxCard({
           <InfoField label="Health"><p className="text-sm font-medium text-[var(--text-primary)]">{describeHealth(account)}</p></InfoField>
         </div>
 
-        {historicalCount > 0 ? (
-          <div className="rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 px-3 py-2 text-sm text-[var(--text-secondary)]">
-            {historicalCount} historical inbox{historicalCount === 1 ? "" : "es"} exist for this workspace, but only the current inbox is shown here.
-          </div>
-        ) : null}
-
         {account.last_verification_error ? (
           <MessageBanner tone="warning" icon={<ShieldAlert className="size-4 shrink-0" />} message={account.last_verification_error} />
         ) : null}
         {account.last_error ? (
           <MessageBanner tone="danger" icon={<AlertCircle className="size-4 shrink-0" />} message={account.last_error} />
         ) : null}
-      </div>
-    </GlassCard>
+      </SettingsCardContent>
+    </SettingsCard>
   );
 }
 
@@ -439,18 +479,17 @@ function SenderGovernanceCard({
   onUpdated: () => void;
 }) {
   return (
-    <GlassCard className="p-[25px]">
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight">Approved senders</h3>
-            <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">Email settings is canonical</Badge>
-          </div>
-          <p className="max-w-3xl text-sm text-[var(--text-secondary)]">
-            If both lists are empty, the inbox stays in discovery mode and only recommends candidate senders for owner approval.
-          </p>
+    <SettingsCard>
+      <SettingsCardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <SettingsCardTitle>Approved senders</SettingsCardTitle>
+          <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">Email settings is canonical</Badge>
         </div>
-
+        <SettingsCardDescription>
+          If both lists are empty, the inbox stays in discovery mode and only recommends candidate senders for owner approval.
+        </SettingsCardDescription>
+      </SettingsCardHeader>
+      <SettingsCardContent className="space-y-6">
         <AllowedSenderList
           title="Allowed senders"
           description="Only emails from approved senders will be processed."
@@ -461,7 +500,7 @@ function SenderGovernanceCard({
           onUpdated={onUpdated}
         />
 
-        <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 p-4">
+        <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 dark:bg-white/5 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <h4 className="text-sm font-semibold text-[var(--text-primary)]">Candidate senders</h4>
@@ -474,7 +513,7 @@ function SenderGovernanceCard({
             <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">{recommendations.length} pending</Badge>
           </div>
           {recommendations.length === 0 ? (
-            <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-white/70 p-4 text-sm text-[var(--text-secondary)]">
+            <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-white/70 dark:bg-white/5 p-4 text-sm text-[var(--text-secondary)]">
               No candidate senders are waiting for review right now.
             </div>
           ) : (
@@ -485,8 +524,8 @@ function SenderGovernanceCard({
             </div>
           )}
         </div>
-      </div>
-    </GlassCard>
+      </SettingsCardContent>
+    </SettingsCard>
   );
 }
 
@@ -541,7 +580,7 @@ function AllowedSenderList({
   }, [onUpdated]);
 
   return (
-    <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 p-4">
+    <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 dark:bg-white/5 p-4">
       <div className="space-y-1">
         <h4 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h4>
         <p className="text-sm text-[var(--text-secondary)]">{description}</p>
@@ -549,7 +588,7 @@ function AllowedSenderList({
 
       {isOwner ? (
         <div className="flex gap-2">
-          <Input value={emailAddress} onChange={(event) => setEmailAddress(event.target.value)} placeholder="billing@supplier.com" type="email" className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white" />
+          <Input value={emailAddress} onChange={(event) => setEmailAddress(event.target.value)} placeholder="billing@supplier.com" type="email" className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white dark:bg-white/5" />
           <Button onClick={handleAdd} disabled={isPending} className="h-9 px-3 cursor-pointer">
             {isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
             Add
@@ -558,11 +597,11 @@ function AllowedSenderList({
       ) : null}
 
       {senders.length === 0 ? (
-        <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-white/70 p-3 text-sm text-[var(--text-secondary)]">{emptyMessage}</div>
+        <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-white/70 dark:bg-white/5 p-3 text-sm text-[var(--text-secondary)]">{emptyMessage}</div>
       ) : (
         <div className="space-y-2">
           {senders.map((sender) => (
-            <div key={sender.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white p-3">
+            <div key={sender.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white dark:bg-white/5 p-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-[var(--text-primary)]">{sender.email_address}</p>
                 <p className="text-xs text-[var(--text-secondary)]">Added {formatTimestamp(sender.created_at)}</p>
@@ -604,7 +643,7 @@ function RecommendationRow({
   }, [onUpdated, recommendation.id]);
 
   return (
-    <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white p-4 lg:flex-row lg:items-start lg:justify-between">
+    <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white dark:bg-white/5 p-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-[var(--text-primary)]">{recommendation.sender_email}</p>
@@ -627,7 +666,7 @@ function RecommendationRow({
           </Button>
         </div>
       ) : (
-        <div className="rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 px-3 py-2 text-sm text-[var(--text-secondary)]">
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/60 dark:bg-white/5 px-3 py-2 text-sm text-[var(--text-secondary)]">
           Owner approval required
         </div>
       )}
@@ -644,7 +683,7 @@ function StageBanner({ senderPolicy }: { senderPolicy: SenderPolicy }) {
 
 function InfoField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 p-4">
+    <div className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--border-input)] bg-white/70 dark:bg-white/5 p-4">
       <Label className="text-xs font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">{label}</Label>
       {children}
     </div>
@@ -653,26 +692,26 @@ function InfoField({ label, children }: { label: string; children: ReactNode }) 
 
 function ConnectionStatusBadge({ account }: { account: EmailAccountRow }) {
   if (isWorkerDisabled(account)) {
-    return <Badge variant="outline" className="border-red-200 text-[10px] text-red-700"><AlertCircle className="size-2.5" />Worker disabled</Badge>;
+    return <Badge variant="outline" className="border-red-200 dark:border-red-500/30 text-[10px] text-red-700 dark:text-red-400"><AlertCircle className="size-2.5" />Worker disabled</Badge>;
   }
   if (!account.is_active) {
-    return <Badge variant="outline" className="border-amber-200 text-[10px] text-amber-700"><PowerOff className="size-2.5" />Paused</Badge>;
+    return <Badge variant="outline" className="border-amber-200 dark:border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-400"><PowerOff className="size-2.5" />Paused</Badge>;
   }
   if (account.consecutive_failures >= 3) {
-    return <Badge variant="outline" className="border-red-200 text-[10px] text-red-700"><AlertCircle className="size-2.5" />Attention needed</Badge>;
+    return <Badge variant="outline" className="border-red-200 dark:border-red-500/30 text-[10px] text-red-700 dark:text-red-400"><AlertCircle className="size-2.5" />Attention needed</Badge>;
   }
   if (!account.last_polled_at) {
     return <Badge variant="outline" className="border-[var(--border-input)] text-[10px] text-[var(--text-secondary)]"><Clock className="size-2.5" />Awaiting first poll</Badge>;
   }
-  return <Badge variant="outline" className="border-green-200 text-[10px] text-green-700"><CheckCircle2 className="size-2.5" />Active</Badge>;
+  return <Badge variant="outline" className="border-green-200 dark:border-green-500/30 text-[10px] text-green-700 dark:text-green-400"><CheckCircle2 className="size-2.5" />Active</Badge>;
 }
 
 function VerificationStatusBadge({ account }: { account: EmailAccountRow }) {
   if (account.last_verification_status === "verified") {
-    return <Badge variant="outline" className="border-emerald-200 text-[10px] text-emerald-700"><ShieldCheck className="size-2.5" />Verified</Badge>;
+    return <Badge variant="outline" className="border-emerald-200 dark:border-emerald-500/30 text-[10px] text-emerald-700 dark:text-emerald-400"><ShieldCheck className="size-2.5" />Verified</Badge>;
   }
   if (account.last_verification_status === "failed") {
-    return <Badge variant="outline" className="border-amber-200 text-[10px] text-amber-700"><ShieldAlert className="size-2.5" />Verification failed</Badge>;
+    return <Badge variant="outline" className="border-amber-200 dark:border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-400"><ShieldAlert className="size-2.5" />Verification failed</Badge>;
   }
   return <Badge variant="outline" className="border-[var(--border-input)] text-[10px] text-[var(--text-secondary)]"><Clock className="size-2.5" />Not verified yet</Badge>;
 }
@@ -688,10 +727,10 @@ function MessageBanner({
 }) {
   const className =
     tone === "danger"
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"
       : tone === "info"
-        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-        : "border-amber-200 bg-amber-50 text-amber-800";
+        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400"
+        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300";
   return <div className={`flex items-start gap-2 rounded-[var(--radius-md)] border p-3 text-sm ${className}`}>{icon}<span>{message}</span></div>;
 }
 

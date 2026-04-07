@@ -32,35 +32,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: existingAccount, error: existingAccountError } = await context.supabase
-    .from("email_accounts")
-    .select("id, email_address, is_active")
-    .eq("org_id", context.orgId)
-    .order("is_active", { ascending: false })
-    .order("updated_at", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (existingAccountError) {
-    return NextResponse.json(
-      { error: { message: `Failed to inspect current inbox: ${existingAccountError.message}` } },
-      { status: 500 }
-    );
-  }
-
-  if (existingAccount) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "ACTIVE_INBOX_EXISTS",
-          message: `Disconnect ${existingAccount.email_address} before connecting a different inbox.`,
-        },
-      },
-      { status: 409 }
-    );
-  }
-
   let defaultLocation;
   try {
     defaultLocation = await getDefaultLocationForOrg(context.supabase, context.orgId);
