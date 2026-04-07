@@ -57,12 +57,13 @@ type EmbedPdfContainer = HTMLElement & {
 export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Add a fullscreen button that directly calls the fullscreen plugin
+  // Add a fullscreen button and move toolbar to bottom
   useEffect(() => {
     if (!fileUrl || !containerRef.current) return;
     let cancelled = false;
+    const toolbarTimers: ReturnType<typeof setTimeout>[] = [];
 
-    const addFullscreenButton = async () => {
+    const customize = async () => {
       let embedEl: EmbedPdfContainer | null = null;
       for (let i = 0; i < 50; i++) {
         embedEl = containerRef.current?.querySelector(
@@ -72,6 +73,81 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
         await new Promise((r) => setTimeout(r, 100));
       }
       if (cancelled || !embedEl?._registryPromise) return;
+
+      // Move toolbar to bottom by injecting CSS into Shadow DOM
+      const moveToolbar = () => {
+        if (!containerRef.current) return false;
+        const embedEl = containerRef.current.querySelector("embedpdf-container");
+        const shadow = embedEl?.shadowRoot;
+        if (!shadow) return false;
+
+        const toolbar = shadow.querySelector('[data-epdf-i="main-toolbar"]');
+        if (!toolbar || shadow.querySelector("#epdf-bottom-fix")) return false;
+
+        // The toolbar and content are inside a wrapper div
+        const wrapper = toolbar.parentElement;
+        if (wrapper) {
+          // Move toolbar after all siblings (to the end)
+          wrapper.appendChild(toolbar);
+          // Make wrapper flex-column so toolbar goes to bottom
+          wrapper.style.display = "flex";
+          wrapper.style.flexDirection = "column";
+          wrapper.style.height = "100%";
+          // Make the content area (the div that's NOT the toolbar) grow
+          const content = wrapper.querySelector(':scope > div:not([data-epdf-i="main-toolbar"])');
+          if (content instanceof HTMLElement) {
+            content.style.flex = "1";
+            content.style.minHeight = "0";
+            content.style.overflow = "auto";
+          }
+        }
+
+        // Also inject a style as insurance
+        const style = document.createElement("style");
+        style.id = "epdf-bottom-fix";
+        style.textContent = `
+          [data-epdf-i="main-toolbar"] { order: 999; border-bottom: none; border-top: 1px solid var(--border-default, #e5e5e5); }
+          [data-epdf-i="main-toolbar"] [data-epdf-i="separator"] { display: none !important; }
+          [data-epdf-i="main-toolbar"] > div[class*="border-l"],
+          [data-epdf-i="main-toolbar"] > div[class*="border-r"],
+          [data-epdf-i="main-toolbar"] div[class*="w-px"],
+          [data-epdf-i="main-toolbar"] div[class*="h-full"][class*="w-px"],
+          [data-epdf-i="main-toolbar"] hr { display: none !important; }
+          [data-epdf-i="left-group"] > div[class*="w-px"],
+          [data-epdf-i="left-group"] > div[class*="border"],
+          [data-epdf-i="right-group"] > div[class*="w-px"],
+          [data-epdf-i="right-group"] > div[class*="border"],
+          [data-epdf-i="main-toolbar"] div:empty:not([data-epdf-i]):not([role]) { display: none !important; }
+          [data-epdf-cat]:empty { display: none !important; }
+          [data-epdf-cat][style*="display: none"] + hr,
+          [data-epdf-cat][style*="display: none"] + [class*="border"],
+          [data-epdf-cat]:empty + hr,
+          [data-epdf-cat]:empty + [class*="border"] { display: none !important; }
+          section:empty, div[data-epdf-cat]:not(:has(*:not(style))) { display: none !important; }
+          hr:last-child, [class*="border-t"]:last-child:empty { display: none !important; }
+          [data-epdf-cat*="document"] [class*="pb-"], [data-epdf-cat*="document"] [class*="mb-"] { padding-bottom: 0 !important; margin-bottom: 0 !important; }
+          [data-epdf-cat*="document"] div:empty { display: none !important; }
+          [data-epdf-cat*="document"] hr { display: none !important; }
+          [data-epdf-cat*="document"] [style*="height"]:empty { display: none !important; }
+          /* Remove extra whitespace at bottom of page-settings popover */
+          [data-epdf-i="page-settings"] > *:last-child:empty,
+          [data-epdf-i="page-settings"] > div:last-child:empty { display: none !important; }
+          [data-epdf-i="page-settings"] { padding-bottom: 0 !important; }
+          [role="dialog"] > *:last-child:empty,
+          [role="listbox"] > *:last-child:empty { display: none !important; }
+          [role="dialog"] section:empty, [role="dialog"] div:empty:not([role]):not([data-epdf-i]):not([class]) { display: none !important; }
+          [role="dialog"] { padding-bottom: 0 !important; overflow: hidden !important; }
+          [data-epdf-cat*="page-display"]:empty, [data-epdf-cat*="page-display"] > div:empty { display: none !important; }
+        `;
+        shadow.appendChild(style);
+
+        return true;
+      };
+
+      // Retry until toolbar appears
+      [100, 300, 600, 1000, 2000, 3000].forEach((ms) =>
+        toolbarTimers.push(setTimeout(() => moveToolbar(), ms))
+      );
 
       try {
         const registry = await embedEl._registryPromise;
@@ -136,9 +212,10 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
       }
     };
 
-    addFullscreenButton();
+    customize();
     return () => {
       cancelled = true;
+      toolbarTimers.forEach(clearTimeout);
     };
   }, [fileUrl]);
 

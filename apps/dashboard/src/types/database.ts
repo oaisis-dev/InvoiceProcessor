@@ -280,6 +280,12 @@ export type EmailAttachment = {
   status: EmailAttachmentStatus;
   stored_path: string | null;
   error_message: string | null;
+  vendor_name: string | null;
+  amount: number | null;
+  currency: string | null;
+  invoice_date: string | null;
+  invoice_number: string | null;
+  is_invoice: boolean | null;
   created_at: string;
   updated_at: string;
 };
@@ -379,7 +385,10 @@ export type InvoiceHistoryEntry = {
 };
 
 export type EmailAttachmentWithInvoice = EmailAttachment & {
-  invoice?: Pick<Invoice, "id" | "status" | "vendor_name"> | null;
+  invoice?: Pick<
+    Invoice,
+    "id" | "status" | "vendor_name" | "total_amount" | "raw_extraction" | "metadata"
+  > | null;
 };
 
 export type EmailIngestionWithAttachments = EmailIngestion & {

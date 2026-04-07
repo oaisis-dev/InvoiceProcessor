@@ -284,8 +284,8 @@ export async function processAccount(
             throw new Error(`Storage upload failed: ${uploadError.message}`);
           }
 
-          // Classify the PDF using Gemini
-          const classification = await classifyInvoice(att.data, att.filename);
+          // Classify the PDF using OCR service (falls back to Gemini)
+          const classification = await classifyInvoice(att.data, att.filename, storagePath);
 
           logger.info(`Classified ${att.filename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
 

@@ -121,4 +121,20 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+const once = process.argv.includes("--once");
+
+if (once) {
+  await main();
+} else {
+  logger.info("run.loop_mode", { poll_interval_ms: config.pollIntervalMs });
+  while (true) {
+    try {
+      await main();
+    } catch (err) {
+      logger.error("run.crash", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, config.pollIntervalMs));
+  }
+}
