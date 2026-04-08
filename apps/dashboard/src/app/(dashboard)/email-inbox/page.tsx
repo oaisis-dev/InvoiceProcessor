@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InboxHeader } from "@/components/inbox/inbox-header";
 import { InboxView } from "@/components/inbox/inbox-view";
@@ -32,6 +32,23 @@ export default function EmailInboxPage() {
   });
 
   const hasAccounts = !!accountsData?.currentAccount;
+
+  // Auto-promote unlinked email attachments to invoice records
+  // so they appear in the Invoices tab
+  useEffect(() => {
+    fetch("/api/inbox/process", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.created > 0) {
+          console.log(`[inbox] promoted ${data.created} attachments to invoices`);
+        }
+      })
+      .catch((err) => console.error("[inbox] process failed:", err));
+  }, []);
 
   return (
     <InboxUploadZone>

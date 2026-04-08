@@ -173,51 +173,32 @@ async function hydrateAttachmentInvoices(
     return { ...item, invoice: invoiceByIdMap.get(invoiceId) ?? null };
   });
 
-  // ── Pass 2: for items still missing invoice data, match by stored_path or filename ──
+  // ── Pass 2: for items still missing invoice data, match by stored_path ──
   const unmatched = result.filter((item) => !item.invoice);
+  const unmatchedPaths = unmatched
+    .map((item) => item.stored_path)
+    .filter((v): v is string => typeof v === "string" && v.length > 0);
 
-  if (unmatched.length > 0) {
-    const storedPaths = unmatched
-      .map((item) => item.stored_path)
-      .filter((v): v is string => typeof v === "string" && v.length > 0);
-    const filenames = unmatched
-      .map((item) => item.filename)
-      .filter((v): v is string => typeof v === "string" && v.length > 0);
+  if (unmatchedPaths.length > 0) {
+    const { data: matches, error: matchError } = await supabase
+      .from("invoices")
+      .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path")
+      .in("stored_path", unmatchedPaths);
 
-    // Query invoices matching either stored_path or original_filename
-    const orConditions: string[] = [];
-    if (storedPaths.length > 0) {
-      orConditions.push(`stored_path.in.(${storedPaths.map((p) => `"${p}"`).join(",")})`);
-    }
-    if (filenames.length > 0) {
-      orConditions.push(`original_filename.in.(${filenames.map((f) => `"${f}"`).join(",")})`);
-    }
-
-    if (orConditions.length > 0) {
-      const { data: matches, error: matchError } = await supabase
-        .from("invoices")
-        .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path, original_filename")
-        .or(orConditions.join(","));
-
-      if (!matchError && matches && matches.length > 0) {
-        const invoiceByPathMap = new Map<string, InboxInvoiceSummary>();
-        const invoiceByFilenameMap = new Map<string, InboxInvoiceSummary>();
-        for (const row of matches as (InboxInvoiceSummary & { stored_path?: string; original_filename?: string })[]) {
-          if (row.stored_path) invoiceByPathMap.set(row.stored_path, row);
-          if (row.original_filename) invoiceByFilenameMap.set(row.original_filename, row);
-        }
-
-        result = result.map((item) => {
-          if (item.invoice) return item;
-          const storedPath = item.stored_path as string | undefined;
-          const filename = item.filename as string | undefined;
-          const invoice =
-            (storedPath ? invoiceByPathMap.get(storedPath) : null) ??
-            (filename ? invoiceByFilenameMap.get(filename) : null);
-          if (!invoice) return item;
-          return { ...item, invoice, invoice_id: invoice.id };
-        });
+    if (!matchError && matches && matches.length > 0) {
+      const invoiceByPathMap = new Map<string, InboxInvoiceSummary>();
+      for (const row of matches as (InboxInvoiceSummary & { stored_path?: string })[]) {
+        if (row.stored_path) invoiceByPathMap.set(row.stored_path, row);
       }
+
+      result = result.map((item) => {
+        if (item.invoice) return item;
+        const storedPath = item.stored_path as string | undefined;
+        if (!storedPath) return item;
+        const invoice = invoiceByPathMap.get(storedPath);
+        if (!invoice) return item;
+        return { ...item, invoice, invoice_id: invoice.id };
+      });
     }
   }
 
@@ -581,12 +562,13 @@ export async function getInboxAttachmentsCursor(
 
   let items = await hydrateAttachmentInvoices((data ?? []) as Record<string, unknown>[]);
 
-  // OCR enrichment runs in the background — don't block the response
-  // Fire-and-forget: enriches items that are missing data for the NEXT request
+  // OCR enrichment: run synchronously so the response includes fresh data
   if (OCR_SERVICE_URL) {
-    enrichIncompleteInboxItems(items).catch((err) =>
-      console.error("[inbox] background enrichment error:", err)
-    );
+    try {
+      items = await enrichIncompleteInboxItems(items);
+    } catch (err) {
+      console.error("[inbox] enrichment error:", err);
+    }
   }
 
   // Client-side sort since we need to sort by joined/computed fields

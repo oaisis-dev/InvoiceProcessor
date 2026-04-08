@@ -48,6 +48,11 @@ export async function getSubscriptionUsage(
 export function canUploadInvoices(
   usage: SubscriptionUsage
 ): EnforcementResult {
+  // Skip enforcement in development
+  if (process.env.NODE_ENV === "development") {
+    return { allowed: true, remaining: 999 };
+  }
+
   if (isSoftBlocked(usage)) {
     return {
       allowed: false,
