@@ -2,6 +2,7 @@
 
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { parseVendorName, getOcrAmount, toNumber, statusLabel } from "@/lib/inbox-utils";
 
 export interface InboxInvoiceItem {
   id: string;
@@ -54,87 +55,12 @@ function formatInboxDate(dateStr: string): string {
   return `${month}/${day}/${year}`;
 }
 
-function parseVendorName(item: InboxInvoiceItem): string {
-  // Use invoice vendor name if available (linked invoice record)
-  if (item.invoice?.vendor_name) return item.invoice.vendor_name;
-  // Use OCR-extracted vendor name from attachment classification
-  if (item.vendor_name) return item.vendor_name;
-  // Use OCR-extracted display_name from ingestion (worker always saves this)
-  if (item.ingestion?.display_name) return item.ingestion.display_name;
-  // Parse from filename (e.g., "invoice_Aaron Bergman_36259.pdf" → "Aaron Bergman")
-  const filename = item.filename ?? "";
-  const match = filename.match(/^invoice_(.+?)_\d+\.pdf$/i);
-  if (match?.[1]) return match[1];
-  // Parse from from_email
-  const raw = item.ingestion?.from_email || filename;
-  const emailMatch = raw.match(/^(.+?)\s*<[^>]+>$/);
-  if (emailMatch?.[1]) return emailMatch[1].trim();
-  if (raw.includes("@")) return raw.split("@")[0] ?? raw;
-  return raw || "Unknown";
-}
-
-function readRecordNumber(
-  record: Record<string, unknown> | null | undefined,
-  key: string,
-): number | null {
-  const value = record?.[key];
-  return typeof value === "number" ? value : null;
-}
-
-function readNestedRecord(
-  record: Record<string, unknown> | null | undefined,
-  key: string,
-): Record<string, unknown> | null {
-  const value = record?.[key];
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function getOcrAmount(item: InboxInvoiceItem): number | null {
-  const invoice = item.invoice;
-  if (!invoice) return null;
-  if (invoice.total_amount != null) return invoice.total_amount;
-
-  const rawExtraction = invoice.raw_extraction ?? null;
-  const rawSummary = readNestedRecord(rawExtraction, "summary");
-  const rawHeader = readNestedRecord(rawExtraction, "header");
-  const metadataInfo = readNestedRecord(invoice.metadata ?? null, "Invoice Information");
-
-  return (
-    readRecordNumber(rawSummary, "total") ??
-    readRecordNumber(rawHeader, "total_amount") ??
-    readRecordNumber(rawHeader, "total") ??
-    readRecordNumber(metadataInfo, "total") ??
-    readRecordNumber(rawSummary, "subtotal") ??
-    readRecordNumber(rawHeader, "subtotal") ??
-    readRecordNumber(metadataInfo, "subtotal") ??
-    null
-  );
-}
-
 function StatusBadge({ status }: { status: string }) {
-  const label =
-    status === "completed" || status === "queued" ? "Completed" :
-    status === "pending" ? "Pending" :
-    status === "processing" ? "Processing" :
-    status === "failed" ? "Failed" :
-    status === "other" ? "Other" : status;
-
   return (
     <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground leading-5">
-      {label}
+      {statusLabel(status)}
     </span>
   );
-}
-
-function toNumber(value: unknown): number | null {
-  if (typeof value === "number" && !Number.isNaN(value)) return value;
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value);
-    return Number.isNaN(n) ? null : n;
-  }
-  return null;
 }
 
 export function InboxItem({

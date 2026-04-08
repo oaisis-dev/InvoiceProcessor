@@ -19,12 +19,11 @@ import {
 import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
 import { useHotkeys } from "react-hotkeys-hook";
 
-const statusFilters = [
-  { id: "all", name: "All" },
-  { id: "completed", name: "Matched" },
-  { id: "pending", name: "Pending" },
-  { id: "processing", name: "Suggested Match" },
-  { id: "failed", name: "Unmatched" },
+const groupByOptions = [
+  { id: "vendor", name: "Vendor" },
+  { id: "date", name: "Date" },
+  { id: "status", name: "Status" },
+  { id: "sender", name: "Email Sender" },
 ];
 
 export function InboxSearch() {
@@ -44,6 +43,8 @@ export function InboxSearch() {
       setParams({ q: null });
     }
   };
+
+  const isFoldersTab = filterParams.tab === "folders";
 
   return (
     <div className="relative w-[280px]">
@@ -74,61 +75,60 @@ export function InboxSearch() {
         >
           <X className="size-3.5" />
         </button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className={cn(
-                "flex items-center justify-center size-6 rounded text-muted-foreground/50 transition-colors hover:text-foreground",
-                hasFilter && "text-foreground",
-              )}
+        {isFoldersTab && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={cn(
+                  "flex items-center justify-center size-6 rounded text-muted-foreground/50 transition-colors hover:text-foreground",
+                  hasFilter && "text-foreground",
+                )}
+              >
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M2 4h12M4 8h8M6.5 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="w-[280px]"
+              align="end"
+              sideOffset={8}
+              side="bottom"
             >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M2 4h12M4 8h8M6.5 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="w-[280px]"
-            align="end"
-            sideOffset={8}
-            side="bottom"
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-4">
-                    <circle cx="7.5" cy="7.5" r="6" stroke="currentColor" strokeWidth="1.2" />
-                    <path d="M7.5 4.5v3h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  </svg>
-                  Status
-                </DropdownMenuSubTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuSubContent
-                    sideOffset={14}
-                    alignOffset={-4}
-                    className="p-0"
-                  >
-                    <DropdownMenuRadioGroup
-                      value={filterParams.status ?? "all"}
-                      onValueChange={(value) =>
-                        setParams({
-                          status: value === "all" ? null : value,
-                        } as Record<string, string | null>)
-                      }
+              <DropdownMenuGroup>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-4">
+                      <path d="M2 3h4l1.5 2H13v7H2V3z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                    </svg>
+                    Group by
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent
+                      sideOffset={14}
+                      alignOffset={-4}
+                      className="p-0"
                     >
-                      {statusFilters.map(({ id, name }) => (
-                        <DropdownMenuRadioItem key={id} value={id}>
-                          {name}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuPortal>
-              </DropdownMenuSub>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+                      <DropdownMenuRadioGroup
+                        value={filterParams.groupBy ?? "vendor"}
+                        onValueChange={(value) =>
+                          setParams({ groupBy: value, folder: null } as Record<string, string | null>)
+                        }
+                      >
+                        {groupByOptions.map(({ id, name }) => (
+                          <DropdownMenuRadioItem key={id} value={id}>
+                            {name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   );

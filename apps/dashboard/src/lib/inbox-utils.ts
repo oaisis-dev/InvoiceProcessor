@@ -1,0 +1,77 @@
+import type { InboxInvoiceItem } from "@/components/inbox/inbox-item";
+
+export function parseVendorName(item: InboxInvoiceItem): string {
+  if (item.invoice?.vendor_name) return item.invoice.vendor_name;
+  if (item.vendor_name) return item.vendor_name;
+  if (item.ingestion?.display_name) return item.ingestion.display_name;
+  const filename = item.filename ?? "";
+  const match = filename.match(/^invoice_(.+?)_\d+\.pdf$/i);
+  if (match?.[1]) return match[1];
+  const raw = item.ingestion?.from_email || filename;
+  const emailMatch = raw.match(/^(.+?)\s*<[^>]+>$/);
+  if (emailMatch?.[1]) return emailMatch[1].trim();
+  if (raw.includes("@")) return raw.split("@")[0] ?? raw;
+  return raw || "Unknown";
+}
+
+export function toNumber(value: unknown): number | null {
+  if (typeof value === "number" && !Number.isNaN(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    return Number.isNaN(n) ? null : n;
+  }
+  return null;
+}
+
+function readRecordNumber(
+  record: Record<string, unknown> | null | undefined,
+  key: string,
+): number | null {
+  const value = record?.[key];
+  return typeof value === "number" ? value : null;
+}
+
+function readNestedRecord(
+  record: Record<string, unknown> | null | undefined,
+  key: string,
+): Record<string, unknown> | null {
+  const value = record?.[key];
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export function getOcrAmount(item: InboxInvoiceItem): number | null {
+  const invoice = item.invoice;
+  if (!invoice) return null;
+  if (invoice.total_amount != null) return invoice.total_amount;
+
+  const rawExtraction = invoice.raw_extraction ?? null;
+  const rawSummary = readNestedRecord(rawExtraction, "summary");
+  const rawHeader = readNestedRecord(rawExtraction, "header");
+  const metadataInfo = readNestedRecord(invoice.metadata ?? null, "Invoice Information");
+
+  return (
+    readRecordNumber(rawSummary, "total") ??
+    readRecordNumber(rawHeader, "total_amount") ??
+    readRecordNumber(rawHeader, "total") ??
+    readRecordNumber(metadataInfo, "total") ??
+    readRecordNumber(rawSummary, "subtotal") ??
+    readRecordNumber(rawHeader, "subtotal") ??
+    readRecordNumber(metadataInfo, "subtotal") ??
+    null
+  );
+}
+
+export function resolveItemAmount(item: InboxInvoiceItem): number | null {
+  return getOcrAmount(item) ?? toNumber(item.amount) ?? toNumber(item.ingestion?.amount);
+}
+
+export function statusLabel(status: string): string {
+  if (status === "completed" || status === "queued") return "Completed";
+  if (status === "pending") return "Pending";
+  if (status === "processing") return "Processing";
+  if (status === "failed") return "Failed";
+  if (status === "other") return "Other";
+  return status;
+}

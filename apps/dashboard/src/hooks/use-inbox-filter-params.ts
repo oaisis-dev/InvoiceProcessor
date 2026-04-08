@@ -6,15 +6,9 @@ import { startTransition } from "react";
 
 export const inboxFilterParamsSchema = {
   q: parseAsString,
-  status: parseAsStringLiteral([
-    "received",
-    "processing",
-    "completed",
-    "failed",
-    "pending",
-    "other",
-  ]),
-  tab: parseAsStringLiteral(["all", "other"]),
+  tab: parseAsStringLiteral(["all", "folders"]),
+  groupBy: parseAsStringLiteral(["none", "vendor", "date", "status", "sender"]),
+  folder: parseAsString,
 };
 
 export function useInboxFilterParams() {
@@ -25,9 +19,7 @@ export function useInboxFilterParams() {
   return {
     params,
     setParams,
-    hasFilter: Object.entries(params).some(
-      ([key, value]) => key !== "tab" && value !== null,
-    ),
+    hasFilter: !!params.q,
   };
 }
 
