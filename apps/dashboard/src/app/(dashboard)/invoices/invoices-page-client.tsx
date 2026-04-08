@@ -12,6 +12,7 @@ import {
   MoreVertical,
   Plus,
   Bookmark,
+  FileText,
 } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
@@ -148,6 +149,7 @@ export function InvoicesPageClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeChips, setActiveChips] = useState<Set<FilterChip>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -197,11 +199,6 @@ export function InvoicesPageClient({
           linkText: `INV# ${inv.invoice_number ?? inv.original_filename}`,
           linkHref: inv.duplicate_of ? `/invoices/${inv.duplicate_of}` : undefined,
         });
-      } else if (inv.has_total_mismatch) {
-        map.set(inv.id, {
-          type: "fraud",
-          message: "Higher risk of fraud based on multiple signals",
-        });
       }
     }
     return map;
@@ -250,12 +247,9 @@ export function InvoicesPageClient({
   }, []);
 
   return (
-    <div className="flex flex-col gap-0 -mt-2">
+    <div className="flex flex-col gap-0 -mt-2 -mx-4 sm:-mx-6 lg:-mx-8">
       {/* Page header */}
-      <div className="mb-1">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-          Invoice Intelligence
-        </p>
+      <div className="mb-1 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
             Invoices
@@ -284,7 +278,7 @@ export function InvoicesPageClient({
       </div>
 
       {/* Tabs row */}
-      <div className="flex items-center justify-between border-b border-stone-200 mt-2">
+      <div className="flex items-center justify-between border-b border-stone-200 mt-2 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-0">
           {TABS.map((tab) => (
             <button
@@ -310,7 +304,7 @@ export function InvoicesPageClient({
       </div>
 
       {/* Controls row */}
-      <div className="flex items-center justify-between py-3 gap-3">
+      <div className="flex items-center justify-between py-3 gap-3 px-4 sm:px-6 lg:px-8">
         {/* Left: search + filter chips */}
         <div className="flex items-center gap-2.5">
           {/* Search input */}
@@ -351,10 +345,24 @@ export function InvoicesPageClient({
 
         {/* Right: view + options */}
         <div className="flex items-center gap-1.5">
-          <button className="flex size-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-400 hover:text-stone-600 transition-colors">
+          <button
+            onClick={() => setViewMode("list")}
+            className={`flex size-8 items-center justify-center rounded-lg border transition-colors ${
+              viewMode === "list"
+                ? "border-stone-300 bg-stone-100 text-stone-700"
+                : "border-stone-200 bg-white text-stone-400 hover:text-stone-600"
+            }`}
+          >
             <List className="size-4" />
           </button>
-          <button className="flex size-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-400 hover:text-stone-600 transition-colors">
+          <button
+            onClick={() => setViewMode("grid")}
+            className={`flex size-8 items-center justify-center rounded-lg border transition-colors ${
+              viewMode === "grid"
+                ? "border-stone-300 bg-stone-100 text-stone-700"
+                : "border-stone-200 bg-white text-stone-400 hover:text-stone-600"
+            }`}
+          >
             <LayoutGrid className="size-4" />
           </button>
           <button className="flex size-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-400 hover:text-stone-600 transition-colors">
@@ -381,55 +389,119 @@ export function InvoicesPageClient({
         </div>
       </div>
 
-      {/* Table card */}
-      <div className="rounded-xl border border-stone-200 bg-white shadow-sm overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow className="border-b border-stone-100 hover:bg-transparent">
-              <TableHead className="w-12 pl-4">
-                <Checkbox
-                  checked={allSelected}
-                  onCheckedChange={toggleAll}
-                  aria-label="Select all invoices"
-                />
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Vendor / submitter
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Status
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider text-right">
-                Amount
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Invoice #
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Due date
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Invoice date
-              </TableHead>
-              <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider">
-                Actions
-              </TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredInvoices.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={9} className="h-32 text-center text-sm text-stone-400">
-                  No invoices found. Try adjusting your filters or upload new invoices.
-                </TableCell>
+      {/* List view */}
+      {viewMode === "list" ? (
+        <div className="border-t border-stone-200 bg-white overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border-stone-200 hover:bg-transparent">
+                <TableHead className="w-12 pl-4 border-r border-stone-100">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={toggleAll}
+                    aria-label="Select all invoices"
+                  />
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Vendor / submitter
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Status
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider text-right border-r border-stone-100">
+                  Amount
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Invoice #
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Due date
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Invoice date
+                </TableHead>
+                <TableHead className="text-xs font-medium text-stone-400 uppercase tracking-wider border-r border-stone-100">
+                  Actions
+                </TableHead>
+                <TableHead className="w-10" />
               </TableRow>
-            ) : (
-              filteredInvoices.map((invoice) => {
-                const alert = alertsMap.get(invoice.id);
+            </TableHeader>
+            <TableBody>
+              {filteredInvoices.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="h-32 text-center text-sm text-stone-400">
+                    No invoices found. Try adjusting your filters or upload new invoices.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredInvoices.map((invoice) => {
+                  const alert = alertsMap.get(invoice.id);
+                  const currency = getInvoiceCurrency(invoice);
+                  return (
+                    <InvoiceRowWithAlert
+                      key={invoice.id}
+                      invoice={invoice}
+                      currency={currency}
+                      isSelected={selectedIds.has(invoice.id)}
+                      onToggle={() => toggleOne(invoice.id)}
+                      onReview={() => router.push(`/invoices/${invoice.id}`)}
+                      onPreview={() => {
+                        setPreviewId(invoice.id);
+                        setSheetOpen(true);
+                      }}
+                      alert={alert}
+                    />
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between border-t border-stone-100 px-4 py-3">
+            <div className="flex items-center gap-2">
+              {someSelected && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="text-stone-500 gap-1">
+                      Select
+                      <ChevronDown className="size-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={toggleAll}>
+                      {allSelected ? "Deselect all" : "Select all"}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-stone-500">
+                <span className="font-medium text-stone-700">
+                  {(currentPage - 1) * perPage + 1}&ndash;{Math.min(currentPage * perPage, totalCount)}
+                </span>
+                {" "}of {totalCount} invoices
+                {" "}&middot;{" "}
+                <span className="font-medium text-stone-700">{formatCurrency(totalValue)}</span> total
+              </span>
+              <InvoicesPagination currentPage={currentPage} totalPages={totalPages} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Grid view */
+        <div className="px-4 sm:px-6 lg:px-8">
+          {filteredInvoices.length === 0 ? (
+            <div className="flex items-center justify-center h-32 text-sm text-stone-400">
+              No invoices found. Try adjusting your filters or upload new invoices.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              {filteredInvoices.map((invoice) => {
                 const currency = getInvoiceCurrency(invoice);
                 return (
-                  <InvoiceRowWithAlert
+                  <InvoiceCard
                     key={invoice.id}
                     invoice={invoice}
                     currency={currency}
@@ -440,46 +512,45 @@ export function InvoicesPageClient({
                       setPreviewId(invoice.id);
                       setSheetOpen(true);
                     }}
-                    alert={alert}
                   />
                 );
-              })
-            )}
-          </TableBody>
-        </Table>
+              })}
+            </div>
+          )}
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-stone-100 px-4 py-3">
-          <div className="flex items-center gap-2">
-            {someSelected && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="text-stone-500 gap-1">
-                    Select
-                    <ChevronDown className="size-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onClick={toggleAll}>
-                    {allSelected ? "Deselect all" : "Select all"}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-stone-500">
-              <span className="font-medium text-stone-700">
-                {(currentPage - 1) * perPage + 1}&ndash;{Math.min(currentPage * perPage, totalCount)}
+          {/* Footer */}
+          <div className="flex items-center justify-between border-t border-stone-100 px-4 py-3 mt-4">
+            <div className="flex items-center gap-2">
+              {someSelected && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="text-stone-500 gap-1">
+                      Select
+                      <ChevronDown className="size-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={toggleAll}>
+                      {allSelected ? "Deselect all" : "Select all"}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-stone-500">
+                <span className="font-medium text-stone-700">
+                  {(currentPage - 1) * perPage + 1}&ndash;{Math.min(currentPage * perPage, totalCount)}
+                </span>
+                {" "}of {totalCount} invoices
+                {" "}&middot;{" "}
+                <span className="font-medium text-stone-700">{formatCurrency(totalValue)}</span> total
               </span>
-              {" "}of {totalCount} invoices
-              {" "}&middot;{" "}
-              <span className="font-medium text-stone-700">{formatCurrency(totalValue)}</span> total
-            </span>
-            <InvoicesPagination currentPage={currentPage} totalPages={totalPages} />
+              <InvoicesPagination currentPage={currentPage} totalPages={totalPages} />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Preview sheet */}
       <InvoicePreviewSheet
@@ -514,9 +585,9 @@ function InvoiceRowWithAlert({
 }) {
   return (
     <>
-      <TableRow className="border-b border-stone-50 hover:bg-stone-50/50 group h-[68px]">
+      <TableRow className="border-b border-stone-100 hover:bg-stone-50/50 group h-[68px]">
         {/* Checkbox */}
-        <TableCell className="pl-4">
+        <TableCell className="pl-4 border-r border-stone-100">
           <Checkbox
             checked={isSelected}
             onCheckedChange={onToggle}
@@ -525,7 +596,7 @@ function InvoiceRowWithAlert({
         </TableCell>
 
         {/* Vendor / submitter */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <div className="flex items-center gap-3">
             <VendorAvatar name={invoice.vendor_name} />
             <div className="min-w-0">
@@ -542,12 +613,12 @@ function InvoiceRowWithAlert({
         </TableCell>
 
         {/* Status */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <InvoiceStatusBadge status={invoice.status} invoice={invoice} />
         </TableCell>
 
         {/* Amount */}
-        <TableCell className="text-right">
+        <TableCell className="text-right border-r border-stone-100">
           <span className="text-sm font-medium text-stone-900">
             {formatCurrency(invoice.total_amount, currency)}
             {currency && currency !== "USD" ? (
@@ -559,28 +630,28 @@ function InvoiceRowWithAlert({
         </TableCell>
 
         {/* Invoice # */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <span className="text-sm text-stone-600">
             {invoice.invoice_number ?? "\u2014"}
           </span>
         </TableCell>
 
         {/* Due date */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <span className="text-sm text-stone-600">
             {formatDate(invoice.invoice_date)}
           </span>
         </TableCell>
 
         {/* Invoice date */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <span className="text-sm text-stone-600">
             {formatDate(invoice.invoice_date)}
           </span>
         </TableCell>
 
         {/* Actions */}
-        <TableCell>
+        <TableCell className="border-r border-stone-100">
           <Button
             variant="outline"
             size="sm"
@@ -624,5 +695,93 @@ function InvoiceRowWithAlert({
         />
       )}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Invoice card (grid view)
+// ---------------------------------------------------------------------------
+
+function InvoiceCard({
+  invoice,
+  currency,
+  isSelected,
+  onToggle,
+  onReview,
+  onPreview,
+}: {
+  invoice: Invoice;
+  currency: string | undefined;
+  isSelected: boolean;
+  onToggle: () => void;
+  onReview: () => void;
+  onPreview: () => void;
+}) {
+  return (
+    <div
+      className={`group relative flex flex-col rounded-xl border bg-white shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden ${
+        isSelected ? "border-stone-400 ring-1 ring-stone-400" : "border-stone-200"
+      }`}
+      onClick={onReview}
+    >
+      {/* Checkbox + kebab header */}
+      <div className="flex items-center justify-between px-3 pt-3 pb-1">
+        <div className="flex items-center gap-2">
+          <div onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={isSelected}
+              onCheckedChange={onToggle}
+              aria-label={`Select invoice ${invoice.invoice_number ?? invoice.original_filename}`}
+            />
+          </div>
+          <FileText className="size-4 text-stone-400" />
+          <span className="text-sm font-medium text-stone-900 truncate max-w-[140px]">
+            {invoice.vendor_name ?? invoice.original_filename}
+          </span>
+        </div>
+        <div onClick={(e) => e.stopPropagation()}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex size-6 items-center justify-center rounded-md text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors">
+                <MoreVertical className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onReview}>Open invoice</DropdownMenuItem>
+              <DropdownMenuItem onClick={onPreview}>Quick preview</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      {/* Preview area - mimics a document thumbnail */}
+      <div className="mx-3 mt-1 mb-2 rounded-lg bg-stone-50 border border-stone-100 p-4 flex flex-col items-center justify-center min-h-[120px]">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <VendorAvatar name={invoice.vendor_name} />
+          <p className="text-lg font-semibold text-stone-900">
+            {formatCurrency(invoice.total_amount, currency)}
+            {currency && currency !== "USD" && (
+              <span className="text-xs text-stone-400 ml-1">{currency}</span>
+            )}
+          </p>
+          <InvoiceStatusBadge status={invoice.status} invoice={invoice} />
+        </div>
+      </div>
+
+      {/* Footer info */}
+      <div className="px-3 pb-3 flex flex-col gap-1">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-stone-500 truncate">
+            INV# {invoice.invoice_number ?? "\u2014"}
+          </span>
+          <span className="text-xs text-stone-400">
+            {formatDate(invoice.invoice_date)}
+          </span>
+        </div>
+        <p className="text-xs text-stone-400 truncate">
+          <SourceLabel source={invoice.source} /> &middot; {formatDate(invoice.uploaded_at)}
+        </p>
+      </div>
+    </div>
   );
 }
