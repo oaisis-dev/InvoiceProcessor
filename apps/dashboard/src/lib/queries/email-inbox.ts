@@ -109,33 +109,30 @@ async function classifyStoredPathWithOcr(
   };
 }
 
+/**
+ * Verify the PDF exists in the vault bucket (where the OCR service reads from).
+ * If only in the legacy "invoices" bucket, copy it to vault.
+ */
 async function ensureStoredPathAvailableForOcr(storedPath: string): Promise<void> {
   const adminClient = createAdminClient();
 
   const vaultDownload = await adminClient.storage.from("vault").download(storedPath);
-  if (vaultDownload.data) return;
+  if (vaultDownload.data) return; // already in vault
 
+  // Fallback: copy from legacy "invoices" bucket into vault
   const invoicesDownload = await adminClient.storage.from("invoices").download(storedPath);
   if (!invoicesDownload.data) {
-    throw new Error(
-      invoicesDownload.error?.message ??
-        vaultDownload.error?.message ??
-        "Stored file not found in vault or invoices bucket",
-    );
+    throw new Error(`Stored file not found in vault or invoices bucket: ${storedPath}`);
   }
 
   const buffer = await invoicesDownload.data.arrayBuffer();
-  const upload = await adminClient.storage.from("vault").upload(
-    storedPath,
-    buffer,
-    {
-      upsert: true,
-      contentType: invoicesDownload.data.type || "application/pdf",
-    },
-  );
+  const { error } = await adminClient.storage.from("vault").upload(storedPath, buffer, {
+    upsert: true,
+    contentType: invoicesDownload.data.type || "application/pdf",
+  });
 
-  if (upload.error) {
-    throw new Error(`Failed to copy file into vault bucket: ${upload.error.message}`);
+  if (error) {
+    throw new Error(`Failed to copy file into vault bucket: ${error.message}`);
   }
 }
 
@@ -232,18 +229,23 @@ async function enrichIncompleteInboxItems(
 ): Promise<Record<string, unknown>[]> {
   if (!OCR_SERVICE_URL) return items;
 
-  const supabase = await createServerClient();
-  const enrichedItems = [...items];
-
-  for (let index = 0; index < enrichedItems.length; index += 1) {
-    const item = enrichedItems[index];
+  // Identify items that need OCR enrichment
+  const toEnrich: { index: number; item: Record<string, unknown>; storedPath: string }[] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
     if (!item) continue;
 
     const storedPath =
       typeof item.stored_path === "string" && item.stored_path.length > 0
         ? item.stored_path
         : null;
+    if (!storedPath) continue;
+
     const invoice = (item.invoice as InboxInvoiceSummary | null | undefined) ?? null;
+
+    // Skip items already hydrated from the invoices table
+    if (invoice?.vendor_name || invoice?.total_amount != null) continue;
+
     const hasVendor =
       typeof item.vendor_name === "string" && item.vendor_name.trim().length > 0;
     const rawAmount = item.amount;
@@ -252,85 +254,84 @@ async function enrichIncompleteInboxItems(
       (typeof rawAmount === "string" && rawAmount.trim() !== "" && !Number.isNaN(Number(rawAmount))) ||
       getInvoiceDisplayAmount(invoice) != null;
 
-    if (!storedPath || (hasVendor && hasAmount)) continue;
+    if (hasVendor && hasAmount) continue;
 
-    try {
-      await ensureStoredPathAvailableForOcr(storedPath);
-      const classification = await classifyStoredPathWithOcr(storedPath);
-      if (!classification) continue;
+    toEnrich.push({ index, item, storedPath });
+  }
 
-      const attachmentUpdates: Record<string, unknown> = {
-        is_invoice: classification.isInvoice,
-      };
-      const ingestionUpdates: Record<string, unknown> = {};
+  if (toEnrich.length === 0) return items;
 
-      if (classification.vendorName) {
-        attachmentUpdates.vendor_name = classification.vendorName;
-        ingestionUpdates.display_name = classification.vendorName;
+  const supabase = await createServerClient();
+  const enrichedItems = [...items];
+
+  // Run OCR enrichment in parallel (up to 5 concurrent)
+  const BATCH_SIZE = 5;
+  for (let batch = 0; batch < toEnrich.length; batch += BATCH_SIZE) {
+    const chunk = toEnrich.slice(batch, batch + BATCH_SIZE);
+    const results = await Promise.allSettled(
+      chunk.map(async ({ index, item, storedPath }) => {
+        await ensureStoredPathAvailableForOcr(storedPath);
+        const classification = await classifyStoredPathWithOcr(storedPath);
+        if (!classification) return;
+
+        const attachmentUpdates: Record<string, unknown> = {
+          is_invoice: classification.isInvoice,
+        };
+        const ingestionUpdates: Record<string, unknown> = {};
+
+        if (classification.vendorName) {
+          attachmentUpdates.vendor_name = classification.vendorName;
+          ingestionUpdates.display_name = classification.vendorName;
+        }
+        if (classification.totalAmount != null) {
+          attachmentUpdates.amount = classification.totalAmount;
+          ingestionUpdates.amount = classification.totalAmount;
+        }
+        if (classification.currency) {
+          attachmentUpdates.currency = classification.currency;
+          ingestionUpdates.currency = classification.currency;
+        }
+        if (classification.invoiceDate) {
+          attachmentUpdates.invoice_date = classification.invoiceDate;
+        }
+        if (classification.invoiceNumber) {
+          attachmentUpdates.invoice_number = classification.invoiceNumber;
+        }
+        ingestionUpdates.status = classification.isInvoice ? "completed" : "other";
+
+        // Persist to DB (best-effort — columns may not exist yet)
+        supabase
+          .from("email_attachments")
+          .update(attachmentUpdates)
+          .eq("id", item.id as string)
+          .then(({ error: e }) => { if (e) console.warn("email_attachments update skipped:", e.message); });
+
+        supabase
+          .from("email_ingestions")
+          .update(ingestionUpdates)
+          .eq("id", item.email_ingestion_id as string)
+          .then(({ error: e }) => { if (e) console.warn("email_ingestions update skipped:", e.message); });
+
+        enrichedItems[index] = {
+          ...item,
+          vendor_name: (attachmentUpdates.vendor_name as string | undefined) ?? (item.vendor_name as string | null) ?? null,
+          amount: (attachmentUpdates.amount as number | undefined) ?? (item.amount as number | null) ?? null,
+          currency: (attachmentUpdates.currency as string | undefined) ?? (item.currency as string | null) ?? null,
+          invoice_date: (attachmentUpdates.invoice_date as string | undefined) ?? (item.invoice_date as string | null) ?? null,
+          invoice_number: (attachmentUpdates.invoice_number as string | undefined) ?? (item.invoice_number as string | null) ?? null,
+          is_invoice: (attachmentUpdates.is_invoice as boolean | undefined) ?? (item.is_invoice as boolean | null) ?? null,
+          ingestion: {
+            ...((item.ingestion as Record<string, unknown> | null) ?? {}),
+            ...ingestionUpdates,
+          },
+        };
+      }),
+    );
+
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("Failed to OCR-refresh inbox item", result.reason);
       }
-      if (classification.totalAmount != null) {
-        attachmentUpdates.amount = classification.totalAmount;
-        ingestionUpdates.amount = classification.totalAmount;
-      }
-      if (classification.currency) {
-        attachmentUpdates.currency = classification.currency;
-        ingestionUpdates.currency = classification.currency;
-      }
-      if (classification.invoiceDate) {
-        attachmentUpdates.invoice_date = classification.invoiceDate;
-      }
-      if (classification.invoiceNumber) {
-        attachmentUpdates.invoice_number = classification.invoiceNumber;
-      }
-      ingestionUpdates.status = classification.isInvoice ? "completed" : "other";
-
-      await supabase
-        .from("email_attachments")
-        .update(attachmentUpdates)
-        .eq("id", item.id as string);
-
-      await supabase
-        .from("email_ingestions")
-        .update(ingestionUpdates)
-        .eq("id", item.email_ingestion_id as string);
-
-      enrichedItems[index] = {
-        ...item,
-        vendor_name:
-          (attachmentUpdates.vendor_name as string | undefined) ??
-          (item.vendor_name as string | null | undefined) ??
-          null,
-        amount:
-          (attachmentUpdates.amount as number | undefined) ??
-          (item.amount as number | null | undefined) ??
-          null,
-        currency:
-          (attachmentUpdates.currency as string | undefined) ??
-          (item.currency as string | null | undefined) ??
-          null,
-        invoice_date:
-          (attachmentUpdates.invoice_date as string | undefined) ??
-          (item.invoice_date as string | null | undefined) ??
-          null,
-        invoice_number:
-          (attachmentUpdates.invoice_number as string | undefined) ??
-          (item.invoice_number as string | null | undefined) ??
-          null,
-        is_invoice:
-          (attachmentUpdates.is_invoice as boolean | undefined) ??
-          (item.is_invoice as boolean | null | undefined) ??
-          null,
-        ingestion: {
-          ...((item.ingestion as Record<string, unknown> | null | undefined) ?? {}),
-          ...ingestionUpdates,
-        },
-      };
-    } catch (error) {
-      console.error("Failed to OCR-refresh inbox item", {
-        itemId: item.id,
-        storedPath,
-        error,
-      });
     }
   }
 
@@ -565,8 +566,12 @@ export async function getInboxAttachmentsCursor(
     throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
   }
 
+  console.log("[inbox] raw items:", (data ?? []).length, "select:", selectString === EXTENDED_SELECT ? "EXTENDED" : "BASE");
   let items = await hydrateAttachmentInvoices((data ?? []) as Record<string, unknown>[]);
+  console.log("[inbox] after hydration, items with invoice:", items.filter(i => !!(i as Record<string, unknown>).invoice).length);
+  console.log("[inbox] OCR_SERVICE_URL:", OCR_SERVICE_URL ?? "(not set)");
   items = await enrichIncompleteInboxItems(items);
+  console.log("[inbox] after enrichment, sample:", items.slice(0, 2).map(i => ({ id: (i as Record<string, unknown>).id, vendor: (i as Record<string, unknown>).vendor_name, amount: (i as Record<string, unknown>).amount, hasInvoice: !!(i as Record<string, unknown>).invoice })));
 
   // Client-side sort since we need to sort by joined/computed fields
   items.sort((a, b) => {
