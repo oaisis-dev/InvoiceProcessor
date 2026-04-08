@@ -32,7 +32,7 @@
   --color-secondary: var(--dashboard-panel-muted);
   --color-secondary-foreground: var(--text-primary);
 
-  --color-muted: #f0ebe4;
+  --color-muted: light-dark(#f0ebe4, #262626);
   --color-muted-foreground: var(--text-secondary);
 
   --color-accent: rgba(37, 99, 235, 0.08);
@@ -44,7 +44,7 @@
   --color-card-foreground: var(--text-primary);
   --color-card-border: var(--bg-card-border);
 
-  --color-popover: #ffffff;
+  --color-popover: light-dark(#ffffff, #1a1a1a);
   --color-popover-foreground: var(--text-primary);
 
   --color-border: var(--border-input);

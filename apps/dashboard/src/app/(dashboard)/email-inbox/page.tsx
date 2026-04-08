@@ -26,7 +26,9 @@ export default function EmailInboxPage() {
       if (!res.ok) return { currentAccount: null };
       return res.json();
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    // Don't block render — assume accounts exist and correct when data arrives
+    placeholderData: { currentAccount: true },
   });
 
   const hasAccounts = !!accountsData?.currentAccount;
@@ -34,6 +36,7 @@ export default function EmailInboxPage() {
   return (
     <InboxUploadZone>
       <div className="flex h-[calc(100vh-60px)] flex-col bg-background text-foreground -m-4 md:-m-6 overflow-hidden pt-5 px-6">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground mb-4">Inbox</h1>
         <InboxHeader />
 
         <Suspense fallback={<InboxSkeleton />}>
