@@ -497,6 +497,19 @@ export async function getEmailIngestionsCursor(
   return { data: pageItems, nextCursor };
 }
 
+const EXTENDED_SELECT =
+  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
+const BASE_SELECT =
+  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions(id, org_id, from_email, subject, status, created_at)";
+
+// Cache the probe result so we only check column existence once per server lifecycle
+let _cachedSelectString: string | null = null;
+function getSelectString(): string {
+  // Always use extended — if columns don't exist, the query will fail and we
+  // catch it in the main function.  This avoids an extra round-trip on every request.
+  return _cachedSelectString ?? EXTENDED_SELECT;
+}
+
 /**
  * Fetch individual invoice attachments as flat list items for the inbox.
  * Each attachment becomes its own row with parent ingestion data.
@@ -512,24 +525,7 @@ export async function getInboxAttachmentsCursor(
   const sort = filters.sort ?? "date";
   const order = filters.order ?? "asc";
 
-  // Try with extended columns first; fall back to base columns if they don't exist
-  const EXTENDED_SELECT =
-    "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
-  const BASE_SELECT =
-    "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions(id, org_id, from_email, subject, status, created_at)";
-
-  let selectString = EXTENDED_SELECT;
-  {
-    // Probe: try extended select with limit 0 to detect missing columns
-    const probe = await supabase
-      .from("email_attachments")
-      .select(EXTENDED_SELECT)
-      .not("stored_path", "is", null)
-      .limit(0);
-    if (probe.error) {
-      selectString = BASE_SELECT;
-    }
-  }
+  const selectString = getSelectString();
 
   let query = supabase
     .from("email_attachments")
@@ -560,18 +556,38 @@ export async function getInboxAttachmentsCursor(
     }
   }
 
-  const { data, error } = await query;
+  let { data, error } = await query;
+
+  // If extended columns don't exist, fall back to base select
+  if (error && selectString === EXTENDED_SELECT) {
+    _cachedSelectString = BASE_SELECT;
+    const fallbackQuery = supabase
+      .from("email_attachments")
+      .select(BASE_SELECT)
+      .not("stored_path", "is", null)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(pageSize + 1);
+    const fallback = await fallbackQuery;
+    data = fallback.data;
+    error = fallback.error;
+  } else if (!error) {
+    _cachedSelectString = EXTENDED_SELECT;
+  }
 
   if (error) {
     throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
   }
 
-  console.log("[inbox] raw items:", (data ?? []).length, "select:", selectString === EXTENDED_SELECT ? "EXTENDED" : "BASE");
   let items = await hydrateAttachmentInvoices((data ?? []) as Record<string, unknown>[]);
-  console.log("[inbox] after hydration, items with invoice:", items.filter(i => !!(i as Record<string, unknown>).invoice).length);
-  console.log("[inbox] OCR_SERVICE_URL:", OCR_SERVICE_URL ?? "(not set)");
-  items = await enrichIncompleteInboxItems(items);
-  console.log("[inbox] after enrichment, sample:", items.slice(0, 2).map(i => ({ id: (i as Record<string, unknown>).id, vendor: (i as Record<string, unknown>).vendor_name, amount: (i as Record<string, unknown>).amount, hasInvoice: !!(i as Record<string, unknown>).invoice })));
+
+  // OCR enrichment runs in the background — don't block the response
+  // Fire-and-forget: enriches items that are missing data for the NEXT request
+  if (OCR_SERVICE_URL) {
+    enrichIncompleteInboxItems(items).catch((err) =>
+      console.error("[inbox] background enrichment error:", err)
+    );
+  }
 
   // Client-side sort since we need to sort by joined/computed fields
   items.sort((a, b) => {

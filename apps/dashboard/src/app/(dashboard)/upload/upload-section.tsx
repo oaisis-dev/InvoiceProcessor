@@ -381,15 +381,7 @@ export function UploadSection() {
     <>
     <UpgradeBanner />
     <GlassCard>
-      <GlassCardHeader className="px-8 pt-8">
-        <h2 className="text-lg font-semibold leading-7 tracking-tight text-foreground">
-          Upload Invoices
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Upload invoices (PDF, PNG, JPG, TIFF) for AI-powered processing and extraction
-        </p>
-      </GlassCardHeader>
-      <GlassCardContent className="px-8 pb-8">
+      <GlassCardContent className="p-8">
         {/* Drop zone */}
         <div
           role="region"
@@ -399,27 +391,30 @@ export function UploadSection() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`flex min-h-[200px] flex-col items-center justify-center rounded-xl border-2 border-dashed transition-colors ${
+          className={`flex min-h-[260px] flex-col items-center justify-center rounded-2xl border-2 border-dashed transition-all ${
             isDragging
-              ? "border-primary bg-primary/5"
-              : "border-border bg-muted/30"
+              ? "border-primary bg-primary/5 scale-[1.01]"
+              : "border-border/60 bg-background hover:border-border"
           }`}
         >
-          <Upload
-            className="mb-4 size-12 text-primary"
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <p className="text-lg font-medium text-foreground">
-            Drop your files here
+          <div className="flex size-14 items-center justify-center rounded-xl bg-muted/40 mb-5">
+            <Upload
+              className="size-6 text-muted-foreground"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="text-base font-semibold text-foreground">
+            Drop your invoices here
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1.5 text-sm text-muted-foreground">
             PDF, PNG, JPG, or TIFF — up to {MAX_FILES} files, max {MAX_FILE_SIZE_LABEL} each
           </p>
           <Button
             type="button"
             variant="outline"
-            className="mt-6"
+            size="sm"
+            className="mt-5"
             onClick={handleBrowse}
             disabled={uploadState === "uploading"}
           >
@@ -444,13 +439,13 @@ export function UploadSection() {
                 key={entry.id}
                 className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
                   entry.error
-                    ? "border-red-200 bg-red-50/50"
-                    : "border-border/50 bg-white/50"
+                    ? "border-destructive/30 bg-destructive/5"
+                    : "border-border bg-background"
                 }`}
               >
                 {entry.error ? (
                   <AlertCircle
-                    className="size-5 shrink-0 text-red-500"
+                    className="size-5 shrink-0 text-destructive"
                     aria-hidden="true"
                   />
                 ) : (
@@ -462,13 +457,13 @@ export function UploadSection() {
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span
                     className={`truncate text-sm font-medium ${
-                      entry.error ? "text-red-700" : "text-foreground"
+                      entry.error ? "text-destructive" : "text-foreground"
                     }`}
                   >
                     {entry.file.name}
                   </span>
                   {entry.error ? (
-                    <span className="text-xs text-red-600">
+                    <span className="text-xs text-destructive/80">
                       {entry.error}
                     </span>
                   ) : (
