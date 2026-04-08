@@ -151,6 +151,7 @@ export function InvoicesPageClient({
   orgConfigVersion,
 }: InvoicesPageClientProps) {
   const router = useRouter();
+
   // Local UI state
   const [activeTab, setActiveTab] = useState<InvoiceTab>("overview");
   const [searchQuery, setSearchQuery] = useState("");
@@ -522,7 +523,7 @@ export function InvoicesPageClient({
                       currency={currency}
                       isSelected={selectedIds.has(invoice.id)}
                       onToggle={() => toggleOne(invoice.id)}
-                      onReview={() => router.push(`/invoices/${invoice.id}`)}
+                      onReview={() => router.push(`/invoices/review?id=${invoice.id}`)}
                       onPreview={() => {
                         setPreviewId(invoice.id);
                         setSheetOpen(true);
@@ -585,7 +586,7 @@ export function InvoicesPageClient({
                     currency={currency}
                     isSelected={selectedIds.has(invoice.id)}
                     onToggle={() => toggleOne(invoice.id)}
-                    onReview={() => router.push(`/invoices/${invoice.id}`)}
+                    onReview={() => router.push(`/invoices/review?id=${invoice.id}`)}
                     onPreview={() => {
                       setPreviewId(invoice.id);
                       setSheetOpen(true);

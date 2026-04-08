@@ -71,25 +71,15 @@ export async function GET(
         invoice = (invoiceRow as Record<string, unknown> | null) ?? null;
       }
 
-      // Fallback: match by stored_path or original_filename if no invoice_id link
-      if (!invoice) {
-        const orConditions: string[] = [];
-        if (typeof data.stored_path === "string" && data.stored_path.length > 0) {
-          orConditions.push(`stored_path.eq.${data.stored_path}`);
-        }
-        if (typeof data.filename === "string" && data.filename.length > 0) {
-          orConditions.push(`original_filename.eq.${data.filename}`);
-        }
-        if (orConditions.length > 0) {
-          const { data: fallbackMatch } = await auth.supabase
-            .from("invoices")
-            .select("id, status, vendor_name, total_amount, raw_extraction, metadata")
-            .or(orConditions.join(","))
-            .limit(1)
-            .maybeSingle();
-          if (fallbackMatch) {
-            invoice = fallbackMatch as Record<string, unknown>;
-          }
+      // Fallback: match by stored_path if no invoice_id link
+      if (!invoice && typeof data.stored_path === "string" && data.stored_path.length > 0) {
+        const { data: fallbackMatch } = await auth.supabase
+          .from("invoices")
+          .select("id, status, vendor_name, total_amount, raw_extraction, metadata")
+          .eq("stored_path", data.stored_path)
+          .maybeSingle();
+        if (fallbackMatch) {
+          invoice = fallbackMatch as Record<string, unknown>;
         }
       }
 
