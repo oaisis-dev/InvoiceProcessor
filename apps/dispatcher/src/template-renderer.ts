@@ -54,6 +54,10 @@ const INAPP_TEMPLATES: Record<string, { title: string; body?: string }> = {
     title: "Invoice deleted",
     body: "{vendor_name} was removed",
   },
+  [ActivityEventType.invoice_review_reminder]: {
+    title: "Invoice awaiting review",
+    body: "{vendor_name} has been waiting for review for {hours_waiting} hours",
+  },
 
   // Member events
   [ActivityEventType.member_invite_accepted]: {
