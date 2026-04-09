@@ -3,6 +3,7 @@
  * Translated from backend/api/src/routes/public/contact.py
  */
 
+import { render } from "@invoiceprocessor/mailer";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { InvoiceProcessorEnv } from "../../types";
@@ -61,7 +62,8 @@ app.post("/contact", async (c) => {
       const subject = demoRequested
         ? `Demo Request from ${name} at ${businessName}`
         : `Contact from ${name} at ${businessName}`;
-      const htmlContent = buildContactEmailHtml(name, businessName, email, message, demoRequested);
+      const timestamp = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      const htmlContent = render("contact-form", { name, businessName, email, message, demoRequested, timestamp });
       await container.emailSender.send({
         toEmail: recipientEmail,
         toName: null,
@@ -76,57 +78,5 @@ app.post("/contact", async (c) => {
 
   return c.json({ ok: true, id: record?.id ?? null });
 });
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function buildContactEmailHtml(
-  name: string,
-  businessName: string,
-  email: string,
-  message: string | null,
-  demoRequested: boolean,
-): string {
-  const safeName = escapeHtml(name);
-  const safeBiz = escapeHtml(businessName);
-  const safeEmail = escapeHtml(email);
-  const safeMsg = message ? escapeHtml(message) : "<em>No message provided</em>";
-  const demoLabel = demoRequested ? "Yes" : "No";
-  const timestamp = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
-
-  return `\
-<html>
-<body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 0;">
-<tr><td align="center">
-<table width="560" cellpadding="0" cellspacing="0"
-       style="background:#ffffff;border-radius:8px;padding:32px;border:1px solid #e4e4e7;">
-<tr><td>
-  <h2 style="margin:0 0 16px;color:#18181b;">New Contact Form Submission</h2>
-  <table width="100%" cellpadding="6" cellspacing="0" style="color:#18181b;font-size:14px;">
-    <tr><td style="font-weight:bold;width:140px;">Name</td><td>${safeName}</td></tr>
-    <tr><td style="font-weight:bold;">Business</td><td>${safeBiz}</td></tr>
-    <tr><td style="font-weight:bold;">Email</td>
-        <td><a href="mailto:${safeEmail}" style="color:#2563eb;">${safeEmail}</a></td></tr>
-    <tr><td style="font-weight:bold;">Demo Requested</td><td>${demoLabel}</td></tr>
-    <tr><td style="font-weight:bold;">Message</td><td>${safeMsg}</td></tr>
-  </table>
-  <hr style="margin:24px 0;border:none;border-top:1px solid #e4e4e7;" />
-  <p style="margin:0;font-size:12px;color:#71717a;">
-    Submitted at ${timestamp} &middot; Invoice Intelligence
-  </p>
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body>
-</html>`;
-}
 
 export { app as publicContactRouter };

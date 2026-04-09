@@ -1,0 +1,22 @@
+{
+  "name": "@invoiceprocessor/mailer",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "tsc",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "pug": "^3.0.3"
+  },
+  "devDependencies": {
+    "@types/pug": "^2.0.10",
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.7.0"
+  }
+}

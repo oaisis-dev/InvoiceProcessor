@@ -9,6 +9,8 @@
  * under noUncheckedIndexedAccess.
  */
 
+import type { EmailSenderPort } from "@invoiceprocessor/mailer";
+
 // ---------------------------------------------------------------------------
 // Stub interfaces — replace with real imports from @invoiceprocessor/shared
 // once available.
@@ -29,16 +31,6 @@ export interface SupabaseClientManager {
       };
     };
   };
-}
-
-export interface EmailSenderPort {
-  send: (msg: {
-    toEmail: string;
-    toName: string | null;
-    subject: string;
-    htmlContent: string;
-    replyTo?: string;
-  }) => Promise<void>;
 }
 
 // -- Service interfaces (explicit methods used by routes) ---------------------
