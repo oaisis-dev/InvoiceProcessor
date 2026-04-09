@@ -145,10 +145,10 @@ app.post("/reconcile", async (c) => {
       }
 
       await emailSender.send({
-        to_email: notif.email,
-        to_name: notif.display_name,
+        toEmail: notif.email,
+        toName: notif.displayName ?? null,
         subject: notif.subject,
-        html_content: notif.html_content,
+        htmlContent: notif.htmlContent,
       });
       await deliveryRepo.markSent(deliveryId, null);
       emailsRetried++;

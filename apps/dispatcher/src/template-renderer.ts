@@ -8,6 +8,7 @@
  * redirect URLs -- the frontend owns the route mapping.
  */
 
+import { render } from "@invoiceprocessor/mailer";
 import { ActivityEventType } from "./models.ts";
 import type { RenderedEmail, RenderedNotification } from "./models.ts";
 
@@ -144,7 +145,12 @@ export function renderEmail(
 
   const subject = `${EMAIL_SUBJECT_PREFIX}${inapp.title}`;
   const bodyText = inapp.body ?? inapp.title;
-  const html_body = wrapHtml(inapp.title, bodyText, inapp.cta_url, appUrl);
+  const html_body = render("notification", {
+    title: inapp.title,
+    body: bodyText,
+    ctaUrl: inapp.cta_url,
+    appUrl,
+  });
 
   return { subject, html_body };
 }
@@ -171,66 +177,3 @@ function safeFormat(template: string, ctx: Record<string, string>): string {
   }
 }
 
-export function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#x27;");
-}
-
-export function wrapHtml(
-  title: string,
-  body: string,
-  ctaUrl?: string,
-  appUrl = "",
-): string {
-  const safeTitle = escapeHtml(title);
-  const safeBody = escapeHtml(body);
-
-  let ctaSection = "";
-  if (ctaUrl) {
-    const fullUrl = escapeHtml(`${appUrl}${ctaUrl}`);
-    ctaSection = `
-        <tr>
-          <td style="padding: 16px 0 0 0;">
-            <a href="${fullUrl}"
-               style="display:inline-block;padding:10px 20px;
-                      background-color:#18181b;color:#ffffff;
-                      text-decoration:none;border-radius:6px;
-                      font-size:14px;">
-              View Details
-            </a>
-          </td>
-        </tr>`;
-  }
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
-<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,
-  BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
-    <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0"
-             style="background:#ffffff;border-radius:8px;padding:32px;">
-        <tr>
-          <td style="font-size:18px;font-weight:600;color:#18181b;">${safeTitle}</td>
-        </tr>
-        <tr>
-          <td style="padding:12px 0 0 0;font-size:14px;color:#52525b;line-height:1.5;">
-            ${safeBody}
-          </td>
-        </tr>${ctaSection}
-        <tr>
-          <td style="padding:24px 0 0 0;font-size:12px;color:#a1a1aa;">
-            Invoice Intelligence
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-}

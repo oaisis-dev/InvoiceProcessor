@@ -10,6 +10,7 @@ const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
 /** Sends transactional emails via the Brevo REST API. */
 export class BrevoEmailSender implements EmailSenderPort {
+  readonly provider = "brevo" as const;
   private readonly apiKey: string;
   private readonly senderEmail: string;
   private readonly senderName: string;

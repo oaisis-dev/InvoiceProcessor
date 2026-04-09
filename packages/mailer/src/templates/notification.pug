@@ -1,0 +1,11 @@
+extends layouts/base
+
+block content
+  tr
+    td(style="font-size:18px;font-weight:600;color:#18181b;")= title
+  tr
+    td(style="padding:12px 0 0 0;font-size:14px;color:#52525b;line-height:1.5;")= body
+  if ctaUrl
+    tr
+      td(style="padding:16px 0 0 0;")
+        a(href=(appUrl || '') + ctaUrl style="display:inline-block;padding:10px 20px;background-color:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;") View Details
