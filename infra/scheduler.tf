@@ -38,3 +38,23 @@ resource "google_cloud_scheduler_job" "notification_reconcile" {
 
   depends_on = [google_project_service.apis]
 }
+
+# Cloud Scheduler — reminder scan every hour
+resource "google_cloud_scheduler_job" "reminder_scan" {
+  name        = "reminder-scan${local.name_suffix}"
+  description = "Scans for stale invoices and creates reminder notifications every hour"
+  schedule    = "0 * * * *"
+  time_zone   = "America/New_York"
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.dispatcher.uri}/reminders/scan"
+
+    oidc_token {
+      service_account_email = google_service_account.dispatcher.email
+      audience              = google_cloud_run_v2_service.dispatcher.uri
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}

@@ -14,6 +14,7 @@ export const ActivityEventType = {
   invoice_upload_skipped_duplicate: "invoice.upload_skipped_duplicate",
   invoice_duplicate_check_requested: "invoice.duplicate_check_requested",
   invoice_duplicate_resolved: "invoice.duplicate_resolved",
+  invoice_review_reminder: "invoice.review_reminder",
 
   // Member events
   member_invite_accepted: "member.invite_accepted",
