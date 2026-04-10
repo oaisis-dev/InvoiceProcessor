@@ -1,26 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   ChevronDown,
   FileText,
-  History,
   Home,
   Mail,
   Moon,
   PanelLeft,
   Settings,
   Sun,
-  Upload,
   Users,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { LogoIcon } from "@/components/layout/logo";
 import { OrgSwitcher } from "@/components/layout/org-switcher";
 import { useUnreadCountContext } from "@/components/notifications/unread-count-provider";
+import { useUploadModal } from "@/components/upload/upload-modal-context";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
@@ -40,6 +39,8 @@ export const SIDEBAR_WIDTH_EXPANDED = 240;
 interface NavChild {
   title: string;
   href: string;
+  /** If set, the child behaves as a button instead of a Link. */
+  onClick?: () => void;
 }
 
 interface NavItem {
@@ -67,6 +68,7 @@ const SETTINGS_CHILDREN: NavChild[] = [
 
 function useNavSections(): NavSection[] {
   const { count: unreadCount } = useUnreadCountContext();
+  const { open: openUploadModal } = useUploadModal();
 
   return useMemo(() => [
     {
@@ -82,9 +84,15 @@ function useNavSections(): NavSection[] {
     {
       label: "Invoice Processing",
       items: [
-        { title: "Invoices", href: "/invoices", icon: FileText },
-        { title: "Upload", href: "/upload", icon: Upload },
-        { title: "History", href: "/history", icon: History },
+        {
+          title: "Invoices",
+          href: "/invoices",
+          icon: FileText,
+          children: [
+            { title: "Upload", href: "/upload", onClick: openUploadModal },
+            { title: "History", href: "/invoices?tab=history" },
+          ],
+        },
       ],
     },
     {
@@ -103,7 +111,7 @@ function useNavSections(): NavSection[] {
         },
       ],
     },
-  ], [unreadCount]);
+  ], [unreadCount, openUploadModal]);
 }
 
 // ---------------------------------------------------------------------------
@@ -111,9 +119,11 @@ function useNavSections(): NavSection[] {
 // ---------------------------------------------------------------------------
 
 function routeMatchLength(pathname: string, href: string): number {
-  if (href.includes("?")) return 0;
-  if (pathname === href) return href.length;
-  if (pathname.startsWith(`${href}/`)) return href.length;
+  // Strip query/hash so top-level items like /invoices still match paths
+  // reached via query-scoped children (e.g. /invoices?tab=history).
+  const basePath = href.split(/[?#]/)[0] ?? href;
+  if (pathname === basePath) return basePath.length;
+  if (pathname.startsWith(`${basePath}/`)) return basePath.length;
   return 0;
 }
 
@@ -132,11 +142,34 @@ function findBestMatch(pathname: string, sections: NavSection[]): string | null 
   return bestHref;
 }
 
-function childMatches(pathname: string, href: string): boolean {
-  if (pathname === href) return true;
-  // Data Model tab owns its nested routes.
-  if (href !== "/settings" && pathname.startsWith(`${href}/`)) return true;
-  return false;
+function parseHref(href: string): { path: string; query: URLSearchParams } {
+  const [path, qs = ""] = href.split("?");
+  return { path: path ?? href, query: new URLSearchParams(qs) };
+}
+
+function queryMatches(
+  childQuery: URLSearchParams,
+  currentQuery: URLSearchParams,
+): boolean {
+  for (const [k, v] of childQuery.entries()) {
+    if (currentQuery.get(k) !== v) return false;
+  }
+  return true;
+}
+
+function childMatches(
+  pathname: string,
+  href: string,
+  currentQuery?: URLSearchParams,
+): boolean {
+  const { path, query } = parseHref(href);
+  const pathOk =
+    pathname === path || (path !== "/settings" && pathname.startsWith(`${path}/`));
+  if (!pathOk) return false;
+  if (query.size > 0) {
+    return currentQuery ? queryMatches(query, currentQuery) : false;
+  }
+  return true;
 }
 
 // Resolve the active child for the Settings sub-nav so that /settings/foo/bar
@@ -144,14 +177,24 @@ function childMatches(pathname: string, href: string): boolean {
 function activeChildHref(
   pathname: string,
   children: NavChild[],
+  currentQuery?: URLSearchParams,
 ): string | null {
   let best: string | null = null;
   let bestLen = 0;
   for (const child of children) {
-    let len = 0;
-    if (pathname === child.href) len = child.href.length;
-    else if (child.href !== "/settings" && pathname.startsWith(`${child.href}/`))
-      len = child.href.length;
+    const { path, query } = parseHref(child.href);
+    const pathOk =
+      pathname === path ||
+      (path !== "/settings" && pathname.startsWith(`${path}/`));
+    if (!pathOk) continue;
+
+    // If the child has query params, require them to match
+    if (query.size > 0 && (!currentQuery || !queryMatches(query, currentQuery))) {
+      continue;
+    }
+
+    // Prefer children with query params when they match (more specific)
+    const len = path.length + (query.size > 0 ? 1 : 0);
     if (len > bestLen) {
       bestLen = len;
       best = child.href;
@@ -170,8 +213,16 @@ const EASE = "cubic-bezier(0.4,0,0.2,1)";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const navSections = useNavSections();
-  const activeHref = findBestMatch(pathname, navSections);
+  const { isOpen: uploadModalOpen } = useUploadModal();
+  const currentQuery = useMemo(
+    () => new URLSearchParams(searchParams?.toString() ?? ""),
+    [searchParams],
+  );
+  const activeHref = uploadModalOpen
+    ? "/invoices"
+    : findBestMatch(pathname, navSections);
 
   // Pin state is persisted to localStorage so it survives reloads.
   const [isPinned, setIsPinned] = useState(false);
@@ -205,16 +256,22 @@ export function AppSidebar() {
       setExpandedItem(null);
       return;
     }
+    // When the upload modal is open, expand the Invoices item so the
+    // highlighted Upload child is visible.
+    if (uploadModalOpen) {
+      setExpandedItem("/invoices");
+      return;
+    }
     for (const section of navSections) {
       for (const item of section.items) {
         if (!item.children) continue;
-        if (item.children.some((child) => childMatches(pathname, child.href))) {
+        if (item.children.some((child) => childMatches(pathname, child.href, currentQuery))) {
           setExpandedItem(item.href);
           return;
         }
       }
     }
-  }, [pathname, isExpanded, navSections]);
+  }, [pathname, isExpanded, navSections, uploadModalOpen, currentQuery]);
 
   const togglePin = () => {
     setIsPinned((prev) => {
@@ -317,7 +374,9 @@ export function AppSidebar() {
                       isItemExpanded={isItemExpanded}
                       activeChildHref={
                         item.children
-                          ? activeChildHref(pathname, item.children)
+                          ? uploadModalOpen && item.href === "/invoices"
+                            ? "/upload"
+                            : activeChildHref(pathname, item.children, currentQuery)
                           : null
                       }
                       onToggle={() =>
@@ -579,34 +638,48 @@ function ChildLink({
   shouldShow: boolean;
   index: number;
 }) {
+  const inner = (
+    <div
+      className={cn(
+        "ml-[35px] mr-[15px] flex h-[32px] items-center",
+        "border-l border-[var(--sidebar-border)] pl-3",
+        "transition-all duration-200 ease-out",
+        shouldShow ? "translate-x-0 opacity-100" : "-translate-x-2 opacity-0",
+      )}
+      style={{
+        transitionDelay: shouldShow
+          ? `${40 + index * 20}ms`
+          : `${index * 20}ms`,
+      }}
+    >
+      <span
+        className={cn(
+          "overflow-hidden whitespace-nowrap text-xs font-medium transition-colors duration-200",
+          isActive
+            ? "text-[var(--sidebar-text-active)]"
+            : "text-[var(--sidebar-text-muted)] group-hover/child:text-[var(--sidebar-text-active)]",
+        )}
+      >
+        {child.title}
+      </span>
+    </div>
+  );
+
+  if (child.onClick) {
+    return (
+      <button
+        type="button"
+        onClick={child.onClick}
+        className="block w-full text-left group/child cursor-pointer"
+      >
+        {inner}
+      </button>
+    );
+  }
+
   return (
     <Link href={child.href} className="block group/child">
-      <div
-        className={cn(
-          "ml-[35px] mr-[15px] flex h-[32px] items-center",
-          "border-l border-[var(--sidebar-border)] pl-3",
-          "transition-all duration-200 ease-out",
-          shouldShow
-            ? "translate-x-0 opacity-100"
-            : "-translate-x-2 opacity-0",
-        )}
-        style={{
-          transitionDelay: shouldShow
-            ? `${40 + index * 20}ms`
-            : `${index * 20}ms`,
-        }}
-      >
-        <span
-          className={cn(
-            "overflow-hidden whitespace-nowrap text-xs font-medium transition-colors duration-200",
-            isActive
-              ? "text-[var(--sidebar-text-active)]"
-              : "text-[var(--sidebar-text-muted)] group-hover/child:text-[var(--sidebar-text-active)]",
-          )}
-        >
-          {child.title}
-        </span>
-      </div>
+      {inner}
     </Link>
   );
 }

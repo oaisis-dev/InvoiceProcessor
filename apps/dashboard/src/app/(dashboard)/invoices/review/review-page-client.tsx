@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
@@ -28,7 +28,9 @@ export function ReviewPageClient({
 
   const selectedIndex = invoices.findIndex((inv) => inv.id === selectedId);
 
-  // Fetch full invoice data when selection changes
+  // Fetch full invoice data when selection changes.
+  // If raw_extraction is missing, the GET handler kicks off background OCR
+  // enrichment — poll every 3s until it shows up, then stop.
   const { data: activeInvoice, isLoading: isLoadingInvoice } = useQuery({
     queryKey: ["invoice-review", selectedId],
     queryFn: async () => {
@@ -40,11 +42,34 @@ export function ReviewPageClient({
     enabled: !!selectedId,
     initialData: selectedId === initialSelectedId ? initialInvoice : undefined,
     staleTime: 30_000,
+    refetchInterval: (query) => {
+      const inv = query.state.data as InvoiceWithLineItems | null | undefined;
+      if (!inv) return false;
+      const raw = inv.raw_extraction as Record<string, unknown> | null;
+      const hasExtraction =
+        raw &&
+        ((raw.extraction && typeof raw.extraction === "object") ||
+          (raw.header && typeof raw.header === "object"));
+      return hasExtraction ? false : 3000;
+    },
   });
 
   // Track metadata + line item edits locally
   const [editedMetadata, setEditedMetadata] = useState<Record<string, unknown>>({});
   const [editedLineItems, setEditedLineItems] = useState<Record<string, unknown>[] | null>(null);
+
+  // Merge local edits into the invoice so the form is a controlled component.
+  // Priority: editedMetadata > top-level DB fields > OCR extraction (handled in form).
+  const mergedInvoice = useMemo(() => {
+    if (!activeInvoice) return null;
+    return {
+      ...activeInvoice,
+      ...editedMetadata,
+      ...(editedLineItems !== null
+        ? { line_items: editedLineItems as unknown as InvoiceWithLineItems["line_items"] }
+        : {}),
+    } as InvoiceWithLineItems;
+  }, [activeInvoice, editedMetadata, editedLineItems]);
 
   // Reset edits when switching invoices
   useEffect(() => {
@@ -128,6 +153,31 @@ export function ReviewPageClient({
     setSelectedId(id);
   }, []);
 
+  const handleDelete = useCallback(
+    async (id: string) => {
+      if (!confirm("Delete this invoice? This cannot be undone.")) return;
+      try {
+        const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Failed to delete");
+        toast.success("Invoice deleted");
+        setInvoices((prev) => {
+          const next = prev.filter((inv) => inv.id !== id);
+          // If we deleted the currently selected invoice, advance to the next one
+          if (id === selectedId) {
+            const deletedIndex = prev.findIndex((inv) => inv.id === id);
+            const fallback = next[Math.min(deletedIndex, next.length - 1)];
+            setSelectedId(fallback?.id ?? null);
+          }
+          return next;
+        });
+        queryClient.invalidateQueries({ queryKey: ["invoice-review"] });
+      } catch {
+        toast.error("Failed to delete invoice");
+      }
+    },
+    [selectedId, queryClient],
+  );
+
   const goNext = useCallback(() => {
     if (selectedIndex < invoices.length - 1) {
       setSelectedId(invoices[selectedIndex + 1]!.id);
@@ -157,27 +207,28 @@ export function ReviewPageClient({
   const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] -m-4 md:-m-6 bg-background">
+    <div className="flex flex-col h-[calc(100svh-71px)] -m-4 md:-m-6 lg:-m-8 bg-background">
       <div className="flex flex-1 min-h-0">
         {/* Left: Sidebar */}
-        <div className="w-[260px] shrink-0 border-r border-border">
+        <div className="w-[260px] shrink-0 border-r border-[var(--sidebar-border)]">
           <ReviewSidebar
             invoices={invoices}
             selectedId={selectedId}
             onSelect={handleSelect}
+            onDelete={handleDelete}
           />
         </div>
 
         {/* Center: Form */}
-        <div className="flex-1 min-w-0 flex flex-col border-r border-border">
+        <div className="flex-1 min-w-0 flex flex-col border-r border-[var(--sidebar-border)]">
           <div className="flex-1 overflow-y-auto">
             {isLoadingInvoice ? (
               <div className="flex h-full items-center justify-center">
                 <div className="size-6 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/60" />
               </div>
-            ) : activeInvoice ? (
+            ) : mergedInvoice ? (
               <ReviewFormPanel
-                invoice={activeInvoice}
+                invoice={mergedInvoice}
                 onMetadataChange={handleMetadataChange}
                 onLineItemChange={handleLineItemChange}
               />

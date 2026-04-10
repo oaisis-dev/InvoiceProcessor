@@ -45,6 +45,10 @@ const SECTIONS: SectionDef[] = [
     fields: ["vendor_name", "vendor_address", "vendor_phone", "vendor_email"],
   },
   {
+    title: "Customer",
+    fields: ["customer_name", "customer_address"],
+  },
+  {
     title: "Bill Details",
     fields: [
       "invoice_number",
@@ -64,34 +68,113 @@ const SECTIONS: SectionDef[] = [
 // Line-item columns
 // ---------------------------------------------------------------------------
 
-const LINE_ITEM_COLUMNS: {
-  field: keyof InvoiceLineItem;
+type LineItemColumn = {
+  field: string;
+  /** OCR response key (line_items[].<ocrKey>) — may differ from DB field */
+  ocrKey: string;
   label: string;
   type: "text" | "number" | "currency";
   width: string;
-}[] = [
-  { field: "description", label: "Description", type: "text", width: "min-w-[180px]" },
-  { field: "quantity", label: "Qty", type: "number", width: "w-20" },
-  { field: "unit_price", label: "Unit Price", type: "currency", width: "w-24" },
-  { field: "extended_price", label: "Total", type: "currency", width: "w-24" },
-  { field: "category", label: "Category", type: "text", width: "w-28" },
+};
+
+const LINE_ITEM_COLUMNS: LineItemColumn[] = [
+  { field: "description", ocrKey: "description", label: "Description", type: "text", width: "min-w-[180px]" },
+  { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "w-20" },
+  { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "w-24" },
+  { field: "extended_price", ocrKey: "total", label: "Total", type: "currency", width: "w-24" },
+  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "w-20" },
+  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "w-28" },
+  { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "w-24" },
 ];
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Resolve value: prefer top-level DB field, fall back to raw_extraction.header */
+/**
+ * Extract the OCR extraction object from raw_extraction.
+ *
+ * Handles multiple shapes returned by the OCR service:
+ *   1. New format: { extraction: {...}, invoices: [{extraction: {...}}] }
+ *   2. Legacy format: { header: {...} }
+ *
+ * Prefers invoices[0].extraction, falls back to root-level extraction,
+ * then to legacy header.
+ */
+function getOcrExtraction(
+  invoice: InvoiceWithLineItems,
+): Record<string, unknown> | null {
+  const raw = invoice.raw_extraction as Record<string, unknown> | null;
+  if (!raw) return null;
+
+  const invoices = raw.invoices as Array<Record<string, unknown>> | undefined;
+  const firstInvoiceExtraction =
+    invoices?.[0]?.extraction && typeof invoices[0].extraction === "object"
+      ? (invoices[0].extraction as Record<string, unknown>)
+      : null;
+  if (firstInvoiceExtraction) return firstInvoiceExtraction;
+
+  const rootExtraction = raw.extraction as Record<string, unknown> | undefined;
+  if (rootExtraction && typeof rootExtraction === "object") return rootExtraction;
+
+  const header = raw.header as Record<string, unknown> | undefined;
+  if (header && typeof header === "object") return header;
+
+  return null;
+}
+
+/**
+ * Resolve a form field value.
+ * Priority: top-level present non-null value > OCR extraction > null.
+ * User edits are merged into the invoice prop upstream, so typing in a field
+ * will show up here via the top-level path (including empty-string clears,
+ * which the `editedMetadata` merge preserves as the user's intent).
+ */
 function resolveValue(
   invoice: InvoiceWithLineItems,
   fieldKey: string,
 ): unknown {
-  const topLevel = (invoice as Record<string, unknown>)[fieldKey];
-  if (topLevel != null) return topLevel;
+  const record = invoice as Record<string, unknown>;
+  const topLevel = record[fieldKey];
+  if (topLevel !== undefined && topLevel !== null) return topLevel;
 
-  const raw = invoice.raw_extraction as Record<string, unknown> | null;
-  const header = raw?.header as Record<string, unknown> | undefined;
-  return header?.[fieldKey] ?? null;
+  const extraction = getOcrExtraction(invoice);
+  return extraction?.[fieldKey] ?? null;
+}
+
+/**
+ * Build the displayed line items list.
+ * If persisted line_items exist, use them (with OCR values as fallback per row).
+ * Otherwise, synthesize rows from the OCR extraction.line_items array.
+ */
+function getDisplayLineItems(
+  invoice: InvoiceWithLineItems,
+): Array<Record<string, unknown> & { id: string; sort_order: number }> {
+  if (invoice.line_items && invoice.line_items.length > 0) {
+    return invoice.line_items as unknown as Array<
+      Record<string, unknown> & { id: string; sort_order: number }
+    >;
+  }
+
+  const extraction = getOcrExtraction(invoice);
+  const ocrItems = extraction?.line_items;
+  if (!Array.isArray(ocrItems)) return [];
+
+  return ocrItems.map((item, idx) => {
+    const src = (item ?? {}) as Record<string, unknown>;
+    return {
+      id: `ocr-${idx}`,
+      invoice_id: invoice.id,
+      sort_order: idx,
+      description: src.description ?? null,
+      quantity: src.quantity ?? null,
+      unit_price: src.unit_price ?? null,
+      extended_price: src.total ?? null,
+      unit: src.unit_of_measure ?? null,
+      category: src.category ?? null,
+      item_code: src.item_code ?? null,
+    };
+  });
 }
 
 function formatForInput(value: unknown, type: FieldType): string {
@@ -182,6 +265,12 @@ export function ReviewFormPanel({
   onAddLineItem,
   onDeleteLineItem,
 }: ReviewFormPanelProps) {
+  // ------ Displayed line items (DB rows, or OCR fallback) ------------------
+  const displayLineItems = useMemo(
+    () => getDisplayLineItems(invoice),
+    [invoice],
+  );
+
   // ------ Completion counts per section ------------------------------------
 
   const sectionCounts = useMemo(() => {
@@ -308,7 +397,7 @@ export function ReviewFormPanel({
             <h3 className="text-sm font-semibold text-foreground">
               Line Items
               <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                ({invoice.line_items.length})
+                ({displayLineItems.length})
               </span>
             </h3>
             <Button
@@ -322,7 +411,7 @@ export function ReviewFormPanel({
             </Button>
           </div>
 
-          {invoice.line_items.length === 0 ? (
+          {displayLineItems.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               No line items. Click &quot;Add Row&quot; to add one.
             </p>
@@ -348,16 +437,16 @@ export function ReviewFormPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {invoice.line_items.map((item, rowIdx) => (
+                  {displayLineItems.map((item, rowIdx) => (
                     <tr
-                      key={item.id}
+                      key={item.id as string}
                       className="border-b border-[var(--dashboard-hairline)] last:border-b-0"
                     >
                       <td className="px-2 py-1 text-xs text-muted-foreground">
                         {rowIdx + 1}
                       </td>
                       {LINE_ITEM_COLUMNS.map((col) => {
-                        const cellValue = item[col.field];
+                        const cellValue = (item as Record<string, unknown>)[col.field];
                         return (
                           <td key={col.field} className={`px-1 py-0.5 ${col.width}`}>
                             <Input

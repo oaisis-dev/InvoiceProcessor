@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ChevronRight, Search, Trash2 } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ interface ReviewSidebarProps {
   invoices: Invoice[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onDelete?: (id: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,10 +123,12 @@ function InvoiceItem({
   invoice,
   isSelected,
   onSelect,
+  onContextMenu,
 }: {
   invoice: Invoice;
   isSelected: boolean;
   onSelect: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
 }) {
   const currency = getInvoiceCurrency(invoice);
 
@@ -132,10 +136,11 @@ function InvoiceItem({
     <button
       type="button"
       onClick={onSelect}
+      onContextMenu={onContextMenu}
       className={cn(
-        "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors",
+        "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors cursor-pointer",
         isSelected
-          ? "bg-accent text-accent-foreground"
+          ? "bg-primary/20 backdrop-blur-md text-foreground"
           : "hover:bg-accent/50",
       )}
     >
@@ -156,6 +161,66 @@ function InvoiceItem({
 }
 
 // ---------------------------------------------------------------------------
+// Context menu (lightweight, portal-based)
+// ---------------------------------------------------------------------------
+
+function ContextMenu({
+  x,
+  y,
+  onDelete,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const handler = () => onClose();
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    // Use a slight delay so the opening click doesn't immediately close it
+    const t = setTimeout(() => {
+      window.addEventListener("click", handler);
+      window.addEventListener("contextmenu", handler);
+      window.addEventListener("keydown", escape);
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("click", handler);
+      window.removeEventListener("contextmenu", handler);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      role="menu"
+      className="fixed z-50 min-w-[160px] rounded-lg border border-[var(--sidebar-border)] bg-popover text-popover-foreground shadow-lg p-1"
+      style={{ top: y, left: x }}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onDelete();
+          onClose();
+        }}
+        className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 cursor-pointer"
+      >
+        <Trash2 className="size-3.5" />
+        Delete
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // ReviewSidebar
 // ---------------------------------------------------------------------------
 
@@ -163,8 +228,15 @@ export function ReviewSidebar({
   invoices,
   selectedId,
   onSelect,
+  onDelete,
 }: ReviewSidebarProps) {
   const [search, setSearch] = useState("");
+  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+
+  const handleContextMenu = (id: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    setContextMenu({ id, x: e.clientX, y: e.clientY });
+  };
 
   // Filter by search term (vendor name or invoice number)
   const filtered = useMemo(() => {
@@ -219,6 +291,7 @@ export function ReviewSidebar({
                   invoice={inv}
                   isSelected={inv.id === selectedId}
                   onSelect={() => onSelect(inv.id)}
+                  onContextMenu={handleContextMenu(inv.id)}
                 />
               ))}
             </SidebarGroup>
@@ -232,6 +305,7 @@ export function ReviewSidebar({
                   invoice={inv}
                   isSelected={inv.id === selectedId}
                   onSelect={() => onSelect(inv.id)}
+                  onContextMenu={handleContextMenu(inv.id)}
                 />
               ))}
             </SidebarGroup>
@@ -244,6 +318,15 @@ export function ReviewSidebar({
           )}
         </div>
       </ScrollArea>
+
+      {contextMenu && onDelete && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          onDelete={() => onDelete(contextMenu.id)}
+        />
+      )}
     </div>
   );
 }

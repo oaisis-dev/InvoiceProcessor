@@ -48,6 +48,9 @@ AMOUNTS:
 - Extract numeric values without currency symbols
 - Handle both US format (1,234.56) and European format (1.234,56)
 - total_amount should be the final amount due after all taxes and discounts
+- If the document explicitly shows "$0.00", "0.00", or "0" for an amount field,
+  extract it as the number 0 (zero), NOT null. Only use null when the field is
+  truly absent from the document.
 
 LINE ITEMS:
 - Each line item should have at minimum a description and total

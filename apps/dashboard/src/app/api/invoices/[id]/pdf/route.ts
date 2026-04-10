@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { downloadFromGcs } from "@/lib/gcp/storage";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 import { getDocumentContentType } from "@/lib/invoice/document-kind";
 import { convertTiffToPng } from "@/lib/invoice/image-preview";
@@ -58,7 +59,53 @@ export async function GET(
       const bytes = await upstream.arrayBuffer();
       fileBuffer = Buffer.from(bytes);
     } else {
-      fileBuffer = await downloadFromGcs(invoice.stored_path);
+      // Try Supabase storage first. The stored_path may or may not include the
+      // bucket name as a prefix (legacy rows use "invoices/<id>/file.pdf",
+      // newer rows use "<org>/inbox/<ing>/file.pdf" in the vault bucket).
+      const admin = createAdminClient();
+      const storedPath = invoice.stored_path as string;
+
+      // Build a list of (bucket, path) candidates to try in order.
+      const candidates: Array<{ bucket: string; path: string }> = [];
+      if (storedPath.startsWith("invoices/")) {
+        // Legacy web-upload rows — try the "invoices" bucket with prefix stripped
+        candidates.push({ bucket: "invoices", path: storedPath.replace(/^invoices\//, "") });
+        // Also try the full path (some older rows may store it as-is)
+        candidates.push({ bucket: "invoices", path: storedPath });
+      } else {
+        // Newer rows (org-scoped path) live in the vault bucket
+        candidates.push({ bucket: "vault", path: storedPath });
+        // Fall back to trying the invoices bucket too
+        candidates.push({ bucket: "invoices", path: storedPath });
+      }
+
+      let data: Blob | null = null;
+      for (const { bucket, path } of candidates) {
+        const result = await admin.storage.from(bucket).download(path);
+        if (result.data) {
+          data = result.data;
+          break;
+        }
+      }
+
+      if (data) {
+        fileBuffer = Buffer.from(await data.arrayBuffer());
+      } else {
+        // Last resort: GCS. Wrap in try/catch because auth can expire locally.
+        try {
+          fileBuffer = await downloadFromGcs(storedPath);
+        } catch (gcsErr) {
+          const msg = gcsErr instanceof Error ? gcsErr.message : String(gcsErr);
+          console.warn(
+            `[invoices/${id}/pdf] GCS fallback failed, no source found:`,
+            msg,
+          );
+          return NextResponse.json(
+            { error: "Document not found in any storage backend" },
+            { status: 404 },
+          );
+        }
+      }
     }
 
     let responseBuffer = fileBuffer;

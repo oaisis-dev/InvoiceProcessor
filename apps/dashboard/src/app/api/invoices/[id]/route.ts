@@ -8,10 +8,77 @@ import {
 import { appendActivityEvent } from "@/lib/api/activity-events";
 import { computeHasMismatch, parseInvoiceCharges } from "@/lib/invoice/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { deleteFromGcs } from "@/lib/gcp/storage";
+import { getInvoiceById } from "@/lib/queries/invoices";
+
+const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
 
 /** Statuses that allow manual field edits. */
 const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
+
+/**
+ * GET /api/invoices/[id] — returns the invoice with line items.
+ * If `raw_extraction` is missing and OCR_SERVICE_URL is set, calls the OCR
+ * service on-demand to populate it so the review form has fresh field data.
+ */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const authResult = await requireAuthContext();
+  if (authResult.error) return authResult.error;
+
+  const { id } = await params;
+  const invoice = await getInvoiceById(id);
+  if (!invoice) {
+    return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+  }
+
+  const locationError = assertLocationAccess(
+    authResult.context,
+    invoice.location_id ?? null
+  );
+  if (locationError) return locationError;
+
+  // On-demand OCR enrichment: fire-and-forget so the form loads instantly.
+  // The result is persisted to raw_extraction, so a subsequent fetch
+  // (via react-query refetch) will pick up the enriched data.
+  const rawExtraction = invoice.raw_extraction as Record<string, unknown> | null;
+  const hasExtraction =
+    rawExtraction &&
+    ((rawExtraction.extraction && typeof rawExtraction.extraction === "object") ||
+      (rawExtraction.header && typeof rawExtraction.header === "object"));
+
+  if (!hasExtraction && OCR_SERVICE_URL && invoice.stored_path) {
+    const storedPath = invoice.stored_path;
+    // Fire and forget — do not await
+    void (async () => {
+      try {
+        const res = await fetch(`${OCR_SERVICE_URL}/parse-and-extract`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            file_path: storedPath,
+            strategy: "fast",
+            max_passes: 2,
+          }),
+          signal: AbortSignal.timeout(90_000),
+        });
+        if (res.ok) {
+          const ocrJson = (await res.json()) as Record<string, unknown>;
+          const admin = createAdminClient();
+          await admin
+            .from("invoices")
+            .update({ raw_extraction: ocrJson })
+            .eq("id", id);
+        }
+      } catch (err) {
+        console.warn(`[invoices/${id}] background OCR enrichment failed:`, err);
+      }
+    })();
+  }
+
+  return NextResponse.json(invoice);
+}
 
 export async function PUT(
   request: NextRequest,
@@ -347,13 +414,30 @@ export async function DELETE(
     },
   });
 
-  // Delete PDF from GCS (ignore if already missing)
+  // Delete PDF from Supabase storage. Files live in the vault bucket for
+  // newer org-scoped paths, or in the invoices bucket for legacy web-upload
+  // paths like "invoices/<id>/file.pdf". Failures are non-fatal — we still
+  // want to delete the DB row even if the file is already missing.
+  const adminSupabase = createAdminClient();
   if (existing.stored_path) {
-    await deleteFromGcs(existing.stored_path as string);
+    const storedPath = existing.stored_path as string;
+    try {
+      if (storedPath.startsWith("invoices/")) {
+        await adminSupabase.storage
+          .from("invoices")
+          .remove([storedPath.replace(/^invoices\//, "")]);
+      } else {
+        await adminSupabase.storage.from("vault").remove([storedPath]);
+      }
+    } catch (storageErr) {
+      console.warn(
+        `[invoices/${id}] storage file delete failed (continuing):`,
+        storageErr instanceof Error ? storageErr.message : storageErr,
+      );
+    }
   }
 
   // Delete invoice record (admin client bypasses RLS; CASCADE handles children)
-  const adminSupabase = createAdminClient();
   const { error: deleteError } = await adminSupabase
     .from("invoices")
     .delete()

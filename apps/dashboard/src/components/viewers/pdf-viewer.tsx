@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { FileText } from "lucide-react";
+import { FileText, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PDFViewer = dynamic(
@@ -34,6 +34,18 @@ function PdfPlaceholder() {
   );
 }
 
+function PdfUnavailable({ message }: { message: string }) {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-muted/30">
+      <div className="flex flex-col items-center gap-2 px-6 text-center text-muted-foreground">
+        <AlertCircle className="size-12 opacity-40" aria-hidden="true" />
+        <p className="text-sm font-medium">PDF unavailable</p>
+        <p className="max-w-sm text-xs">{message}</p>
+      </div>
+    </div>
+  );
+}
+
 // Disable everything except zoom, page navigation, and search
 const DISABLED_CATEGORIES = [
   "document",
@@ -56,6 +68,43 @@ type EmbedPdfContainer = HTMLElement & {
 
 export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Preflight the URL before handing it to the PDF viewer. Avoids
+  // "FPDF_LoadMemDocument failed" when the endpoint returns JSON/404 instead
+  // of a PDF.
+  useEffect(() => {
+    setFetchError(null);
+    if (!fileUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(fileUrl, { method: "HEAD" });
+        if (cancelled) return;
+        if (!res.ok) {
+          setFetchError(
+            res.status === 404
+              ? "The document file could not be found in storage."
+              : `Could not load PDF (HTTP ${res.status}).`,
+          );
+          return;
+        }
+        const ct = res.headers.get("content-type") ?? "";
+        if (ct.includes("application/json") || ct.includes("text/")) {
+          setFetchError("The document file is missing or in an unexpected format.");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setFetchError(
+            err instanceof Error ? err.message : "Failed to reach document",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fileUrl]);
 
   // Add a fullscreen button and move toolbar to bottom
   useEffect(() => {
@@ -227,6 +276,14 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
     );
   }
 
+  if (fetchError) {
+    return (
+      <div className={cn("h-full", className)}>
+        <PdfUnavailable message={fetchError} />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -236,6 +293,7 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
       )}
     >
       <PDFViewer
+        key={fileUrl}
         config={{
           src: fileUrl,
           theme: { preference: "light" },

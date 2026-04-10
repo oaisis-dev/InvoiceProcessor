@@ -35,10 +35,15 @@ def score_quality(result: InvoiceExtraction, passes_used: int = 1) -> QualitySco
     missing_critical: list[str] = []
     invalid_fields: list[str] = []
 
+    def _is_missing(value) -> bool:
+        """A field is missing only if it's None or an empty string.
+        Zero is a valid value (e.g. $0.00 total)."""
+        return value is None or value == ""
+
     # Critical field checks
     for field_name, penalty in CRITICAL_FIELDS.items():
         value = getattr(result, field_name, None)
-        if not value:
+        if _is_missing(value):
             score -= penalty
             issues.append(f"missing {field_name}")
             missing_critical.append(field_name)
@@ -46,7 +51,7 @@ def score_quality(result: InvoiceExtraction, passes_used: int = 1) -> QualitySco
     # Important field checks
     for field_name, penalty in IMPORTANT_FIELDS.items():
         value = getattr(result, field_name, None)
-        if not value:
+        if _is_missing(value):
             score -= penalty
             issues.append(f"missing {field_name}")
 
@@ -120,11 +125,12 @@ def confidence_weighted_merge(
         v1 = getattr(r1, field_name)
         v2 = getattr(r2, field_name)
 
-        if v1 and not v2:
+        # Use `is None` (not truthiness) so 0 is preserved as a valid value
+        if v1 is not None and v2 is None:
             merged[field_name] = v1
-        elif v2 and not v1:
+        elif v2 is not None and v1 is None:
             merged[field_name] = v2
-        elif not v1 and not v2:
+        elif v1 is None and v2 is None:
             merged[field_name] = None
         elif abs(c1 - c2) > 0.1:
             # Clear confidence winner
@@ -149,11 +155,11 @@ def _field_heuristic(field_name: str, v1, v2):
         if "@" in str(v2) and "@" not in str(v1):
             return v2
 
-    # For amounts, prefer non-zero
+    # For amounts, prefer any present value (including 0) over None
     if field_name in ("total_amount", "subtotal", "tax_amount"):
-        if v1 and not v2:
+        if v1 is not None and v2 is None:
             return v1
-        if v2 and not v1:
+        if v2 is not None and v1 is None:
             return v2
 
     # Default: prefer first result (primary model)

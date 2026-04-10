@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useMemo, useCallback, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Search,
   SlidersHorizontal,
@@ -33,21 +34,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { InvoicePreviewSheet } from "@/components/invoice/invoice-preview-sheet";
+import { useUploadModal } from "@/components/upload/upload-modal-context";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
 import { InlineAlertRow } from "./inline-alert-row";
 import { InvoicesPagination } from "./invoices-pagination";
+import { ActivityLogView } from "./activity-log-view";
 
 // ---------------------------------------------------------------------------
 // Tab definitions
 // ---------------------------------------------------------------------------
 
-type InvoiceTab = "overview" | "drafts" | "for_approval" | "for_payment" | "history";
+type InvoiceTab = "overview" | "drafts" | "for_approval" | "history";
 
 const TABS: { value: InvoiceTab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "drafts", label: "Drafts" },
   { value: "for_approval", label: "For approval" },
-  { value: "for_payment", label: "For payment" },
   { value: "history", label: "History" },
 ];
 
@@ -59,10 +61,8 @@ function getTabStatuses(tab: InvoiceTab): string[] | null {
       return ["uploaded", "queued", "processing", "ready_for_review"];
     case "for_approval":
       return ["ready_for_review"];
-    case "for_payment":
-      return ["approved"];
     case "history":
-      return ["exported", "cancelled"];
+      return ["approved", "exported", "failed", "cancelled"];
     default:
       return null;
   }
@@ -151,9 +151,46 @@ export function InvoicesPageClient({
   orgConfigVersion,
 }: InvoicesPageClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { open: openUploadModal } = useUploadModal();
 
-  // Local UI state
-  const [activeTab, setActiveTab] = useState<InvoiceTab>("overview");
+  // Tab is local state, seeded from the URL on mount. Clicking a tab updates
+  // the URL via history.replaceState — NOT router.replace — to avoid a full
+  // server component re-render on every tab switch.
+  const initialTab = ((): InvoiceTab => {
+    const raw = searchParams.get("tab");
+    if (raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview") {
+      return raw;
+    }
+    return "overview";
+  })();
+  const [activeTab, setActiveTabState] = useState<InvoiceTab>(initialTab);
+
+  // Keep tab in sync if the URL changes externally (sidebar deep-link, back/forward).
+  useEffect(() => {
+    const raw = searchParams.get("tab");
+    const next: InvoiceTab =
+      raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview"
+        ? raw
+        : "overview";
+    setActiveTabState((current) => (current === next ? current : next));
+  }, [searchParams]);
+
+  const setActiveTab = useCallback((next: InvoiceTab) => {
+    setActiveTabState(next);
+    // Shallow URL update — no SSR re-render, no data refetch.
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (next === "overview") {
+        params.delete("tab");
+      } else {
+        params.set("tab", next);
+      }
+      const qs = params.toString();
+      const url = qs ? `/invoices?${qs}` : "/invoices";
+      window.history.replaceState(null, "", url);
+    }
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeChips, setActiveChips] = useState<Set<FilterChip>>(new Set());
   const [activeSources, setActiveSources] = useState<Set<SourceFilter>>(new Set());
@@ -276,11 +313,40 @@ export function InvoicesPageClient({
     <div className="flex flex-col gap-0 -mt-2 -mx-4 sm:-mx-6 lg:-mx-8">
       {/* Page header */}
       <div className="mb-1 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            Invoices
-          </h1>
-          {/* New invoice button + tour popover */}
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          Invoices
+        </h1>
+      </div>
+
+      {/* Tabs row — tabs on the left, actions on the right, same baseline */}
+      <div className="flex items-center justify-between mt-2 px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-0">
+          {TABS.map((tab) => (
+            <button
+              key={tab.value}
+              onClick={() => setActiveTab(tab.value)}
+              className={`relative px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
+                activeTab === tab.value
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground/70"
+              }`}
+            >
+              {tab.label}
+              {activeTab === tab.value && (
+                <motion.div
+                  layoutId="invoices-active-tab-underline"
+                  className="absolute bottom-0 left-4 right-4 h-[2px] bg-foreground rounded-full"
+                  transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 pb-2">
+          <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground/70 transition-colors cursor-pointer">
+            <Bookmark className="size-3.5" />
+            Save as new view
+          </button>
           <div className="relative">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -291,7 +357,7 @@ export function InvoicesPageClient({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={() => router.push("/upload")}>
+                <DropdownMenuItem onClick={openUploadModal}>
                   Upload PDF
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/settings/email-accounts")}>
@@ -303,33 +369,8 @@ export function InvoicesPageClient({
         </div>
       </div>
 
-      {/* Tabs row */}
-      <div className="flex items-center justify-between border-b border-border mt-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-0">
-          {TABS.map((tab) => (
-            <button
-              key={tab.value}
-              onClick={() => setActiveTab(tab.value)}
-              className={`relative px-4 py-3 text-sm font-medium transition-colors ${
-                activeTab === tab.value
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground/70"
-              }`}
-            >
-              {tab.label}
-              {activeTab === tab.value && (
-                <div className="absolute bottom-0 left-4 right-4 h-[2px] bg-foreground rounded-full" />
-              )}
-            </button>
-          ))}
-        </div>
-        <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground/70 transition-colors pb-3">
-          <Bookmark className="size-3.5" />
-          Save as new view
-        </button>
-      </div>
-
-      {/* Controls row */}
+      {/* Controls row — hidden on the History tab, which has its own filters */}
+      {activeTab !== "history" && (
       <div className="flex items-center justify-between py-3 gap-3 px-4 sm:px-6 lg:px-8">
         {/* Left: search + filter chips */}
         <div className="flex items-center gap-2.5">
@@ -348,7 +389,7 @@ export function InvoicesPageClient({
           {/* Filter button with dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className={`flex size-9 items-center justify-center rounded-full border transition-colors ${
+              <button className={`flex size-9 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                 activeSources.size > 0
                   ? "border-border bg-muted text-foreground"
                   : "border-border bg-background text-muted-foreground hover:text-foreground/70 hover:border-border"
@@ -394,7 +435,7 @@ export function InvoicesPageClient({
                 <button
                   key={source}
                   onClick={() => toggleSource(source)}
-                  className="h-7 rounded-full px-3 text-xs font-medium bg-primary text-primary-foreground flex items-center gap-1.5 transition-all"
+                  className="h-7 rounded-full px-3 text-xs font-medium bg-primary text-primary-foreground flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {SOURCE_CHIPS.find((c) => c.value === source)?.label}
                   <span className="text-primary-foreground/60">&times;</span>
@@ -411,7 +452,7 @@ export function InvoicesPageClient({
             <button
               key={chip.value}
               onClick={() => toggleChip(chip.value)}
-              className={`h-7 rounded-full px-3 text-xs font-medium transition-all ${
+              className={`h-7 rounded-full px-3 text-xs font-medium transition-all cursor-pointer ${
                 activeChips.has(chip.value)
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-foreground/70 hover:bg-muted/80"
@@ -426,7 +467,7 @@ export function InvoicesPageClient({
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setViewMode("list")}
-            className={`flex size-8 items-center justify-center rounded-lg border transition-colors ${
+            className={`flex size-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
               viewMode === "list"
                 ? "border-border bg-muted text-foreground"
                 : "border-border bg-background text-muted-foreground hover:text-foreground/70"
@@ -436,7 +477,7 @@ export function InvoicesPageClient({
           </button>
           <button
             onClick={() => setViewMode("grid")}
-            className={`flex size-8 items-center justify-center rounded-lg border transition-colors ${
+            className={`flex size-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
               viewMode === "grid"
                 ? "border-border bg-muted text-foreground"
                 : "border-border bg-background text-muted-foreground hover:text-foreground/70"
@@ -444,7 +485,7 @@ export function InvoicesPageClient({
           >
             <LayoutGrid className="size-4" />
           </button>
-          <button className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground/70 transition-colors">
+          <button className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground/70 transition-colors cursor-pointer">
             <Download className="size-4" />
           </button>
           <DropdownMenu>
@@ -467,9 +508,20 @@ export function InvoicesPageClient({
           </DropdownMenu>
         </div>
       </div>
+      )}
 
-      {/* List view */}
-      {viewMode === "list" ? (
+      {/* List view — wrapped in AnimatePresence so tab switches fade/slide smoothly */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.09, ease: "easeOut" }}
+        >
+      {activeTab === "history" ? (
+        <ActivityLogView invoices={invoices} />
+      ) : viewMode === "list" ? (
         <div className="border-t border-border bg-background overflow-hidden">
           <Table>
             <TableHeader>
@@ -630,6 +682,8 @@ export function InvoicesPageClient({
           </div>
         </div>
       )}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Preview sheet */}
       <InvoicePreviewSheet
@@ -748,7 +802,7 @@ function InvoiceRowWithAlert({
         <TableCell>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors opacity-0 group-hover:opacity-100">
+              <button className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors opacity-0 group-hover:opacity-100 cursor-pointer">
                 <MoreVertical className="size-4" />
               </button>
             </DropdownMenuTrigger>
@@ -821,7 +875,7 @@ function InvoiceCard({
         <div onClick={(e) => e.stopPropagation()}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors">
+              <button className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors cursor-pointer">
                 <MoreVertical className="size-4" />
               </button>
             </DropdownMenuTrigger>
