@@ -448,6 +448,7 @@ export type InboxOrder = "asc" | "desc";
 export type InboxTab = "all" | "other";
 
 export type InboxCursorFilters = {
+  orgId?: string;
   status?: EmailIngestionStatus;
   search?: string;
   sort?: InboxSort;

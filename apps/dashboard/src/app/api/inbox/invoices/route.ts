@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
     : "asc";
 
   const filters: InboxCursorFilters = {
+    orgId: authResult.context.orgId,
     search,
     sort,
     order,

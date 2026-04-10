@@ -284,17 +284,25 @@ export async function processAccount(
             throw new Error(`Storage upload failed: ${uploadError.message}`);
           }
 
+          // Persist stored_path immediately so the attachment is visible
+          // in the Inbox even if classification fails below.
+          await ingestionRepo.updateAttachmentStatus(
+            attachmentId,
+            EmailAttachmentStatus.pending,
+            null,
+            storagePath,
+          );
+
           // Classify the PDF using OCR service (falls back to Gemini)
           const classification = await classifyInvoice(att.data, att.filename, storagePath);
 
           logger.info(`Classified ${att.filename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
 
-          // Update attachment record with success
+          // Update attachment status to queued after successful classification
           await ingestionRepo.updateAttachmentStatus(
             attachmentId,
             EmailAttachmentStatus.queued,
             null,
-            storagePath,
           );
 
           // Update the ingestion record with extracted data

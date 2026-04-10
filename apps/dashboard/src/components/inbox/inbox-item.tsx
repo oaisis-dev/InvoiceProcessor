@@ -85,7 +85,7 @@ export function InboxItem({
       className={cn(
         "flex flex-col w-full justify-center border border-border px-4 py-4 text-left text-sm h-[88px] transition-colors",
         (isSelected && !isBulkSelected) || isBulkSelected
-          ? "bg-accent"
+          ? "bg-primary/10 dark:bg-primary/15 border-primary/30"
           : "bg-background hover:bg-accent/50",
       )}
     >

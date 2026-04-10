@@ -78,6 +78,11 @@ async function classifyStoredPathWithOcr(
   });
 
   if (!response.ok) {
+    // PDF may not exist in storage yet (e.g. failed upload) — skip silently
+    if (response.status === 400 || response.status === 404) {
+      console.warn(`[ocr] skipping ${storedPath}: ${response.status}`);
+      return null;
+    }
     throw new Error(`OCR service returned ${response.status}: ${await response.text()}`);
   }
 
@@ -242,7 +247,7 @@ async function enrichIncompleteInboxItems(
 
   if (toEnrich.length === 0) return items;
 
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const enrichedItems = [...items];
 
   // Run OCR enrichment in parallel (up to 5 concurrent)
@@ -292,6 +297,23 @@ async function enrichIncompleteInboxItems(
           .update(ingestionUpdates)
           .eq("id", item.email_ingestion_id as string)
           .then(({ error: e }) => { if (e) console.warn("email_ingestions update skipped:", e.message); });
+
+        // Also update the linked invoice so vendor_name persists
+        const invoiceId = item.invoice_id as string | null;
+        if (invoiceId) {
+          const invoiceUpdates: Record<string, unknown> = {};
+          if (classification.vendorName) invoiceUpdates.vendor_name = classification.vendorName;
+          if (classification.totalAmount != null) invoiceUpdates.total_amount = classification.totalAmount;
+          if (classification.invoiceDate) invoiceUpdates.invoice_date = classification.invoiceDate;
+          if (classification.invoiceNumber) invoiceUpdates.invoice_number = classification.invoiceNumber;
+          if (Object.keys(invoiceUpdates).length > 0) {
+            supabase
+              .from("invoices")
+              .update(invoiceUpdates)
+              .eq("id", invoiceId)
+              .then(({ error: e }) => { if (e) console.warn("invoice update skipped:", e.message); });
+          }
+        }
 
         enrichedItems[index] = {
           ...item,
@@ -479,9 +501,9 @@ export async function getEmailIngestionsCursor(
 }
 
 const EXTENDED_SELECT =
-  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
+  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, vendor_name, amount, currency, invoice_date, invoice_number, is_invoice, ingestion:email_ingestions!inner(id, org_id, from_email, subject, display_name, amount, currency, status, created_at, source)";
 const BASE_SELECT =
-  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions(id, org_id, from_email, subject, status, created_at)";
+  "id, invoice_id, filename, stored_path, status, created_at, email_ingestion_id, ingestion:email_ingestions!inner(id, org_id, from_email, subject, status, created_at)";
 
 // Cache the probe result so we only check column existence once per server lifecycle
 let _cachedSelectString: string | null = null;
@@ -501,7 +523,9 @@ export async function getInboxAttachmentsCursor(
   data: Record<string, unknown>[];
   nextCursor: string | null;
 }> {
-  const supabase = await createServerClient();
+  // Use admin client to bypass RLS location restrictions — the API route
+  // already enforces Clerk auth and we scope by org_id explicitly.
+  const supabase = filters.orgId ? createAdminClient() : await createServerClient();
   const pageSize = filters.pageSize ?? DEFAULT_CURSOR_PAGE_SIZE;
   const sort = filters.sort ?? "date";
   const order = filters.order ?? "asc";
@@ -515,6 +539,11 @@ export async function getInboxAttachmentsCursor(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(pageSize + 1);
+
+  // Scope to org when using admin client (bypassing RLS)
+  if (filters.orgId) {
+    query = query.eq("ingestion.org_id" as never, filters.orgId) as typeof query;
+  }
 
   // Search
   if (filters.search) {
@@ -542,16 +571,19 @@ export async function getInboxAttachmentsCursor(
   // If extended columns don't exist, fall back to base select
   if (error && selectString === EXTENDED_SELECT) {
     _cachedSelectString = BASE_SELECT;
-    const fallbackQuery = supabase
+    let fallbackQuery = supabase
       .from("email_attachments")
       .select(BASE_SELECT)
       .not("stored_path", "is", null)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(pageSize + 1);
+    if (filters.orgId) {
+      fallbackQuery = fallbackQuery.eq("ingestion.org_id" as never, filters.orgId) as typeof fallbackQuery;
+    }
     const fallback = await fallbackQuery;
-    data = fallback.data;
-    error = fallback.error;
+    data = fallback.data as typeof data;
+    error = fallback.error as typeof error;
   } else if (!error) {
     _cachedSelectString = EXTENDED_SELECT;
   }
@@ -560,15 +592,14 @@ export async function getInboxAttachmentsCursor(
     throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
   }
 
-  let items = await hydrateAttachmentInvoices((data ?? []) as Record<string, unknown>[]);
+  let items = await hydrateAttachmentInvoices((data ?? []) as unknown as Record<string, unknown>[]);
 
-  // OCR enrichment: run synchronously so the response includes fresh data
+  // OCR enrichment: fire-and-forget so page loads instantly.
+  // Enriched data will be available on the next page load.
   if (OCR_SERVICE_URL) {
-    try {
-      items = await enrichIncompleteInboxItems(items);
-    } catch (err) {
+    enrichIncompleteInboxItems(items).catch((err) => {
       console.error("[inbox] enrichment error:", err);
-    }
+    });
   }
 
   // Client-side sort since we need to sort by joined/computed fields

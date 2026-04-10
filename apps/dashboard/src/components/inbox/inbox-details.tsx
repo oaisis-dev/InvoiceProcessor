@@ -266,7 +266,25 @@ export function InboxDetails({ itemId, onClose, onDeleted }: InboxDetailsProps) 
                 Edit
               </DropdownMenuItem>
 
-              <DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={async () => {
+                  try {
+                    const res = await fetch(`/api/inbox/attachments/${itemId}`);
+                    if (!res.ok) throw new Error("Download failed");
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = item.filename ?? "invoice.pdf";
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                  } catch {
+                    toast.error("Failed to download file");
+                  }
+                }}
+              >
                 <Download className="size-4" />
                 Download
               </DropdownMenuItem>
