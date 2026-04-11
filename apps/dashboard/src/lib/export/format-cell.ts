@@ -38,6 +38,35 @@ function parseDateString(raw: string): Date | null {
   return isNaN(fallback.getTime()) ? null : fallback;
 }
 
+/**
+ * Prefix cells that start with a formula trigger character with a single
+ * apostrophe to prevent CSV/XLSX formula injection.
+ *
+ * Any string value whose first non-whitespace character is `=`, `+`, `-`,
+ * or `@` gets `'` prepended. Excel treats a leading apostrophe as "this is
+ * a literal string, not a formula" and does NOT render the apostrophe in
+ * the cell — but ExcelJS writes the apostrophe into the xlsx and it WILL
+ * appear in the preview table (this is by design: the preview needs to
+ * exactly match what the generator emits so we never diverge).
+ *
+ * Numeric / Date / boolean cells are immune because they're written as
+ * typed values, not strings — only the string-output code paths in
+ * formatCell() pass through here.
+ *
+ * Applied to both preview display strings and xlsx raw values.
+ */
+function sanitizeFormulaInjection(value: string): string {
+  if (value.length === 0) return value;
+  // Skip any leading whitespace when detecting the trigger char.
+  let i = 0;
+  while (i < value.length && (value[i] === " " || value[i] === "\t")) i++;
+  const first = value[i];
+  if (first === "=" || first === "+" || first === "-" || first === "@") {
+    return `'${value}`;
+  }
+  return value;
+}
+
 function toNumber(value: unknown): number | null {
   if (value == null) return null;
   if (typeof value === "number") return isNaN(value) ? null : value;
@@ -61,6 +90,8 @@ export function formatCell(
 
   switch (valueTypeCode) {
     case "currency_amount": {
+      // Numeric cells are immune to formula injection — they ship as typed
+      // numbers, not strings. No guard needed.
       const n = toNumber(value);
       return { value: n, numFmt: CURRENCY_FORMAT };
     }
@@ -74,24 +105,29 @@ export function formatCell(
       }
       const parsed =
         typeof value === "string" ? parseDateString(value) : null;
-      return parsed
-        ? { value: parsed, numFmt: DATE_FORMAT }
-        : { value: typeof value === "string" ? value : String(value) };
+      if (parsed) {
+        return { value: parsed, numFmt: DATE_FORMAT };
+      }
+      // Unparseable date string falls back to a sanitized string cell.
+      const raw = typeof value === "string" ? value : String(value);
+      return { value: sanitizeFormulaInjection(raw) };
     }
     case "boolean": {
       if (typeof value === "boolean") return { value: value ? "Yes" : "No" };
-      return { value: String(value) };
+      return { value: sanitizeFormulaInjection(String(value)) };
     }
     case "json": {
       try {
-        return { value: JSON.stringify(value) };
+        return { value: sanitizeFormulaInjection(JSON.stringify(value)) };
       } catch {
-        return { value: String(value) };
+        return { value: sanitizeFormulaInjection(String(value)) };
       }
     }
     case "string":
     case "enum":
-    default:
-      return { value: typeof value === "string" ? value : String(value) };
+    default: {
+      const raw = typeof value === "string" ? value : String(value);
+      return { value: sanitizeFormulaInjection(raw) };
+    }
   }
 }

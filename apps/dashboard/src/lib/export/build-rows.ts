@@ -21,14 +21,88 @@ import type { ExportColumn } from "./load-columns";
 // Types
 // ---------------------------------------------------------------------------
 
+/**
+ * The invoice shape consumed by the export pipeline.
+ *
+ * Native scalar columns are all promoted from `normalized_document` by
+ * packages/shared/src/normalization/projector.ts (see PROMOTED_COLUMNS there),
+ * so they should be in sync for any invoice processed after migration 0033.
+ * For older invoices where `normalized_document` is empty, the promoted
+ * columns are the only source of data.
+ *
+ * Keep this in sync with:
+ *   - INVOICE_SELECT_COLUMNS in prepare-export.ts
+ *   - PROMOTED_COLUMN_MAP below
+ *   - Projector.PROMOTED_COLUMNS (authoritative upstream)
+ */
 export interface SelectedExportInvoice {
   id: string;
   status: string | null;
+  normalized_document: Record<string, unknown> | null;
+  // Promoted native columns (header section)
   vendor_name: string | null;
   invoice_number: string | null;
   invoice_date: string | null;
+  currency: string | null;
+  // Promoted native columns (summary section)
   total_amount: number | null;
-  normalized_document: Record<string, unknown> | null;
+  subtotal_amount: number | null;
+  tax_amount_total: number | null;
+  freight_amount: number | null;
+  shipping_amount: number | null;
+  discount_amount: number | null;
+}
+
+/**
+ * Canonical (section, field_key) → native column on `invoices`.
+ *
+ * Mirrors Projector.PROMOTED_COLUMNS inverted: that table maps
+ * native column → (section, field_key), we go the other direction.
+ *
+ * Note the `tax_amount` → `tax_amount_total` rename: the canonical
+ * field in org_canonical_fields is `tax_amount` but the promoted
+ * column was named `tax_amount_total` to avoid colliding with the
+ * line-item-level `tax_amount`.
+ */
+const PROMOTED_COLUMN_MAP: {
+  header: Record<string, keyof SelectedExportInvoice>;
+  summary: Record<string, keyof SelectedExportInvoice>;
+} = {
+  header: {
+    invoice_number: "invoice_number",
+    invoice_date: "invoice_date",
+    vendor_name: "vendor_name",
+    currency: "currency",
+  },
+  summary: {
+    total_amount: "total_amount",
+    subtotal_amount: "subtotal_amount",
+    tax_amount: "tax_amount_total",
+    freight_amount: "freight_amount",
+    shipping_amount: "shipping_amount",
+    discount_amount: "discount_amount",
+  },
+};
+
+/**
+ * Line item row used by the "Line Items" worksheet.
+ *
+ * Column set is hardcoded (Step 3 scope) — dynamic line-item columns from
+ * `org_canonical_fields` where section_type='line_item' are deferred.
+ */
+export interface ExportLineItem {
+  invoice_id: string;
+  sort_order: number | null;
+  item_code: string | null;
+  description: string | null;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  extended_price: number | null;
+  tax_amount: number | null;
+  category: string | null;
+  account: number | null;
+  sub_account: number | null;
 }
 
 export interface ExportCell {
@@ -62,14 +136,29 @@ export interface ExportRow {
  * Resolve the raw value for one (invoice, column) pair.
  *
  * Preference order:
- *   1. invoice.normalized_document[section_type][field_key]
- *   2. The matching native DB column if it's one of the few we store flat
- *   3. null
+ *   1. Promoted native column on the invoices row (when the canonical
+ *      field_key has an entry in PROMOTED_COLUMN_MAP). Uses the map rather
+ *      than a blind `invoice[field_key]` lookup so that
+ *        (a) the `tax_amount` → `tax_amount_total` rename is respected, and
+ *        (b) an org-defined custom field can't accidentally collide with a
+ *            non-field column on invoices (e.g. `status`, `id`).
+ *   2. invoice.normalized_document[section_type][field_key] — the JSONB
+ *      source of truth for any field not promoted to a native column.
+ *   3. null.
  */
 function resolveFieldValue(
   invoice: SelectedExportInvoice,
   column: ExportColumn,
 ): unknown {
+  // 1. Native promoted column
+  const sectionMap = PROMOTED_COLUMN_MAP[column.section_type];
+  const nativeKey = sectionMap?.[column.field_key];
+  if (nativeKey) {
+    const raw = invoice[nativeKey];
+    if (raw !== undefined && raw !== null && raw !== "") return raw;
+  }
+
+  // 2. normalized_document[section_type][field_key]
   const doc = invoice.normalized_document;
   if (doc && typeof doc === "object") {
     const section = (doc as Record<string, unknown>)[column.section_type];
@@ -79,32 +168,8 @@ function resolveFieldValue(
     }
   }
 
-  switch (column.field_key) {
-    case "vendor_name":
-      return invoice.vendor_name;
-    case "invoice_number":
-      return invoice.invoice_number;
-    case "invoice_date":
-      return invoice.invoice_date;
-    case "total_amount":
-      return invoice.total_amount;
-    default:
-      return null;
-  }
-}
-
-function hasNormalizedPayload(invoice: SelectedExportInvoice): boolean {
-  const doc = invoice.normalized_document;
-  if (!doc || typeof doc !== "object") return false;
-  const header = (doc as Record<string, unknown>).header;
-  const summary = (doc as Record<string, unknown>).summary;
-  const hasHeader =
-    header && typeof header === "object" && !Array.isArray(header) &&
-    Object.keys(header as Record<string, unknown>).length > 0;
-  const hasSummary =
-    summary && typeof summary === "object" && !Array.isArray(summary) &&
-    Object.keys(summary as Record<string, unknown>).length > 0;
-  return Boolean(hasHeader || hasSummary);
+  // 3. nothing
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -193,10 +258,16 @@ export function buildExportRow(
   const cells = columns.map((col) =>
     buildCell(resolveFieldValue(invoice, col), col),
   );
+  // "Missing extracted data" = every visible cell would be blank.
+  // Computing it from the resolved cells (rather than from normalized_document
+  // shape) means promoted-column-only invoices still render fields correctly
+  // and only get flagged when there's truly nothing to show.
+  const missingExtractedData =
+    cells.length > 0 && cells.every((c) => c.raw === null);
   return {
     invoiceId: invoice.id,
     cells,
-    missingExtractedData: !hasNormalizedPayload(invoice),
+    missingExtractedData,
   };
 }
 

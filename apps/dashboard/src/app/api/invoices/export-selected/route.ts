@@ -34,6 +34,7 @@ type RequestBody = {
   ids?: unknown;
   format?: unknown;
   hiddenColumnKeys?: unknown;
+  includeLineItems?: unknown;
 };
 
 export async function POST(request: NextRequest) {
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest) {
     payload = await prepareExportData(context.supabase, context, {
       ids: body.ids,
       hiddenColumnKeys: body.hiddenColumnKeys,
+      includeLineItems: body.includeLineItems,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to prepare export";
@@ -93,6 +95,7 @@ export async function POST(request: NextRequest) {
         vendor_name: inv.vendor_name,
         invoice_number: inv.invoice_number,
       })),
+      line_items: payload.lineItems,
       warnings: payload.warnings,
       column_source: payload.columnSource,
       counts: {
@@ -100,6 +103,7 @@ export async function POST(request: NextRequest) {
         resolved: payload.invoices.length,
         missing: payload.missingIds.length,
         inaccessible: payload.inaccessibleIds.length,
+        line_items: payload.lineItems.length,
       },
     });
   }
@@ -125,6 +129,10 @@ export async function POST(request: NextRequest) {
   const buffer = await generateSelectedInvoicesXlsx(
     payload.columns,
     payload.rows,
+    {
+      invoices: payload.invoices,
+      lineItems: payload.lineItems,
+    },
   );
 
   // ---------- Status transitions + activity log ----------

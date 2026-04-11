@@ -17,9 +17,27 @@ import {
 } from "./load-columns";
 import {
   buildExportRows,
+  type ExportLineItem,
   type ExportRow,
   type SelectedExportInvoice,
 } from "./build-rows";
+
+/**
+ * Explicit column list for the invoices query.
+ *
+ * Includes: scoping (id, status, location_id), JSONB source of truth
+ * (normalized_document), and every scalar column promoted by Projector
+ * (packages/shared/src/normalization/projector.ts). Must stay aligned with
+ * SelectedExportInvoice in build-rows.ts.
+ *
+ * We don't `select("*")` because the invoices row has fields we don't want
+ * to ship to the client (raw_text, confidence_scores, error_message, etc.).
+ */
+const INVOICE_SELECT_COLUMNS =
+  "id, status, location_id, normalized_document, " +
+  "vendor_name, invoice_number, invoice_date, currency, " +
+  "total_amount, subtotal_amount, tax_amount_total, " +
+  "freight_amount, shipping_amount, discount_amount";
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -27,6 +45,17 @@ import {
 
 /** Maximum ids accepted per request — keeps response size + DB fan-out bounded. */
 export const MAX_SELECTED = 500;
+
+/** Batch size for the line-item IN-query — matches export-by-category/route.ts. */
+const LINE_ITEM_BATCH_SIZE = 300;
+
+/** Per-invoice cap on how many line items we include in the export. */
+export const MAX_LINE_ITEMS_PER_INVOICE = 1000;
+
+/** Explicit select list for invoice_line_items. */
+const LINE_ITEM_SELECT_COLUMNS =
+  "invoice_id, sort_order, item_code, description, quantity, " +
+  "unit, unit_price, extended_price, tax_amount, category, account, sub_account";
 
 // ---------------------------------------------------------------------------
 // Warnings
@@ -39,7 +68,8 @@ export type ExportWarningCode =
   | "INACCESSIBLE_INVOICES"
   | "NO_CANONICAL_FIELDS"
   | "MISSING_EXTRACTED_DATA"
-  | "UNAPPROVED_INVOICES";
+  | "UNAPPROVED_INVOICES"
+  | "LINE_ITEMS_TRUNCATED";
 
 export interface ExportWarning {
   code: ExportWarningCode;
@@ -60,6 +90,12 @@ export interface ExportPayload {
   columnSource: ColumnSource;
   /** Pre-formatted rows, parallel to `columns`. */
   rows: ExportRow[];
+  /**
+   * Line items for the "Line Items" second worksheet, grouped by invoice_id
+   * and already capped at MAX_LINE_ITEMS_PER_INVOICE rows per invoice. Empty
+   * array when `includeLineItems: false` or when no invoices have line items.
+   */
+  lineItems: ExportLineItem[];
   /** Non-fatal issues the preview should surface; never throws. */
   warnings: ExportWarning[];
   /** Ids the caller asked for but we couldn't find (stale / RLS-hidden). */
@@ -79,6 +115,11 @@ export interface PrepareExportInput {
   ids: unknown;
   /** Optional client-side column visibility filter. Unknown keys are ignored. */
   hiddenColumnKeys?: unknown;
+  /**
+   * Whether to fetch + include line items for the second worksheet.
+   * Defaults to true. Non-boolean values are coerced to the default.
+   */
+  includeLineItems?: unknown;
 }
 
 function sanitizeIds(raw: unknown): string[] {
@@ -90,6 +131,24 @@ function sanitizeIds(raw: unknown): string[] {
       ),
     ),
   );
+}
+
+/**
+ * Supabase returns PostgreSQL `NUMERIC(12,2)` values as JS numbers in the
+ * HTTP REST path, but some environments / older drivers return them as
+ * strings. Normalize defensively so downstream formatters see a real number
+ * or null, never `"12.34"`.
+ */
+function toNumber(raw: unknown): number | null {
+  if (raw == null) return null;
+  if (typeof raw === "number") return isNaN(raw) ? null : raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    const n = Number(trimmed);
+    return isNaN(n) ? null : n;
+  }
+  return null;
 }
 
 function sanitizeHiddenKeys(raw: unknown): Set<string> {
@@ -122,6 +181,8 @@ export async function prepareExportData(
   // ---------- Sanitize ids ----------
   const allIds = sanitizeIds(input.ids);
   const hiddenKeys = sanitizeHiddenKeys(input.hiddenColumnKeys);
+  // Default-true: only an explicit `false` disables the second sheet.
+  const includeLineItems = input.includeLineItems !== false;
 
   if (allIds.length === 0) {
     // Still load columns so the preview can show the header row.
@@ -148,6 +209,7 @@ export async function prepareExportData(
       columns: applyHiddenFilter(columns, hiddenKeys),
       columnSource: source,
       rows: [],
+      lineItems: [],
       warnings,
       missingIds: [],
       inaccessibleIds: [],
@@ -172,9 +234,7 @@ export async function prepareExportData(
   // ---------- Fetch invoices (RLS scoped) ----------
   const { data: rows, error: fetchError } = await supabase
     .from("invoices")
-    .select(
-      "id, status, location_id, vendor_name, invoice_number, invoice_date, total_amount, normalized_document",
-    )
+    .select(INVOICE_SELECT_COLUMNS)
     .in("id", requestedIds);
 
   if (fetchError) {
@@ -182,7 +242,10 @@ export async function prepareExportData(
     throw new Error(`Failed to fetch invoices: ${fetchError.message}`);
   }
 
-  const fetchedRows = (rows ?? []) as Array<Record<string, unknown>>;
+  // Supabase's generic types widen to `GenericStringError[]` when the select
+  // string isn't a static literal; we know the shape is safe, so convert via
+  // `unknown` to satisfy the typechecker without broadening the rest.
+  const fetchedRows = ((rows ?? []) as unknown) as Array<Record<string, unknown>>;
   const foundIds = new Set(fetchedRows.map((r) => r.id as string));
   const missingIds = requestedIds.filter((id) => !foundIds.has(id));
   if (missingIds.length > 0) {
@@ -225,12 +288,18 @@ export async function prepareExportData(
   const invoices: SelectedExportInvoice[] = accessibleRows.map((row) => ({
     id: row.id as string,
     status: (row.status as string | null) ?? null,
+    normalized_document:
+      (row.normalized_document as Record<string, unknown> | null) ?? null,
     vendor_name: (row.vendor_name as string | null) ?? null,
     invoice_number: (row.invoice_number as string | null) ?? null,
     invoice_date: (row.invoice_date as string | null) ?? null,
-    total_amount: (row.total_amount as number | null) ?? null,
-    normalized_document:
-      (row.normalized_document as Record<string, unknown> | null) ?? null,
+    currency: (row.currency as string | null) ?? null,
+    total_amount: toNumber(row.total_amount),
+    subtotal_amount: toNumber(row.subtotal_amount),
+    tax_amount_total: toNumber(row.tax_amount_total),
+    freight_amount: toNumber(row.freight_amount),
+    shipping_amount: toNumber(row.shipping_amount),
+    discount_amount: toNumber(row.discount_amount),
   }));
 
   // ---------- Status warning ----------
@@ -277,11 +346,73 @@ export async function prepareExportData(
     });
   }
 
+  // ---------- Line items (optional second sheet) ----------
+  const lineItems: ExportLineItem[] = [];
+  if (includeLineItems && invoices.length > 0) {
+    const truncatedInvoiceIds: string[] = [];
+    const accessibleIds = invoices.map((inv) => inv.id);
+
+    for (let i = 0; i < accessibleIds.length; i += LINE_ITEM_BATCH_SIZE) {
+      const batch = accessibleIds.slice(i, i + LINE_ITEM_BATCH_SIZE);
+      const { data: itemRows, error: itemsError } = await supabase
+        .from("invoice_line_items")
+        .select(LINE_ITEM_SELECT_COLUMNS)
+        .in("invoice_id", batch)
+        .order("invoice_id", { ascending: true })
+        .order("sort_order", { ascending: true });
+
+      if (itemsError) {
+        throw new Error(`Failed to fetch line items: ${itemsError.message}`);
+      }
+
+      const batchRows = ((itemRows ?? []) as unknown) as Array<Record<string, unknown>>;
+      // Track per-invoice counts so we can enforce the per-invoice cap.
+      const perInvoiceCount = new Map<string, number>();
+      for (const r of batchRows) {
+        const invoiceId = r.invoice_id as string;
+        const seen = perInvoiceCount.get(invoiceId) ?? 0;
+        if (seen >= MAX_LINE_ITEMS_PER_INVOICE) {
+          if (!truncatedInvoiceIds.includes(invoiceId)) {
+            truncatedInvoiceIds.push(invoiceId);
+          }
+          continue;
+        }
+        perInvoiceCount.set(invoiceId, seen + 1);
+        lineItems.push({
+          invoice_id: invoiceId,
+          sort_order: toNumber(r.sort_order),
+          item_code: (r.item_code as string | null) ?? null,
+          description: (r.description as string | null) ?? null,
+          quantity: toNumber(r.quantity),
+          unit: (r.unit as string | null) ?? null,
+          unit_price: toNumber(r.unit_price),
+          extended_price: toNumber(r.extended_price),
+          tax_amount: toNumber(r.tax_amount),
+          category: (r.category as string | null) ?? null,
+          account: toNumber(r.account),
+          sub_account: toNumber(r.sub_account),
+        });
+      }
+    }
+
+    if (truncatedInvoiceIds.length > 0) {
+      warnings.push({
+        code: "LINE_ITEMS_TRUNCATED",
+        message: `${truncatedInvoiceIds.length} invoice${truncatedInvoiceIds.length === 1 ? " has" : "s have"} more than ${MAX_LINE_ITEMS_PER_INVOICE} line items; extra rows were dropped from the Line Items sheet.`,
+        details: {
+          limit: MAX_LINE_ITEMS_PER_INVOICE,
+          truncated_invoice_ids: truncatedInvoiceIds,
+        },
+      });
+    }
+  }
+
   return {
     invoices,
     columns,
     columnSource,
     rows: rowsBuilt,
+    lineItems,
     warnings,
     missingIds,
     inaccessibleIds,
