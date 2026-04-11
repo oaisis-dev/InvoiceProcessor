@@ -2,7 +2,7 @@
  * Projector -- extract promoted columns from normalized document JSON.
  */
 
-const PROMOTED_COLUMNS: Record<string, [string, string]> = {
+export const PROMOTED_COLUMNS: Record<string, [string, string]> = {
   invoice_number: ["header", "invoice_number"],
   invoice_date: ["header", "invoice_date"],
   vendor_name: ["header", "vendor_name"],

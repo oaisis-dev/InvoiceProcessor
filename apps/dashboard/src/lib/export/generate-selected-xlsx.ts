@@ -60,6 +60,8 @@ const LINE_ITEM_COLUMNS: LineItemColumnSpec[] = [
   { header: "Item Code", key: "item_code" },
   { header: "Description", key: "description" },
   { header: "Qty", key: "quantity", numFmt: NUMBER_FORMAT, align: "right" },
+  // Size sits between Qty and Unit to match generate-category-xlsx.ts.
+  { header: "Size", key: "size" },
   { header: "Unit", key: "unit" },
   { header: "Unit Price", key: "unit_price", numFmt: CURRENCY_FORMAT, align: "right" },
   { header: "Extended Price", key: "extended_price", numFmt: CURRENCY_FORMAT, align: "right" },

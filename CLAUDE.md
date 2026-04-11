@@ -16,33 +16,33 @@ Reference: `docs/PRD.md`.
 
 ## Architecture Summary
 
-- **Backend API** (`backend/api/`): FastAPI service (Cloud Run) — org-level config, normalization, recommendations, notifications, admin panel.
-- **Invoice Processor** (`backend/worker-invoice-processor/`): FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → normalize (account mapping via org_categories); results stored in Supabase.
-- **Email Intake** (`backend/worker-email-intake/`): Cloud Run Job (cron) that polls email accounts (OAuth or legacy IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, and publishes Pub/Sub messages to trigger processing.
-- **Dispatcher** (`backend/dispatcher/`): Notification dispatch service — renders and delivers in-app + email notifications for activity events.
-- **MCP Server** (`backend/mcp-server/`): MCP server for AI tool integration.
-- **Shared** (`backend/shared/`): Shared Python library (normalization, repositories, notifications, mailer).
-- **Frontend Client** (`frontend/client/`): Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
-- **Frontend Admin** (`frontend/admin/`): Admin dashboard for platform management.
+- **Backend API** (`apps/api/`): FastAPI service (Cloud Run) — org-level config, normalization, recommendations, notifications, admin panel.
+- **Invoice Processor** (`apps/worker-invoice/`): FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → normalize (account mapping via org_categories); results stored in Supabase.
+- **Email Intake** (`apps/worker-email/`): Cloud Run Job (cron) that polls email accounts (OAuth or legacy IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, and publishes Pub/Sub messages to trigger processing.
+- **Dispatcher** (`apps/dispatcher/`): Notification dispatch service — renders and delivers in-app + email notifications for activity events.
+- **MCP Server** (`apps/mcp-server/`): MCP server for AI tool integration.
+- **Shared** (`packages/shared/`): Shared Python library (normalization, repositories, notifications, mailer).
+- **Dashboard** (`apps/dashboard/`): Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
+- **Admin** (`apps/admin/`): Admin dashboard for platform management.
 
 Key invoice processor files:
-- `backend/worker-invoice-processor/src/main.py`: FastAPI entry point; POST /process (Pub/Sub push), GET /health.
-- `backend/worker-invoice-processor/src/pipeline/orchestrator.py`: pipeline orchestration.
-- `backend/worker-invoice-processor/src/pipeline/steps/*.py`: rotate_pdf, ocr, extract, duplicate_check, validate, classify.
-- `backend/worker-invoice-processor/src/adapters/google_vision_ocr.py`, `backend/worker-invoice-processor/src/adapters/gemini_llm.py`: OCR + LLM.
-- `backend/worker-invoice-processor/src/adapters/gcs_storage.py`: GCS file storage.
-- `backend/worker-invoice-processor/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job).
+- `apps/worker-invoice/src/main.py`: FastAPI entry point; POST /process (Pub/Sub push), GET /health.
+- `apps/worker-invoice/src/pipeline/orchestrator.py`: pipeline orchestration.
+- `apps/worker-invoice/src/pipeline/steps/*.py`: rotate_pdf, ocr, extract, duplicate_check, validate, classify.
+- `apps/worker-invoice/src/adapters/google_vision_ocr.py`, `apps/worker-invoice/src/adapters/gemini_llm.py`: OCR + LLM.
+- `apps/worker-invoice/src/adapters/gcs_storage.py`: GCS file storage.
+- `apps/worker-invoice/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job).
 
 Key email intake files:
-- `backend/worker-email-intake/src/main.py`: entry point — multi-account orchestration + legacy IMAP fallback.
-- `backend/worker-email-intake/src/email_discovery.py`: subject keyword matching and sender normalization.
-- `backend/worker-email-intake/src/email_provider_strategy.py`: provider registry (Gmail, Microsoft, legacy IMAP).
-- `backend/worker-email-intake/src/adapters/gmail_api.py`, `backend/worker-email-intake/src/adapters/microsoft_graph.py`, `backend/worker-email-intake/src/adapters/imap_email.py`: email client adapters.
+- `apps/worker-email/src/main.py`: entry point — multi-account orchestration + legacy IMAP fallback.
+- `apps/worker-email/src/email_discovery.py`: subject keyword matching and sender normalization.
+- `apps/worker-email/src/email_provider_strategy.py`: provider registry (Gmail, Microsoft, legacy IMAP).
+- `apps/worker-email/src/adapters/gmail_api.py`, `apps/worker-email/src/adapters/microsoft_graph.py`, `apps/worker-email/src/adapters/imap_email.py`: email client adapters.
 
 Key frontend folders:
-- `frontend/client/src/app/`: App Router pages.
-- `frontend/client/src/app/api/`: Next.js API routes (invoices, settings, data-model, webhooks).
-- `frontend/client/src/components/`: shared UI, shadcn/ui components.
+- `apps/dashboard/src/app/`: App Router pages.
+- `apps/dashboard/src/app/api/`: Next.js API routes (invoices, settings, data-model, webhooks).
+- `apps/dashboard/src/components/`: shared UI, shadcn/ui components.
 
 Database:
 - `backend/db/migrations/`: SQL migrations for Supabase (run in order; see `backend/db/README.md`).
@@ -69,17 +69,17 @@ Use these statuses consistently across API, UI, and DB fields.
 - Full: `bash scripts/verify-all.sh` (lint + types + tests + build for frontend, admin, workers)
 - Quick: `bash scripts/verify-all.sh --quick` (skips frontend build — faster, still catches real issues)
 
-Invoice Processor; **working directory: `backend/worker-invoice-processor/`**:
+Invoice Processor; **working directory: `apps/worker-invoice/`**:
 - Lint: `ruff check src/ tests/`
 - Type check: `mypy src/`
 - Tests: `python -m pytest tests/ -v --tb=short`
 
-Email Intake; **working directory: `backend/worker-email-intake/`**:
+Email Intake; **working directory: `apps/worker-email/`**:
 - Lint: `ruff check src/ tests/`
 - Type check: `mypy src/`
 - Tests: `python -m pytest tests/ -v --tb=short`
 
-Frontend Client; **working directory: `frontend/client/`**:
+Frontend Client; **working directory: `apps/dashboard/`**:
 - Package manager: **Bun** — install deps with `bun install`
 - Dev: `npm run dev`
 - Lint: `npm run lint`
@@ -94,17 +94,17 @@ OCR Service; **working directory: `apps/ocr-service/`**:
 - Type check: `mypy src/`
 - Tests: `python -m pytest tests/ -v --tb=short`
 
-Admin; **working directory: `frontend/admin/`**:
+Admin; **working directory: `apps/admin/`**:
 - Package manager: **Bun** — install deps with `bun install`
 - Lint: `npm run lint`
 - Type check: `npx tsc --noEmit`
 
 ## Style and Conventions
 
-Python (backend/worker-invoice-processor, backend/worker-email-intake):
+Python (apps/worker-invoice, apps/worker-email):
 - Ruff: line length 100, select E/F/I/W/UP.
 - mypy: `ignore_missing_imports = true`.
-- Tests live in `backend/worker-invoice-processor/tests/` and `backend/worker-email-intake/tests/` and follow pytest naming.
+- Tests live in `apps/worker-invoice/tests/` and `apps/worker-email/tests/` and follow pytest naming.
 - Prefer explicit, module-qualified imports where it prevents namespace confusion.
 - Use `logging` for non-test output.
 
@@ -120,7 +120,7 @@ TypeScript/React:
 - `POST /process`: Pub/Sub push (one invoice per request); used by frontend upload flow and email intake.
 - `GET /health`: health check for Cloud Run.
 
-**Frontend (Next.js API routes)** — see `frontend/client/src/app/api/`:
+**Frontend (Next.js API routes)** — see `apps/dashboard/src/app/api/`:
 - Invoices: upload, get/update by id, approve, export, retry, pdf, duplicate check/resolve.
 - Data Model: categories, fields, mappings, category-rules (CRUD via backend-api proxy).
 - Settings: get/update.
@@ -150,7 +150,7 @@ Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` fo
 
 ## When You Add Tests
 
-- Use pytest under `backend/worker-invoice-processor/tests/` or `backend/worker-email-intake/tests/`.
+- Use pytest under `apps/worker-invoice/tests/` or `apps/worker-email/tests/`.
 - Keep tests aligned with real import paths and actual code.
 
 ## If You Need Product Detail

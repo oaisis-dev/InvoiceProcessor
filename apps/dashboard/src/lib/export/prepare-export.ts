@@ -54,7 +54,7 @@ export const MAX_LINE_ITEMS_PER_INVOICE = 1000;
 
 /** Explicit select list for invoice_line_items. */
 const LINE_ITEM_SELECT_COLUMNS =
-  "invoice_id, sort_order, item_code, description, quantity, " +
+  "invoice_id, sort_order, item_code, description, quantity, size, " +
   "unit, unit_price, extended_price, tax_amount, category, account, sub_account";
 
 // ---------------------------------------------------------------------------
@@ -384,6 +384,7 @@ export async function prepareExportData(
           item_code: (r.item_code as string | null) ?? null,
           description: (r.description as string | null) ?? null,
           quantity: toNumber(r.quantity),
+          size: (r.size as string | null) ?? null,
           unit: (r.unit as string | null) ?? null,
           unit_price: toNumber(r.unit_price),
           extended_price: toNumber(r.extended_price),

@@ -64,7 +64,7 @@ export interface SelectedExportInvoice {
  * column was named `tax_amount_total` to avoid colliding with the
  * line-item-level `tax_amount`.
  */
-const PROMOTED_COLUMN_MAP: {
+export const PROMOTED_COLUMN_MAP: {
   header: Record<string, keyof SelectedExportInvoice>;
   summary: Record<string, keyof SelectedExportInvoice>;
 } = {
@@ -96,6 +96,7 @@ export interface ExportLineItem {
   item_code: string | null;
   description: string | null;
   quantity: number | null;
+  size: string | null;
   unit: string | null;
   unit_price: number | null;
   extended_price: number | null;

@@ -70,6 +70,7 @@ const SAMPLE_LINE_ITEMS: ExportLineItem[] = [
     item_code: "ABC",
     description: "Widget",
     quantity: 10,
+    size: "Large",
     unit: "EA",
     unit_price: 100,
     extended_price: 1000,
@@ -84,6 +85,7 @@ const SAMPLE_LINE_ITEMS: ExportLineItem[] = [
     item_code: null,
     description: "Service fee",
     quantity: 1,
+    size: null,
     unit: null,
     unit_price: 234.56,
     extended_price: 234.56,
@@ -180,13 +182,14 @@ describe("generateSelectedInvoicesXlsx — Line Items sheet", () => {
     expect(headerRow.getCell(2).value).toBe("Item Code");
     expect(headerRow.getCell(3).value).toBe("Description");
     expect(headerRow.getCell(4).value).toBe("Qty");
-    expect(headerRow.getCell(5).value).toBe("Unit");
-    expect(headerRow.getCell(6).value).toBe("Unit Price");
-    expect(headerRow.getCell(7).value).toBe("Extended Price");
-    expect(headerRow.getCell(8).value).toBe("Tax");
-    expect(headerRow.getCell(9).value).toBe("Category");
-    expect(headerRow.getCell(10).value).toBe("Account");
-    expect(headerRow.getCell(11).value).toBe("Sub Account");
+    expect(headerRow.getCell(5).value).toBe("Size");
+    expect(headerRow.getCell(6).value).toBe("Unit");
+    expect(headerRow.getCell(7).value).toBe("Unit Price");
+    expect(headerRow.getCell(8).value).toBe("Extended Price");
+    expect(headerRow.getCell(9).value).toBe("Tax");
+    expect(headerRow.getCell(10).value).toBe("Category");
+    expect(headerRow.getCell(11).value).toBe("Account");
+    expect(headerRow.getCell(12).value).toBe("Sub Account");
   });
 
   it("bolds + freezes the Line Items header", async () => {
@@ -211,7 +214,8 @@ describe("generateSelectedInvoicesXlsx — Line Items sheet", () => {
   it("writes currency cells with $ numFmt and right alignment", async () => {
     const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
     const sheet = wb.getWorksheet("Line Items")!;
-    const unitPriceCell = sheet.getCell(2, 6);
+    // Column 7 = Unit Price (after inserting Size between Qty and Unit).
+    const unitPriceCell = sheet.getCell(2, 7);
     expect(unitPriceCell.value).toBe(100);
     expect(unitPriceCell.numFmt).toBe("$#,##0.00");
     expect(unitPriceCell.alignment?.horizontal).toBe("right");
