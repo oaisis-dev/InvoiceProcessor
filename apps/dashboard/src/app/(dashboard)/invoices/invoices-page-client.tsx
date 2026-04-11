@@ -197,6 +197,15 @@ export function InvoicesPageClient({
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Navigate to the preview-first export page with the selected ids in the
+  // query string. The preview page fetches /api/invoices/export-selected in
+  // preview mode and renders a table before the user downloads the file.
+  const handleExportSelected = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    const qs = new URLSearchParams();
+    qs.set("ids", Array.from(selectedIds).join(","));
+    router.push(`/invoices/export?${qs.toString()}`);
+  }, [selectedIds, router]);
 
   // Filter invoices client-side by tab + search + chips
   const filteredInvoices = useMemo(() => {
@@ -480,7 +489,16 @@ export function InvoicesPageClient({
           >
             <LayoutGrid className="size-4" />
           </button>
-          <button className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground/70 transition-colors cursor-pointer">
+          <button
+            onClick={handleExportSelected}
+            disabled={selectedIds.size === 0}
+            title={
+              selectedIds.size === 0
+                ? "Select one or more invoices to export"
+                : `Preview export for ${selectedIds.size} invoice${selectedIds.size === 1 ? "" : "s"}`
+            }
+            className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground/70 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             <Download className="size-4" />
           </button>
           <DropdownMenu>
@@ -495,7 +513,13 @@ export function InvoicesPageClient({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem>Export all to Excel</DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={selectedIds.size === 0}
+                onClick={handleExportSelected}
+              >
+                Export selected to Excel
+                {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+              </DropdownMenuItem>
               <DropdownMenuItem>Export by category</DropdownMenuItem>
               <DropdownMenuItem>Bulk approve</DropdownMenuItem>
               <DropdownMenuItem>Bulk retry</DropdownMenuItem>
