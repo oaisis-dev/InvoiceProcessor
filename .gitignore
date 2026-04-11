@@ -82,3 +82,16 @@ sample_invoices/
 .env.deploy
 .turbo
 node_modules
+
+# ==============================
+# Terraform
+# ==============================
+# Never commit tfvars — they contain environment-specific values and secrets
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
