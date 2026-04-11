@@ -12,7 +12,6 @@ import {
   ChevronDown,
   MoreVertical,
   Plus,
-  Bookmark,
   FileText,
 } from "lucide-react";
 import type { Invoice } from "@/types/database";
@@ -343,10 +342,6 @@ export function InvoicesPageClient({
           ))}
         </div>
         <div className="flex items-center gap-3 pb-2">
-          <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground/70 transition-colors cursor-pointer">
-            <Bookmark className="size-3.5" />
-            Save as new view
-          </button>
           <div className="relative">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
