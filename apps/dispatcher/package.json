@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "PORT=8082 bun run --hot src/index.ts",
+    "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "echo No tests yet"
@@ -11,6 +11,7 @@
   "dependencies": {
     "hono": "^4.12.0",
     "@invoiceprocessor/mailer": "workspace:*",
+    "@invoiceprocessor/notifications": "workspace:*",
     "@invoiceprocessor/shared": "workspace:*"
   },
   "devDependencies": {

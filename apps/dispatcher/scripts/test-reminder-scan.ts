@@ -10,7 +10,7 @@
  *
  * Required env vars:
  *   SUPABASE_URL
- *   SUPABASE_SERVICE_ROLE_KEY
+ *   SUPABASE_SECRET_KEY
  *
  * Optional env vars:
  *   REMINDER_STALE_HOURS  (default: 48)
@@ -22,10 +22,10 @@ import { ReviewReminderScanner } from "../src/reminders/review-reminder.ts";
 import type { SupabaseClient } from "../src/models.ts";
 
 const url = process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const key = process.env.SUPABASE_SECRET_KEY;
 
 if (!url || !key) {
-  console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY env vars");
+  console.error("Missing SUPABASE_URL or SUPABASE_SECRET_KEY env vars");
   process.exit(1);
 }
 

@@ -13,7 +13,7 @@ function fakeInvoice(overrides: Record<string, unknown> = {}) {
     org_id: "org-001",
     uploaded_by: "user-001",
     vendor_name: "Acme Foods",
-    total: 250.0,
+    total_amount: 250.0,
     processed_at: new Date(Date.now() - 72 * 3_600_000).toISOString(), // 72h ago
     ...overrides,
   };
