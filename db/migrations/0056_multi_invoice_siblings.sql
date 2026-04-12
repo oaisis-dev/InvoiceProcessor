@@ -1,4 +1,4 @@
--- 004_multi_invoice_siblings.sql
+-- 0056_multi_invoice_siblings.sql
 --
 -- Support for multi-invoice PDFs: one uploaded file can produce N invoice rows.
 --
@@ -22,4 +22,4 @@ CREATE INDEX IF NOT EXISTS idx_invoices_parent_invoice_id
 COMMENT ON COLUMN invoices.parent_invoice_id IS
   'When an uploaded PDF contains multiple invoices, siblings reference the '
   'first/root invoice row. NULL for single-invoice files and for the root '
-  'of a multi-invoice batch. See db/migrations/004_multi_invoice_siblings.sql.';
+  'of a multi-invoice batch. See db/migrations/0056_multi_invoice_siblings.sql.';

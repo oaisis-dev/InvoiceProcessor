@@ -307,7 +307,7 @@ export async function linkExistingUserIdentity(
   }
 
   // Ensure a membership row exists for the user's currently-active org.
-  // (Harmless no-op if 001_memberships_table.sql already backfilled it.)
+  // (Harmless no-op if 0053_memberships_table.sql already backfilled it.)
   const { error: membershipError } = await supabase
     .from("user_organization_memberships")
     .upsert(

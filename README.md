@@ -204,7 +204,7 @@ Push to `main` auto-deploys to **staging**. Manual `workflow_dispatch` promotes 
 
 ## Database
 
-Supabase (PostgreSQL) with 8 migrations in `backend/db/migrations/`. Apply in order — see `backend/db/README.md`.
+Supabase (PostgreSQL) with migrations in `db/migrations/`. Apply in order — see `db/migrations/README.md`.
 
 Key tables: `organizations`, `locations`, `users`, `invoices`, `line_items`, `vendor_rules`, `processing_jobs`, `email_ingestions`, `org_categories`, `org_fields`, `org_mappings`.
 
