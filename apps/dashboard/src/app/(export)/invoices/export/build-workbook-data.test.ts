@@ -2,6 +2,10 @@
  * Unit tests for the pure PreviewResponse → IWorkbookData transform.
  * No Univer runtime is mounted here — just shape assertions on the
  * returned snapshot object.
+ *
+ * Styles are inlined on each cell's `s` field as plain objects (not string
+ * lookups into a workbook-level styles map) — see the comment at the top
+ * of build-workbook-data.ts for why.
  */
 
 import { describe, it, expect } from "vitest";
@@ -100,6 +104,12 @@ function fixturePreview(overrides: Partial<PreviewResponse> = {}): PreviewRespon
   return { ...base, ...overrides };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getCell(wb: any, sheetIdx: number, row: number, col: number): any {
+  const sheet = wb.sheets[wb.sheetOrder[sheetIdx]];
+  return sheet.cellData[row][col];
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -118,40 +128,38 @@ describe("buildWorkbookData", () => {
     expect(wb.sheets[wb.sheetOrder[0]!]?.name).toBe("Invoices");
   });
 
+  it("does NOT set a workbook-level styles map (inline styles only)", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const wb = buildWorkbookData(fixturePreview()) as any;
+    // styles is either undefined or an empty object — it MUST NOT contain
+    // arbitrary string style IDs, because that's what caused Univer 0.20 to
+    // recurse itself into a stack overflow.
+    if (wb.styles) {
+      expect(Object.keys(wb.styles).length).toBe(0);
+    }
+  });
+
   it("applies currency numFmt and right alignment to currency cells", () => {
     const wb = buildWorkbookData(fixturePreview());
-    const invoicesSheet = wb.sheets[wb.sheetOrder[0]!]!;
-    // Currency is column 2 in the fixture (0-indexed).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const cell = (invoicesSheet.cellData as any)[1][2];
-    const styleId = cell.s as string;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const style = (wb.styles as any)[styleId];
-    expect(style.n.pattern).toBe("$#,##0.00");
+    // Currency is column 2 in the fixture (0-indexed), row 1 (first data row).
+    const cell = getCell(wb, 0, 1, 2);
+    expect(cell.s.n.pattern).toBe("$#,##0.00");
     // HorizontalAlign.RIGHT === 3
-    expect(style.ht).toBe(3);
+    expect(cell.s.ht).toBe(3);
   });
 
   it("applies date numFmt to date cells", () => {
     const wb = buildWorkbookData(fixturePreview());
-    const invoicesSheet = wb.sheets[wb.sheetOrder[0]!]!;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const cell = (invoicesSheet.cellData as any)[1][1];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const style = (wb.styles as any)[cell.s];
-    expect(style.n.pattern).toBe("yyyy-mm-dd");
+    const cell = getCell(wb, 0, 1, 1);
+    expect(cell.s.n.pattern).toBe("yyyy-mm-dd");
   });
 
   it("text cells have no numFmt and left alignment", () => {
     const wb = buildWorkbookData(fixturePreview());
-    const invoicesSheet = wb.sheets[wb.sheetOrder[0]!]!;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const cell = (invoicesSheet.cellData as any)[1][0];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const style = (wb.styles as any)[cell.s];
-    expect(style.n).toBeUndefined();
+    const cell = getCell(wb, 0, 1, 0);
+    expect(cell.s.n).toBeUndefined();
     // HorizontalAlign.LEFT === 1
-    expect(style.ht).toBe(1);
+    expect(cell.s.ht).toBe(1);
   });
 
   it("freezes the header row (ySplit = 1) on both sheets", () => {
@@ -163,16 +171,12 @@ describe("buildWorkbookData", () => {
     }
   });
 
-  it("marks header row 0 as bold via a shared header style", () => {
+  it("marks header row 0 as bold with a filled background", () => {
     const wb = buildWorkbookData(fixturePreview());
-    const invoicesSheet = wb.sheets[wb.sheetOrder[0]!]!;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const headerCell = (invoicesSheet.cellData as any)[0][0];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const headerStyle = (wb.styles as any)[headerCell.s];
+    const headerCell = getCell(wb, 0, 0, 0);
     // BooleanNumber.TRUE === 1
-    expect(headerStyle.bl).toBe(1);
-    expect(headerStyle.bg?.rgb).toBe("#F1F3F4");
+    expect(headerCell.s.bl).toBe(1);
+    expect(headerCell.s.bg?.rgb).toBe("#F1F3F4");
   });
 
   it("Line Items sheet columns are in the exact locked order", () => {

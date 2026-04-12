@@ -1,14 +1,9 @@
 /**
  * /invoices/export?ids=...
  *
- * Preview-first export flow. This server component does almost nothing —
- * it just normalizes the `ids` query param (supports both `?ids=a,b,c` and
- * repeated `?ids=a&ids=b`) and hands the list to the client component,
- * which fetches /api/invoices/export-selected in preview mode.
- *
- * All validation, column resolution, warnings, and cell formatting happen
- * in prepareExportData() inside the POST route, so the server component
- * does NOT need auth or DB access.
+ * Preview-first export flow. This server component normalizes the `ids`
+ * query param and hands the list to the client component which fetches
+ * /api/invoices/export-selected in preview mode.
  */
 
 import { ExportPageRoot } from "./export-page-root";
