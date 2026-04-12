@@ -1,0 +1,285 @@
+/*
+ * Scoped overrides for the Univer spreadsheet + Lido-style chrome.
+ *
+ * Every rule is namespaced under `.export-grid-root` so Univer's own base
+ * styles (imported from univer-mount.tsx) cannot leak into the rest of
+ * the dashboard. Univer's shipped CSS is already prefixed with
+ * `univer-` so collisions are extremely unlikely, but scoping here
+ * keeps the invariant explicit.
+ */
+
+.export-grid-root {
+  font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+  background: #fafbfc;
+  color: #202124;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+/* ---------- Top header (44px) ---------- */
+.export-grid-root .export-grid-topbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+.export-grid-root .export-grid-brand-square {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #0b6e4f, #14a67a);
+  flex-shrink: 0;
+}
+
+.export-grid-root .export-grid-title-input {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #202124;
+  min-width: 180px;
+  max-width: 420px;
+}
+.export-grid-root .export-grid-title-input:hover {
+  border-color: #e5e7eb;
+}
+.export-grid-root .export-grid-title-input:focus {
+  outline: none;
+  border-color: #1a73e8;
+  background: #ffffff;
+}
+
+.export-grid-root .export-grid-menubar {
+  display: flex;
+  gap: 2px;
+  margin-left: 4px;
+}
+.export-grid-root .export-grid-menubar button {
+  font-size: 13px;
+  color: #3c4043;
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.export-grid-root .export-grid-menubar button:hover {
+  background: #f1f3f4;
+}
+
+.export-grid-root .export-grid-topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.export-grid-root .export-grid-icon-stub {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: transparent;
+  border: none;
+  color: #5f6368;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.export-grid-root .export-grid-icon-stub:hover {
+  background: #f1f3f4;
+}
+
+/* ---------- Primary green button ---------- */
+.export-grid-root .export-grid-primary-btn {
+  background: #0b6e4f;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  height: 32px;
+}
+.export-grid-root .export-grid-primary-btn:hover {
+  background: #095a41;
+}
+.export-grid-root .export-grid-primary-btn:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------- Toolbar row (48px) ---------- */
+.export-grid-root .export-grid-toolbar {
+  height: 48px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.export-grid-root .export-grid-toolbar .export-grid-divider {
+  width: 1px;
+  height: 22px;
+  background: #e5e7eb;
+  margin: 0 4px;
+}
+
+.export-grid-root .export-grid-toolbar button.export-grid-tool-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 8px;
+  height: 30px;
+  font-size: 13px;
+  color: #3c4043;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.export-grid-root .export-grid-toolbar button.export-grid-tool-btn:hover {
+  background: #f1f3f4;
+}
+
+.export-grid-root .export-grid-preview-banner {
+  margin-left: auto;
+  color: #6b7280;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+}
+
+/* ---------- Formula bar row (32px) ---------- */
+.export-grid-root .export-grid-formula-bar {
+  height: 32px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #3c4043;
+}
+.export-grid-root .export-grid-name-box {
+  width: 80px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  padding: 2px 6px;
+  height: 22px;
+  font-size: 12px;
+}
+.export-grid-root .export-grid-fx {
+  font-style: italic;
+  color: #6b7280;
+}
+.export-grid-root .export-grid-formula-input {
+  flex: 1;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 2px 6px;
+  height: 22px;
+  font-size: 12px;
+  background: transparent;
+}
+.export-grid-root .export-grid-formula-input:hover {
+  border-color: #e5e7eb;
+}
+
+/* ---------- Univer grid container ---------- */
+.export-grid-root .export-grid-univer-mount {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  background: #fafbfc;
+  overflow: hidden;
+}
+
+/*
+ * Hide Univer's own top header row so our chrome doesn't duplicate it.
+ * The toolbar inside Univer stays visible because it contains the real
+ * working buttons (bold, fill, alignment, number format). Our chrome
+ * renders stubs above it for the Lido-style look.
+ *
+ * Formula-bar decision: we render a stub formula bar in the chrome AND
+ * keep Univer's own formula bar visible (disabling it strips too much
+ * functionality in Univer 0.20). The stub reinforces the Lido visual
+ * hierarchy; Univer's formula bar is the working one.
+ */
+.export-grid-root .export-grid-univer-mount .univer-header {
+  display: none !important;
+}
+
+/* Active cell selection color → Lido blue */
+.export-grid-root .export-grid-univer-mount {
+  --univer-primary-color: #1a73e8;
+}
+
+/* Frozen header fill (hint; Univer's own paint takes precedence) */
+.export-grid-root .export-grid-frozen-hint {
+  background: #f1f3f4;
+}
+
+/* ---------- Floating chat bubble ---------- */
+.export-grid-root .export-grid-chat-bubble {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #0b6e4f;
+  color: #ffffff;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  z-index: 50;
+}
+.export-grid-root .export-grid-chat-bubble:hover {
+  background: #095a41;
+}
+
+/* ---------- Skeleton ---------- */
+.export-grid-root .export-grid-skeleton {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #fafbfc;
+}
+.export-grid-root .export-grid-skeleton .export-grid-skeleton-bar {
+  background: #eef0f2;
+  animation: export-grid-pulse 1.4s ease-in-out infinite;
+}
+@keyframes export-grid-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}

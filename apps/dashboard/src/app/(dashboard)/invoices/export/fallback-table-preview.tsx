@@ -98,7 +98,7 @@ interface PreviewResponse {
 // Props
 // ---------------------------------------------------------------------------
 
-interface ExportPageClientProps {
+interface FallbackTablePreviewProps {
   initialIds: string[];
 }
 
@@ -119,7 +119,7 @@ const EMPTY_COLUMNS: PreviewColumn[] = [];
 // Component
 // ---------------------------------------------------------------------------
 
-export function ExportPageClient({ initialIds }: ExportPageClientProps) {
+export function FallbackTablePreview({ initialIds }: FallbackTablePreviewProps) {
   const router = useRouter();
   const [state, setState] = useState<FetchState>({ status: "idle" });
   const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(new Set());

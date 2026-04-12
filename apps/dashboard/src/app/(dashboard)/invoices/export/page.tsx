@@ -11,7 +11,7 @@
  * does NOT need auth or DB access.
  */
 
-import { ExportPageClient } from "./export-page-client";
+import { ExportPageRoot } from "./export-page-root";
 
 function parseIds(raw: string | string[] | undefined): string[] {
   if (raw == null) return [];
@@ -33,5 +33,5 @@ export default async function ExportInvoicesPage({
 }) {
   const params = await searchParams;
   const ids = parseIds(params.ids);
-  return <ExportPageClient initialIds={ids} />;
+  return <ExportPageRoot initialIds={ids} />;
 }
