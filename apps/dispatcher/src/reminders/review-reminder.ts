@@ -36,15 +36,22 @@ export class ReviewReminderScanner implements ReminderScanner {
     ).toISOString();
 
     // 1. Find stale invoices
-    const { data: invoices } = (await db
+    const result = (await db
       .from("invoices")
-      .select("id, org_id, uploaded_by, vendor_name, total, processed_at")
+      .select("id, org_id, uploaded_by, vendor_name, total_amount, processed_at")
       .eq("status", "ready_for_review")
       .lt("processed_at", cutoff)
       .order("processed_at", { ascending: true })
-      .limit(batchLimit)) as { data: Record<string, unknown>[] | null };
+      .limit(batchLimit)) as { data: Record<string, unknown>[] | null; error: unknown };
 
-    const staleInvoices = invoices ?? [];
+    if (result.error) {
+      console.error(
+        `review-reminder: invoice query failed: ${JSON.stringify(result.error)}`,
+      );
+      return { scanner: this.name, scanned: 0, created: 0, skipped: 0, errors: 1 };
+    }
+
+    const staleInvoices = result.data ?? [];
     let created = 0;
     let skipped = 0;
     let errors = 0;
@@ -90,7 +97,7 @@ export class ReviewReminderScanner implements ReminderScanner {
           p_notification_policy: NotificationPolicy.uploader_or_managers,
           p_payload: {
             vendor_name: (invoice.vendor_name as string) ?? "Unknown vendor",
-            total: invoice.total,
+            total: invoice.total_amount,
             hours_waiting: hoursWaiting,
             uploaded_by_user_id: invoice.uploaded_by,
           },

@@ -13,6 +13,7 @@
 
 import { Hono } from "hono";
 import { createLogger, requestLogging, type Logger } from "@invoiceprocessor/shared";
+import { buildDispatchDeps } from "./bootstrap.ts";
 import {
   dispatchEvent,
   loadNotificationForDelivery,
@@ -239,6 +240,20 @@ app.post("/reminders/scan", async (c) => {
 
   return c.json({ scanners: results, elapsed_ms: elapsedMs }, status);
 });
+
+// Wire dependencies from environment at startup.
+try {
+  initDeps(buildDispatchDeps());
+  logger.info("deps.initialized", {});
+} catch (err) {
+  logger.error("deps.init_failed", {
+    error: {
+      type: err instanceof Error ? err.constructor.name : "unknown",
+      message: err instanceof Error ? err.message : String(err),
+    },
+  });
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT) || 8080;
 
