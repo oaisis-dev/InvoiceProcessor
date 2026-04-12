@@ -7,12 +7,11 @@
  * Initialization mirrors the known-working implementation at
  * components/spreadsheet/univer/univer-grid.tsx exactly.
  *
- * The only custom UI is a floating "Download .xlsx" button and a
- * "Preview only" hint.
+ * The download button and context bar live in export-page-root.tsx, not here.
  */
 
 import { Component, useRef, type ErrorInfo, type ReactNode } from "react";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { IWorkbookData } from "@univerjs/presets";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { FallbackTablePreview } from "./fallback-table-preview";
@@ -35,7 +34,6 @@ export default function UniverSpreadsheet(props: UniverSpreadsheetProps) {
 
 function UniverSpreadsheetInner({
   workbookData,
-  onDownload,
 }: UniverSpreadsheetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,21 +170,6 @@ function UniverSpreadsheetInner({
         ref={containerRef}
         className="export-univer-container"
       />
-
-      {/* Floating download button */}
-      <button
-        type="button"
-        className="export-univer-download-btn"
-        onClick={onDownload}
-      >
-        <Download size={15} />
-        Download .xlsx
-      </button>
-
-      {/* Preview hint */}
-      <span className="export-univer-preview-hint">
-        Preview only — download reflects current invoice data
-      </span>
     </div>
   );
 }

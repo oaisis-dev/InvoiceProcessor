@@ -213,4 +213,73 @@ describe("buildWorkbookData", () => {
     expect(headerRow[4].v).toBe("Size");
     expect(LINE_ITEM_COLUMN_ORDER[4]).toBe("Size");
   });
+
+  it("writes em-dash for empty invoice cells instead of leaving v undefined", () => {
+    const wb = buildWorkbookData(
+      fixturePreview({
+        rows: [
+          {
+            invoice_id: "inv-1",
+            cells: [
+              { display: "", align: null },
+              { display: "2026-01-15", align: null },
+              { display: "", align: "right" },
+            ],
+            missing_extracted_data: true,
+          },
+        ],
+      }),
+    );
+    const emptyCell = getCell(wb, 0, 1, 0);
+    expect(emptyCell.v).toBe("\u2014");
+    // Non-empty cell still has its value
+    const dateCell = getCell(wb, 0, 1, 1);
+    expect(dateCell.v).toBe("2026-01-15");
+  });
+
+  it("writes em-dash for null line-item cells", () => {
+    const wb = buildWorkbookData(
+      fixturePreview({
+        line_items: [
+          {
+            invoice_id: "inv-1",
+            sort_order: 0,
+            item_code: null,
+            description: "Widget",
+            quantity: 2,
+            size: null,
+            unit: null,
+            unit_price: 5,
+            extended_price: 10,
+            tax_amount: null,
+            category: null,
+            account: null,
+            sub_account: null,
+          },
+        ],
+      }),
+    );
+    // item_code is col 1 (null) -> em-dash
+    const itemCodeCell = getCell(wb, 1, 1, 1);
+    expect(itemCodeCell.v).toBe("\u2014");
+    // description is col 2 (non-null) -> keeps value
+    const descCell = getCell(wb, 1, 1, 2);
+    expect(descCell.v).toBe("Widget");
+  });
+
+  it("auto-sizes columns using the updated formula (8px/char + 32px pad)", () => {
+    const wb = buildWorkbookData(fixturePreview());
+    const sheet = wb.sheets[wb.sheetOrder[0]!]!;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const columnData = (sheet as any).columnData as Record<number, { w: number }>;
+    // Column 0 header is "Invoice #" (9 chars), longest cell is "INV-001" (7 chars)
+    // max(9, 7) = 9, width = 9 * 8 + 32 = 104, clamped [80, 300] = 104
+    expect(columnData[0].w).toBe(104);
+    // All widths should be >= 80 and <= 300
+    for (const key of Object.keys(columnData)) {
+      const w = columnData[Number(key)].w;
+      expect(w).toBeGreaterThanOrEqual(80);
+      expect(w).toBeLessThanOrEqual(300);
+    }
+  });
 });

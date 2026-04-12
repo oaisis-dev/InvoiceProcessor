@@ -99,10 +99,11 @@ const NUMBER_FORMAT = "#,##0.00";
 const HEADER_FILL_RGB = "#F1F3F4";
 
 // Column-width sizing (pixels).
-const COL_MIN_PX = 60;
-const COL_MAX_PX = 240;
-const COL_PX_PER_CHAR = 7;
-const COL_PAD_PX = 16;
+// Formula: max(headerLen, longestCellLen) * 8 + 32, clamped [80, 300].
+const COL_MIN_PX = 80;
+const COL_MAX_PX = 300;
+const COL_PX_PER_CHAR = 8;
+const COL_PAD_PX = 32;
 
 // ---------------------------------------------------------------------------
 // Line-item column schema. Order is LOCKED to match generate-selected-xlsx.ts
@@ -293,11 +294,8 @@ function buildInvoicesSheet(id: string, preview: PreviewResponse) {
       const colDef = columns[c];
       if (!colDef) return;
       const style = styleForCell(colDef.value_type_code, cell.align);
-      if (cell.display === "" || cell.display == null) {
-        rowCells[c] = { s: style };
-      } else {
-        rowCells[c] = { v: cell.display, s: style };
-      }
+      const isEmpty = cell.display === "" || cell.display == null;
+      rowCells[c] = { v: isEmpty ? "\u2014" : cell.display, s: style };
     });
     cellData[r] = rowCells;
   });
@@ -360,11 +358,8 @@ function buildLineItemsSheet(id: string, preview: PreviewResponse) {
     const rowCells: Record<number, any> = {};
     LINE_ITEM_SPECS.forEach((spec, c) => {
       const raw = spec.get(item, invoiceNumberById);
-      if (raw == null || raw === "") {
-        rowCells[c] = { s: spec.style };
-      } else {
-        rowCells[c] = { v: raw, s: spec.style };
-      }
+      const isEmpty = raw == null || raw === "";
+      rowCells[c] = { v: isEmpty ? "\u2014" : raw, s: spec.style };
     });
     cellData[r] = rowCells;
   });
