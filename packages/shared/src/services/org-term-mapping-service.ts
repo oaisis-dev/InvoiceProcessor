@@ -1,5 +1,5 @@
 import type { OrgTermMapping } from "../models.js";
-import type { OrgTermMappingRepository } from "../repositories/org-term-mapping-repo.js";
+import type { OrgTermMappingRepository } from "../repositories/org/org-term-mapping-repo.js";
 import type { OrgCanonicalFieldService } from "./org-canonical-field-service.js";
 
 export class OrgTermMappingService {

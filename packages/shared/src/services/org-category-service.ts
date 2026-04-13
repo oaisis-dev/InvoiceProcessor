@@ -1,7 +1,7 @@
 import type { OrgCategory, OrgCategoryRule, SystemCategory } from "../models.js";
-import type { OrgCategoryRepository } from "../repositories/org-category-repo.js";
-import type { OrgCategoryRuleRepository } from "../repositories/org-category-rule-repo.js";
-import type { SystemCategoryRepository } from "../repositories/system-category-repo.js";
+import type { OrgCategoryRepository } from "../repositories/org/org-category-repo.js";
+import type { OrgCategoryRuleRepository } from "../repositories/org/org-category-rule-repo.js";
+import type { SystemCategoryRepository } from "../repositories/system/system-category-repo.js";
 
 export class OrgCategoryService {
   private readonly catRepo: OrgCategoryRepository;

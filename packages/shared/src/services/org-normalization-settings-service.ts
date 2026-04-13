@@ -1,5 +1,5 @@
 import type { OrgNormalizationSetting } from "../models.js";
-import type { OrgNormalizationSettingsRepository } from "../repositories/org-normalization-settings-repo.js";
+import type { OrgNormalizationSettingsRepository } from "../repositories/org/org-normalization-settings-repo.js";
 
 const REBUILD_KEYS = new Set([
   "currency_code",

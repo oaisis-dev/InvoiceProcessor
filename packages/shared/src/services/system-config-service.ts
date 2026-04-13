@@ -5,11 +5,11 @@ import type {
   SystemNormalizationSetting,
   SystemTermMapping,
 } from "../models.js";
-import type { SystemCanonicalFieldRepository } from "../repositories/system-canonical-field-repo.js";
-import type { SystemCategoryRepository } from "../repositories/system-category-repo.js";
-import type { SystemCategoryRuleRepository } from "../repositories/system-category-rule-repo.js";
-import type { SystemNormalizationSettingsRepository } from "../repositories/system-normalization-settings-repo.js";
-import type { SystemTermMappingRepository } from "../repositories/system-term-mapping-repo.js";
+import type { SystemCanonicalFieldRepository } from "../repositories/system/system-canonical-field-repo.js";
+import type { SystemCategoryRepository } from "../repositories/system/system-category-repo.js";
+import type { SystemCategoryRuleRepository } from "../repositories/system/system-category-rule-repo.js";
+import type { SystemNormalizationSettingsRepository } from "../repositories/system/system-normalization-settings-repo.js";
+import type { SystemTermMappingRepository } from "../repositories/system/system-term-mapping-repo.js";
 
 export class SystemConfigService {
   constructor(

@@ -37,41 +37,51 @@ export type {
 // Utils
 export { generateDeterministicId } from "./utils/generate-deterministic-id.js";
 
-// Repositories
-export { InvoiceRepository } from "./repositories/invoice-repo.js";
-export { LineItemRepository } from "./repositories/line-item-repo.js";
-export { ProcessingJobRepository } from "./repositories/processing-job-repo.js";
-export { EmailIngestionRepository } from "./repositories/email-ingestion-repo.js";
-export { EmailAccountRepository } from "./repositories/email-account-repo.js";
-export { EmailSenderRepository } from "./repositories/email-sender-repo.js";
-export { EmailBlocklistRepository } from "./repositories/email-blocklist-repo.js";
-export { ContactRequestRepository } from "./repositories/contact-request-repo.js";
-export { FormatOptionsRepository } from "./repositories/format-options-repo.js";
+// Repositories — invoices
+export { InvoiceRepository } from "./repositories/invoices/invoice-repo.js";
+export { LineItemRepository } from "./repositories/invoices/line-item-repo.js";
+export { ProcessingJobRepository } from "./repositories/invoices/processing-job-repo.js";
+export { StatsRepository } from "./repositories/invoices/stats-repo.js";
+export { FormatOptionsRepository } from "./repositories/invoices/format-options-repo.js";
+
+// Repositories — email
+export { EmailIngestionRepository } from "./repositories/email/email-ingestion-repo.js";
+export { EmailAccountRepository } from "./repositories/email/email-account-repo.js";
+export { EmailSenderRepository } from "./repositories/email/email-sender-repo.js";
+export { EmailBlocklistRepository } from "./repositories/email/email-blocklist-repo.js";
+
+// Repositories — org data model
+export { OrgCanonicalFieldRepository } from "./repositories/org/org-canonical-field-repo.js";
+export { OrgCategoryRepository } from "./repositories/org/org-category-repo.js";
+export { OrgCategoryRuleRepository } from "./repositories/org/org-category-rule-repo.js";
+export { OrgCategoryRecommendationRepository } from "./repositories/org/org-category-recommendation-repo.js";
+export { OrgNormalizationSettingsRepository } from "./repositories/org/org-normalization-settings-repo.js";
+export { OrgTermMappingRepository } from "./repositories/org/org-term-mapping-repo.js";
+export { OrgTermRecommendationRepository } from "./repositories/org/org-term-recommendation-repo.js";
+
+// Repositories — system data model
+export { SystemCanonicalFieldRepository } from "./repositories/system/system-canonical-field-repo.js";
+export { SystemCategoryRepository } from "./repositories/system/system-category-repo.js";
+export { SystemCategoryRuleRepository } from "./repositories/system/system-category-rule-repo.js";
+export { SystemCategoryRecommendationRepository } from "./repositories/system/system-category-recommendation-repo.js";
+export { SystemNormalizationSettingsRepository } from "./repositories/system/system-normalization-settings-repo.js";
+export { SystemTermMappingRepository } from "./repositories/system/system-term-mapping-repo.js";
+export { SystemTermRecommendationRepository } from "./repositories/system/system-term-recommendation-repo.js";
+export { ValueTypeRepository } from "./repositories/system/value-type-repo.js";
+
+// Repositories — admin
+export { OrganizationAdminRepository } from "./repositories/admin/organization-admin-repo.js";
+export { PlatformAdminRepository } from "./repositories/admin/platform-admin-repo.js";
+export { PlatformSettingsRepository } from "./repositories/admin/platform-settings-repo.js";
+export { SubscriptionAdminRepository } from "./repositories/admin/subscription-admin-repo.js";
+export { UserAdminRepository } from "./repositories/admin/user-admin-repo.js";
+
+// Repositories — misc
+export { ContactRequestRepository } from "./repositories/misc/contact-request-repo.js";
 export {
   LearningEntryRepository,
   LearningCompactedRepository,
-} from "./repositories/learning-repo.js";
-export { OrgCanonicalFieldRepository } from "./repositories/org-canonical-field-repo.js";
-export { OrgCategoryRepository } from "./repositories/org-category-repo.js";
-export { OrgCategoryRuleRepository } from "./repositories/org-category-rule-repo.js";
-export { OrgCategoryRecommendationRepository } from "./repositories/org-category-recommendation-repo.js";
-export { OrgNormalizationSettingsRepository } from "./repositories/org-normalization-settings-repo.js";
-export { OrgTermMappingRepository } from "./repositories/org-term-mapping-repo.js";
-export { OrgTermRecommendationRepository } from "./repositories/org-term-recommendation-repo.js";
-export { OrganizationAdminRepository } from "./repositories/organization-admin-repo.js";
-export { PlatformAdminRepository } from "./repositories/platform-admin-repo.js";
-export { PlatformSettingsRepository } from "./repositories/platform-settings-repo.js";
-export { StatsRepository } from "./repositories/stats-repo.js";
-export { SubscriptionAdminRepository } from "./repositories/subscription-admin-repo.js";
-export { SystemCanonicalFieldRepository } from "./repositories/system-canonical-field-repo.js";
-export { SystemCategoryRepository } from "./repositories/system-category-repo.js";
-export { SystemCategoryRuleRepository } from "./repositories/system-category-rule-repo.js";
-export { SystemCategoryRecommendationRepository } from "./repositories/system-category-recommendation-repo.js";
-export { SystemNormalizationSettingsRepository } from "./repositories/system-normalization-settings-repo.js";
-export { SystemTermMappingRepository } from "./repositories/system-term-mapping-repo.js";
-export { SystemTermRecommendationRepository } from "./repositories/system-term-recommendation-repo.js";
-export { UserAdminRepository } from "./repositories/user-admin-repo.js";
-export { ValueTypeRepository } from "./repositories/value-type-repo.js";
+} from "./repositories/misc/learning-repo.js";
 
 // Services
 export { CorrectionDetectionService } from "./services/correction-detection-service.js";

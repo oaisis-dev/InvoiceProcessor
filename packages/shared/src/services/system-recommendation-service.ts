@@ -1,6 +1,6 @@
 import type { SystemCategoryRecommendation, SystemTermRecommendation } from "../models.js";
-import type { SystemCategoryRecommendationRepository } from "../repositories/system-category-recommendation-repo.js";
-import type { SystemTermRecommendationRepository } from "../repositories/system-term-recommendation-repo.js";
+import type { SystemCategoryRecommendationRepository } from "../repositories/system/system-category-recommendation-repo.js";
+import type { SystemTermRecommendationRepository } from "../repositories/system/system-term-recommendation-repo.js";
 
 export class SystemRecommendationService {
   constructor(

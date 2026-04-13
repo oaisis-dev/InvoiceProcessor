@@ -1,6 +1,6 @@
 import type { OrgCategoryRecommendation, OrgTermRecommendation } from "../models.js";
-import type { OrgCategoryRecommendationRepository } from "../repositories/org-category-recommendation-repo.js";
-import type { OrgTermRecommendationRepository } from "../repositories/org-term-recommendation-repo.js";
+import type { OrgCategoryRecommendationRepository } from "../repositories/org/org-category-recommendation-repo.js";
+import type { OrgTermRecommendationRepository } from "../repositories/org/org-term-recommendation-repo.js";
 
 export class OrgRecommendationService {
   constructor(

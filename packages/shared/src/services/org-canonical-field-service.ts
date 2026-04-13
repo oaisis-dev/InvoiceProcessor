@@ -1,6 +1,6 @@
 import type { OrgCanonicalField, SystemCanonicalField } from "../models.js";
-import type { OrgCanonicalFieldRepository } from "../repositories/org-canonical-field-repo.js";
-import type { SystemCanonicalFieldRepository } from "../repositories/system-canonical-field-repo.js";
+import type { OrgCanonicalFieldRepository } from "../repositories/org/org-canonical-field-repo.js";
+import type { SystemCanonicalFieldRepository } from "../repositories/system/system-canonical-field-repo.js";
 
 export class OrgCanonicalFieldService {
   private readonly orgRepo: OrgCanonicalFieldRepository;

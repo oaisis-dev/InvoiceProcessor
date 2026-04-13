@@ -1,5 +1,5 @@
 import type { FormatOption } from "../models.js";
-import type { FormatOptionsRepository } from "../repositories/format-options-repo.js";
+import type { FormatOptionsRepository } from "../repositories/invoices/format-options-repo.js";
 
 export class FormatOptionsService {
   constructor(private readonly repo: FormatOptionsRepository) {}

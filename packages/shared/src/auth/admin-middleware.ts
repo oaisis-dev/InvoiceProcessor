@@ -5,7 +5,7 @@
 
 import { jwtVerify } from "jose";
 import type { Context, MiddlewareHandler } from "hono";
-import type { PlatformAdminRepository } from "../repositories/platform-admin-repo.js";
+import type { PlatformAdminRepository } from "../repositories/admin/platform-admin-repo.js";
 import type { AdminAuthContext } from "./types.js";
 
 function extractBearerToken(c: Context): string {
