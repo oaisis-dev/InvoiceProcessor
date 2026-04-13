@@ -12,8 +12,13 @@ build/
 .eggs/
 *.whl
 
-# Virtual environments
+# Virtual environments + local env files
 .env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
 .venv/
 env/
 venv/
@@ -80,6 +85,7 @@ sample_invoices/
 
 # Deploy environment files
 .env.deploy
+.env.staging
 .turbo
 node_modules
 
@@ -95,3 +101,6 @@ node_modules
 *.tfstate.*
 crash.log
 crash.*.log
+
+# Supabase local snippets
+supabase/snippets/

@@ -5,18 +5,22 @@
  * recipients, creates user/admin notifications, and sends emails.
  *
  * Endpoints:
- *   POST /dispatch   -- Pub/Sub push (one event per request)
- *   POST /reconcile  -- Cloud Scheduler (picks up stale events + retries failed emails)
- *   GET  /health     -- health check
+ *   POST /dispatch        -- Pub/Sub push (one event per request)
+ *   POST /reconcile       -- Cloud Scheduler (picks up stale events + retries failed emails)
+ *   POST /reminders/scan  -- Cloud Scheduler (scans for stale invoices, creates reminders)
+ *   GET  /health          -- health check
  */
 
 import { Hono } from "hono";
 import { createLogger, requestLogging, type Logger } from "@invoiceprocessor/shared";
+import { buildDispatchDeps } from "./bootstrap.ts";
 import {
   dispatchEvent,
   loadNotificationForDelivery,
   type DispatchDeps,
 } from "./dispatch-event.ts";
+import { createScanners } from "./reminders/registry.ts";
+import type { ReminderScanResult } from "./reminders/types.ts";
 
 const RECONCILE_BATCH_LIMIT = 100;
 const DELIVERY_RETRY_LIMIT = 50;
@@ -145,10 +149,10 @@ app.post("/reconcile", async (c) => {
       }
 
       await emailSender.send({
-        to_email: notif.email,
-        to_name: notif.display_name,
+        toEmail: notif.email,
+        toName: notif.displayName ?? null,
         subject: notif.subject,
-        html_content: notif.html_content,
+        htmlContent: notif.htmlContent,
       });
       await deliveryRepo.markSent(deliveryId, null);
       emailsRetried++;
@@ -189,6 +193,67 @@ app.post("/reconcile", async (c) => {
     elapsed_ms: elapsedMs,
   });
 });
+
+app.post("/reminders/scan", async (c) => {
+  const start = performance.now();
+  const deps = c.get("deps");
+  const scanners = createScanners();
+  const results: ReminderScanResult[] = [];
+
+  for (const scanner of scanners) {
+    try {
+      const result = await scanner.scan({ db: deps.db });
+      results.push(result);
+      logger.info("reminders.scanner_complete", {
+        request_id: c.get("request_id"),
+        ...result,
+      });
+    } catch (err) {
+      logger.error("reminders.scanner_failed", {
+        request_id: c.get("request_id"),
+        scanner: scanner.name,
+        error: {
+          type: err instanceof Error ? err.constructor.name : "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        },
+      });
+      results.push({
+        scanner: scanner.name,
+        scanned: 0,
+        created: 0,
+        skipped: 0,
+        errors: 1,
+      });
+    }
+  }
+
+  const elapsedMs = Math.round(performance.now() - start);
+
+  logger.info("reminders.scan_complete", {
+    request_id: c.get("request_id"),
+    scanners: results.length,
+    duration_ms: elapsedMs,
+  });
+
+  const allFailed = results.length > 0 && results.every((r) => r.errors > 0);
+  const status = allFailed ? 500 : 200;
+
+  return c.json({ scanners: results, elapsed_ms: elapsedMs }, status);
+});
+
+// Wire dependencies from environment at startup.
+try {
+  initDeps(buildDispatchDeps());
+  logger.info("deps.initialized", {});
+} catch (err) {
+  logger.error("deps.init_failed", {
+    error: {
+      type: err instanceof Error ? err.constructor.name : "unknown",
+      message: err instanceof Error ? err.message : String(err),
+    },
+  });
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT) || 8080;
 

@@ -22,5 +22,7 @@ export interface EmailSendResult {
 
 /** Interface for email sending adapters. */
 export interface EmailSenderPort {
+  /** Provider identifier (e.g. "brevo", "console"). */
+  readonly provider: string;
   send(message: EmailMessage): Promise<EmailSendResult>;
 }

@@ -6,6 +6,7 @@
  * -> render templates -> insert notifications -> send emails.
  */
 
+import { render, type EmailSenderPort, type EmailSendResult } from "@invoiceprocessor/mailer";
 import type { CooldownChecker } from "./cooldown.ts";
 import {
   NotificationPolicy,
@@ -16,7 +17,7 @@ import {
 } from "./models.ts";
 import type { PreferenceFilter } from "./preference-filter.ts";
 import type { RecipientResolver } from "./recipient-resolver.ts";
-import { renderEmail, renderInApp, wrapHtml } from "./template-renderer.ts";
+import { renderEmail, renderInApp } from "./template-renderer.ts";
 
 export interface ActivityEventRepo {
   getById(id: string): Promise<ActivityEvent | null>;
@@ -56,23 +57,6 @@ export interface DeliveryRepo {
   ): Promise<Record<string, unknown>[]>;
 }
 
-export interface EmailMessage {
-  to_email: string;
-  to_name?: string;
-  subject: string;
-  html_content: string;
-}
-
-export interface EmailSendResult {
-  provider_message_id?: string;
-}
-
-export interface EmailSender {
-  name: string;
-  send(msg: EmailMessage): Promise<EmailSendResult>;
-}
-
-
 export interface DispatchDeps {
   eventRepo: ActivityEventRepo;
   userNotifRepo: UserNotificationRepo;
@@ -81,7 +65,7 @@ export interface DispatchDeps {
   resolver: RecipientResolver;
   prefFilter: PreferenceFilter;
   cooldown: CooldownChecker;
-  emailSender: EmailSender;
+  emailSender: EmailSenderPort;
   appUrl: string;
   db: SupabaseClient;
 }
@@ -317,7 +301,7 @@ async function insertAdminNotifications(
 }
 
 async function sendUserEmailsTracked(
-  sender: EmailSender,
+  sender: EmailSenderPort,
   deliveryRepo: DeliveryRepo,
   notifRepo: UserNotificationRepo,
   recipients: RecipientInfo[],
@@ -348,7 +332,7 @@ async function sendUserEmailsTracked(
       try {
         deliveryId = await deliveryRepo.insert({
           user_notification_id: notifId,
-          provider: sender.name,
+          provider: sender.provider,
         });
       } catch (err) {
         console.warn(
@@ -359,15 +343,15 @@ async function sendUserEmailsTracked(
 
     try {
       const result = await sender.send({
-        to_email: r.email,
-        to_name: r.display_name,
+        toEmail: r.email,
+        toName: r.display_name ?? null,
         subject: rendered.subject,
-        html_content: rendered.html_body,
+        htmlContent: rendered.html_body,
       });
       if (deliveryId) {
         await deliveryRepo.markSent(
           deliveryId,
-          result.provider_message_id ?? null,
+          result.providerMessageId ?? null,
         );
       }
       sent++;
@@ -384,7 +368,7 @@ async function sendUserEmailsTracked(
 }
 
 async function sendAdminEmailsTracked(
-  sender: EmailSender,
+  sender: EmailSenderPort,
   deliveryRepo: DeliveryRepo,
   notifRepo: AdminNotificationRepo,
   admins: AdminRecipientInfo[],
@@ -418,7 +402,7 @@ async function sendAdminEmailsTracked(
       try {
         deliveryId = await deliveryRepo.insert({
           admin_notification_id: notifId,
-          provider: sender.name,
+          provider: sender.provider,
         });
       } catch (err) {
         console.warn(
@@ -429,15 +413,15 @@ async function sendAdminEmailsTracked(
 
     try {
       const result = await sender.send({
-        to_email: a.email,
-        to_name: a.display_name,
+        toEmail: a.email,
+        toName: a.display_name ?? null,
         subject: rendered.subject,
-        html_content: rendered.html_body,
+        htmlContent: rendered.html_body,
       });
       if (deliveryId) {
         await deliveryRepo.markSent(
           deliveryId,
-          result.provider_message_id ?? null,
+          result.providerMessageId ?? null,
         );
       }
       sent++;
@@ -460,9 +444,9 @@ export async function loadNotificationForDelivery(
   delivery: Record<string, unknown>,
 ): Promise<{
   email: string;
-  display_name?: string;
+  displayName?: string;
   subject: string;
-  html_content: string;
+  htmlContent: string;
 } | null> {
   const { userNotifRepo, adminNotifRepo, db, appUrl } = deps;
 
@@ -476,14 +460,14 @@ export async function loadNotificationForDelivery(
     if (!user) return null;
     return {
       email: user.email as string,
-      display_name: user.display_name as string | undefined,
+      displayName: user.display_name as string | undefined,
       subject: `[Invoice Intelligence] ${notif.title}`,
-      html_content: wrapHtml(
-        notif.title as string,
-        (notif.body as string) ?? "",
-        notif.cta_url as string | undefined,
+      htmlContent: render("notification", {
+        title: notif.title as string,
+        body: (notif.body as string) ?? "",
+        ctaUrl: notif.cta_url as string | undefined,
         appUrl,
-      ),
+      }),
     };
   }
 
@@ -494,14 +478,14 @@ export async function loadNotificationForDelivery(
     if (!admin) return null;
     return {
       email: admin.email as string,
-      display_name: admin.display_name as string | undefined,
+      displayName: admin.display_name as string | undefined,
       subject: `[Invoice Intelligence] ${notif.title}`,
-      html_content: wrapHtml(
-        notif.title as string,
-        (notif.body as string) ?? "",
-        notif.cta_url as string | undefined,
+      htmlContent: render("notification", {
+        title: notif.title as string,
+        body: (notif.body as string) ?? "",
+        ctaUrl: notif.cta_url as string | undefined,
         appUrl,
-      ),
+      }),
     };
   }
 

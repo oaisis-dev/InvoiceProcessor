@@ -12,7 +12,7 @@ This file guides coding agents working in this repository. Keep changes small an
 - `backend/shared/`: Shared Python library (normalization, repositories, notifications, mailer).
 - `frontend/client/`: Next.js App Router UI (TypeScript, Tailwind, shadcn/ui).
 - `frontend/admin/`: Admin dashboard for platform management.
-- `backend/db/`: SQL migrations for Supabase (shared by frontend and workers).
+- `db/`: SQL migrations for Supabase (shared by frontend and workers).
 - `docs/`: Product/architecture context, including `docs/PRD.md`.
 - `.github/workflows/ci.yml`: CI for frontend, admin, workers, and dispatcher.
 
@@ -122,7 +122,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 
 ## Editing Guidelines
 
-- Respect existing folder boundaries: invoice processor code in `backend/worker-invoice-processor/`, email intake code in `backend/worker-email-intake/`, UI in `frontend/client/`, admin in `frontend/admin/`, shared DB migrations in `backend/db/`.
+- Respect existing folder boundaries: invoice processor code in `backend/worker-invoice-processor/`, email intake code in `backend/worker-email-intake/`, UI in `frontend/client/`, admin in `frontend/admin/`, shared DB migrations in `db/`.
 - Keep functions single-purpose; avoid cross-module coupling.
 - Do not introduce new linters/formatters without updating CI and configs.
 - Prefer small, reversible changes; keep API surface stable when possible.
@@ -158,7 +158,7 @@ See `.github/workflows/ci.yml` for the authoritative CI sequence and versions:
 - Email providers: `backend/worker-email-intake/src/email_provider_strategy.py`
 - Frontend API routes: `frontend/client/src/app/api/`
 - UI pages: `frontend/client/src/app/`
-- DB migrations: `backend/db/migrations/`, `backend/db/README.md`
+- DB migrations: `db/migrations/`, `db/migrations/README.md`
 
 ## If You Add Tests
 

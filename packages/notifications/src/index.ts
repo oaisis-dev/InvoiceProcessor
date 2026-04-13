@@ -26,7 +26,6 @@ export {
   NoOpNotificationPublisher,
 } from "./publisher.js";
 
-// Mailer
-export type { EmailMessage, EmailSendResult, EmailSenderPort } from "./mailer/port.js";
-export { BrevoEmailSender } from "./mailer/brevo-sender.js";
-export { ConsoleEmailSender } from "./mailer/console-sender.js";
+// Mailer (re-exported from @invoiceprocessor/mailer)
+export type { EmailMessage, EmailSendResult, EmailSenderPort } from "@invoiceprocessor/mailer";
+export { BrevoEmailSender, ConsoleEmailSender } from "@invoiceprocessor/mailer";

@@ -10,7 +10,7 @@
 --   2. Removes the "already in another workspace" guards from
 --      claim_organization_invitation — those blocked multi-org membership.
 --
--- Apply via Supabase SQL editor AFTER 001_memberships_table.sql.
+-- Apply via Supabase SQL editor AFTER 0053_memberships_table.sql.
 -- ---------------------------------------------------------------------------
 
 begin;

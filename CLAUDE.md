@@ -45,7 +45,7 @@ Key frontend folders:
 - `apps/dashboard/src/components/`: shared UI, shadcn/ui components.
 
 Database:
-- `backend/db/migrations/`: SQL migrations for Supabase (run in order; see `backend/db/README.md`).
+- `db/migrations/`: SQL migrations for Supabase (run in order; see `db/migrations/README.md`).
 
 ## MVP Scope (v1)
 
@@ -130,7 +130,7 @@ Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` fo
 
 ## Data and Storage
 
-- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (categories, fields, mappings, normalization settings), email ingestions. Migrations in `backend/db/migrations/`; apply in order (see `backend/db/README.md`).
+- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (categories, fields, mappings, normalization settings), email ingestions. Migrations in `db/migrations/`; apply in order (see `db/migrations/README.md`).
 - **GCS** for stored PDFs (upload and email intake).
 - Do not change persistence layer without explicit request; align with existing code.
 

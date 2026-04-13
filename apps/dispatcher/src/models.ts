@@ -14,6 +14,7 @@ export const ActivityEventType = {
   invoice_upload_skipped_duplicate: "invoice.upload_skipped_duplicate",
   invoice_duplicate_check_requested: "invoice.duplicate_check_requested",
   invoice_duplicate_resolved: "invoice.duplicate_resolved",
+  invoice_review_reminder: "invoice.review_reminder",
 
   // Member events
   member_invite_accepted: "member.invite_accepted",
@@ -91,11 +92,17 @@ export interface SupabaseClient {
       eq(col: string, val: unknown): any;
       neq(col: string, val: unknown): any;
       gte(col: string, val: unknown): any;
+      lt(col: string, val: unknown): any;
       in(col: string, vals: unknown[]): any;
+      order(col: string, opts?: { ascending?: boolean }): any;
       limit(n: number): any;
       maybeSingle(): Promise<{ data: Record<string, unknown> | null }>;
     };
   };
+  rpc(
+    fn: string,
+    params: Record<string, unknown>,
+  ): Promise<{ data: unknown; error: unknown }>;
 }
 
 export interface RecipientInfo {

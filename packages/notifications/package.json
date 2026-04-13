@@ -12,6 +12,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@invoiceprocessor/mailer": "workspace:*",
     "@invoiceprocessor/shared": "workspace:*",
     "@google-cloud/pubsub": "^4.9.0"
   },
