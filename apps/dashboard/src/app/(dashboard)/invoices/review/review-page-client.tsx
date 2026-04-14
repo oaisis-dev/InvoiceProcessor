@@ -3,7 +3,8 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Separator } from "@/components/ui/separator";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PdfViewer } from "@/components/viewers/pdf-viewer";
 import { ReviewSidebar } from "@/components/invoice/review-sidebar";
 import { ReviewFormPanel } from "@/components/invoice/review-form-panel";
@@ -88,7 +89,8 @@ export function ReviewPageClient({
       setEditedLineItems((prev) => {
         const items = prev ?? (activeInvoice?.line_items as unknown as Record<string, unknown>[]) ?? [];
         const updated = [...items];
-        updated[index] = { ...updated[index], [field]: value };
+        const existing = updated[index] ?? { id: `new-${Date.now()}-${index}`, sort_order: index };
+        updated[index] = { ...existing, [field]: value };
         return updated;
       });
       setIsDirty(true);
@@ -96,7 +98,8 @@ export function ReviewPageClient({
     [activeInvoice],
   );
 
-  // Save mutation
+  // Save mutation — fully optimistic: toast + clear dirty state instantly,
+  // persist in background, roll back only on failure.
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!selectedId || !activeInvoice) return;
@@ -105,23 +108,30 @@ export function ReviewPageClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           metadata: { ...activeInvoice.metadata, ...editedMetadata },
-          ...(editedMetadata.vendor_name !== undefined && { vendor_name: editedMetadata.vendor_name }),
-          ...(editedMetadata.invoice_number !== undefined && { invoice_number: editedMetadata.invoice_number }),
-          ...(editedMetadata.invoice_date !== undefined && { invoice_date: editedMetadata.invoice_date }),
-          ...(editedMetadata.total_amount !== undefined && { total_amount: editedMetadata.total_amount }),
+          ...editedMetadata,
           ...(editedLineItems && { line_items: editedLineItems }),
         }),
       });
       if (!res.ok) throw new Error("Failed to save");
+      return res.json() as Promise<InvoiceWithLineItems>;
     },
-    onSuccess: () => {
+    onMutate: () => {
+      // Optimistically mark as saved immediately
       setIsDirty(false);
       setEditedMetadata({});
       setEditedLineItems(null);
-      queryClient.invalidateQueries({ queryKey: ["invoice-review", selectedId] });
       toast.success("Draft saved");
     },
-    onError: () => toast.error("Failed to save"),
+    onSuccess: (data) => {
+      // Silently update cache with server response
+      if (data) {
+        queryClient.setQueryData(["invoice-review", selectedId], data);
+      }
+    },
+    onError: () => {
+      setIsDirty(true);
+      toast.error("Save failed — your changes are still here, try again");
+    },
   });
 
   // Approve mutation
@@ -190,79 +200,127 @@ export function ReviewPageClient({
     }
   }, [invoices, selectedIndex]);
 
-  // Keyboard shortcuts
+  const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
+
+  // Keyboard shortcuts: p/n for prev/next, Cmd+S save, Cmd+Enter create bill
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "[") { e.preventDefault(); goPrev(); }
-      if (e.key === "]") { e.preventDefault(); goNext(); }
+      const target = e.target as HTMLElement;
+      const isInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+
+      // Cmd+S — save draft (works even in inputs)
       if ((e.metaKey || e.ctrlKey) && e.key === "s") {
         e.preventDefault();
         if (isDirty) saveMutation.mutate();
+        return;
       }
+
+      // Cmd+Enter — create bill (works even in inputs)
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        if (canApprove) approveMutation.mutate();
+        return;
+      }
+
+      // p/n for prev/next — only when not typing in an input
+      if (isInput) return;
+      if (e.key === "p" || e.key === "P") { e.preventDefault(); goPrev(); }
+      if (e.key === "n" || e.key === "N") { e.preventDefault(); goNext(); }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [goPrev, goNext, isDirty, saveMutation]);
-
-  const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
+  }, [goPrev, goNext, isDirty, saveMutation, canApprove, approveMutation]);
 
   return (
-    <div className="flex flex-col h-[calc(100svh-71px)] -m-4 md:-m-6 lg:-m-8 bg-background">
-      <div className="flex flex-1 min-h-0">
-        {/* Left: Sidebar */}
-        <div className="w-[260px] shrink-0 border-r border-[var(--sidebar-border)]">
-          <ReviewSidebar
-            invoices={invoices}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-            onDelete={handleDelete}
-          />
-        </div>
-
-        {/* Center: Form */}
-        <div className="flex-1 min-w-0 flex flex-col border-r border-[var(--sidebar-border)]">
-          <div className="flex-1 overflow-y-auto">
-            {isLoadingInvoice ? (
-              <div className="flex h-full items-center justify-center">
-                <div className="size-6 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/60" />
-              </div>
-            ) : mergedInvoice ? (
-              <ReviewFormPanel
-                invoice={mergedInvoice}
-                onMetadataChange={handleMetadataChange}
-                onLineItemChange={handleLineItemChange}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
-                {invoices.length === 0
-                  ? "All invoices have been reviewed"
-                  : "Select an invoice to review"}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right: PDF Preview */}
-        <div className="w-[40%] shrink-0">
-          <PdfViewer
-            fileUrl={selectedId ? `/api/invoices/${selectedId}/pdf` : null}
-            className="h-full"
-          />
-        </div>
+    <div className="grid h-[calc(100svh-71px)] -m-4 md:-m-6 lg:-m-8 bg-background grid-cols-[260px_1fr_40%] grid-rows-[1fr_auto]">
+      {/* Row 1: Sidebar (without footer — footer goes in row 2) */}
+      <div className="border-r border-[var(--sidebar-border)] min-h-0 overflow-hidden">
+        <ReviewSidebar
+          invoices={invoices}
+          selectedId={selectedId}
+          onSelect={handleSelect}
+          onDelete={handleDelete}
+        />
       </div>
 
-      {/* Bottom bar */}
-      <ReviewBottomBar
-        isDirty={isDirty}
-        isSaving={saveMutation.isPending}
-        canApprove={canApprove}
-        invoiceIndex={selectedIndex}
-        totalCount={invoices.length}
-        onSave={() => saveMutation.mutate()}
-        onApprove={() => approveMutation.mutate()}
-        onPrev={goPrev}
-        onNext={goNext}
-      />
+      {/* Row 1: Form */}
+      <div className="border-r border-[var(--sidebar-border)] min-h-0 overflow-y-auto">
+        {isLoadingInvoice ? (
+          <div className="flex h-full items-center justify-center">
+            <div className="size-6 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/60" />
+          </div>
+        ) : mergedInvoice ? (
+          <ReviewFormPanel
+            invoice={mergedInvoice}
+            onMetadataChange={handleMetadataChange}
+            onLineItemChange={handleLineItemChange}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
+            {invoices.length === 0
+              ? "All invoices have been reviewed"
+              : "Select an invoice to review"}
+          </div>
+        )}
+      </div>
+
+      {/* Row 1: PDF Preview */}
+      <div className="min-h-0">
+        <PdfViewer
+          fileUrl={selectedId ? `/api/invoices/${selectedId}/pdf` : null}
+          className="h-full"
+        />
+      </div>
+
+      {/* Row 2: Footer — spans all 3 columns with a single aligned border-t */}
+      <div className="col-span-3 border-t border-[var(--sidebar-border)] grid grid-cols-[260px_1fr_40%]">
+        {/* Sidebar footer: prev/next */}
+        <div className="border-r border-[var(--sidebar-border)] flex items-center justify-between px-3 py-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1 text-xs h-7 px-2"
+            onClick={goPrev}
+            disabled={selectedIndex <= 0}
+          >
+            <ChevronLeft className="size-3" />
+            Prev
+            <kbd className="ml-0.5 inline-flex h-4 items-center rounded border border-border/60 bg-muted/50 px-1 font-mono text-[10px] text-muted-foreground">
+              P
+            </kbd>
+          </Button>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {invoices.length > 0 ? `${selectedIndex + 1} of ${invoices.length}` : ""}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1 text-xs h-7 px-2"
+            onClick={goNext}
+            disabled={selectedIndex >= invoices.length - 1}
+          >
+            Next
+            <kbd className="ml-0.5 inline-flex h-4 items-center rounded border border-border/60 bg-muted/50 px-1 font-mono text-[10px] text-muted-foreground">
+              N
+            </kbd>
+            <ChevronRight className="size-3" />
+          </Button>
+        </div>
+
+        {/* Form footer */}
+        <div className="border-r border-[var(--sidebar-border)]">
+          <ReviewBottomBar
+            isDirty={isDirty}
+            isSaving={saveMutation.isPending}
+            canApprove={canApprove}
+            onSave={() => saveMutation.mutate()}
+            onApprove={() => approveMutation.mutate()}
+          />
+        </div>
+
+        {/* PDF footer: empty spacer */}
+        <div />
+      </div>
     </div>
   );
 }

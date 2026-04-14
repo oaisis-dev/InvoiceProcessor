@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   assertLocationAccess,
   assertRole,
@@ -14,6 +15,90 @@ const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
 
 /** Statuses that allow manual field edits. */
 const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
+
+/**
+ * Diff and persist line items in parallel (delete + upsert concurrently).
+ */
+async function saveLineItems(
+  supabase: SupabaseClient,
+  invoiceId: string,
+  incomingItems: Record<string, unknown>[],
+) {
+  const { data: existingItems, error: fetchItemsError } = await supabase
+    .from("invoice_line_items")
+    .select("id")
+    .eq("invoice_id", invoiceId);
+
+  if (fetchItemsError) {
+    throw new Error(`Failed to fetch line items: ${fetchItemsError.message}`);
+  }
+
+  const existingIds = new Set((existingItems ?? []).map((r) => r.id as string));
+  const toInsert: Record<string, unknown>[] = [];
+  const toUpsert: Record<string, unknown>[] = [];
+  const incomingIds = new Set<string>();
+
+  for (let i = 0; i < incomingItems.length; i++) {
+    const item = incomingItems[i]!;
+    const itemId = item.id as string | undefined;
+    const fields = {
+      invoice_id: invoiceId,
+      sort_order: i,
+      quantity: item.quantity ?? null,
+      size: item.size ?? null,
+      unit: item.unit ?? null,
+      description: item.description ?? null,
+      item_code: item.item_code ?? null,
+      unit_price: item.unit_price ?? null,
+      extended_price: item.extended_price ?? null,
+      tax_amount: item.tax_amount ?? null,
+      category: item.category ?? null,
+      account: item.account ?? null,
+      sub_account: item.sub_account ?? null,
+      extra: item.extra ?? {},
+    };
+
+    if (itemId && existingIds.has(itemId)) {
+      incomingIds.add(itemId);
+      toUpsert.push({ id: itemId, ...fields });
+    } else {
+      toInsert.push(fields);
+    }
+  }
+
+  const toDeleteIds = [...existingIds].filter((eid) => !incomingIds.has(eid));
+  const ops: Promise<void>[] = [];
+
+  if (toDeleteIds.length > 0) {
+    ops.push(
+      (async () => {
+        const { error } = await supabase.from("invoice_line_items").delete().in("id", toDeleteIds);
+        if (error) throw new Error(`Failed to delete line items: ${error.message}`);
+      })()
+    );
+  }
+
+  // Batch upsert instead of one-by-one updates
+  if (toUpsert.length > 0) {
+    ops.push(
+      (async () => {
+        const { error } = await supabase.from("invoice_line_items").upsert(toUpsert);
+        if (error) throw new Error(`Failed to upsert line items: ${error.message}`);
+      })()
+    );
+  }
+
+  if (toInsert.length > 0) {
+    ops.push(
+      (async () => {
+        const { error } = await supabase.from("invoice_line_items").insert(toInsert);
+        if (error) throw new Error(`Failed to insert line items: ${error.message}`);
+      })()
+    );
+  }
+
+  await Promise.all(ops);
+}
 
 /**
  * GET /api/invoices/[id] — returns the invoice with line items.
@@ -102,7 +187,7 @@ export async function PUT(
 
   const { data: existing, error: fetchError } = await supabase
     .from("invoices")
-    .select("id, status, location_id, vendor_name")
+    .select("id, status, location_id, vendor_name, metadata")
     .eq("id", id)
     .single();
 
@@ -149,15 +234,29 @@ export async function PUT(
     );
   }
 
-  const allowedFields = [
+  // -- Build invoice-level updates ------------------------------------------
+
+  const allowedTopLevelFields = [
     "vendor_name",
+    "vendor_address",
     "invoice_number",
     "invoice_date",
+    "due_date",
+    "payment_terms",
+    "purchase_order_number",
     "total_amount",
+    "subtotal",
+    "tax_amount",
+    "tax_rate",
+    "currency",
+    "customer_name",
+    "customer_address",
+    "vendor_phone",
+    "vendor_email",
   ] as const;
 
   const updates: Record<string, unknown> = {};
-  for (const field of allowedFields) {
+  for (const field of allowedTopLevelFields) {
     if (field in body) {
       updates[field] = body[field];
     }
@@ -170,21 +269,16 @@ export async function PUT(
     }
   }
 
-  // Handle non-invoice override: clear the flag and merge into metadata
+  // Persist metadata (contains OCR extraction overrides, subtotals, etc.)
   const metaBody = body.metadata as Record<string, unknown> | undefined;
-  const isNonInvoiceOverride =
-    metaBody && typeof metaBody === "object" && metaBody.non_invoice_override === true;
-
-  if (isNonInvoiceOverride) {
-    updates.is_non_invoice = false;
-    // Merge non_invoice_override flag into existing metadata
-    const { data: current } = await supabase
-      .from("invoices")
-      .select("metadata")
-      .eq("id", id)
-      .single();
-    const currentMeta = (current?.metadata as Record<string, unknown>) ?? {};
-    updates.metadata = { ...currentMeta, non_invoice_override: true };
+  if (metaBody && typeof metaBody === "object") {
+    const isNonInvoiceOverride = metaBody.non_invoice_override === true;
+    if (isNonInvoiceOverride) {
+      updates.is_non_invoice = false;
+    }
+    // Merge caller-supplied metadata into what's already stored (fetched above)
+    const currentMeta = (existing.metadata as Record<string, unknown>) ?? {};
+    updates.metadata = { ...currentMeta, ...metaBody };
   }
 
   const lineItemsProvided = "line_items" in body && Array.isArray(body.line_items);
@@ -195,145 +289,48 @@ export async function PUT(
     );
   }
 
-  if (Object.keys(updates).length > 0) {
-    const { error: updateError } = await supabase
-      .from("invoices")
-      .update(updates)
-      .eq("id", id);
+  // -- Execute writes in parallel where possible ----------------------------
 
-    if (updateError) {
-      return NextResponse.json(
-        { error: `Failed to update invoice: ${updateError.message}` },
-        { status: 500 }
-      );
-    }
+  const writePromises: Promise<unknown>[] = [];
+
+  if (Object.keys(updates).length > 0) {
+    writePromises.push(
+      (async () => {
+        const { error: updateError } = await supabase.from("invoices").update(updates).eq("id", id);
+        if (updateError) throw new Error(`Failed to update invoice: ${updateError.message}`);
+      })()
+    );
   }
 
   if (lineItemsProvided) {
-    // Fetch existing item IDs so we can diff
-    const { data: existingItems, error: fetchItemsError } = await supabase
-      .from("invoice_line_items")
-      .select("id")
-      .eq("invoice_id", id);
-
-    if (fetchItemsError) {
-      return NextResponse.json(
-        { error: `Failed to fetch line items: ${fetchItemsError.message}` },
-        { status: 500 }
-      );
-    }
-
-    const existingIds = new Set((existingItems ?? []).map((r) => r.id as string));
-    const incomingItems = body.line_items as Record<string, unknown>[];
-
-    const toInsert: Record<string, unknown>[] = [];
-    const toUpdate: Record<string, unknown>[] = [];
-    const incomingIds = new Set<string>();
-
-    for (let i = 0; i < incomingItems.length; i++) {
-      const item = incomingItems[i]!;
-      const itemId = item.id as string | undefined;
-      const fields = {
-        invoice_id: id,
-        sort_order: i,
-        quantity: item.quantity ?? null,
-        size: item.size ?? null,
-        unit: item.unit ?? null,
-        description: item.description ?? null,
-        item_code: item.item_code ?? null,
-        unit_price: item.unit_price ?? null,
-        extended_price: item.extended_price ?? null,
-        tax_amount: item.tax_amount ?? null,
-        category: item.category ?? null,
-        account: item.account ?? null,
-        sub_account: item.sub_account ?? null,
-        extra: item.extra ?? {},
-      };
-
-      if (itemId && existingIds.has(itemId)) {
-        incomingIds.add(itemId);
-        toUpdate.push({ id: itemId, ...fields });
-      } else {
-        toInsert.push(fields);
-      }
-    }
-
-    // Delete items that were removed by the user
-    const toDeleteIds = [...existingIds].filter((eid) => !incomingIds.has(eid));
-
-    if (toDeleteIds.length > 0) {
-      const { error: deleteError } = await supabase
-        .from("invoice_line_items")
-        .delete()
-        .in("id", toDeleteIds);
-
-      if (deleteError) {
-        return NextResponse.json(
-          { error: `Failed to delete line items: ${deleteError.message}` },
-          { status: 500 }
-        );
-      }
-    }
-
-    // Update existing items
-    for (const row of toUpdate) {
-      const { id: rowId, ...fields } = row;
-      const { error: updateError } = await supabase
-        .from("invoice_line_items")
-        .update(fields)
-        .eq("id", rowId);
-
-      if (updateError) {
-        return NextResponse.json(
-          { error: `Failed to update line item: ${updateError.message}` },
-          { status: 500 }
-        );
-      }
-    }
-
-    // Insert new items
-    if (toInsert.length > 0) {
-      const { error: insertError } = await supabase
-        .from("invoice_line_items")
-        .insert(toInsert);
-
-      if (insertError) {
-        return NextResponse.json(
-          { error: `Failed to insert line items: ${insertError.message}` },
-          { status: 500 }
-        );
-      }
-    }
+    writePromises.push(saveLineItems(supabase, id, body.line_items as Record<string, unknown>[]));
   }
 
-  await appendActivityEvent({
-    eventType: "invoice.corrected",
-    category: "invoice",
-    severity: "info",
-    resourceType: "invoice",
-    resourceId: id,
-    notificationPolicy: "actor_only",
-    payload: {
-      updated_fields: Object.keys(updates),
-      vendor_name: (updates.vendor_name as string) || (existing.vendor_name as string) || "Unknown vendor",
-    },
-  });
+  try {
+    await Promise.all(writePromises);
+  } catch (err) {
+    return NextResponse.json(
+      { error: (err as Error).message },
+      { status: 500 }
+    );
+  }
 
-  const { data: updated, error: refetchError } = await supabase
+  // -- Refetch updated invoice (required for response) ----------------------
+
+  const { data: refetched, error: refetchError } = await supabase
     .from("invoices")
     .select("*, invoice_line_items(*)")
     .eq("id", id)
     .single();
 
-  if (refetchError || !updated) {
+  if (refetchError || !refetched) {
     return NextResponse.json(
       { error: "Invoice updated but failed to refetch" },
       { status: 500 }
     );
   }
 
-  // Recompute mismatch flag from the refetched data
-  const updatedRecord = updated as Record<string, unknown>;
+  const updatedRecord = refetched as Record<string, unknown>;
   const lineItemsArr = (updatedRecord.invoice_line_items ?? []) as {
     extended_price: number | null;
     tax_amount: number | null;
@@ -346,14 +343,28 @@ export async function PUT(
     lineItemsArr,
     charges
   );
+
+  // -- Fire-and-forget: activity log, mismatch update, revalidation ---------
+  void appendActivityEvent({
+    eventType: "invoice.corrected",
+    category: "invoice",
+    severity: "info",
+    resourceType: "invoice",
+    resourceId: id,
+    notificationPolicy: "actor_only",
+    payload: {
+      updated_fields: Object.keys(updates),
+      vendor_name: (updates.vendor_name as string) || (existing.vendor_name as string) || "Unknown vendor",
+    },
+  });
+
   if ((updatedRecord.has_total_mismatch as boolean) !== hasMismatch) {
-    await supabase
+    void supabase
       .from("invoices")
       .update({ has_total_mismatch: hasMismatch })
       .eq("id", id);
   }
 
-  // Purge cached pages so dashboard counts and invoices list stay current
   revalidatePath("/invoices");
   revalidatePath("/");
 
