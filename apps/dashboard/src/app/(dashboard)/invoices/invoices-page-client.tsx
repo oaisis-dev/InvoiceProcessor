@@ -43,12 +43,11 @@ import { ActivityLogView } from "./activity-log-view";
 // Tab definitions
 // ---------------------------------------------------------------------------
 
-type InvoiceTab = "overview" | "drafts" | "for_approval" | "history";
+type InvoiceTab = "overview" | "drafts" | "history";
 
 const TABS: { value: InvoiceTab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "drafts", label: "Drafts" },
-  { value: "for_approval", label: "For approval" },
   { value: "history", label: "History" },
 ];
 
@@ -58,8 +57,6 @@ function getTabStatuses(tab: InvoiceTab): string[] | null {
       return null; // all
     case "drafts":
       return ["uploaded", "queued", "processing", "ready_for_review"];
-    case "for_approval":
-      return ["ready_for_review"];
     case "history":
       return ["approved", "exported", "failed", "cancelled"];
     default:
@@ -158,7 +155,7 @@ export function InvoicesPageClient({
   // server component re-render on every tab switch.
   const initialTab = ((): InvoiceTab => {
     const raw = searchParams.get("tab");
-    if (raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview") {
+    if (raw === "drafts" || raw === "history" || raw === "overview") {
       return raw;
     }
     return "overview";
@@ -169,7 +166,7 @@ export function InvoicesPageClient({
   useEffect(() => {
     const raw = searchParams.get("tab");
     const next: InvoiceTab =
-      raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview"
+      raw === "drafts" || raw === "history" || raw === "overview"
         ? raw
         : "overview";
     setActiveTabState((current) => (current === next ? current : next));
