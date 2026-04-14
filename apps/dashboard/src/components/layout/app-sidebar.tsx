@@ -16,7 +16,6 @@ import {
   Users,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { LogoIcon } from "@/components/layout/logo";
 import { OrgSwitcher } from "@/components/layout/org-switcher";
 import { useUnreadCountContext } from "@/components/notifications/unread-count-provider";
 import { useUploadModal } from "@/components/upload/upload-modal-context";
@@ -301,10 +300,18 @@ export function AppSidebar() {
       <div className="relative flex h-[70px] shrink-0 items-center border-b border-[var(--sidebar-border)]">
         <Link
           href="/home"
-          className="absolute left-[22px] flex items-center"
+          className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
+          style={{ width: isExpanded ? "auto" : SIDEBAR_WIDTH_COLLAPSED, paddingLeft: isExpanded ? 10 : 0, justifyContent: isExpanded ? "flex-start" : "center" }}
           aria-label="Dashboard home"
         >
-          <LogoIcon className="h-6 w-auto text-[var(--sidebar-text-active)]" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.png" alt="Logo" className="size-[30px] shrink-0 rounded-lg object-contain mr-1.5" />
+          {isExpanded && (
+            <span className="flex flex-col leading-none text-[var(--sidebar-text-active)] translate-y-[3px]">
+              <span className="text-[11px] font-semibold tracking-wide">INVOICE</span>
+              <span className="text-[11px] font-semibold tracking-wide">INTELLIGENCE</span>
+            </span>
+          )}
         </Link>
         <button
           type="button"

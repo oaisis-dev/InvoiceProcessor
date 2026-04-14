@@ -12,6 +12,10 @@ export interface SpreadsheetGridProps {
   onDataChange: () => void;
   onSelectionChange: (col: number, row: number, rawValue: string) => void;
   extraSheets?: { name: string; data: (string | number)[][]; columns: { width: number }[] }[];
+  /** "first" (default) = only first sheet editable; "all" = all sheets editable */
+  editableSheets?: "all" | "first";
+  /** Expose the Univer API ref to parent components */
+  onApiReady?: (api: UniverAPI) => void;
 }
 
 export interface SpreadsheetGridHandle {

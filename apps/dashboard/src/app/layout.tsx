@@ -37,8 +37,8 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icon.svg",
-    shortcut: "/icon.svg",
+    icon: "/icon.png",
+    shortcut: "/icon.png",
   },
   openGraph: {
     title: "Invoice Intelligence | OAISIS",

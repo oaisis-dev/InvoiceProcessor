@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useMemo, useCallback, useRef, useState } from "react";
 import type {
   PreviewColumn,
   PreviewRow,
@@ -8,10 +8,10 @@ import type {
   PreviewInvoiceMeta,
 } from "../use-preview-and-download";
 import { TopMenuBar } from "./top-menu-bar";
-import { SheetTabsBar, type SheetName } from "./sheet-tabs-bar";
-import { SpreadsheetToolbar } from "./spreadsheet-toolbar";
-import { FormulaBar } from "./formula-bar";
-import { SpreadsheetGrid } from "./spreadsheet-grid";
+import { SpreadsheetGrid } from "@/components/spreadsheet/univer/univer-grid";
+import type { SpreadsheetGridHandle } from "@/components/spreadsheet/univer/types";
+import type { ExtraSheet } from "@/components/spreadsheet/univer/workbook-data";
+import type { UniverAPI } from "@/components/spreadsheet/univer/types";
 
 // ---------------------------------------------------------------------------
 // Line-item column schema — matches generate-selected-xlsx.ts ordering
@@ -55,14 +55,14 @@ const LINE_ITEM_SPECS: {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function colToLetter(col: number): string {
-  let s = "";
-  let n = col;
-  while (n >= 0) {
-    s = String.fromCharCode(65 + (n % 26)) + s;
-    n = Math.floor(n / 26) - 1;
+/** Estimate column width from content. */
+function estimateWidth(header: string, values: (string | number)[]): number {
+  let maxLen = header.length;
+  for (const v of values) {
+    const len = v != null ? String(v).length : 0;
+    if (len > maxLen) maxLen = len;
   }
-  return s;
+  return Math.min(Math.max(maxLen * 8 + 24, 60), 300);
 }
 
 // ---------------------------------------------------------------------------
@@ -90,22 +90,12 @@ export function SpreadsheetShell({
   lineItems,
   invoices,
   onDownload,
+  onBack,
 }: SpreadsheetShellProps) {
-  const [activeSheet, setActiveSheet] = useState<SheetName>("invoices");
-  const [activeCell, setActiveCell] = useState({ col: 0, row: 0 });
+  const gridRef = useRef<SpreadsheetGridHandle>(null);
+  const [univerAPI, setUniverAPI] = useState<UniverAPI>(null);
 
-  // Build sheet tabs list
-  const sheets = useMemo(() => {
-    const list: { id: SheetName; label: string }[] = [
-      { id: "invoices", label: "Invoices" },
-    ];
-    if (lineItems.length > 0) {
-      list.push({ id: "lineItems", label: "Line Items" });
-    }
-    return list;
-  }, [lineItems.length]);
-
-  // Build line-items grid data
+  // Build invoice number lookup for line items
   const invoiceNumberById = useMemo(() => {
     const map = new Map<string, string>();
     for (const inv of invoices) {
@@ -114,77 +104,96 @@ export function SpreadsheetShell({
     return map;
   }, [invoices]);
 
-  const lineItemColumns = useMemo(
-    () =>
-      LINE_ITEM_SPECS.map((spec) => ({
-        field_key: spec.header.toLowerCase().replace(/\s+/g, "_"),
-        display_name: spec.header,
-        value_type_code: spec.valueType,
-      })),
+  // Transform preview data to 2D array for Univer
+  const { gridData, gridColumns } = useMemo(() => {
+    // Header row
+    const headerRow: (string | number)[] = columns.map((c) => c.display_name);
+
+    // Data rows
+    const dataRows: (string | number)[][] = rows.map((row) =>
+      row.cells.map((cell) => {
+        // Try to preserve numeric values
+        if (cell.display === "") return "";
+        const num = Number(cell.display);
+        if (!Number.isNaN(num) && cell.align === "right") return num;
+        return cell.display;
+      }),
+    );
+
+    const allRows = [headerRow, ...dataRows];
+
+    // Compute column widths
+    const colWidths = columns.map((col, colIdx) => ({
+      width: estimateWidth(
+        col.display_name,
+        dataRows.slice(0, 50).map((r) => r[colIdx] ?? ""),
+      ),
+    }));
+
+    return { gridData: allRows, gridColumns: colWidths };
+  }, [columns, rows]);
+
+  // Build Line Items as an ExtraSheet
+  const extraSheets = useMemo((): ExtraSheet[] | undefined => {
+    if (lineItems.length === 0) return undefined;
+
+    const headerRow: (string | number)[] = LINE_ITEM_SPECS.map((s) => s.header);
+    const dataRows: (string | number)[][] = lineItems.map((item) =>
+      LINE_ITEM_SPECS.map((spec) => {
+        const val = spec.get(item, invoiceNumberById);
+        return val ?? "";
+      }),
+    );
+
+    const allRows = [headerRow, ...dataRows];
+
+    const colWidths = LINE_ITEM_SPECS.map((spec, colIdx) => ({
+      width: estimateWidth(
+        spec.header,
+        dataRows.slice(0, 50).map((r) => r[colIdx] ?? ""),
+      ),
+    }));
+
+    return [{ name: "Line Items", data: allRows, columns: colWidths }];
+  }, [lineItems, invoiceNumberById]);
+
+  // Callbacks
+  const handleDataChange = useCallback(() => {
+    // Future: track dirty state for save
+  }, []);
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const handleSelectionChange = useCallback(
+    (_col: number, _row: number, _rawValue: string) => {
+      // Univer handles formula bar internally
+    },
     [],
   );
 
-  const lineItemRows = useMemo(
-    () =>
-      lineItems.map((item) => ({
-        cells: LINE_ITEM_SPECS.map((spec) => {
-          const raw = spec.get(item, invoiceNumberById);
-          const display =
-            raw == null || raw === ""
-              ? ""
-              : typeof raw === "number"
-                ? raw.toString()
-                : String(raw);
-          const align: "right" | null =
-            spec.valueType === "currency_amount" || spec.valueType === "number"
-              ? "right"
-              : null;
-          return { display, align };
-        }),
-      })),
-    [lineItems, invoiceNumberById],
-  );
-
-  // Current grid data based on active sheet
-  const gridColumns =
-    activeSheet === "invoices" ? columns : lineItemColumns;
-  const gridRows = activeSheet === "invoices" ? rows : lineItemRows;
-
-  // Reset active cell when switching sheets
-  const handleSheetChange = useCallback((sheet: SheetName) => {
-    setActiveSheet(sheet);
-    setActiveCell({ col: 0, row: 0 });
+  const handleApiReady = useCallback((api: UniverAPI) => {
+    setUniverAPI(api);
   }, []);
-
-  // Compute formula bar values
-  const cellRef = `${colToLetter(activeCell.col)}${activeCell.row + 1}`;
-  const activeCellValue = useMemo(() => {
-    if (activeCell.row === 0) {
-      // Header row
-      return gridColumns[activeCell.col]?.display_name ?? "";
-    }
-    const dataIdx = activeCell.row - 1;
-    if (dataIdx < 0 || dataIdx >= gridRows.length) return "";
-    const cell = gridRows[dataIdx]?.cells[activeCell.col];
-    if (!cell || cell.display === "") return "";
-    return cell.display;
-  }, [activeCell, gridColumns, gridRows]);
 
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 70px)" }}>
-      <TopMenuBar title={title} />
-      <SheetTabsBar
-        activeSheet={activeSheet}
-        onSheetChange={handleSheetChange}
-        sheets={sheets}
+      <TopMenuBar
+        title={title}
+        univerAPI={univerAPI}
+        onDownload={onDownload}
+        onBack={onBack}
       />
-      <SpreadsheetToolbar onDownload={onDownload} />
-      <FormulaBar cellRef={cellRef} cellValue={activeCellValue} />
       <SpreadsheetGrid
+        ref={gridRef}
+        data={gridData}
         columns={gridColumns}
-        rows={gridRows}
-        activeCell={activeCell}
-        onCellClick={setActiveCell}
+        columnHeaders={columns.map((c) => c.display_name)}
+        minRows={50}
+        enabled={true}
+        onDataChange={handleDataChange}
+        onSelectionChange={handleSelectionChange}
+        extraSheets={extraSheets}
+        editableSheets="all"
+        onApiReady={handleApiReady}
       />
     </div>
   );

@@ -23,7 +23,7 @@ export const SpreadsheetGrid = forwardRef<
 >(function SpreadsheetGrid(
   // columnHeaders not used by Univer (jspreadsheet used it for sort-header workaround)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  { data, columns, columnHeaders, minRows, enabled, onDataChange, onSelectionChange, extraSheets },
+  { data, columns, columnHeaders, minRows, enabled, onDataChange, onSelectionChange, extraSheets, editableSheets, onApiReady },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -42,6 +42,10 @@ export const SpreadsheetGrid = forwardRef<
   minRowsRef.current = minRows;
   const extraSheetsRef = useRef(extraSheets);
   extraSheetsRef.current = extraSheets;
+  const editableSheetsRef = useRef(editableSheets);
+  editableSheetsRef.current = editableSheets;
+  const onApiReadyRef = useRef(onApiReady);
+  onApiReadyRef.current = onApiReady;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getSheet = (): any | null => {
@@ -198,6 +202,9 @@ export const SpreadsheetGrid = forwardRef<
 
       univerAPIRef.current = univerAPI;
 
+      // Notify parent that the API is ready
+      onApiReadyRef.current?.(univerAPI);
+
       // Create workbook with initial data
       univerAPI.createWorkbook(toWorkbookData(data, columns, minRows, extraSheets));
 
@@ -209,6 +216,7 @@ export const SpreadsheetGrid = forwardRef<
           onSelectionChangeRef,
           getSheet,
           getItemsSheet,
+          editableSheets: editableSheetsRef.current,
         }),
       );
     })();
