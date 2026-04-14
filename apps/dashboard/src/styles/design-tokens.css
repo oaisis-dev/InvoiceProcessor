@@ -18,7 +18,7 @@
   --bg-card: #ffffff;
   --bg-card-border: #ece6dd;
   --bg-input: #ffffff;
-  --bg-sidebar: #ffffff;
+  --bg-sidebar: #f9f7f4;
   --bg-header: #ffffff;
 
   /* ── Glass Effect Tokens (kept for compat) ───── */
@@ -119,9 +119,9 @@
   --dashboard-hairline: #f0ebe4;
 
   /* ── Sidebar (light) ──────────────────────────── */
-  --sidebar-bg: #ffffff;
-  --sidebar-bg-hover: rgba(0, 0, 0, 0.04);
-  --sidebar-bg-active: rgba(37, 99, 235, 0.08);
+  --sidebar-bg: #f9f7f4;
+  --sidebar-bg-hover: #e2dfd9;
+  --sidebar-bg-active: #edeae5;
   --sidebar-text: #57534e;
   --sidebar-text-active: #1c1917;
   --sidebar-text-muted: #a8a29e;
