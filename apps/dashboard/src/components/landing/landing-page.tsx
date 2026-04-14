@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
 import { EnvironmentBadge } from "@/components/layout/beta-badge";
@@ -51,7 +52,7 @@ export function LandingPage({ plans: _plans, isAuthenticated = false }: LandingP
       <nav id="navbar" className="nav-glass fixed top-0 left-0 right-0 z-50 w-full max-w-[100vw]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between min-w-0 w-full">
           <a href="#" className="flex items-center gap-3 min-w-0 shrink">
-            <img src="/images/ii-lockup-color.svg" alt="Invoice Intelligence" className="h-10 sm:h-12 w-auto max-h-12" />
+            <Image src="/images/ii-lockup-color.svg" alt="Invoice Intelligence" width={180} height={48} className="h-10 sm:h-12 w-auto max-h-12" />
             <EnvironmentBadge className="border-[#27653D]/20 bg-white/75 text-[#27653D]" />
           </a>
           <div className="hidden md:flex items-center gap-8">
@@ -448,7 +449,7 @@ export function LandingPage({ plans: _plans, isAuthenticated = false }: LandingP
         <div className="max-w-7xl mx-auto px-6">
           <div className="glass py-10 px-8">
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
-              <div><img src="/images/ii-lockup-color.svg" alt="Invoice Intelligence" className="h-10 mb-4" /><p className="text-xs text-gray-600 leading-relaxed font-light">AI-powered invoice management built exclusively for the restaurant industry.</p></div>
+              <div><Image src="/images/ii-lockup-color.svg" alt="Invoice Intelligence" width={150} height={40} className="h-10 mb-4" /><p className="text-xs text-gray-600 leading-relaxed font-light">AI-powered invoice management built exclusively for the restaurant industry.</p></div>
               <div><h4 className="text-xs font-semibold text-gray-700 tracking-widest uppercase mb-3">Product</h4><ul className="space-y-2"><li><a href="#features" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light">Features</a></li><li><a href="#how-it-works" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light">How It Works</a></li><li><a href="#pricing" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light">Pricing</a></li><li><a href="#faq" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light">FAQ</a></li></ul></div>
               <div><h4 className="text-xs font-semibold text-gray-700 tracking-widest uppercase mb-3">Company</h4><ul className="space-y-2"><li><a href="#" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light">About</a></li><li><a href="#" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light" onClick={(e: React.MouseEvent) => { e.preventDefault(); window.openModal("contactModal"); }} data-gtag-event="cta_click" data-gtag-label="contact" data-gtag-location="footer" data-gtag-target="contactModal">Contact</a></li></ul></div>
               <div><h4 className="text-xs font-semibold text-gray-700 tracking-widest uppercase mb-3">Legal</h4><ul className="space-y-2"><li><a href="#" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light" onClick={(e: React.MouseEvent) => { e.preventDefault(); window.openModal("privacyModal"); }}>Privacy Policy</a></li><li><a href="#" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light" onClick={(e: React.MouseEvent) => { e.preventDefault(); window.openModal("termsModal"); }}>Terms of Service</a></li><li><a href="#" className="text-xs text-gray-600 hover:text-brand-700 transition-colors font-light" onClick={(e: React.MouseEvent) => { e.preventDefault(); window.openModal("a11yModal"); }}>Accessibility</a></li></ul></div>

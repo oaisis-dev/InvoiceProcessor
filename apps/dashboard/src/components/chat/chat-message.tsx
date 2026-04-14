@@ -1,10 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import dynamic from "next/dynamic";
 import type { ChatMessage } from "@/hooks/use-chat";
 import { Loader2 } from "lucide-react";
+
+import remarkGfm from "remark-gfm";
+
+const ReactMarkdown = dynamic(
+  () => import("react-markdown").then((m) => m.default),
+  { ssr: false },
+);
 
 interface ChatMessageProps {
   message: ChatMessage;

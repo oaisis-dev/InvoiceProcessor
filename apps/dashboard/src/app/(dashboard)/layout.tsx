@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -9,7 +10,7 @@ import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 import { UnreadCountProvider } from "@/components/notifications/unread-count-provider";
 import { UploadModalProvider } from "@/components/upload/upload-modal-context";
-import { UploadModal } from "@/components/upload/upload-modal";
+import { LazyUploadModal } from "@/components/upload/lazy-upload-modal";
 
 export default async function DashboardLayout({
   children,
@@ -54,12 +55,16 @@ export default async function DashboardLayout({
       <UnreadCountProvider>
         <SearchProvider>
           <UploadModalProvider>
-            <AppSidebar />
+            <Suspense fallback={null}>
+              <AppSidebar />
+            </Suspense>
             <main
               className="flex min-h-svh flex-col overflow-auto transition-[margin-left] duration-200 md:ml-[var(--sidebar-offset,70px)]"
               style={{ transitionTimingFunction: "cubic-bezier(0.4,0,0.2,1)" }}
             >
-              <DashboardHeader />
+              <Suspense fallback={<div className="h-[70px]" />}>
+                <DashboardHeader />
+              </Suspense>
               <div
                 id="main-content"
                 tabIndex={-1}
@@ -76,7 +81,7 @@ export default async function DashboardLayout({
                 </div>
               </div>
             </main>
-            <UploadModal />
+            <LazyUploadModal />
           </UploadModalProvider>
         </SearchProvider>
       </UnreadCountProvider>
