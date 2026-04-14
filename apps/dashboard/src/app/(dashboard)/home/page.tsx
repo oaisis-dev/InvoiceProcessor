@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { currentUser } from "@clerk/nextjs/server";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import {
@@ -18,18 +19,38 @@ import { ExportCtaSection } from "@/components/dashboard/export-cta-section";
 import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 
 // ---------------------------------------------------------------------------
-// Page component (Server Component)
+// Async server components — each fetches its own data independently so
+// Suspense can stream them as they resolve.
 // ---------------------------------------------------------------------------
 
-export default async function DashboardPage() {
-  const [stats, priorityInvoices, recentInvoices, user] = await Promise.all([
-    getDashboardStats(),
-    getPriorityInvoices(10),
-    getRecentInvoices(20),
-    currentUser(),
-  ]);
+async function GreetingSection() {
+  const user = await currentUser();
+  return (
+    <SectionReveal>
+      <div className="flex flex-col gap-4">
+        <HomeGreeting firstName={user?.firstName ?? null} />
+        <AskAnythingInput />
+        <NotificationTicker />
+      </div>
+    </SectionReveal>
+  );
+}
 
-  // Manual uploads: invoices uploaded today that came via web upload
+async function AttentionSection() {
+  const priorityInvoices = await getPriorityInvoices(10);
+  const unmappedFieldsCount = 0;
+  return (
+    <SectionReveal delay={0.02}>
+      <NeedsYourAttention
+        invoices={priorityInvoices}
+        unmappedCount={unmappedFieldsCount}
+      />
+    </SectionReveal>
+  );
+}
+
+async function IngestionSection() {
+  const recentInvoices = await getRecentInvoices(20);
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const manualUploadsToday = recentInvoices.filter(
@@ -39,15 +60,33 @@ export default async function DashboardPage() {
   );
   const manualUploads = recentInvoices.filter((i) => i.source === "web_upload");
 
-  // TODO: wire real queries for these — stubbed with reasonable empty values
-  // so the UI renders consistently even when data isn't available yet.
+  const stats = await getDashboardStats();
   const emailAccounts: {
     provider: "gmail" | "microsoft" | "imap";
     count: number;
   }[] = [];
   const emailInvoicesThisWeek = stats.email_invoices;
   const lastEmailSyncAt: string | null = null;
-  const unmappedFieldsCount = 0;
+
+  return (
+    <SectionReveal delay={0.04}>
+      <IngestionCards
+        emailAccounts={emailAccounts}
+        emailInvoicesThisWeek={emailInvoicesThisWeek}
+        lastSyncAt={lastEmailSyncAt}
+        uploadedToday={manualUploadsToday.length}
+        recentUploads={manualUploads}
+      />
+    </SectionReveal>
+  );
+}
+
+async function StatsAndTableSection() {
+  const [stats, recentInvoices] = await Promise.all([
+    getDashboardStats(),
+    getRecentInvoices(20),
+  ]);
+
   const templateFilename: string | null = null;
   const fieldsMapped = 0;
   const fieldsUnmapped = 0;
@@ -56,67 +95,61 @@ export default async function DashboardPage() {
     null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      {/* Greeting hero — greeting + ask-anything + notification ticker */}
-        <SectionReveal>
-          <div className="flex flex-col gap-4">
-            <HomeGreeting firstName={user?.firstName ?? null} />
-            <AskAnythingInput />
-            <NotificationTicker />
-          </div>
-        </SectionReveal>
+    <>
+      <SectionReveal delay={0.06}>
+        <ExcelTemplateCard
+          filename={templateFilename}
+          fieldsMapped={fieldsMapped}
+          fieldsUnmapped={fieldsUnmapped}
+          coveragePercent={coveragePercent}
+        />
+      </SectionReveal>
 
-        {/* 1. Needs your attention — hero action surface */}
-        <SectionReveal delay={0.02}>
-          <NeedsYourAttention
-            invoices={priorityInvoices}
-            unmappedCount={unmappedFieldsCount}
-          />
-        </SectionReveal>
+      <SectionReveal delay={0.08}>
+        <WeekAtAGlance
+          processed={stats.processed_today}
+          approved={stats.approved}
+          failed={stats.failed}
+          pending={stats.pending}
+        />
+      </SectionReveal>
 
-        {/* 2. Dual ingestion cards — Email intake + Manual uploads */}
-        <SectionReveal delay={0.04}>
-          <IngestionCards
-            emailAccounts={emailAccounts}
-            emailInvoicesThisWeek={emailInvoicesThisWeek}
-            lastSyncAt={lastEmailSyncAt}
-            uploadedToday={manualUploadsToday.length}
-            recentUploads={manualUploads}
-          />
-        </SectionReveal>
+      <SectionReveal delay={0.1}>
+        <RecentlyProcessedTable invoices={recentInvoices} />
+      </SectionReveal>
 
-        {/* 3. Excel template — customer schema */}
-        <SectionReveal delay={0.06}>
-          <ExcelTemplateCard
-            filename={templateFilename}
-            fieldsMapped={fieldsMapped}
-            fieldsUnmapped={fieldsUnmapped}
-            coveragePercent={coveragePercent}
-          />
-        </SectionReveal>
-
-        {/* 4. This week at a glance — quick stat tiles */}
-        <SectionReveal delay={0.08}>
-          <WeekAtAGlance
-            processed={stats.processed_today}
-            approved={stats.approved}
-            failed={stats.failed}
-            pending={stats.pending}
-          />
-        </SectionReveal>
-
-        {/* 5. Recently processed — invoice table with filter tabs */}
-        <SectionReveal delay={0.1}>
-          <RecentlyProcessedTable invoices={recentInvoices} />
-        </SectionReveal>
-
-      {/* 6. Export CTA — approved invoices ready */}
       <SectionReveal delay={0.12}>
         <ExportCtaSection
           approvedReady={stats.approved}
           lastExport={lastExport}
         />
       </SectionReveal>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Page component — renders the shell instantly, streams data sections
+// ---------------------------------------------------------------------------
+
+export default function DashboardPage() {
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <Suspense fallback={null}>
+        <GreetingSection />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <AttentionSection />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <IngestionSection />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <StatsAndTableSection />
+      </Suspense>
     </div>
   );
 }

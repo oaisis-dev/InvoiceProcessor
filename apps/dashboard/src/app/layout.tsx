@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Hedvig_Letters_Serif } from "next/font/google";
-import { headers } from "next/headers";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -67,10 +66,6 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Calling headers() opts this layout out of Next.js static caching,
-  // ensuring process.env is read at request time (not build time).
-  await headers();
-
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} ${hedvigSerif.variable} min-h-full font-sans antialiased`}>
