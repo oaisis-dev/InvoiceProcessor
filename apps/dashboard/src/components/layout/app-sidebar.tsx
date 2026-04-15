@@ -301,11 +301,11 @@ export function AppSidebar() {
         <Link
           href="/home"
           className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center"
-          style={{ width: isExpanded ? "auto" : SIDEBAR_WIDTH_COLLAPSED, paddingLeft: isExpanded ? 10 : 0, justifyContent: isExpanded ? "flex-start" : "center" }}
+          style={{ width: isExpanded ? "auto" : SIDEBAR_WIDTH_COLLAPSED, paddingLeft: isExpanded ? 20 : 0, justifyContent: isExpanded ? "flex-start" : "center" }}
           aria-label="Dashboard home"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.png" alt="Logo" className="size-[30px] shrink-0 rounded-lg object-contain mr-1.5" />
+          <img src="/icon.png" alt="Logo" className={`size-[30px] shrink-0 rounded-lg object-contain ${isExpanded ? "mr-1.5" : ""}`} />
           {isExpanded && (
             <span className="flex flex-col leading-none text-[var(--sidebar-text-active)] translate-y-[3px]">
               <span className="text-[11px] font-semibold tracking-wide">INVOICE</span>
