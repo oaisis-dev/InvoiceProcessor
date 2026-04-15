@@ -808,7 +808,7 @@ function InvoiceRowWithAlert({
               e.stopPropagation();
               onReview();
             }}
-            className="rounded-lg h-8 px-4 text-xs font-medium border-border text-foreground hover:bg-muted/50"
+            className="rounded-lg h-8 px-4 text-xs font-semibold bg-[#c8d630] hover:bg-[#b8c420] text-[#2a2d00] border-0 shadow-none"
           >
             Review
           </Button>
