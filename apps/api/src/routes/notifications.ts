@@ -7,7 +7,8 @@
 
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { InvoiceProcessorEnv, ActivityEventInput } from "../types";
+import type { InvoiceProcessorEnv } from "../types";
+import type { ActivityEventInput } from "@invoiceprocessor/notifications";
 import { clerkAuth, requireInternalKey } from "../middleware";
 
 const app = new Hono<InvoiceProcessorEnv>();
@@ -29,20 +30,18 @@ app.post("/activity-events", clerkAuth, async (c) => {
     dedupe_key?: string | null;
   }>();
 
-  const event: ActivityEventInput = {
-    orgId: auth.orgId,
-    actorUserId: auth.userId,
-    eventType: body.event_type,
+  const eventId = await container.notificationService.appendActivityEvent({
+    org_id: auth.orgId,
+    actor_user_id: auth.userId,
+    event_type: body.event_type,
     category: body.category,
     severity: body.severity,
-    notificationPolicy: body.notification_policy,
-    resourceType: body.resource_type ?? null,
-    resourceId: body.resource_id ?? null,
+    notification_policy: body.notification_policy,
+    resource_type: body.resource_type ?? null,
+    resource_id: body.resource_id ?? null,
     payload: body.payload ?? {},
-    dedupeKey: body.dedupe_key ?? null,
-  };
-
-  const eventId = container.notificationService.appendActivityEvent(event);
+    dedupe_key: body.dedupe_key ?? null,
+  } as ActivityEventInput);
   return c.json({ activity_event_id: eventId });
 });
 
@@ -57,7 +56,7 @@ app.get("/notifications", clerkAuth, async (c) => {
   const cursor = c.req.query("cursor") ?? null;
   const limit = Number.parseInt(c.req.query("limit") ?? "20", 10);
 
-  const data = container.notificationService.listNotifications(
+  const data = await container.notificationService.listNotifications(
     auth.userId,
     { category, unreadOnly, cursor, limit },
   );
@@ -68,7 +67,7 @@ app.get("/notifications", clerkAuth, async (c) => {
 app.get("/notifications/unread-count", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  const count = container.notificationService.unreadCount(auth.userId);
+  const count = await container.notificationService.unreadCount(auth.userId);
   return c.json({ count });
 });
 
@@ -77,7 +76,7 @@ app.post("/notifications/mark-read", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const body = await c.req.json<{ notification_ids: string[] }>();
-  container.notificationService.markRead(auth.userId, body.notification_ids);
+  await container.notificationService.markRead(auth.userId, body.notification_ids);
   return c.json({ ok: true });
 });
 
@@ -85,7 +84,7 @@ app.post("/notifications/mark-read", clerkAuth, async (c) => {
 app.post("/notifications/mark-all-read", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.notificationService.markAllRead(auth.userId);
+  await container.notificationService.markAllRead(auth.userId);
   return c.json({ ok: true });
 });
 
@@ -94,7 +93,7 @@ app.post("/notifications/dismiss", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const body = await c.req.json<{ notification_ids: string[] }>();
-  container.notificationService.dismiss(auth.userId, body.notification_ids);
+  await container.notificationService.dismiss(auth.userId, body.notification_ids);
   return c.json({ ok: true });
 });
 
@@ -104,7 +103,7 @@ app.post("/notifications/dismiss", clerkAuth, async (c) => {
 app.get("/notifications/preferences", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  const data = container.notificationService.getPreferences(auth.userId, auth.orgId);
+  const data = await container.notificationService.getPreferences(auth.userId, auth.orgId);
   return c.json({ data });
 });
 
@@ -118,7 +117,7 @@ app.put("/notifications/preferences", clerkAuth, async (c) => {
     email_enabled?: boolean | null;
     minimum_severity?: string | null;
   }>();
-  const result = container.notificationService.upsertPreference(
+  const result = await container.notificationService.upsertPreference(
     auth.userId,
     auth.orgId,
     body.category,
@@ -149,20 +148,18 @@ app.post("/internal/activity-events", requireInternalKey, async (c) => {
     dedupe_key?: string | null;
   }>();
 
-  const event: ActivityEventInput = {
-    orgId: body.org_id ?? null,
-    actorUserId: body.actor_user_id ?? null,
-    eventType: body.event_type,
+  const eventId = await container.notificationService.appendActivityEvent({
+    org_id: body.org_id ?? null,
+    actor_user_id: body.actor_user_id ?? null,
+    event_type: body.event_type,
     category: body.category,
     severity: body.severity,
-    notificationPolicy: body.notification_policy,
-    resourceType: body.resource_type ?? null,
-    resourceId: body.resource_id ?? null,
+    notification_policy: body.notification_policy,
+    resource_type: body.resource_type ?? null,
+    resource_id: body.resource_id ?? null,
     payload: body.payload ?? {},
-    dedupeKey: body.dedupe_key ?? null,
-  };
-
-  const eventId = container.notificationService.appendActivityEvent(event);
+    dedupe_key: body.dedupe_key ?? null,
+  } as ActivityEventInput);
   return c.json({ activity_event_id: eventId });
 });
 
@@ -181,7 +178,7 @@ app.get("/activity-events/by-resource", clerkAuth, async (c) => {
     throw new HTTPException(400, { message: "resource_type and resource_id are required" });
   }
 
-  const events: Record<string, unknown>[] = container.notificationService.listEventsForResource(
+  const events: Record<string, unknown>[] = await container.notificationService.listEventsForResource(
     auth.orgId,
     resourceType,
     resourceId,
@@ -201,12 +198,12 @@ app.get("/activity-events/by-resource", clerkAuth, async (c) => {
   if (actorIds.length > 0) {
     try {
       const db = container.db;
-      const response = db.client
-        .table("users")
+      const { data, error } = await db.client
+        .from("users")
         .select("id, email, display_name")
-        .in_("id", actorIds)
-        .execute();
-      for (const user of response.data ?? []) {
+        .in("id", actorIds);
+      if (error) throw error;
+      for (const user of data ?? []) {
         const id = user.id as string;
         actorMap[id] = {
           id,

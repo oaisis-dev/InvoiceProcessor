@@ -17,7 +17,7 @@ app.get("/", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   checkPermission(ctx, "manage_platform");
   const container = c.get("container");
-  return c.json({ requests: container.admin.contactRequest.listAll() });
+  return c.json({ requests: await container.admin.contactRequest.listAll() });
 });
 
 // PUT /contact-requests/:requestId — update contact request status
@@ -32,7 +32,7 @@ app.put("/:requestId", adminAuth, async (c) => {
     throw new HTTPException(400, { message: `Invalid status: ${body.status}` });
   }
 
-  container.admin.contactRequest.updateStatus(requestId, body.status, ctx.email);
+  await container.admin.contactRequest.updateStatus(requestId, body.status, ctx.email);
   return c.json({ success: true });
 });
 

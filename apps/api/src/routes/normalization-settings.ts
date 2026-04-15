@@ -17,22 +17,24 @@ app.get("/", clerkAuth, async (c) => {
   const container = c.get("container");
   const vendorNamePattern = c.req.query("vendor_name_pattern");
   const settings = vendorNamePattern
-    ? container.orgSettingsService.listVendorOverrides(auth.orgId, vendorNamePattern)
-    : container.orgSettingsService.listAll(auth.orgId);
+    ? await container.orgSettingsService.listVendorOverrides(auth.orgId, vendorNamePattern)
+    : await container.orgSettingsService.listAll(auth.orgId);
   return c.json(settings.map(toDict));
 });
 
 app.get("/defaults", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  return c.json(container.orgSettingsService.listOrgDefaults(auth.orgId).map(toDict));
+  const defaults = await container.orgSettingsService.listOrgDefaults(auth.orgId);
+  return c.json(defaults.map(toDict));
 });
 
 app.post("/", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const body = await c.req.json<Record<string, unknown>>();
-  return c.json(toDict(container.orgSettingsService.create(auth.orgId, stripNulls(body))));
+  const created = await container.orgSettingsService.create(auth.orgId, stripNulls(body));
+  return c.json(toDict(created));
 });
 
 app.put("/:settingId", clerkAuth, async (c) => {
@@ -43,13 +45,14 @@ app.put("/:settingId", clerkAuth, async (c) => {
   if (Object.keys(data).length === 0) {
     throw new HTTPException(400, { message: "No fields to update" });
   }
-  return c.json(toDict(container.orgSettingsService.update(auth.orgId, c.req.param("settingId"), data)));
+  const updated = await container.orgSettingsService.update(auth.orgId, c.req.param("settingId"), data);
+  return c.json(toDict(updated));
 });
 
 app.delete("/:settingId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.orgSettingsService.delete(auth.orgId, c.req.param("settingId"));
+  await container.orgSettingsService.delete(auth.orgId, c.req.param("settingId"));
   return c.json({ ok: true });
 });
 

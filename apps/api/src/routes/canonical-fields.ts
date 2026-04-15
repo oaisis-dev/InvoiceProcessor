@@ -15,12 +15,14 @@ const app = new Hono<InvoiceProcessorEnv>();
 app.get("/", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  return c.json(container.orgFieldService.listAll(auth.orgId).map(toDict));
+  const fields = await container.orgFieldService.listAll(auth.orgId);
+  return c.json(fields.map(toDict));
 });
 
 app.get("/system", clerkAuth, async (c) => {
   const container = c.get("container");
-  return c.json(container.orgFieldService.getSystemFields().map(toDict));
+  const fields = await container.orgFieldService.getSystemFields();
+  return c.json(fields.map(toDict));
 });
 
 app.post("/", clerkAuth, async (c) => {
@@ -37,14 +39,16 @@ app.post("/", clerkAuth, async (c) => {
     show_in_export?: boolean;
     sort_order?: number;
   }>();
-  return c.json(toDict(container.orgFieldService.createCustom(auth.orgId, body)));
+  const field = await container.orgFieldService.createCustom(auth.orgId, body);
+  return c.json(toDict(field));
 });
 
 app.post("/ensure", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const body = await c.req.json<{ system_field_id: string }>();
-  return c.json(toDict(container.orgFieldService.ensureOrgField(auth.orgId, body.system_field_id)));
+  const field = await container.orgFieldService.ensureOrgField(auth.orgId, body.system_field_id);
+  return c.json(toDict(field));
 });
 
 app.put("/:fieldId", clerkAuth, async (c) => {
@@ -56,13 +60,14 @@ app.put("/:fieldId", clerkAuth, async (c) => {
   if (Object.keys(data).length === 0) {
     throw new HTTPException(400, { message: "No fields to update" });
   }
-  return c.json(toDict(container.orgFieldService.update(auth.orgId, fieldId, data)));
+  const field = await container.orgFieldService.update(auth.orgId, fieldId, data);
+  return c.json(toDict(field));
 });
 
 app.delete("/:fieldId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.orgFieldService.delete(auth.orgId, c.req.param("fieldId"));
+  await container.orgFieldService.delete(auth.orgId, c.req.param("fieldId"));
   return c.json({ ok: true });
 });
 

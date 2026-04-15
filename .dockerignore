@@ -1,45 +1,52 @@
-# Root .dockerignore — used when building from parent context
-# Excludes non-essential directories from Docker build context
+# Root .dockerignore — used when building from repo root context.
+# Keeps Docker build context small and avoids shipping dev artifacts.
 
-frontend/
-infra/
-.github/
+# Heavy dev-only directories
+**/node_modules/
+**/.next/
+**/.turbo/
+**/dist/
+**/.venv/
+**/venv/
+
+# Git & CI
 .git/
+.github/
+
+# Infra & docs
+infra/
+docs/
 *.md
 
 # Python artifacts
-__pycache__
-*.pyc
-.pytest_cache
-.mypy_cache
-.ruff_cache
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
 
-# Invoice processor dev-only
-backend/worker-invoice-processor/tests/
-backend/worker-invoice-processor/scripts/
-backend/worker-invoice-processor/sample_invoices/
-backend/worker-invoice-processor/.env
-backend/worker-invoice-processor/.env.*
+# Test directories (not needed in images)
+**/tests/
+**/test/
 
-# Email intake dev-only
-backend/worker-email-intake/tests/
-backend/worker-email-intake/.env
-backend/worker-email-intake/.env.*
+# Env files (never ship secrets)
+**/.env
+**/.env.*
+!**/.env.example
 
-# MCP server dev-only
-backend/mcp-server/tests/
-backend/mcp-server/.env
-backend/mcp-server/.env.*
+# Dev scripts & samples
+**/sample_invoices/
+**/scripts/
 
-# Dispatcher dev-only
-backend/dispatcher/tests/
-backend/dispatcher/.env
-backend/dispatcher/.env.*
-
-# Shared dev-only
-backend/shared/tests/
-backend/shared/.env
-backend/shared/.env.*
+# Supabase local dev
+supabase/
 
 # DB migrations (not needed in service images)
-backend/db/
+db/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

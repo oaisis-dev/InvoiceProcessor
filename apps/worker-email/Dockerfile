@@ -1,13 +1,18 @@
+# syntax=docker/dockerfile:1
 FROM oven/bun:1 AS base
 WORKDIR /app
 
-# Copy workspace config
-COPY package.json bun.lock* turbo.json ./
+# Copy workspace manifests — bun needs ALL workspace package.json files
+# to satisfy --frozen-lockfile (lockfile records the full workspace graph).
+COPY package.json bun.lock turbo.json ./
 COPY packages/ ./packages/
-COPY apps/worker-email/ ./apps/worker-email/
+COPY --parents apps/*/package.json ./
 
-# Install dependencies
+# Install deps against full workspace graph
 RUN bun install --frozen-lockfile
+
+# Now copy the actual worker source
+COPY apps/worker-email/ ./apps/worker-email/
 
 # Start the service (cron job — no HTTP server)
 CMD ["bun", "run", "apps/worker-email/src/index.ts"]

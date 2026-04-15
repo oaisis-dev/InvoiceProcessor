@@ -18,7 +18,7 @@ app.get("/", adminAuth, async (c) => {
   const cursor = c.req.query("cursor") ?? null;
   const limit = Number.parseInt(c.req.query("limit") ?? "20", 10);
 
-  const data = container.notificationService.listAdminNotifications(
+  const data = await container.notificationService.listAdminNotifications(
     ctx.adminId,
     { category, unreadOnly, cursor, limit },
   );
@@ -29,7 +29,7 @@ app.get("/", adminAuth, async (c) => {
 app.get("/unread-count", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   const container = c.get("container");
-  const count = container.notificationService.adminUnreadCount(ctx.adminId);
+  const count = await container.notificationService.adminUnreadCount(ctx.adminId);
   return c.json({ count });
 });
 
@@ -38,7 +38,7 @@ app.post("/mark-read", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   const container = c.get("container");
   const body = await c.req.json<{ notification_ids: string[] }>();
-  container.notificationService.adminMarkRead(ctx.adminId, body.notification_ids);
+  await container.notificationService.adminMarkRead(ctx.adminId, body.notification_ids);
   return c.json({ ok: true });
 });
 
@@ -46,7 +46,7 @@ app.post("/mark-read", adminAuth, async (c) => {
 app.post("/mark-all-read", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   const container = c.get("container");
-  container.notificationService.adminMarkAllRead(ctx.adminId);
+  await container.notificationService.adminMarkAllRead(ctx.adminId);
   return c.json({ ok: true });
 });
 
@@ -55,7 +55,7 @@ app.post("/dismiss", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   const container = c.get("container");
   const body = await c.req.json<{ notification_ids: string[] }>();
-  container.notificationService.adminDismiss(ctx.adminId, body.notification_ids);
+  await container.notificationService.adminDismiss(ctx.adminId, body.notification_ids);
   return c.json({ ok: true });
 });
 

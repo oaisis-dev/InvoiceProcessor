@@ -44,7 +44,7 @@ done
 if [[ -z "$SERVICE" ]]; then
   echo "Usage: deploy.sh <service> [--env staging|production] [--promote-sha <sha>]"
   echo ""
-  echo "Services: worker, email-intake, backend-api, dispatcher, frontend, admin, mcp, all"
+  echo "Services: worker, email-intake, backend-api, dispatcher, frontend, admin, mcp, ocr-service, all"
   exit 1
 fi
 
@@ -160,7 +160,7 @@ deploy_worker() {
   [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="invoice-worker-${ENVIRONMENT}"
 
   build_and_push "invoice-worker" \
-    "${REPO_ROOT}/backend/worker-invoice-processor/Dockerfile" \
+    "${REPO_ROOT}/apps/worker-invoice/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_service "$SVC_NAME" \
@@ -173,7 +173,7 @@ deploy_email_intake() {
   [[ "$ENVIRONMENT" != "production" ]] && JOB_NAME="email-intake-${ENVIRONMENT}"
 
   build_and_push "email-intake" \
-    "${REPO_ROOT}/backend/worker-email-intake/Dockerfile" \
+    "${REPO_ROOT}/apps/worker-email/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_job "$JOB_NAME"
@@ -196,7 +196,7 @@ deploy_backend_api() {
   fi
 
   build_and_push "backend-api" \
-    "${REPO_ROOT}/backend/api/Dockerfile" \
+    "${REPO_ROOT}/apps/api/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_service "$SVC_NAME" \
@@ -210,7 +210,7 @@ deploy_dispatcher() {
   [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="notification-dispatcher-${ENVIRONMENT}"
 
   build_and_push "notification-dispatcher" \
-    "${REPO_ROOT}/backend/dispatcher/Dockerfile" \
+    "${REPO_ROOT}/apps/dispatcher/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_service "$SVC_NAME" \
@@ -224,8 +224,8 @@ deploy_frontend() {
   [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="invoice-frontend-${ENVIRONMENT}"
 
   build_and_push "invoice-frontend" \
-    "${REPO_ROOT}/frontend/client/Dockerfile" \
-    "${REPO_ROOT}/frontend/client" \
+    "${REPO_ROOT}/apps/dashboard/Dockerfile" \
+    "$REPO_ROOT" \
     --build-arg "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}" \
     --build-arg "NEXT_PUBLIC_CLERK_DOMAIN=${NEXT_PUBLIC_CLERK_DOMAIN:-}" \
     --build-arg "NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-}" \
@@ -243,8 +243,8 @@ deploy_admin() {
   [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="invoice-admin-${ENVIRONMENT}"
 
   build_and_push "invoice-admin" \
-    "${REPO_ROOT}/frontend/admin/Dockerfile" \
-    "${REPO_ROOT}/frontend/admin" \
+    "${REPO_ROOT}/apps/admin/Dockerfile" \
+    "$REPO_ROOT" \
     --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}"
 
   deploy_service "$SVC_NAME" \
@@ -257,11 +257,24 @@ deploy_mcp() {
   [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="invoice-mcp-${ENVIRONMENT}"
 
   build_and_push "invoice-mcp" \
-    "${REPO_ROOT}/backend/mcp-server/Dockerfile" \
+    "${REPO_ROOT}/apps/mcp-server/Dockerfile" \
     "$REPO_ROOT"
 
   deploy_service "$SVC_NAME" \
     --service-account="invoice-mcp${SA_SUFFIX}@${PROJECT_ID}.iam.gserviceaccount.com"
+}
+
+deploy_ocr_service() {
+  resolve_env "ocr-service" "ocr-service"
+  local SVC_NAME="ocr-service"
+  [[ "$ENVIRONMENT" != "production" ]] && SVC_NAME="ocr-service-${ENVIRONMENT}"
+
+  build_and_push "ocr-service" \
+    "${REPO_ROOT}/apps/ocr-service/Dockerfile" \
+    "${REPO_ROOT}/apps/ocr-service"
+
+  deploy_service "$SVC_NAME" \
+    --service-account="ocr-service${SA_SUFFIX}@${PROJECT_ID}.iam.gserviceaccount.com"
 }
 
 # ── Main ───────────────────────────────────────────────────────────────────────
@@ -275,6 +288,7 @@ case "$SERVICE" in
   frontend)     deploy_frontend ;;
   admin)        deploy_admin ;;
   mcp)          deploy_mcp ;;
+  ocr-service)  deploy_ocr_service ;;
   all)
     info "Deploying ALL services to ${ENVIRONMENT}..."
     deploy_worker
@@ -284,9 +298,10 @@ case "$SERVICE" in
     deploy_frontend
     deploy_admin
     deploy_mcp
+    deploy_ocr_service
     info "All services deployed!"
     ;;
   *)
-    error "Unknown service: ${SERVICE}. Valid: worker, email-intake, backend-api, dispatcher, frontend, admin, mcp, all"
+    error "Unknown service: ${SERVICE}. Valid: worker, email-intake, backend-api, dispatcher, frontend, admin, mcp, ocr-service, all"
     ;;
 esac
