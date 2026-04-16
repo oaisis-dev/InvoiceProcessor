@@ -204,6 +204,10 @@ function Deploy-CloudRunService([string]$SvcName, [string[]]$ExtraArgs = @()) {
     Write-Info "Image: $($script:IMAGE_REF)"
     $deployArgs = @("run", "deploy", $SvcName, "--image", $script:IMAGE_REF, "--region", $REGION, "--project", $PROJECT_ID) + $ExtraArgs
     Invoke-Streaming "gcloud run deploy $SvcName" "gcloud" $deployArgs
+
+    # Always route 100% traffic to latest revision (prevents stale pins from rollbacks)
+    Write-Info "Routing traffic to latest revision..."
+    Invoke-Streaming "Route traffic → latest" "gcloud" @("run", "services", "update-traffic", $SvcName, "--to-latest", "--region", $REGION, "--project", $PROJECT_ID)
 }
 
 function Deploy-CloudRunJob([string]$JobName) {

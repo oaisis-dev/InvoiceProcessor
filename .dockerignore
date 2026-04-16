@@ -38,6 +38,9 @@ docs/
 **/sample_invoices/
 **/scripts/
 
+# Deploy CLI (dev tool, not a deployable service)
+apps/deploy-cli/
+
 # Supabase local dev
 supabase/
 

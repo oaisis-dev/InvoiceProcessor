@@ -116,6 +116,12 @@ deploy_service() {
     --project "$PROJECT_ID" \
     "$@"
 
+  # Always route 100% traffic to latest revision (prevents stale pins from rollbacks)
+  gcloud run services update-traffic "$SVC_NAME" \
+    --to-latest \
+    --region "$REGION" \
+    --project "$PROJECT_ID"
+
   info "✓ ${SVC_NAME} deployed successfully"
 }
 

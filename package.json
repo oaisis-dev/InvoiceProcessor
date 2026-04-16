@@ -15,7 +15,8 @@
     "typecheck": "turbo typecheck",
     "test": "turbo test",
     "clean": "git clean -xdf node_modules",
-    "clean:workspaces": "turbo clean"
+    "clean:workspaces": "turbo clean",
+    "deploy": "bun run --cwd apps/deploy-cli start"
   },
   "packageManager": "bun@1.3.11",
   "devDependencies": {
