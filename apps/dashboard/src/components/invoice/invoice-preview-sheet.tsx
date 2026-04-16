@@ -66,7 +66,10 @@ export function InvoicePreviewSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-[400px] sm:max-w-[400px] overflow-y-auto">
+      <SheetContent side="right" className="w-[400px] sm:max-w-[400px] overflow-y-auto" aria-describedby={undefined}>
+        {!invoice && (
+          <SheetTitle className="sr-only">Invoice Preview</SheetTitle>
+        )}
         {isLoading && (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />

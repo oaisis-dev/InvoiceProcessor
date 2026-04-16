@@ -98,14 +98,17 @@ interface NotificationTickerProps {
   limit?: number;
   /** Fixed left-side label, e.g. "ALERTS". Pass null/empty to hide. */
   brandLabel?: string | null;
+  /** Server-fetched notifications to render immediately without a loading state. */
+  initialData?: UserNotification[];
 }
 
 export function NotificationTicker({
   className,
   limit = 10,
   brandLabel = "ALERTS",
+  initialData,
 }: NotificationTickerProps) {
-  const { notifications } = useNotifications({ limit: 20 });
+  const { notifications, isLoading } = useNotifications({ limit: 20, initialData });
 
   const items = useMemo(() => {
     return sortBySeverity(notifications.filter((n) => !n.dismissed_at)).slice(
@@ -113,6 +116,34 @@ export function NotificationTicker({
       limit,
     );
   }, [notifications, limit]);
+
+  // Show a placeholder bar while loading so there's no layout shift
+  if (isLoading) {
+    return (
+      <div
+        className={cn(
+          "flex h-9 w-full items-center overflow-hidden rounded-md border border-border bg-card",
+          className,
+        )}
+      >
+        {brandLabel && (
+          <>
+            <div className="flex shrink-0 items-center bg-muted/50 px-3 h-full">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-foreground/80">
+                {brandLabel}
+              </span>
+            </div>
+            <div className="w-px shrink-0 self-stretch bg-border" />
+          </>
+        )}
+        <div className="flex-1 flex items-center gap-3 px-3">
+          <div className="h-2.5 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-2.5 w-32 animate-pulse rounded bg-muted" />
+          <div className="h-2.5 w-20 animate-pulse rounded bg-muted" />
+        </div>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return null;

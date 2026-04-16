@@ -29,11 +29,13 @@ export async function proxyToBackendApi(
     searchParams?: URLSearchParams;
   } = {}
 ): Promise<NextResponse> {
-  const authResult = await requireAuthContext();
+  const [authResult, { getToken }] = await Promise.all([
+    requireAuthContext(),
+    auth(),
+  ]);
   if (authResult.error) return authResult.error;
   const { context } = authResult;
 
-  const { getToken } = await auth();
   const token = await getToken();
 
   if (!token) {

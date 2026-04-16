@@ -6,6 +6,8 @@ import {
   getPriorityInvoices,
   getRecentInvoices,
 } from "@/lib/queries/invoices";
+import { createServerClient } from "@/lib/supabase/server";
+import type { UserNotification } from "@/types/notifications";
 
 // Dashboard components
 import { HomeGreeting } from "@/components/dashboard/home-greeting";
@@ -23,14 +25,32 @@ import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 // Suspense can stream them as they resolve.
 // ---------------------------------------------------------------------------
 
+async function getRecentNotifications(): Promise<UserNotification[]> {
+  try {
+    const supabase = await createServerClient();
+    const { data } = await supabase
+      .from("user_notifications")
+      .select("*")
+      .is("dismissed_at", null)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    return (data ?? []) as UserNotification[];
+  } catch {
+    return [];
+  }
+}
+
 async function GreetingSection() {
-  const user = await currentUser();
+  const [user, notifications] = await Promise.all([
+    currentUser(),
+    getRecentNotifications(),
+  ]);
   return (
     <SectionReveal>
       <div className="flex flex-col gap-4">
         <HomeGreeting firstName={user?.firstName ?? null} />
         <AskAnythingInput />
-        <NotificationTicker />
+        <NotificationTicker initialData={notifications} />
       </div>
     </SectionReveal>
   );

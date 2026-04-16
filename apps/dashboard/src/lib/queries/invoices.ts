@@ -152,6 +152,10 @@ async function getDashboardAggregate(): Promise<DashboardAggregateRow> {
     if (isMissingDashboardRpc(error)) {
       return getDashboardAggregateLegacy();
     }
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getDashboardAggregate] JWT expired — returning zeros");
+      return normalizeDashboardAggregate(null);
+    }
     throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
   }
 
@@ -256,6 +260,11 @@ export async function getInvoices(
   const { data, count, error } = await query;
 
   if (error) {
+    // JWT expired = stale session; return empty instead of crashing
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getInvoices] JWT expired — returning empty result");
+      return { data: [], count: 0 };
+    }
     throw new Error(`Failed to fetch invoices: ${error.message}`);
   }
 
@@ -407,6 +416,10 @@ export const getRecentInvoices = cache(async (limit = 5): Promise<Invoice[]> => 
     .limit(safeLimit);
 
   if (error) {
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getRecentInvoices] JWT expired — returning empty");
+      return [];
+    }
     throw new Error(`Failed to fetch recent invoices: ${error.message}`);
   }
 
