@@ -35,31 +35,33 @@ export function ExportPageRoot({ initialIds }: ExportPageRootProps) {
 
   // -- Forced fallback path -------------------------------------------------
   if (forceTable) {
-    return <FallbackTablePreview initialIds={initialIds} />;
+    return <div className="-m-4 sm:-m-6 lg:-m-8"><FallbackTablePreview initialIds={initialIds} /></div>;
   }
 
   // -- Loading / error paths ------------------------------------------------
   if (state.status === "idle" || state.status === "loading") {
     return (
-      <div style={{ height: "calc(100vh - 70px)" }}>
+      <div className="-m-4 sm:-m-6 lg:-m-8" style={{ height: "calc(100vh - 70px)" }}>
         <GridSkeleton />
       </div>
     );
   }
   if (state.status === "error") {
-    return <FallbackTablePreview initialIds={initialIds} />;
+    return <div className="-m-4 sm:-m-6 lg:-m-8"><FallbackTablePreview initialIds={initialIds} /></div>;
   }
 
   // -- Success: render custom spreadsheet grid ------------------------------
   return (
-    <SpreadsheetShell
-      title={documentTitle}
-      columns={state.data.columns}
-      rows={state.data.rows}
-      lineItems={state.data.line_items}
-      invoices={state.data.invoices}
-      onDownload={() => void download()}
-      onBack={() => router.push("/invoices")}
-    />
+    <div className="-m-4 sm:-m-6 lg:-m-8">
+      <SpreadsheetShell
+        title={documentTitle}
+        columns={state.data.columns}
+        rows={state.data.rows}
+        lineItems={state.data.line_items}
+        invoices={state.data.invoices}
+        onDownload={() => void download()}
+        onBack={() => router.push("/invoices")}
+      />
+    </div>
   );
 }

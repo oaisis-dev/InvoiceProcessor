@@ -2,6 +2,50 @@
 @import "tw-animate-css";
 @import "../styles/design-tokens.css";
 
+/*
+ * Override Tailwind v4 preflight: it sets `cursor: default` on buttons/selects
+ * via `@layer base`. We override in the same layer but AFTER the import,
+ * so cascade order wins.
+ */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    cursor: inherit;
+  }
+
+  html {
+    cursor: default;
+  }
+
+  button:not(:disabled),
+  [type="button"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="combobox"],
+  [role="slider"],
+  [role="treeitem"],
+  a[href],
+  select:not(:disabled),
+  label[for],
+  summary,
+  [data-slot="checkbox"],
+  [data-slot="switch"],
+  [data-slot="button"] {
+    cursor: pointer;
+  }
+}
+
+
 /* ── Liquid Glass @property declarations ───── */
 @property --lg-angle-1 {
   syntax: "<angle>";
@@ -35,7 +79,7 @@
   --color-muted: light-dark(#f0ebe4, #262626);
   --color-muted-foreground: var(--text-secondary);
 
-  --color-accent: rgba(37, 99, 235, 0.08);
+  --color-accent: rgba(200, 214, 48, 0.08);
   --color-accent-foreground: var(--primary);
 
   --color-destructive: var(--error);
@@ -571,4 +615,6 @@
     border-radius: 50%;
   }
 }
+
+
 

@@ -32,7 +32,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { InvoicePreviewSheet } from "@/components/invoice/invoice-preview-sheet";
 import { useUploadModal } from "@/components/upload/upload-modal-context";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
 import { InlineAlertRow } from "./inline-alert-row";
@@ -43,12 +42,11 @@ import { ActivityLogView } from "./activity-log-view";
 // Tab definitions
 // ---------------------------------------------------------------------------
 
-type InvoiceTab = "overview" | "drafts" | "for_approval" | "history";
+type InvoiceTab = "overview" | "drafts" | "history";
 
 const TABS: { value: InvoiceTab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "drafts", label: "Drafts" },
-  { value: "for_approval", label: "For approval" },
   { value: "history", label: "History" },
 ];
 
@@ -58,8 +56,6 @@ function getTabStatuses(tab: InvoiceTab): string[] | null {
       return null; // all
     case "drafts":
       return ["uploaded", "queued", "processing", "ready_for_review"];
-    case "for_approval":
-      return ["ready_for_review"];
     case "history":
       return ["approved", "exported", "failed", "cancelled"];
     default:
@@ -158,7 +154,7 @@ export function InvoicesPageClient({
   // server component re-render on every tab switch.
   const initialTab = ((): InvoiceTab => {
     const raw = searchParams.get("tab");
-    if (raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview") {
+    if (raw === "drafts" || raw === "history" || raw === "overview") {
       return raw;
     }
     return "overview";
@@ -169,7 +165,7 @@ export function InvoicesPageClient({
   useEffect(() => {
     const raw = searchParams.get("tab");
     const next: InvoiceTab =
-      raw === "drafts" || raw === "for_approval" || raw === "history" || raw === "overview"
+      raw === "drafts" || raw === "history" || raw === "overview"
         ? raw
         : "overview";
     setActiveTabState((current) => (current === next ? current : next));
@@ -195,8 +191,6 @@ export function InvoicesPageClient({
   const [activeSources, setActiveSources] = useState<Set<SourceFilter>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
   // Navigate to the preview-first export page with the selected ids in the
   // query string. The preview page fetches /api/invoices/export-selected in
   // preview mode and renders a table before the user downloads the file.
@@ -329,11 +323,13 @@ export function InvoicesPageClient({
       {/* Tabs row — tabs on the left, actions on the right, same baseline */}
       <div className="flex items-center justify-between mt-2 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-0">
-          {TABS.map((tab) => (
+          {TABS.map((tab, idx) => (
             <button
               key={tab.value}
               onClick={() => setActiveTab(tab.value)}
-              className={`relative px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
+              className={`relative py-3 text-sm font-medium transition-colors cursor-pointer ${
+                idx === 0 ? "pr-4" : "px-4"
+              } ${
                 activeTab === tab.value
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground/70"
@@ -343,7 +339,7 @@ export function InvoicesPageClient({
               {activeTab === tab.value && (
                 <motion.div
                   layoutId="invoices-active-tab-underline"
-                  className="absolute bottom-0 left-4 right-4 h-[2px] bg-foreground rounded-full"
+                  className={`absolute bottom-0 right-4 h-[2px] bg-foreground rounded-full ${idx === 0 ? "left-0" : "left-4"}`}
                   transition={{ type: "spring", stiffness: 500, damping: 38 }}
                 />
               )}
@@ -541,7 +537,7 @@ export function InvoicesPageClient({
       {activeTab === "history" ? (
         <ActivityLogView invoices={invoices} />
       ) : viewMode === "list" ? (
-        <div className="border-t border-border bg-background overflow-hidden">
+        <div className="mx-4 sm:mx-6 lg:mx-8 rounded-xl border border-border bg-background overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow className="border-b border-border hover:bg-transparent">
@@ -570,10 +566,9 @@ export function InvoicesPageClient({
                 <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider border-r border-border">
                   Invoice date
                 </TableHead>
-                <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider border-r border-border/50">
+                <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-center">
                   Actions
                 </TableHead>
-                <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -595,10 +590,6 @@ export function InvoicesPageClient({
                       isSelected={selectedIds.has(invoice.id)}
                       onToggle={() => toggleOne(invoice.id)}
                       onReview={() => router.push(`/invoices/review?id=${invoice.id}`)}
-                      onPreview={() => {
-                        setPreviewId(invoice.id);
-                        setSheetOpen(true);
-                      }}
                       alert={alert}
                     />
                   );
@@ -658,10 +649,6 @@ export function InvoicesPageClient({
                     isSelected={selectedIds.has(invoice.id)}
                     onToggle={() => toggleOne(invoice.id)}
                     onReview={() => router.push(`/invoices/review?id=${invoice.id}`)}
-                    onPreview={() => {
-                      setPreviewId(invoice.id);
-                      setSheetOpen(true);
-                    }}
                   />
                 );
               })}
@@ -704,12 +691,6 @@ export function InvoicesPageClient({
         </motion.div>
       </AnimatePresence>
 
-      {/* Preview sheet */}
-      <InvoicePreviewSheet
-        invoiceId={previewId}
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
-      />
     </div>
   );
 }
@@ -724,7 +705,6 @@ function InvoiceRowWithAlert({
   isSelected,
   onToggle,
   onReview,
-  onPreview,
   alert,
 }: {
   invoice: Invoice;
@@ -732,7 +712,6 @@ function InvoiceRowWithAlert({
   isSelected: boolean;
   onToggle: () => void;
   onReview: () => void;
-  onPreview: () => void;
   alert?: { type: "duplicate" | "fraud"; message: string; linkText?: string; linkHref?: string };
 }) {
   return (
@@ -803,7 +782,7 @@ function InvoiceRowWithAlert({
         </TableCell>
 
         {/* Actions */}
-        <TableCell className="border-r border-border/50">
+        <TableCell className="text-center">
           <Button
             variant="outline"
             size="sm"
@@ -811,30 +790,12 @@ function InvoiceRowWithAlert({
               e.stopPropagation();
               onReview();
             }}
-            className="rounded-lg h-8 px-4 text-xs font-medium border-border text-foreground hover:bg-muted/50"
+            className="rounded-lg h-8 px-4 text-xs font-semibold bg-[#c8d630] hover:bg-[#b8c420] text-[#2a2d00] border-0 shadow-none"
           >
             Review
           </Button>
         </TableCell>
 
-        {/* More actions */}
-        <TableCell>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors opacity-0 group-hover:opacity-100 cursor-pointer">
-                <MoreVertical className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onReview}>
-                Open invoice
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onPreview}>
-                Quick preview
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </TableCell>
       </TableRow>
 
       {/* Inline alert row */}
@@ -860,14 +821,12 @@ function InvoiceCard({
   isSelected,
   onToggle,
   onReview,
-  onPreview,
 }: {
   invoice: Invoice;
   currency: string | undefined;
   isSelected: boolean;
   onToggle: () => void;
   onReview: () => void;
-  onPreview: () => void;
 }) {
   return (
     <div
@@ -900,7 +859,6 @@ function InvoiceCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={onReview}>Open invoice</DropdownMenuItem>
-              <DropdownMenuItem onClick={onPreview}>Quick preview</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

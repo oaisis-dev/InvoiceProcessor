@@ -17,6 +17,8 @@ interface EventRefs {
   >;
   getSheet: () => UniverSheet | null;
   getItemsSheet: () => UniverSheet | null;
+  /** "first" (default) = only Items sheet editable; "all" = all sheets editable */
+  editableSheets?: "all" | "first";
 }
 
 /** Check whether the given sheet is the Items sheet (first sheet). */
@@ -44,50 +46,60 @@ export function registerEvents(
 ): Disposable[] {
   const {
     suppressRef, onDataChangeRef, onSelectionChangeRef,
-    getSheet, getItemsSheet,
+    getSheet, getItemsSheet, editableSheets = "first",
   } = refs;
   const disposables: Disposable[] = [];
 
-  // Block editing on non-Items sheets entirely (Summary/Categories are read-only).
-  // On the Items sheet, only block row 0 (column headers).
+  // Block editing based on editableSheets mode:
+  // "first" = only Items sheet editable (default, legacy behavior)
+  // "all" = all sheets editable (used by export page)
+  // Header row (row 0) is always read-only.
   disposables.push(
     api.addEvent(
       api.Event.BeforeSheetEditStart,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (params: any) => {
-        const activeSheet = getSheet();
-        if (!isItemsSheet(activeSheet, getItemsSheet)) {
-          // Summary / Categories — fully read-only
+        if (params.row === 0) {
+          // Header row — always read-only
           params.cancel = true;
-        } else if (params.row === 0) {
-          // Items header row — read-only
-          params.cancel = true;
+          return;
+        }
+        if (editableSheets === "first") {
+          const activeSheet = getSheet();
+          if (!isItemsSheet(activeSheet, getItemsSheet)) {
+            params.cancel = true;
+          }
         }
       },
     ),
   );
 
-  // Cell edit ended -> notify parent (Items sheet only)
+  /** Check if data change events should fire for the active sheet. */
+  const shouldNotify = () => {
+    if (editableSheets === "all") return true;
+    const activeSheet = getSheet();
+    return isItemsSheet(activeSheet, getItemsSheet);
+  };
+
+  // Cell edit ended -> notify parent
   disposables.push(
     api.addEvent(
       api.Event.SheetEditEnded,
       () => {
         if (suppressRef.current) return;
-        const activeSheet = getSheet();
-        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+        if (!shouldNotify()) return;
         onDataChangeRef.current();
       },
     ),
   );
 
-  // Selection changed -> notify parent (Items sheet only)
+  // Selection changed -> notify parent
   disposables.push(
     api.addEvent(
       api.Event.SelectionChanged,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (params: any) => {
-        const activeSheet = getSheet();
-        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+        if (!shouldNotify()) return;
         const selections = params.selections;
         if (!selections || selections.length === 0) return;
         const sel = selections[0];
@@ -105,14 +117,13 @@ export function registerEvents(
     ),
   );
 
-  // Clipboard paste -> notify parent (Items sheet only)
+  // Clipboard paste -> notify parent
   disposables.push(
     api.addEvent(
       api.Event.ClipboardPasted,
       () => {
         if (suppressRef.current) return;
-        const activeSheet = getSheet();
-        if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+        if (!shouldNotify()) return;
         requestAnimationFrame(() => onDataChangeRef.current());
       },
     ),
@@ -136,7 +147,7 @@ export function registerEvents(
     ),
   );
 
-  // Row insert/delete commands -> notify parent (Items sheet only)
+  // Row insert/delete commands -> notify parent
   disposables.push(
     api.onCommandExecuted(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -149,8 +160,7 @@ export function registerEvents(
           id.includes("RemoveRow")
         ) {
           if (suppressRef.current) return;
-          const activeSheet = getSheet();
-          if (!isItemsSheet(activeSheet, getItemsSheet)) return;
+          if (!shouldNotify()) return;
           requestAnimationFrame(() => onDataChangeRef.current());
         }
       },

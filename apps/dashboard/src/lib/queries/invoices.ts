@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { DashboardStats as CanonicalDashboardStats } from "@/types/contracts";
@@ -151,6 +152,10 @@ async function getDashboardAggregate(): Promise<DashboardAggregateRow> {
     if (isMissingDashboardRpc(error)) {
       return getDashboardAggregateLegacy();
     }
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getDashboardAggregate] JWT expired — returning zeros");
+      return normalizeDashboardAggregate(null);
+    }
     throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
   }
 
@@ -255,6 +260,11 @@ export async function getInvoices(
   const { data, count, error } = await query;
 
   if (error) {
+    // JWT expired = stale session; return empty instead of crashing
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getInvoices] JWT expired — returning empty result");
+      return { data: [], count: 0 };
+    }
     throw new Error(`Failed to fetch invoices: ${error.message}`);
   }
 
@@ -392,8 +402,9 @@ export async function getInvoiceById(
 
 /**
  * Fetch a dedicated recent invoices slice for the dashboard table.
+ * Cached per-request.
  */
-export async function getRecentInvoices(limit = 5): Promise<Invoice[]> {
+export const getRecentInvoices = cache(async (limit = 5): Promise<Invoice[]> => {
   const supabase = await createServerClient();
   const safeLimit = Math.max(1, Math.min(limit, 50));
 
@@ -405,11 +416,15 @@ export async function getRecentInvoices(limit = 5): Promise<Invoice[]> {
     .limit(safeLimit);
 
   if (error) {
+    if (error.message?.includes("JWT expired")) {
+      console.warn("[getRecentInvoices] JWT expired — returning empty");
+      return [];
+    }
     throw new Error(`Failed to fetch recent invoices: ${error.message}`);
   }
 
   return (data ?? []) as Invoice[];
-}
+});
 
 /**
  * Fetch invoices ordered by review priority for the home dashboard.
@@ -423,44 +438,56 @@ export async function getRecentInvoices(limit = 5): Promise<Invoice[]> {
  *
  * Secondary sort is by total_amount DESC (higher amounts first).
  */
-export async function getPriorityInvoices(limit: number): Promise<Invoice[]> {
+export const getPriorityInvoices = cache(async (limit: number): Promise<Invoice[]> => {
   const supabase = await createServerClient();
   const safeLimit = Math.max(1, Math.min(limit, 50));
 
-  // Over-fetch a window so we can sort by computed priority in JS without
-  // losing the most important rows. Cap the window to keep the query cheap.
-  const windowSize = Math.min(200, Math.max(safeLimit * 4, 50));
+  // Fetch only actionable invoices instead of a large window of all invoices.
+  // Three targeted queries run in parallel and are cheaper than one big scan.
+  const actionableStatuses = ["ready_for_review", "uploaded", "processing", "queued"];
+  const columns = "*";
 
-  const { data, error } = await supabase
-    .from("invoices")
-    .select("*")
-    .order("uploaded_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(windowSize);
+  const [manualReview, duplicates, readyForReview] = await Promise.all([
+    // Priority 0: needs manual review
+    supabase
+      .from("invoices")
+      .select(columns)
+      .or("has_total_mismatch.eq.true,is_non_invoice.eq.true")
+      .in("status", actionableStatuses)
+      .order("total_amount", { ascending: false, nullsFirst: false })
+      .limit(safeLimit),
+    // Priority 1: suspected duplicates
+    supabase
+      .from("invoices")
+      .select(columns)
+      .eq("duplicate_status", "suspected")
+      .in("status", actionableStatuses)
+      .order("total_amount", { ascending: false, nullsFirst: false })
+      .limit(safeLimit),
+    // Priority 2: ready for review
+    supabase
+      .from("invoices")
+      .select(columns)
+      .eq("status", "ready_for_review")
+      .order("total_amount", { ascending: false, nullsFirst: false })
+      .limit(safeLimit),
+  ]);
 
-  if (error) {
-    throw new Error(`Failed to fetch priority invoices: ${error.message}`);
+  // Merge and deduplicate, preserving priority order
+  const seen = new Set<string>();
+  const result: Invoice[] = [];
+
+  for (const batch of [manualReview.data, duplicates.data, readyForReview.data]) {
+    for (const row of (batch ?? []) as Invoice[]) {
+      if (!seen.has(row.id) && result.length < safeLimit) {
+        seen.add(row.id);
+        result.push(row);
+      }
+    }
   }
 
-  const rows = (data ?? []) as Invoice[];
-
-  const priorityRank = (invoice: Invoice): number => {
-    if (invoice.has_total_mismatch || invoice.is_non_invoice) return 0;
-    if (invoice.duplicate_status === "suspected") return 1;
-    if (invoice.status === "ready_for_review") return 2;
-    return 3;
-  };
-
-  const sorted = [...rows].sort((a, b) => {
-    const rankDiff = priorityRank(a) - priorityRank(b);
-    if (rankDiff !== 0) return rankDiff;
-    const amountA = a.total_amount ?? 0;
-    const amountB = b.total_amount ?? 0;
-    return amountB - amountA;
-  });
-
-  return sorted.slice(0, safeLimit);
-}
+  return result;
+});
 
 /**
  * Count invoices by source for dashboard summary cards.
@@ -483,8 +510,9 @@ export async function getOrgConfigVersion(): Promise<number> {
 
 /**
  * Aggregate dashboard stats using canonical contract fields + UI mapping.
+ * Cached per-request so layout + page don't duplicate the query.
  */
-export async function getDashboardStats(): Promise<UiDashboardStats> {
+export const getDashboardStats = cache(async (): Promise<UiDashboardStats> => {
   const aggregate = await getDashboardAggregate();
 
   return mapCanonicalDashboardStatsToUi(
@@ -505,7 +533,7 @@ export async function getDashboardStats(): Promise<UiDashboardStats> {
     aggregate.suspected_duplicates,
     aggregate.email_invoices
   );
-}
+});
 
 /**
  * Remove duplicate email invoices — keeps only the oldest per stored_path.

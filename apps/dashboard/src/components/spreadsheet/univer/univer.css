@@ -1,4 +1,4 @@
-/* Univer overrides — rigid accounting-style layout */
+/* Univer overrides — polished, Lido-inspired layout */
 
 .univer-host {
   position: relative;
@@ -11,8 +11,123 @@
   font-family: Arial, sans-serif;
 }
 
-/* Dark mode support */
+/* ── Toolbar polish ────────────────────────────────────────────────────── */
+
+/* Round all toolbar buttons */
+.univer-host .univer-toolbar-btn,
+.univer-host .univer-toolbar-item,
+.univer-host [class*="toolbar"] button {
+  border-radius: 6px !important;
+}
+
+/* Toolbar container — clean border, subtle bg */
+.univer-host .univer-toolbar {
+  border-bottom: 1px solid #e5e7eb !important;
+  background: #fff !important;
+}
+
+/* Toolbar button hover — soft gray */
+.univer-host .univer-toolbar-btn:hover,
+.univer-host .univer-toolbar-item:hover {
+  background-color: #f1f3f4 !important;
+}
+
+/* Active/selected toolbar button — green accent */
+.univer-host .univer-toolbar-btn.univer-toolbar-btn-active,
+.univer-host .univer-toolbar-btn[aria-pressed="true"] {
+  background-color: #e8f5e9 !important;
+  color: #0b6e4f !important;
+}
+
+/* ── Formula bar polish ────────────────────────────────────────────────── */
+
+.univer-host .univer-formula-bar {
+  border-bottom: 1px solid #e5e7eb !important;
+  background: #fff !important;
+  font-size: 13px !important;
+}
+
+/* ── Sheet tab bar polish ──────────────────────────────────────────────── */
+
+.univer-host .univer-sheet-bar {
+  border-top: 1px solid #e5e7eb !important;
+  background: #f8f9fa !important;
+}
+
+.univer-host .univer-sheet-bar-btn,
+.univer-host .univer-sheet-tab {
+  border-radius: 6px 6px 0 0 !important;
+  font-size: 13px !important;
+}
+
+.univer-host .univer-sheet-tab-active,
+.univer-host .univer-sheet-tab.univer-sheet-tab-active {
+  background: #fff !important;
+  border-bottom-color: transparent !important;
+}
+
+/* ── Cell grid polish ──────────────────────────────────────────────────── */
+
+/* Selection border — green accent */
+.univer-host .univer-selection-control-border {
+  border-color: #0b6e4f !important;
+}
+
+/* Selection fill handle */
+.univer-host .univer-selection-control-fill {
+  background-color: #0b6e4f !important;
+}
+
+/* Column/row header highlight on selection */
+.univer-host .univer-header-highlight {
+  background-color: #e8f5e9 !important;
+}
+
+/* ── Context menu polish ───────────────────────────────────────────────── */
+
+.univer-host .univer-context-menu {
+  border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12) !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+.univer-host .univer-context-menu-item {
+  border-radius: 4px !important;
+  font-size: 13px !important;
+}
+
+.univer-host .univer-context-menu-item:hover {
+  background-color: #f1f3f4 !important;
+}
+
+/* ── Dropdown/popover polish ───────────────────────────────────────────── */
+
+.univer-host .univer-dropdown,
+.univer-host .univer-popup {
+  border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* ── Dark mode support ─────────────────────────────────────────────────── */
+
 .dark .univer-host {
   --univer-bg-color: hsl(var(--background));
   --univer-text-color: hsl(var(--foreground));
+}
+
+.dark .univer-host .univer-toolbar,
+.dark .univer-host .univer-formula-bar {
+  background: hsl(var(--background)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+.dark .univer-host .univer-sheet-bar {
+  background: hsl(var(--muted)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+.dark .univer-host .univer-toolbar-btn:hover,
+.dark .univer-host .univer-toolbar-item:hover,
+.dark .univer-host .univer-context-menu-item:hover {
+  background-color: hsl(var(--accent)) !important;
 }

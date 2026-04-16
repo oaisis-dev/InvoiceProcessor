@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Plus, Trash2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -37,9 +38,10 @@ const FIELD_MAP: Record<string, { label: string; type: FieldType }> = {
 type SectionDef = {
   title: string;
   fields: string[];
+  custom?: boolean;
 };
 
-const SECTIONS: SectionDef[] = [
+const DEFAULT_SECTIONS: SectionDef[] = [
   {
     title: "Vendor",
     fields: ["vendor_name", "vendor_address", "vendor_phone", "vendor_email"],
@@ -87,6 +89,15 @@ const LINE_ITEM_COLUMNS: LineItemColumn[] = [
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "w-24" },
 ];
 
+/** Detail fields shown in the card grid (excludes description + total which are in the top row). */
+const LINE_ITEM_DETAIL_FIELDS: LineItemColumn[] = [
+  { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "" },
+  { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "" },
+  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "" },
+  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "" },
+  { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "" },
+];
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -126,9 +137,6 @@ function getOcrExtraction(
 /**
  * Resolve a form field value.
  * Priority: top-level present non-null value > OCR extraction > null.
- * User edits are merged into the invoice prop upstream, so typing in a field
- * will show up here via the top-level path (including empty-string clears,
- * which the `editedMetadata` merge preserves as the user's intent).
  */
 function resolveValue(
   invoice: InvoiceWithLineItems,
@@ -235,7 +243,7 @@ function CompletionBadge({ filled, total }: { filled: number; total: number }) {
   const allDone = filled === total;
   return (
     <span
-      className={`ml-auto inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+      className={`ml-auto inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-medium ${
         allDone
           ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
@@ -243,6 +251,214 @@ function CompletionBadge({ filled, total }: { filled: number; total: number }) {
     >
       {filled}/{total} Complete
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add Field Dialog (inline)
+// ---------------------------------------------------------------------------
+
+function AddFieldInline({
+  sectionTitle,
+  onAdd,
+}: {
+  sectionTitle: string;
+  onAdd: (label: string, type: FieldType) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState("");
+  const [type, setType] = useState<FieldType>("text");
+
+  const handleSubmit = () => {
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    onAdd(trimmed, type);
+    setLabel("");
+    setType("text");
+    setOpen(false);
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground/60 hover:text-foreground transition-colors"
+      >
+        <Plus className="size-3" />
+        Add field to {sectionTitle}
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 flex items-end gap-2">
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px] text-muted-foreground">Field Name</Label>
+        <Input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="e.g. Subvendor"
+          className="h-7 w-40 text-xs"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSubmit();
+            if (e.key === "Escape") setOpen(false);
+          }}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px] text-muted-foreground">Type</Label>
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as FieldType)}
+          className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="text">Text</option>
+          <option value="number">Number</option>
+          <option value="currency">Currency</option>
+          <option value="date">Date</option>
+        </select>
+      </div>
+      <Button size="xs" variant="outline" onClick={handleSubmit} className="h-7">
+        Add
+      </Button>
+      <Button size="xs" variant="ghost" onClick={() => setOpen(false)} className="h-7 text-muted-foreground">
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add Section Dialog (inline)
+// ---------------------------------------------------------------------------
+
+function AddSectionInline({
+  onAdd,
+}: {
+  onAdd: (title: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+
+  const handleSubmit = () => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    onAdd(trimmed);
+    setTitle("");
+    setOpen(false);
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/60 hover:text-foreground transition-colors"
+      >
+        <Plus className="size-3" />
+        Add section
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex items-end gap-2">
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px] text-muted-foreground">Section Name</Label>
+        <Input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Shipping"
+          className="h-7 w-48 text-xs"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSubmit();
+            if (e.key === "Escape") setOpen(false);
+          }}
+        />
+      </div>
+      <Button size="xs" variant="outline" onClick={handleSubmit} className="h-7">
+        Add
+      </Button>
+      <Button size="xs" variant="ghost" onClick={() => setOpen(false)} className="h-7 text-muted-foreground">
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add Line Item Field (inline)
+// ---------------------------------------------------------------------------
+
+function AddLineItemFieldInline({
+  onAdd,
+}: {
+  onAdd: (label: string, type: "text" | "number" | "currency") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState("");
+  const [type, setType] = useState<"text" | "number" | "currency">("text");
+
+  const handleSubmit = () => {
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    onAdd(trimmed, type);
+    setLabel("");
+    setType("text");
+    setOpen(false);
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground/50 hover:text-foreground transition-colors"
+      >
+        <Plus className="size-2.5" />
+        Add field
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 flex items-end gap-2">
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px] text-muted-foreground">Field Name</Label>
+        <Input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="e.g. GL Code"
+          className="h-7 w-32 text-xs"
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleSubmit();
+            if (e.key === "Escape") setOpen(false);
+          }}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px] text-muted-foreground">Type</Label>
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as "text" | "number" | "currency")}
+          className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          <option value="text">Text</option>
+          <option value="number">Number</option>
+          <option value="currency">Currency</option>
+        </select>
+      </div>
+      <Button size="xs" variant="outline" onClick={handleSubmit} className="h-7">
+        Add
+      </Button>
+      <Button size="xs" variant="ghost" onClick={() => setOpen(false)} className="h-7 text-muted-foreground">
+        Cancel
+      </Button>
+    </div>
   );
 }
 
@@ -265,6 +481,152 @@ export function ReviewFormPanel({
   onAddLineItem,
   onDeleteLineItem,
 }: ReviewFormPanelProps) {
+  // ------ Custom sections/fields state (local to this invoice session) ------
+  const [customSections, setCustomSections] = useState<SectionDef[]>([]);
+  const [customFields, setCustomFields] = useState<
+    Record<string, { label: string; type: FieldType }[]>
+  >({});
+  const [hiddenFields, setHiddenFields] = useState<Set<string>>(new Set());
+  const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set());
+
+  const sections = useMemo(() => {
+    const merged = DEFAULT_SECTIONS.map((s) => {
+      const extra = customFields[s.title] ?? [];
+      const allFields = extra.length === 0
+        ? s.fields
+        : [
+            ...s.fields,
+            ...extra.map((f) => `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`),
+          ];
+      return {
+        ...s,
+        fields: allFields.filter((f) => !hiddenFields.has(`${s.title}::${f}`)),
+      };
+    });
+    const all = [
+      ...merged,
+      ...customSections.map((s) => ({
+        ...s,
+        fields: s.fields.filter((f) => !hiddenFields.has(`${s.title}::${f}`)),
+      })),
+    ];
+    return all.filter((s) => !hiddenSections.has(s.title));
+  }, [customFields, customSections, hiddenFields, hiddenSections]);
+
+  // Build a merged field map that includes custom fields
+  const fieldMap = useMemo(() => {
+    const map = { ...FIELD_MAP };
+    for (const [, fields] of Object.entries(customFields)) {
+      for (const f of fields) {
+        const key = `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`;
+        map[key] = { label: f.label, type: f.type };
+      }
+    }
+    for (const s of customSections) {
+      for (const key of s.fields) {
+        if (!map[key]) {
+          const label = key
+            .replace(/^custom_/, "")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          map[key] = { label, type: "text" };
+        }
+      }
+    }
+    return map;
+  }, [customFields, customSections]);
+
+  const handleAddField = useCallback(
+    (sectionTitle: string, label: string, type: FieldType) => {
+      setCustomFields((prev) => ({
+        ...prev,
+        [sectionTitle]: [...(prev[sectionTitle] ?? []), { label, type }],
+      }));
+    },
+    [],
+  );
+
+  const handleAddSection = useCallback((title: string) => {
+    setCustomSections((prev) => [
+      ...prev,
+      { title, fields: [], custom: true },
+    ]);
+  }, []);
+
+  const handleDeleteField = useCallback(
+    (sectionTitle: string, fieldKey: string) => {
+      // For custom fields, also remove from customFields state
+      if (fieldKey.startsWith("custom_")) {
+        setCustomFields((prev) => {
+          const sectionFields = prev[sectionTitle] ?? [];
+          const key = fieldKey.replace(/^custom_/, "").replace(/_/g, " ");
+          return {
+            ...prev,
+            [sectionTitle]: sectionFields.filter(
+              (f) => f.label.toLowerCase().replace(/\s+/g, "_") !== fieldKey.replace(/^custom_/, ""),
+            ),
+          };
+        });
+      }
+      // Hide the field (works for both default and custom fields)
+      setHiddenFields((prev) => new Set(prev).add(`${sectionTitle}::${fieldKey}`));
+    },
+    [],
+  );
+
+  const handleDeleteSection = useCallback((title: string) => {
+    // Remove from custom sections if it's custom
+    setCustomSections((prev) => prev.filter((s) => s.title !== title));
+    // Hide default sections
+    setHiddenSections((prev) => new Set(prev).add(title));
+  }, []);
+
+  // ------ Line item field customization -------------------------------------
+  const [customLineItemFields, setCustomLineItemFields] = useState<
+    { label: string; type: "text" | "number" | "currency" }[]
+  >([]);
+  const [hiddenLineItemFields, setHiddenLineItemFields] = useState<Set<string>>(new Set());
+  const [defaultCodingRows, setDefaultCodingRows] = useState<Set<number>>(new Set());
+
+  const visibleDetailFields = useMemo(() => {
+    const base = LINE_ITEM_DETAIL_FIELDS.filter(
+      (col) => !hiddenLineItemFields.has(col.field),
+    );
+    const custom = customLineItemFields
+      .filter((f) => !hiddenLineItemFields.has(`custom_li_${f.label.toLowerCase().replace(/\s+/g, "_")}`))
+      .map((f) => ({
+        field: `custom_li_${f.label.toLowerCase().replace(/\s+/g, "_")}`,
+        ocrKey: "",
+        label: f.label,
+        type: f.type,
+        width: "",
+      }));
+    return [...base, ...custom];
+  }, [customLineItemFields, hiddenLineItemFields]);
+
+  const handleAddLineItemField = useCallback(
+    (label: string, type: "text" | "number" | "currency") => {
+      setCustomLineItemFields((prev) => [...prev, { label, type }]);
+    },
+    [],
+  );
+
+  const handleDeleteLineItemField = useCallback((fieldKey: string) => {
+    setHiddenLineItemFields((prev) => new Set(prev).add(fieldKey));
+  }, []);
+
+  const toggleDefaultCoding = useCallback((rowIdx: number) => {
+    setDefaultCodingRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowIdx)) {
+        next.delete(rowIdx);
+      } else {
+        next.add(rowIdx);
+      }
+      return next;
+    });
+  }, []);
+
   // ------ Displayed line items (DB rows, or OCR fallback) ------------------
   const displayLineItems = useMemo(
     () => getDisplayLineItems(invoice),
@@ -274,7 +636,7 @@ export function ReviewFormPanel({
   // ------ Completion counts per section ------------------------------------
 
   const sectionCounts = useMemo(() => {
-    return SECTIONS.map((section) => {
+    return sections.map((section) => {
       let filled = 0;
       for (const key of section.fields) {
         const val = resolveValue(invoice, key);
@@ -282,17 +644,17 @@ export function ReviewFormPanel({
       }
       return { filled, total: section.fields.length };
     });
-  }, [invoice]);
+  }, [invoice, sections]);
 
   // ------ Metadata field change handler ------------------------------------
 
   const handleFieldChange = useCallback(
     (fieldKey: string, rawValue: string) => {
-      const meta = FIELD_MAP[fieldKey];
+      const meta = fieldMap[fieldKey];
       const parsed = parseInputValue(rawValue, meta?.type ?? "text");
       onMetadataChange(fieldKey, parsed);
     },
-    [onMetadataChange],
+    [onMetadataChange, fieldMap],
   );
 
   // ------ Line item handlers -----------------------------------------------
@@ -336,34 +698,57 @@ export function ReviewFormPanel({
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-6 p-4">
-        {SECTIONS.map((section, sIdx) => {
+        {sections.map((section, sIdx) => {
           const counts = sectionCounts[sIdx]!;
           return (
             <div key={section.title}>
               {sIdx > 0 && <Separator className="mb-6" />}
 
               {/* Section header */}
-              <div className="mb-3 flex items-center">
-                <h3 className="text-sm font-semibold text-foreground">
+              <div className="mb-4 flex items-center group/section">
+                <h3 className="text-lg font-bold text-foreground">
                   {section.title}
                 </h3>
-                <CompletionBadge filled={counts.filled} total={counts.total} />
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSection(section.title)}
+                  className="ml-2 opacity-0 group-hover/section:opacity-100 transition-opacity text-muted-foreground/50 hover:text-destructive"
+                  title={`Remove ${section.title} section`}
+                >
+                  <X className="size-4" />
+                </button>
+                {section.fields.length > 0 && (
+                  <CompletionBadge filled={counts.filled} total={counts.total} />
+                )}
               </div>
 
               {/* Fields */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {section.fields.map((fieldKey) => {
-                  const meta = FIELD_MAP[fieldKey]!;
+                  const meta = fieldMap[fieldKey] ?? {
+                    label: fieldKey,
+                    type: "text" as FieldType,
+                  };
                   const value = resolveValue(invoice, fieldKey);
 
                   return (
-                    <div key={fieldKey} className="flex flex-col gap-1.5">
-                      <Label
-                        htmlFor={`review-${fieldKey}`}
-                        className="text-xs text-muted-foreground"
-                      >
-                        {meta.label}
-                      </Label>
+                    <div key={fieldKey} className="group/field flex flex-col gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Label
+                          htmlFor={`review-${fieldKey}`}
+                          className="text-sm text-muted-foreground"
+                        >
+                          {meta.label}
+                        </Label>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteField(section.title, fieldKey)}
+                          className="opacity-0 group-hover/field:opacity-100 transition-opacity text-muted-foreground/50 hover:text-destructive"
+                          title={`Remove ${meta.label}`}
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </div>
                       <Input
                         id={`review-${fieldKey}`}
                         type={inputType(meta.type)}
@@ -379,24 +764,36 @@ export function ReviewFormPanel({
                           handleFieldChange(fieldKey, e.target.value)
                         }
                         placeholder={meta.label}
-                        className="h-8 text-sm"
+                        className="h-10 text-base"
                       />
                     </div>
                   );
                 })}
               </div>
+
+              {/* Add field to this section */}
+              <AddFieldInline
+                sectionTitle={section.title}
+                onAdd={(label, type) =>
+                  handleAddField(section.title, label, type)
+                }
+              />
             </div>
           );
         })}
+
+        {/* Add new section */}
+        <Separator className="mb-0" />
+        <AddSectionInline onAdd={handleAddSection} />
 
         {/* ---- Line Items Section ---- */}
         <Separator className="mb-0" />
 
         <div>
-          <div className="mb-3 flex items-center">
-            <h3 className="text-sm font-semibold text-foreground">
+          <div className="mb-4 flex items-center">
+            <h3 className="text-lg font-bold text-foreground">
               Line Items
-              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
                 ({displayLineItems.length})
               </span>
             </h3>
@@ -416,83 +813,114 @@ export function ReviewFormPanel({
               No line items. Click &quot;Add Row&quot; to add one.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[var(--dashboard-hairline)]">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--dashboard-hairline)] bg-[var(--dashboard-panel-muted)]">
-                    <th className="px-2 py-1.5 text-left text-xs font-medium text-muted-foreground">
-                      #
-                    </th>
-                    {LINE_ITEM_COLUMNS.map((col) => (
-                      <th
-                        key={col.field}
-                        className={`px-2 py-1.5 text-left text-xs font-medium text-muted-foreground ${col.width}`}
+            <div className="flex flex-col gap-3">
+              {displayLineItems.map((item, rowIdx) => {
+                const get = (field: string) => {
+                  const v = (item as Record<string, unknown>)[field];
+                  return v != null ? String(v) : "";
+                };
+
+                return (
+                  <div
+                    key={(item.id as string) ?? `row-${rowIdx}`}
+                    className="rounded-lg border border-[var(--dashboard-hairline)] bg-background"
+                  >
+                    {/* Top row: row number, description, amount, actions */}
+                    <div className="flex items-center gap-3 border-b border-[var(--dashboard-hairline)] px-4 py-3">
+                      <span className="shrink-0 text-base font-semibold text-muted-foreground tabular-nums w-8">
+                        {String(rowIdx + 1).padStart(2, "0")}
+                      </span>
+                      <Input
+                        value={get("description")}
+                        onChange={(e) =>
+                          handleLineItemFieldChange(rowIdx, "description", e.target.value)
+                        }
+                        placeholder="Description"
+                        className="h-10 flex-1 border-0 bg-transparent px-2 text-base font-medium shadow-none focus-visible:ring-1"
+                      />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={get("extended_price")}
+                        onChange={(e) =>
+                          handleLineItemFieldChange(rowIdx, "extended_price", e.target.value)
+                        }
+                        placeholder="$0.00"
+                        className="h-10 w-[160px] shrink-0 border-0 bg-transparent px-2 text-right text-base font-medium shadow-none focus-visible:ring-1"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => handleDeleteRow(rowIdx)}
+                        aria-label={`Delete row ${rowIdx + 1}`}
+                        className="shrink-0 text-muted-foreground hover:text-destructive size-8"
                       >
-                        {col.label}
-                      </th>
-                    ))}
-                    {onDeleteLineItem && (
-                      <th className="w-8 px-2 py-1.5" />
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayLineItems.map((item, rowIdx) => (
-                    <tr
-                      key={item.id as string}
-                      className="border-b border-[var(--dashboard-hairline)] last:border-b-0"
-                    >
-                      <td className="px-2 py-1 text-xs text-muted-foreground">
-                        {rowIdx + 1}
-                      </td>
-                      {LINE_ITEM_COLUMNS.map((col) => {
-                        const cellValue = (item as Record<string, unknown>)[col.field];
-                        return (
-                          <td key={col.field} className={`px-1 py-0.5 ${col.width}`}>
-                            <Input
-                              type={
-                                col.type === "currency" || col.type === "number"
-                                  ? "number"
-                                  : "text"
-                              }
-                              step={
-                                col.type === "currency"
-                                  ? "0.01"
-                                  : col.type === "number"
-                                    ? "any"
-                                    : undefined
-                              }
-                              value={cellValue != null ? String(cellValue) : ""}
-                              onChange={(e) =>
-                                handleLineItemFieldChange(
-                                  rowIdx,
-                                  col.field,
-                                  e.target.value,
-                                )
-                              }
-                              placeholder={col.label}
-                              className="h-7 border-0 bg-transparent px-1 text-xs shadow-none focus-visible:ring-1"
-                            />
-                          </td>
-                        );
-                      })}
-                      {onDeleteLineItem && (
-                        <td className="px-1 py-0.5">
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => handleDeleteRow(rowIdx)}
-                            aria-label={`Delete row ${rowIdx + 1}`}
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-3" />
-                          </Button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+
+                    {/* Detail fields grid */}
+                    <div className="px-4 py-3">
+                      <div className="grid grid-cols-3 gap-3">
+                        {visibleDetailFields.map((col) => {
+                          const cellValue = get(col.field);
+                          return (
+                            <div key={col.field} className="group/lifield flex flex-col gap-1.5">
+                              <div className="flex items-center gap-1.5">
+                                <Label className="text-sm text-muted-foreground">
+                                  {col.label}
+                                </Label>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteLineItemField(col.field)}
+                                  className="opacity-0 group-hover/lifield:opacity-100 transition-opacity text-muted-foreground/50 hover:text-destructive"
+                                  title={`Remove ${col.label}`}
+                                >
+                                  <X className="size-4" />
+                                </button>
+                              </div>
+                              <Input
+                                type={
+                                  col.type === "currency" || col.type === "number"
+                                    ? "number"
+                                    : "text"
+                                }
+                                step={
+                                  col.type === "currency"
+                                    ? "0.01"
+                                    : col.type === "number"
+                                      ? "any"
+                                      : undefined
+                                }
+                                value={cellValue}
+                                onChange={(e) =>
+                                  handleLineItemFieldChange(rowIdx, col.field, e.target.value)
+                                }
+                                placeholder={col.label}
+                                className="h-10 text-sm"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Add field to line item */}
+                      <AddLineItemFieldInline onAdd={handleAddLineItemField} />
+
+                      {/* Save as default checkbox */}
+                      <label className="mt-4 flex items-center gap-2.5 cursor-pointer">
+                        <Checkbox
+                          checked={defaultCodingRows.has(rowIdx)}
+                          onCheckedChange={() => toggleDefaultCoding(rowIdx)}
+                        />
+                        <span className="text-sm text-muted-foreground">
+                          Save as default coding for future invoices
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

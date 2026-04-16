@@ -8,17 +8,17 @@
 
 :root {
   /* ── Brand Colors ─────────────────────────────── */
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --primary-10: rgba(37, 99, 235, 0.1);
-  --primary-05: rgba(37, 99, 235, 0.05);
+  --primary: #c8d630;
+  --primary-foreground: #2a2d00;
+  --primary-10: rgba(200, 214, 48, 0.1);
+  --primary-05: rgba(200, 214, 48, 0.05);
 
   /* ── Page & Surface Colors ────────────────────── */
   --bg-page: #ffffff;
   --bg-card: #ffffff;
   --bg-card-border: #ece6dd;
   --bg-input: #ffffff;
-  --bg-sidebar: #ffffff;
+  --bg-sidebar: #f9f7f4;
   --bg-header: #ffffff;
 
   /* ── Glass Effect Tokens (kept for compat) ───── */
@@ -62,7 +62,7 @@
 
   /* ── Utility Colors ───────────────────────────── */
   --avatar-warm: #fef3c7;
-  --calendar-accent: #2563eb;
+  --calendar-accent: #c8d630;
 
   /* ── Border & Divider ─────────────────────────── */
   --border-glass: #ece6dd;
@@ -115,19 +115,19 @@
   --dashboard-bg-end: #ffffff;
   --dashboard-panel: #ffffff;
   --dashboard-panel-muted: #ffffff;
-  --dashboard-nav-active: #eff6ff;
+  --dashboard-nav-active: rgba(200, 214, 48, 0.12);
   --dashboard-hairline: #f0ebe4;
 
   /* ── Sidebar (light) ──────────────────────────── */
-  --sidebar-bg: #ffffff;
-  --sidebar-bg-hover: rgba(0, 0, 0, 0.04);
-  --sidebar-bg-active: rgba(37, 99, 235, 0.08);
+  --sidebar-bg: #f9f7f4;
+  --sidebar-bg-hover: #e2dfd9;
+  --sidebar-bg-active: #edeae5;
   --sidebar-text: #57534e;
   --sidebar-text-active: #1c1917;
   --sidebar-text-muted: #a8a29e;
   --sidebar-border: #f0ebe4;
-  --sidebar-badge-bg: #2563eb;
-  --sidebar-badge-text: #ffffff;
+  --sidebar-badge-bg: #c8d630;
+  --sidebar-badge-text: #2a2d00;
 
   /* ── Enhanced Glass Surfaces ─────────────────── */
   --glass-warm-bg: rgba(255, 253, 248, 0.85);
@@ -161,10 +161,10 @@
 
 /* ── Dark Mode Overrides ─────────────────────────── */
 .dark {
-  --primary: #3b82f6;
-  --primary-foreground: #ffffff;
-  --primary-10: rgba(59, 130, 246, 0.15);
-  --primary-05: rgba(59, 130, 246, 0.07);
+  --primary: #c8d630;
+  --primary-foreground: #2a2d00;
+  --primary-10: rgba(200, 214, 48, 0.15);
+  --primary-05: rgba(200, 214, 48, 0.07);
 
   --bg-page: #000000;
   --bg-card: #1a1a1a;
@@ -201,7 +201,7 @@
   --dashboard-bg-end: #000000;
   --dashboard-panel: #1a1a1a;
   --dashboard-panel-muted: #1a1a1a;
-  --dashboard-nav-active: rgba(59, 130, 246, 0.12);
+  --dashboard-nav-active: rgba(200, 214, 48, 0.12);
   --dashboard-hairline: #2a2a2a;
 
   /* Sidebar goes dark in dark mode */

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AutoApproveThresholdCard } from "@/components/settings/auto-approve-threshold-card";
 import { ExportFormatCard } from "@/components/settings/export-format-card";
@@ -9,13 +10,16 @@ import {
 } from "@/lib/queries/settings";
 import { parseOrgSettings } from "@/lib/settings/export-routing";
 
-export default async function GeneralSettingsPage() {
-  const role = await getCurrentUserRole();
+async function SettingsContent() {
+  const [role, { organization, locations }] = await Promise.all([
+    getCurrentUserRole(),
+    getOrgSettingsBundle(),
+  ]);
+
   if (role !== "admin") {
     redirect("/settings/data-model");
   }
 
-  const { organization, locations } = await getOrgSettingsBundle();
   const rawSettings = (organization?.settings ?? {}) as Record<string, unknown>;
   const parsed = parseOrgSettings(rawSettings);
 
@@ -38,5 +42,13 @@ export default async function GeneralSettingsPage() {
         existingSettings={rawSettings}
       />
     </div>
+  );
+}
+
+export default function GeneralSettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsContent />
+    </Suspense>
   );
 }

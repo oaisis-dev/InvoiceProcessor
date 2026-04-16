@@ -21,7 +21,7 @@ export function InboxTabs() {
       <Tabs.List className="flex items-center p-0">
         <Tabs.Trigger
           value="all"
-          className="relative flex items-center px-3 py-1 text-sm text-muted-foreground transition-colors rounded-md data-[state=active]:text-foreground data-[state=active]:font-medium"
+          className="relative flex items-center pr-3 py-1 text-sm text-muted-foreground transition-colors rounded-md data-[state=active]:text-foreground data-[state=active]:font-medium"
         >
           All
         </Tabs.Trigger>

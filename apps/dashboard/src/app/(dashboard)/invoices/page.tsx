@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getInvoices, getOrgConfigVersion } from "@/lib/queries/invoices";
 import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 import { INVOICE_STATUSES } from "@/lib/invoice/invoice-status";
@@ -15,12 +16,12 @@ function parseInvoiceStatus(
   return undefined;
 }
 
-export default async function InvoicesPage({
+async function InvoicesContent({
   searchParams,
 }: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+  searchParams: { [key: string]: string | string[] | undefined };
 }) {
-  const params = await searchParams;
+  const params = searchParams;
 
   const status = parseInvoiceStatus(params.status);
   const source = typeof params.source === "string"
@@ -58,5 +59,19 @@ export default async function InvoicesPage({
       perPage={perPage}
       orgConfigVersion={orgConfigVersion}
     />
+  );
+}
+
+export default async function InvoicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+
+  return (
+    <Suspense fallback={null}>
+      <InvoicesContent searchParams={params} />
+    </Suspense>
   );
 }
