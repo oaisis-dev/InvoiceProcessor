@@ -31,7 +31,7 @@ app.get("/", adminAuth, async (c) => {
   const ctx = c.get("adminAuth");
   checkPermission(ctx, "manage_platform");
   const container = c.get("container");
-  return c.json(container.admin.platformAdmin.listAll());
+  return c.json(await container.admin.platformAdmin.listAll());
 });
 
 // POST /admins — create an admin
@@ -45,7 +45,7 @@ app.post("/", adminAuth, async (c) => {
     permissions: string[];
   }>();
   validatePermissions(body.permissions);
-  const result = container.admin.platformAdmin.create({
+  const result = await container.admin.platformAdmin.create({
     email: body.email.trim().toLowerCase(),
     display_name: body.display_name?.trim() || null,
     permissions: body.permissions,
@@ -92,7 +92,7 @@ app.put("/:adminId", adminAuth, async (c) => {
     updates.is_active = body.is_active;
   }
 
-  return c.json(container.admin.platformAdmin.update(adminId, updates));
+  return c.json(await container.admin.platformAdmin.update(adminId, updates));
 });
 
 // DELETE /admins/:adminId — delete an admin
@@ -106,7 +106,7 @@ app.delete("/:adminId", adminAuth, async (c) => {
     throw new HTTPException(400, { message: "Cannot delete your own account" });
   }
 
-  container.admin.platformAdmin.delete(adminId);
+  await container.admin.platformAdmin.delete(adminId);
   return c.json({ success: true });
 });
 

@@ -23,18 +23,18 @@ app.post("/:invoiceId/save-review", clerkAuth, async (c) => {
     corrected: Record<string, unknown>;
   }>();
 
-  const corrections = container.correctionDetectionService.detectAndSave({
-    orgId: auth.orgId,
+  const corrections = await container.correctionDetectionService.detectAndSave(
+    auth.orgId,
     invoiceId,
-    vendorName: body.vendor_name ?? null,
-    original: body.original,
-    corrected: body.corrected,
-  });
+    body.vendor_name ?? null,
+    body.original,
+    body.corrected,
+  );
 
   return c.json({
     corrections_detected: corrections.length,
-    corrections: corrections.map((correction: { correctionType: string; details: unknown }) => ({
-      type: correction.correctionType,
+    corrections: corrections.map((correction) => ({
+      type: correction.correction_type,
       details: correction.details,
     })),
   });

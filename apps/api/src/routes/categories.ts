@@ -17,11 +17,13 @@ const app = new Hono<InvoiceProcessorEnv>();
 app.get("/categories", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  return c.json(container.orgCategoryService.listActiveCategories(auth.orgId).map(toDict));
+  const categories = await container.orgCategoryService.listActiveCategories(auth.orgId);
+  return c.json(categories.map(toDict));
 });
 
 app.get("/categories/system", clerkAuth, async (c) => {
-  return c.json(c.get("container").orgCategoryService.getSystemCategories().map(toDict));
+  const categories = await c.get("container").orgCategoryService.getSystemCategories();
+  return c.json(categories.map(toDict));
 });
 
 app.post("/categories", clerkAuth, async (c) => {
@@ -35,14 +37,14 @@ app.post("/categories", clerkAuth, async (c) => {
     default_sub_account?: number | null;
     sort_order?: number;
   }>();
-  return c.json(toDict(container.orgCategoryService.createCategory(auth.orgId, body)));
+  return c.json(toDict(await container.orgCategoryService.createCategory(auth.orgId, body)));
 });
 
 app.post("/categories/ensure", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const body = await c.req.json<{ system_category_id: string }>();
-  return c.json(toDict(container.orgCategoryService.ensureOrgCategory(auth.orgId, body.system_category_id)));
+  return c.json(toDict(await container.orgCategoryService.ensureOrgCategory(auth.orgId, body.system_category_id)));
 });
 
 app.put("/categories/:categoryId", clerkAuth, async (c) => {
@@ -53,13 +55,13 @@ app.put("/categories/:categoryId", clerkAuth, async (c) => {
   if (Object.keys(data).length === 0) {
     throw new HTTPException(400, { message: "No fields to update" });
   }
-  return c.json(toDict(container.orgCategoryService.updateCategory(auth.orgId, c.req.param("categoryId"), data)));
+  return c.json(toDict(await container.orgCategoryService.updateCategory(auth.orgId, c.req.param("categoryId"), data)));
 });
 
 app.delete("/categories/:categoryId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.orgCategoryService.deleteCategory(auth.orgId, c.req.param("categoryId"));
+  await container.orgCategoryService.deleteCategory(auth.orgId, c.req.param("categoryId"));
   return c.json({ ok: true });
 });
 
@@ -68,7 +70,8 @@ app.delete("/categories/:categoryId", clerkAuth, async (c) => {
 app.get("/category-rules", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  return c.json(container.orgCategoryService.listActiveRules(auth.orgId).map(toDict));
+  const rules = await container.orgCategoryService.listActiveRules(auth.orgId);
+  return c.json(rules.map(toDict));
 });
 
 app.post("/category-rules", clerkAuth, async (c) => {
@@ -84,7 +87,7 @@ app.post("/category-rules", clerkAuth, async (c) => {
     system_category_id?: string | null;
   }>();
   const { system_category_id, ...data } = body;
-  return c.json(toDict(container.orgCategoryService.createRule(auth.orgId, data, system_category_id ?? undefined)));
+  return c.json(toDict(await container.orgCategoryService.createRule(auth.orgId, data, system_category_id ?? undefined)));
 });
 
 app.put("/category-rules/:ruleId", clerkAuth, async (c) => {
@@ -95,13 +98,13 @@ app.put("/category-rules/:ruleId", clerkAuth, async (c) => {
   if (Object.keys(data).length === 0) {
     throw new HTTPException(400, { message: "No fields to update" });
   }
-  return c.json(toDict(container.orgCategoryService.updateRule(auth.orgId, c.req.param("ruleId"), data)));
+  return c.json(toDict(await container.orgCategoryService.updateRule(auth.orgId, c.req.param("ruleId"), data)));
 });
 
 app.delete("/category-rules/:ruleId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.orgCategoryService.deleteRule(auth.orgId, c.req.param("ruleId"));
+  await container.orgCategoryService.deleteRule(auth.orgId, c.req.param("ruleId"));
   return c.json({ ok: true });
 });
 

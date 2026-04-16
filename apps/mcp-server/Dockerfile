@@ -1,13 +1,18 @@
+# syntax=docker/dockerfile:1
 FROM oven/bun:1 AS base
 WORKDIR /app
 
-# Copy workspace config
-COPY package.json bun.lock* turbo.json ./
+# Copy workspace manifests — bun needs ALL workspace package.json files
+# to satisfy --frozen-lockfile (lockfile records the full workspace graph).
+COPY package.json bun.lock turbo.json ./
 COPY packages/ ./packages/
-COPY apps/mcp-server/ ./apps/mcp-server/
+COPY --parents apps/*/package.json ./
 
-# Install dependencies
+# Install deps against full workspace graph
 RUN bun install --frozen-lockfile
+
+# Now copy the actual app source
+COPY apps/mcp-server/ ./apps/mcp-server/
 
 # Expose port
 EXPOSE 8080

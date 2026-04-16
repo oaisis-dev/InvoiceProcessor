@@ -15,13 +15,14 @@ const app = new Hono<InvoiceProcessorEnv>();
 app.get("/", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  return c.json(container.orgMappingService.listAll(auth.orgId).map(toDict));
+  const mappings = await container.orgMappingService.listAll(auth.orgId);
+  return c.json(mappings.map(toDict));
 });
 
 app.get("/:mappingId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  const mapping = container.orgMappingService.get(auth.orgId, c.req.param("mappingId"));
+  const mapping = await container.orgMappingService.get(auth.orgId, c.req.param("mappingId"));
   if (!mapping) {
     throw new HTTPException(404, { message: "Mapping not found" });
   }
@@ -44,7 +45,7 @@ app.post("/", clerkAuth, async (c) => {
     system_field_id?: string | null;
   }>();
   const { system_field_id, ...data } = body;
-  return c.json(toDict(container.orgMappingService.create(auth.orgId, data, system_field_id ?? undefined)));
+  return c.json(toDict(await container.orgMappingService.create(auth.orgId, data, system_field_id ?? undefined)));
 });
 
 app.put("/:mappingId", clerkAuth, async (c) => {
@@ -55,13 +56,13 @@ app.put("/:mappingId", clerkAuth, async (c) => {
   if (Object.keys(data).length === 0) {
     throw new HTTPException(400, { message: "No fields to update" });
   }
-  return c.json(toDict(container.orgMappingService.update(auth.orgId, c.req.param("mappingId"), data)));
+  return c.json(toDict(await container.orgMappingService.update(auth.orgId, c.req.param("mappingId"), data)));
 });
 
 app.delete("/:mappingId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  container.orgMappingService.delete(auth.orgId, c.req.param("mappingId"));
+  await container.orgMappingService.delete(auth.orgId, c.req.param("mappingId"));
   return c.json({ ok: true });
 });
 

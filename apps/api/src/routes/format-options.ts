@@ -13,14 +13,14 @@ const app = new Hono<InvoiceProcessorEnv>();
 // GET /api/format-options — list all
 app.get("/", clerkAuth, async (c) => {
   const container = c.get("container");
-  const options = container.formatOptionsService.listAll();
+  const options = await container.formatOptionsService.listAll();
   return c.json(options.map(toDict));
 });
 
 // GET /api/format-options/grouped — list grouped by setting key
 app.get("/grouped", clerkAuth, async (c) => {
   const container = c.get("container");
-  const grouped: Record<string, Record<string, unknown>[]> = container.formatOptionsService.getGrouped();
+  const grouped = await container.formatOptionsService.getGrouped();
   const result: Record<string, Record<string, unknown>[]> = {};
   for (const [key, opts] of Object.entries(grouped)) {
     result[key] = opts.map(toDict);
@@ -32,7 +32,7 @@ app.get("/grouped", clerkAuth, async (c) => {
 app.get("/:settingKey", clerkAuth, async (c) => {
   const container = c.get("container");
   const settingKey = c.req.param("settingKey");
-  const options = container.formatOptionsService.listByKey(settingKey);
+  const options = await container.formatOptionsService.listByKey(settingKey);
   return c.json(options.map(toDict));
 });
 

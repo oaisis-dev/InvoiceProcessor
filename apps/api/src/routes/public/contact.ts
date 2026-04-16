@@ -40,18 +40,12 @@ app.post("/contact", async (c) => {
 
   // Persist to database
   const contactRepo = container.admin.contactRequest;
-  const record = contactRepo.create({
-    name,
-    email,
-    message,
-    businessName,
-    demoRequested,
-  });
+  const record = await contactRepo.create(name, email, message, businessName, demoRequested);
 
   // Send notification email (best-effort)
   try {
     const settingsRepo = container.admin.platformSettings;
-    const setting = settingsRepo.getByKey("contact_notification_email");
+    const setting = await settingsRepo.getByKey("contact_notification_email");
     let recipientEmail: string | null = null;
     if (setting?.value) {
       const val = setting.value;
