@@ -4,6 +4,7 @@
   position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 
 /* Compact row/column headers */
@@ -52,6 +53,7 @@
 .univer-host .univer-sheet-bar {
   border-top: 1px solid #e5e7eb !important;
   background: #f8f9fa !important;
+  border-radius: 0 0 12px 12px !important;
 }
 
 .univer-host .univer-sheet-bar-btn,

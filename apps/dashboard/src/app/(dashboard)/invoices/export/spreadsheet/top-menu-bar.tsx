@@ -70,8 +70,8 @@ export function TopMenuBar({
 
   return (
     <div
-      className="flex shrink-0 items-center border-b bg-white px-2"
-      style={{ height: 36, borderColor: "#e5e7eb" }}
+      className="flex shrink-0 items-center border-b bg-white px-3 rounded-t-xl"
+      style={{ height: 40, borderColor: "#e5e7eb" }}
     >
       {/* Left side — icon + title */}
       <div className="flex items-center gap-1.5">

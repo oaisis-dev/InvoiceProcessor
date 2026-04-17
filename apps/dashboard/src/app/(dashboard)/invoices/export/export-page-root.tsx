@@ -47,18 +47,22 @@ export function ExportPageRoot({ initialIds, prefetchedData }: ExportPageRootPro
   // -- Loading / error paths ------------------------------------------------
   if (state.status === "idle" || state.status === "loading") {
     return (
-      <div className="-m-4 sm:-m-6 lg:-m-8" style={{ height: "calc(100vh - 70px)" }}>
+      <div className="rounded-xl border border-border overflow-hidden shadow-sm" style={{ height: "calc(100vh - 120px)" }}>
         <GridSkeleton />
       </div>
     );
   }
   if (state.status === "error") {
-    return <div className="-m-4 sm:-m-6 lg:-m-8"><FallbackTablePreview initialIds={initialIds} /></div>;
+    return (
+      <div className="rounded-xl border border-border overflow-hidden shadow-sm">
+        <FallbackTablePreview initialIds={initialIds} />
+      </div>
+    );
   }
 
   // -- Success: render custom spreadsheet grid ------------------------------
   return (
-    <div className="-m-4 sm:-m-6 lg:-m-8">
+    <div className="rounded-xl border border-border overflow-hidden shadow-sm" style={{ height: "calc(100vh - 120px)" }}>
       <SpreadsheetShell
         title={documentTitle}
         columns={state.data.columns}

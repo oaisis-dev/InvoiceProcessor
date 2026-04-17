@@ -177,7 +177,7 @@ export function SpreadsheetShell({
   }, []);
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 70px)", width: "100%" }}>
+    <div className="flex flex-col h-full w-full">
       <TopMenuBar
         title={title}
         univerAPI={univerAPI}
