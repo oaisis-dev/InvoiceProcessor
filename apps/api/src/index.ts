@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { requestLogging } from "@invoiceprocessor/shared";
 import type { InvoiceProcessorEnv } from "./types";
+import { containerMiddleware } from "./container";
 
 // Org routes
 import { canonicalFieldsRouter } from "./routes/canonical-fields";
@@ -58,6 +59,9 @@ app.use(
   }),
 );
 
+// Service container — available to all routes via c.get("container")
+app.use("*", containerMiddleware);
+
 // Health check
 app.get("/health", (c) => c.json({ status: "ok" }));
 
@@ -105,4 +109,4 @@ console.log(JSON.stringify({
   port,
 }));
 
-export default app;
+export { app };

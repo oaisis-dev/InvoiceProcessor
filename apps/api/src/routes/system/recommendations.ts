@@ -15,7 +15,8 @@ const app = new Hono<InvoiceProcessorEnv>();
 // GET /terms — list pending system term recommendations
 app.get("/terms", adminAuth, async (c) => {
   const container = c.get("container");
-  return c.json(container.systemRecommendationService.listPendingTerms().map(toDict));
+  const terms = await container.systemRecommendationService.listPendingTerms();
+  return c.json(terms.map(toDict));
 });
 
 // POST /terms/:recId/promote — promote a term recommendation
@@ -24,9 +25,9 @@ app.post("/terms/:recId/promote", adminAuth, async (c) => {
   const container = c.get("container");
   const recId = c.req.param("recId");
   const body = await c.req.json<{ promoted_to_id?: string | null }>();
-  const result = container.systemRecommendationService.promoteTerm(
+  const result = await container.systemRecommendationService.promoteTerm(
     recId,
-    body.promoted_to_id ?? null,
+    body.promoted_to_id ?? "",
     adminCtx.adminId,
   );
   return c.json(toDict(result));
@@ -37,7 +38,7 @@ app.post("/terms/:recId/dismiss", adminAuth, async (c) => {
   const adminCtx = c.get("adminAuth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const result = container.systemRecommendationService.dismissTerm(recId, adminCtx.adminId);
+  const result = await container.systemRecommendationService.dismissTerm(recId, adminCtx.adminId);
   return c.json(toDict(result));
 });
 
@@ -46,7 +47,8 @@ app.post("/terms/:recId/dismiss", adminAuth, async (c) => {
 // GET /categories — list pending system category recommendations
 app.get("/categories", adminAuth, async (c) => {
   const container = c.get("container");
-  return c.json(container.systemRecommendationService.listPendingCategories().map(toDict));
+  const categories = await container.systemRecommendationService.listPendingCategories();
+  return c.json(categories.map(toDict));
 });
 
 // POST /categories/:recId/promote — promote a category recommendation
@@ -55,9 +57,9 @@ app.post("/categories/:recId/promote", adminAuth, async (c) => {
   const container = c.get("container");
   const recId = c.req.param("recId");
   const body = await c.req.json<{ promoted_to_id?: string | null }>();
-  const result = container.systemRecommendationService.promoteCategory(
+  const result = await container.systemRecommendationService.promoteCategory(
     recId,
-    body.promoted_to_id ?? null,
+    body.promoted_to_id ?? "",
     adminCtx.adminId,
   );
   return c.json(toDict(result));
@@ -68,7 +70,7 @@ app.post("/categories/:recId/dismiss", adminAuth, async (c) => {
   const adminCtx = c.get("adminAuth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const result = container.systemRecommendationService.dismissCategory(recId, adminCtx.adminId);
+  const result = await container.systemRecommendationService.dismissCategory(recId, adminCtx.adminId);
   return c.json(toDict(result));
 });
 

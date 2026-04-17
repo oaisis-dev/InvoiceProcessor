@@ -17,7 +17,7 @@ app.get("/", adminAuth, async (c) => {
   const search = c.req.query("search") ?? null;
   const page = Number.parseInt(c.req.query("page") ?? "1", 10);
   const perPage = Number.parseInt(c.req.query("per_page") ?? "20", 10);
-  return c.json(container.admin.organization.listPaginated({ search, page, perPage }));
+  return c.json(await container.admin.organization.listPaginated(search, page, perPage));
 });
 
 // GET /organizations/:orgId — get organization detail
@@ -26,7 +26,7 @@ app.get("/:orgId", adminAuth, async (c) => {
   checkPermission(ctx, "read_orgs");
   const container = c.get("container");
   const orgId = c.req.param("orgId");
-  return c.json(container.admin.organization.getDetail(orgId));
+  return c.json(await container.admin.organization.getDetail(orgId));
 });
 
 export { app as organizationsRouter };

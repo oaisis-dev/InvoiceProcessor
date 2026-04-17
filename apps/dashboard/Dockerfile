@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM oven/bun:1-alpine AS bun-base
 FROM node:22-alpine AS node-base
 
@@ -5,22 +6,22 @@ FROM node:22-alpine AS node-base
 FROM bun-base AS deps
 WORKDIR /app
 
-# Copy workspace config and app package files
+# Copy workspace manifests — bun needs ALL workspace package.json files
+# to satisfy --frozen-lockfile (lockfile records the full workspace graph).
 COPY package.json bun.lock* turbo.json ./
 COPY packages/ ./packages/
-COPY apps/dashboard/ ./apps/dashboard/
+COPY --parents apps/*/package.json ./
 
 RUN bun install --frozen-lockfile
+
+# Now copy the actual app source
+COPY apps/dashboard/ ./apps/dashboard/
 
 # ---------- Stage 2: Build the application (Node — stable) ----------
 FROM node-base AS builder
 WORKDIR /app
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/packages ./packages
-COPY --from=deps /app/apps/dashboard ./apps/dashboard
-COPY --from=deps /app/package.json ./package.json
-COPY --from=deps /app/turbo.json ./turbo.json
+COPY --from=deps /app ./
 
 # NEXT_PUBLIC_* vars needed at build time for Next.js compilation
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -63,12 +64,12 @@ RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
 # Copy built artifacts from builder
-COPY --from=builder /app/apps/dashboard/public ./public
+COPY --from=builder /app/apps/dashboard/public ./apps/dashboard/public
 COPY --from=builder --chown=nextjs:nodejs /app/apps/dashboard/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/apps/dashboard/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/apps/dashboard/.next/static ./apps/dashboard/.next/static
 
 USER nextjs
 
 EXPOSE 8080
 
-CMD ["node", "server.js"]
+CMD ["node", "apps/dashboard/server.js"]

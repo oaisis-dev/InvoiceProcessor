@@ -85,6 +85,10 @@ sample_invoices/
 
 # Deploy environment files
 .env.deploy
+.deploy-build-*/
+
+# Deploy CLI debug/temp
+apps/deploy-cli/.debug/
 .env.staging
 .turbo
 node_modules

@@ -24,6 +24,7 @@ function serialize(value: unknown): unknown {
  * Convert an object to a JSON-serializable dict.
  * Handles Date -> ISO string conversion recursively.
  */
-export function toDict(obj: Record<string, unknown>): Record<string, unknown> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function toDict(obj: any): Record<string, unknown> {
   return serialize(obj) as Record<string, unknown>;
 }

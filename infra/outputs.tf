@@ -45,6 +45,16 @@ output "frontend_service_account" {
   value       = google_service_account.frontend.email
 }
 
+output "backend_api_url" {
+  description = "Cloud Run backend API URL"
+  value       = google_cloud_run_v2_service.backend_api.uri
+}
+
+output "backend_api_service_account" {
+  description = "Service account email used by backend API"
+  value       = google_service_account.backend_api.email
+}
+
 output "mcp_server_url" {
   description = "Cloud Run MCP server URL"
   value       = google_cloud_run_v2_service.mcp_server.uri

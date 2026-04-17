@@ -17,7 +17,7 @@ const app = new Hono<InvoiceProcessorEnv>();
 app.get("/terms", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  const recs = container.orgRecommendationService.listPendingTerms(auth.orgId);
+  const recs = await container.orgRecommendationService.listPendingTerms(auth.orgId);
   return c.json(recs.map(toDict));
 });
 
@@ -26,7 +26,7 @@ app.get("/terms/:recId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const rec = container.orgRecommendationService.getTerm(auth.orgId, recId);
+  const rec = await container.orgRecommendationService.getTerm(auth.orgId, recId);
   if (!rec) {
     throw new HTTPException(404, { message: "Recommendation not found" });
   }
@@ -46,19 +46,19 @@ app.post("/terms/:recId/resolve", clerkAuth, async (c) => {
     vendor_name_pattern?: string | null;
   }>();
 
-  if (!container.orgRecommendationService.getTerm(auth.orgId, recId)) {
+  if (!(await container.orgRecommendationService.getTerm(auth.orgId, recId))) {
     throw new HTTPException(404, { message: "Recommendation not found" });
   }
-  const result = container.orgRecommendationService.resolveTerm(auth.orgId, recId, body.mapping_id);
+  const result = await container.orgRecommendationService.resolveTerm(auth.orgId, recId, body.mapping_id);
 
   // Bubble up to system-level recommendation
   if (body.raw_label && body.suggested_field_key) {
-    container.systemRecommendationService.onOrgTermMappingCreated({
-      rawLabel: body.raw_label,
-      sectionType: body.section_type ?? "line_item",
-      suggestedFieldKey: body.suggested_field_key,
-      vendorNamePattern: body.vendor_name_pattern ?? null,
-    });
+    await container.systemRecommendationService.onOrgTermMappingCreated(
+      body.raw_label,
+      body.section_type ?? "line_item",
+      body.suggested_field_key,
+      body.vendor_name_pattern ?? null,
+    );
   }
 
   return c.json(toDict(result));
@@ -69,7 +69,7 @@ app.post("/terms/:recId/dismiss", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const result = container.orgRecommendationService.dismissTerm(auth.orgId, recId);
+  const result = await container.orgRecommendationService.dismissTerm(auth.orgId, recId);
   return c.json(toDict(result));
 });
 
@@ -79,7 +79,7 @@ app.post("/terms/:recId/dismiss", clerkAuth, async (c) => {
 app.get("/categories", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
-  const recs = container.orgRecommendationService.listPendingCategories(auth.orgId);
+  const recs = await container.orgRecommendationService.listPendingCategories(auth.orgId);
   return c.json(recs.map(toDict));
 });
 
@@ -88,7 +88,7 @@ app.get("/categories/:recId", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const rec = container.orgRecommendationService.getCategory(auth.orgId, recId);
+  const rec = await container.orgRecommendationService.getCategory(auth.orgId, recId);
   if (!rec) {
     throw new HTTPException(404, { message: "Recommendation not found" });
   }
@@ -107,18 +107,18 @@ app.post("/categories/:recId/resolve", clerkAuth, async (c) => {
     vendor_name_pattern?: string | null;
   }>();
 
-  if (!container.orgRecommendationService.getCategory(auth.orgId, recId)) {
+  if (!(await container.orgRecommendationService.getCategory(auth.orgId, recId))) {
     throw new HTTPException(404, { message: "Recommendation not found" });
   }
-  const result = container.orgRecommendationService.resolveCategory(auth.orgId, recId, body.rule_id);
+  const result = await container.orgRecommendationService.resolveCategory(auth.orgId, recId, body.rule_id);
 
   // Bubble up to system-level recommendation
   if (body.raw_description && body.suggested_category_code) {
-    container.systemRecommendationService.onOrgCategoryRuleCreated({
-      rawDescription: body.raw_description,
-      suggestedCategoryCode: body.suggested_category_code,
-      vendorNamePattern: body.vendor_name_pattern ?? null,
-    });
+    await container.systemRecommendationService.onOrgCategoryRuleCreated(
+      body.raw_description,
+      body.suggested_category_code,
+      body.vendor_name_pattern ?? null,
+    );
   }
 
   return c.json(toDict(result));
@@ -129,7 +129,7 @@ app.post("/categories/:recId/dismiss", clerkAuth, async (c) => {
   const auth = c.get("auth");
   const container = c.get("container");
   const recId = c.req.param("recId");
-  const result = container.orgRecommendationService.dismissCategory(auth.orgId, recId);
+  const result = await container.orgRecommendationService.dismissCategory(auth.orgId, recId);
   return c.json(toDict(result));
 });
 
