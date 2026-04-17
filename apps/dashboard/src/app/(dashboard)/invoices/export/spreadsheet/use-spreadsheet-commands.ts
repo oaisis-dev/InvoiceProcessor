@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { UniverAPI } from "@/components/spreadsheet/univer/types";
+import { toast } from "sonner";
 
 /**
  * Wraps Univer API command execution into stable callbacks for menus/toolbar.
@@ -167,6 +168,22 @@ export function useSpreadsheetCommands(api: UniverAPI | null) {
     window.print();
   }, []);
 
+  const dataValidation = useCallback(
+    () => {
+      exec("sheet.operation.open-data-validation-panel");
+      toast.info("Data validation panel opened");
+    },
+    [exec],
+  );
+
+  const conditionalFormatting = useCallback(
+    () => {
+      exec("sheet.operation.open-cf-panel");
+      toast.info("Conditional formatting panel opened");
+    },
+    [exec],
+  );
+
   return {
     undo,
     redo,
@@ -191,5 +208,7 @@ export function useSpreadsheetCommands(api: UniverAPI | null) {
     zoomOut,
     resetZoom,
     print,
+    dataValidation,
+    conditionalFormatting,
   };
 }

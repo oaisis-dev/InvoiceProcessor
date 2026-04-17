@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Hedvig_Letters_Serif } from "next/font/google";
+import { headers } from "next/headers";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -66,6 +67,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Force dynamic rendering so process.env is read at request time (not build time).
+  // Required for Clerk auth context and runtime Supabase config injection.
+  await headers();
+
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} ${hedvigSerif.variable} min-h-full font-sans antialiased`}>

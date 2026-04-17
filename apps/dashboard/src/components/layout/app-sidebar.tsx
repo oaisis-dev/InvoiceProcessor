@@ -89,6 +89,7 @@ function useNavSections(): NavSection[] {
           icon: FileText,
           children: [
             { title: "Upload", href: "/upload", onClick: openUploadModal },
+            { title: "Excel Files", href: "/invoices/excel-files" },
             { title: "History", href: "/invoices?tab=history" },
           ],
         },

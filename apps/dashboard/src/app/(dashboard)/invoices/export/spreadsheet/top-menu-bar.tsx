@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "lucide-react";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +21,9 @@ interface TopMenuBarProps {
   univerAPI: UniverAPI | null;
   onDownload: () => void;
   onBack: () => void;
+  sidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
+  onGroupedDownload?: (groupBy: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,6 +62,9 @@ export function TopMenuBar({
   univerAPI,
   onDownload,
   onBack,
+  sidebarOpen,
+  onToggleSidebar,
+  onGroupedDownload,
 }: TopMenuBarProps) {
   const cmd = useSpreadsheetCommands(univerAPI);
 
@@ -100,6 +107,16 @@ export function TopMenuBar({
           <DropdownMenuItem onClick={onDownload}>
             Download as .xlsx
             <span className="ml-auto pl-4 text-xs text-muted-foreground">⌘⇧E</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => onGroupedDownload?.("vendor")}>
+            Group by Vendor (ZIP)
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onGroupedDownload?.("category")}>
+            Group by Category (ZIP)
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onGroupedDownload?.("date")}>
+            Group by Date (ZIP)
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={cmd.print}>
@@ -168,6 +185,14 @@ export function TopMenuBar({
 
         {/* ── View ── */}
         <MenuButton label="View">
+          {onToggleSidebar && (
+            <>
+              <DropdownMenuItem onClick={onToggleSidebar}>
+                {sidebarOpen ? "Hide Invoice List" : "Show Invoice List"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem onClick={cmd.freezeTopRow}>
             Freeze Top Row
           </DropdownMenuItem>
@@ -196,6 +221,13 @@ export function TopMenuBar({
           </DropdownMenuItem>
           <DropdownMenuItem onClick={cmd.filter}>
             Create Filter
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={cmd.dataValidation}>
+            Data Validation...
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={cmd.conditionalFormatting}>
+            Conditional Formatting...
           </DropdownMenuItem>
         </MenuButton>
 
@@ -235,23 +267,11 @@ export function TopMenuBar({
         <MenuButton label="Help">
           <DropdownMenuItem
             onClick={() => {
-              // Show keyboard shortcuts — Univer handles this natively
-              alert(
-                "Keyboard Shortcuts:\n\n" +
-                "⌘Z — Undo\n" +
-                "⌘⇧Z — Redo\n" +
-                "⌘X — Cut\n" +
-                "⌘C — Copy\n" +
-                "⌘V — Paste\n" +
-                "⌘F — Find & Replace\n" +
-                "⌘A — Select All\n" +
-                "⌫ — Clear Cell\n" +
-                "Tab — Next Cell\n" +
-                "Enter — Cell Below\n" +
-                "Arrow Keys — Navigate\n" +
-                "F2 — Edit Cell\n" +
-                "Esc — Cancel Edit"
-              );
+              toast.info("Keyboard Shortcuts", {
+                description:
+                  "⌘Z Undo · ⌘⇧Z Redo · ⌘X Cut · ⌘C Copy · ⌘V Paste · ⌘F Find · ⌘A Select All · ⌫ Clear · Tab Next · Enter Below · F2 Edit · Esc Cancel",
+                duration: 8000,
+              });
             }}
           >
             Keyboard Shortcuts

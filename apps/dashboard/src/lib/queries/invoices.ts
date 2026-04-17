@@ -228,6 +228,8 @@ export async function getInvoices(
 
   if (filters.status) {
     query = query.eq("status", filters.status);
+  } else if (filters.statuses && filters.statuses.length > 0) {
+    query = query.in("status", filters.statuses);
   }
 
   if (filters.search) {

@@ -132,6 +132,14 @@ export class InvoicePipeline {
       await this.invoiceRepo.setProcessedAt(invoiceId);
       await this.jobRepo.complete(jobId);
       await progress.complete(invoiceId);
+
+      // 7b. Auto-approval: if confidence is high enough and no blocking issues,
+      //     automatically transition to approved status.
+      try {
+        await this.tryAutoApprove(invoiceId);
+      } catch {
+        // Non-fatal — invoice stays ready_for_review if auto-approve fails
+      }
     } catch (err) {
       if (err instanceof InvoiceValidationError) {
         // 8. Validation error -- set ready_for_review with error message
@@ -169,5 +177,44 @@ export class InvoicePipeline {
         }
       }
     }
+  }
+
+  /**
+   * Attempt auto-approval based on confidence score and org threshold.
+   * Non-fatal — if anything fails, the invoice stays ready_for_review.
+   */
+  private async tryAutoApprove(invoiceId: string): Promise<void> {
+    const invoice = await this.invoiceRepo.getById(invoiceId);
+    if (!invoice || invoice.status !== InvoiceStatus.ready_for_review) return;
+
+    // Blocking conditions — any of these prevent auto-approval
+    if (invoice.has_total_mismatch) return;
+    if (invoice.is_non_invoice) return;
+    if (invoice.duplicate_status === "suspected") return;
+    if (invoice.error_message) return;
+    if (!invoice.vendor_name && !invoice.invoice_number && !invoice.total_amount) return;
+
+    // Get org threshold
+    const orgSettings = await this.invoiceRepo.getOrgSettings(invoiceId);
+    const threshold = orgSettings.auto_approve_threshold;
+
+    // Extract quality score from confidence_scores or metadata
+    const confidence = invoice.confidence_scores as Record<string, unknown> | null;
+    const metadata = invoice.metadata as Record<string, unknown> | null;
+    let score: number | null = null;
+
+    if (confidence && typeof confidence.ocr === "number") {
+      // OCR confidence is 0-1, convert to 0-100
+      score = confidence.ocr * 100;
+    }
+    // Override with quality score if available (already 0-100)
+    if (metadata && typeof metadata.ocr_quality_score === "number") {
+      score = metadata.ocr_quality_score;
+    }
+
+    if (score === null || score < threshold) return;
+
+    // All checks passed — auto-approve
+    await this.invoiceRepo.approve(invoiceId, "system-auto");
   }
 }

@@ -134,40 +134,52 @@ export const SpreadsheetGrid = forwardRef<
     const disposables: { dispose: () => void }[] = [];
 
     (async () => {
-      const { createUniver, LocaleType, mergeLocales } = await import(
-        "@univerjs/presets"
-      );
-      const { UniverSheetsCorePreset } = await import(
-        "@univerjs/preset-sheets-core"
-      );
-      const { UniverSheetsFindReplacePreset } = await import(
-        "@univerjs/preset-sheets-find-replace"
-      );
-      const { UniverSheetsSortPreset } = await import(
-        "@univerjs/preset-sheets-sort"
-      );
-      const { UniverSheetsFilterPreset } = await import(
-        "@univerjs/preset-sheets-filter"
-      );
-      const { UniverSheetsConditionalFormattingPreset } = await import(
-        "@univerjs/preset-sheets-conditional-formatting"
-      );
-      const { UniverSheetsDataValidationPreset } = await import(
-        "@univerjs/preset-sheets-data-validation"
-      );
+      // Load all Univer modules in parallel (was 13 sequential imports)
+      const [
+        { createUniver, LocaleType, mergeLocales },
+        { UniverSheetsCorePreset },
+        { UniverSheetsFindReplacePreset },
+        { UniverSheetsSortPreset },
+        { UniverSheetsFilterPreset },
+        { UniverSheetsConditionalFormattingPreset },
+        { UniverSheetsDataValidationPreset },
+        sheetsLocale,
+        findReplaceLocale,
+        sortLocale,
+        filterLocale,
+        cfLocale,
+        dvLocale,
+      ] = await Promise.all([
+        import("@univerjs/presets"),
+        import("@univerjs/preset-sheets-core"),
+        import("@univerjs/preset-sheets-find-replace"),
+        import("@univerjs/preset-sheets-sort"),
+        import("@univerjs/preset-sheets-filter"),
+        import("@univerjs/preset-sheets-conditional-formatting"),
+        import("@univerjs/preset-sheets-data-validation"),
+        import("@univerjs/preset-sheets-core/locales/en-US"),
+        import("@univerjs/preset-sheets-find-replace/locales/en-US"),
+        import("@univerjs/preset-sheets-sort/locales/en-US"),
+        import("@univerjs/preset-sheets-filter/locales/en-US"),
+        import("@univerjs/preset-sheets-conditional-formatting/locales/en-US"),
+        import("@univerjs/preset-sheets-data-validation/locales/en-US"),
+      ]);
 
-      const sheetsEnUS = (await import("@univerjs/preset-sheets-core/locales/en-US")).default;
-      const findReplaceEnUS = (await import("@univerjs/preset-sheets-find-replace/locales/en-US")).default;
-      const sortEnUS = (await import("@univerjs/preset-sheets-sort/locales/en-US")).default;
-      const filterEnUS = (await import("@univerjs/preset-sheets-filter/locales/en-US")).default;
-      const cfEnUS = (await import("@univerjs/preset-sheets-conditional-formatting/locales/en-US")).default;
-      const dvEnUS = (await import("@univerjs/preset-sheets-data-validation/locales/en-US")).default;
+      const sheetsEnUS = sheetsLocale.default;
+      const findReplaceEnUS = findReplaceLocale.default;
+      const sortEnUS = sortLocale.default;
+      const filterEnUS = filterLocale.default;
+      const cfEnUS = cfLocale.default;
+      const dvEnUS = dvLocale.default;
 
-      await import("@univerjs/preset-sheets-core/lib/index.css" as string);
-      await import("@univerjs/preset-sheets-find-replace/lib/index.css" as string);
-      await import("@univerjs/preset-sheets-filter/lib/index.css" as string);
-      await import("@univerjs/preset-sheets-conditional-formatting/lib/index.css" as string);
-      await import("@univerjs/preset-sheets-data-validation/lib/index.css" as string);
+      // CSS imports (fire-and-forget, parallel)
+      void Promise.all([
+        import("@univerjs/preset-sheets-core/lib/index.css" as string),
+        import("@univerjs/preset-sheets-find-replace/lib/index.css" as string),
+        import("@univerjs/preset-sheets-filter/lib/index.css" as string),
+        import("@univerjs/preset-sheets-conditional-formatting/lib/index.css" as string),
+        import("@univerjs/preset-sheets-data-validation/lib/index.css" as string),
+      ]);
 
       if (!mounted || !containerRef.current) return;
 

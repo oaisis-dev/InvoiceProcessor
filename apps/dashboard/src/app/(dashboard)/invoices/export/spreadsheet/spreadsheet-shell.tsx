@@ -8,6 +8,7 @@ import type {
   PreviewInvoiceMeta,
 } from "../use-preview-and-download";
 import { TopMenuBar } from "./top-menu-bar";
+import { InvoiceSidebar } from "./invoice-sidebar";
 import { SpreadsheetGrid } from "@/components/spreadsheet/univer/univer-grid";
 import type { SpreadsheetGridHandle } from "@/components/spreadsheet/univer/types";
 import type { ExtraSheet } from "@/components/spreadsheet/univer/workbook-data";
@@ -94,6 +95,7 @@ export function SpreadsheetShell({
 }: SpreadsheetShellProps) {
   const gridRef = useRef<SpreadsheetGridHandle>(null);
   const [univerAPI, setUniverAPI] = useState<UniverAPI>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Build invoice number lookup for line items
   const invoiceNumberById = useMemo(() => {
@@ -181,20 +183,31 @@ export function SpreadsheetShell({
         univerAPI={univerAPI}
         onDownload={onDownload}
         onBack={onBack}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
       />
-      <SpreadsheetGrid
-        ref={gridRef}
-        data={gridData}
-        columns={gridColumns}
-        columnHeaders={columns.map((c) => c.display_name)}
-        minRows={50}
-        enabled={true}
-        onDataChange={handleDataChange}
-        onSelectionChange={handleSelectionChange}
-        extraSheets={extraSheets}
-        editableSheets="all"
-        onApiReady={handleApiReady}
-      />
+      <div className="flex flex-1 min-h-0">
+        {sidebarOpen && (
+          <InvoiceSidebar
+            invoices={invoices}
+            univerAPI={univerAPI}
+            onClose={() => setSidebarOpen(false)}
+          />
+        )}
+        <SpreadsheetGrid
+          ref={gridRef}
+          data={gridData}
+          columns={gridColumns}
+          columnHeaders={columns.map((c) => c.display_name)}
+          minRows={50}
+          enabled={true}
+          onDataChange={handleDataChange}
+          onSelectionChange={handleSelectionChange}
+          extraSheets={extraSheets}
+          editableSheets="all"
+          onApiReady={handleApiReady}
+        />
+      </div>
     </div>
   );
 }
