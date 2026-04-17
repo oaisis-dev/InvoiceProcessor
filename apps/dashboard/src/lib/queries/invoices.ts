@@ -45,7 +45,12 @@ async function countInvoices(
 
   const { count, error } = await (query as unknown as typeof baseQuery);
   if (error) {
-    throw new Error(`Failed to count invoices: ${error.message}`);
+    const msg = error.message ?? "";
+    if (msg.includes("fetch failed") || msg.includes("ECONNREFUSED")) {
+      console.warn(`[countInvoices] ${msg} — returning 0`);
+      return 0;
+    }
+    throw new Error(`Failed to count invoices: ${msg}`);
   }
 
   return count ?? 0;
@@ -152,11 +157,12 @@ async function getDashboardAggregate(): Promise<DashboardAggregateRow> {
     if (isMissingDashboardRpc(error)) {
       return getDashboardAggregateLegacy();
     }
-    if (error.message?.includes("JWT expired")) {
-      console.warn("[getDashboardAggregate] JWT expired — returning zeros");
+    const msg = error.message ?? "";
+    if (msg.includes("JWT expired") || msg.includes("fetch failed") || msg.includes("ECONNREFUSED")) {
+      console.warn(`[getDashboardAggregate] ${msg} — returning zeros`);
       return normalizeDashboardAggregate(null);
     }
-    throw new Error(`Failed to fetch dashboard stats: ${error.message}`);
+    throw new Error(`Failed to fetch dashboard stats: ${msg}`);
   }
 
   return normalizeDashboardAggregate(
@@ -262,12 +268,12 @@ export async function getInvoices(
   const { data, count, error } = await query;
 
   if (error) {
-    // JWT expired = stale session; return empty instead of crashing
-    if (error.message?.includes("JWT expired")) {
-      console.warn("[getInvoices] JWT expired — returning empty result");
+    const msg = error.message ?? "";
+    if (msg.includes("JWT expired") || msg.includes("fetch failed") || msg.includes("ECONNREFUSED")) {
+      console.warn(`[getInvoices] ${msg} — returning empty result`);
       return { data: [], count: 0 };
     }
-    throw new Error(`Failed to fetch invoices: ${error.message}`);
+    throw new Error(`Failed to fetch invoices: ${msg}`);
   }
 
   return {
@@ -333,11 +339,15 @@ export async function getInvoiceById(
   ]);
 
   if (invoiceResult.error) {
+    const msg = invoiceResult.error.message ?? "";
     if (invoiceResult.error.code === "PGRST116") {
-      // Row not found
       return null;
     }
-    throw new Error(`Failed to fetch invoice: ${invoiceResult.error.message}`);
+    if (msg.includes("fetch failed") || msg.includes("ECONNREFUSED") || msg.includes("JWT expired")) {
+      console.warn(`[getInvoiceById] ${msg} — returning null`);
+      return null;
+    }
+    throw new Error(`Failed to fetch invoice: ${msg}`);
   }
 
   if (lineItemsResult.error) {
@@ -418,11 +428,12 @@ export const getRecentInvoices = cache(async (limit = 5): Promise<Invoice[]> => 
     .limit(safeLimit);
 
   if (error) {
-    if (error.message?.includes("JWT expired")) {
-      console.warn("[getRecentInvoices] JWT expired — returning empty");
+    const msg = error.message ?? "";
+    if (msg.includes("JWT expired") || msg.includes("fetch failed") || msg.includes("ECONNREFUSED")) {
+      console.warn(`[getRecentInvoices] ${msg} — returning empty`);
       return [];
     }
-    throw new Error(`Failed to fetch recent invoices: ${error.message}`);
+    throw new Error(`Failed to fetch recent invoices: ${msg}`);
   }
 
   return (data ?? []) as Invoice[];

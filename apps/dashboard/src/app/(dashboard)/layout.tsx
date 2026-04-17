@@ -24,17 +24,23 @@ export default async function DashboardLayout({
   }
 
   // Quick DB check — is user active? (single lightweight query)
-  const supabase = createAdminClient();
-  const { data: appUser } = await supabase
-    .from("users")
-    .select("is_active")
-    .or(
-      `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
-    )
-    .maybeSingle();
+  // Wrapped in try/catch so the dashboard still renders when Supabase is unreachable.
+  try {
+    const supabase = createAdminClient();
+    const { data: appUser } = await supabase
+      .from("users")
+      .select("is_active")
+      .or(
+        `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
+      )
+      .maybeSingle();
 
-  if (!appUser?.is_active) {
-    redirect("/getting-started");
+    if (appUser && !appUser.is_active) {
+      redirect("/getting-started");
+    }
+  } catch {
+    // Supabase unreachable — allow through since Clerk auth passed
+    console.warn("[dashboard-layout] Supabase check failed, allowing authenticated user through");
   }
 
   return (

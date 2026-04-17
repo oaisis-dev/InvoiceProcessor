@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
 import type {
   PreviewColumn,
   PreviewRow,
@@ -13,6 +14,7 @@ import { SpreadsheetGrid } from "@/components/spreadsheet/univer/univer-grid";
 import type { SpreadsheetGridHandle } from "@/components/spreadsheet/univer/types";
 import type { ExtraSheet } from "@/components/spreadsheet/univer/workbook-data";
 import type { UniverAPI } from "@/components/spreadsheet/univer/types";
+import { generateClientXlsx, downloadBlob, type ExportMode } from "@/lib/export/generate-client-xlsx";
 
 // ---------------------------------------------------------------------------
 // Line-item column schema — matches generate-selected-xlsx.ts ordering
@@ -176,12 +178,33 @@ export function SpreadsheetShell({
     setUniverAPI(api);
   }, []);
 
+  const handleClientExport = useCallback(
+    async (mode: ExportMode) => {
+      if (!univerAPI) {
+        toast.error("Spreadsheet not ready");
+        return;
+      }
+      try {
+        toast.info(mode === "formulas" ? "Exporting formulas..." : "Exporting values...");
+        const blob = await generateClientXlsx(univerAPI, mode);
+        const today = new Date().toISOString().slice(0, 10);
+        downloadBlob(blob, `invoices-${mode}-${today}.xlsx`);
+        toast.success("Download started");
+      } catch (err) {
+        toast.error(`Export failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      }
+    },
+    [univerAPI],
+  );
+
   return (
     <div className="flex flex-col h-full w-full">
       <TopMenuBar
         title={title}
         univerAPI={univerAPI}
         onDownload={onDownload}
+        onExportValues={() => void handleClientExport("values")}
+        onExportFormulas={() => void handleClientExport("formulas")}
         onBack={onBack}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}

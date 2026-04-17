@@ -220,6 +220,7 @@ export const SpreadsheetGrid = forwardRef<
       // Create workbook with initial data
       univerAPI.createWorkbook(toWorkbookData(data, columns, minRows, extraSheets));
 
+
       // Register all event listeners
       disposables.push(
         ...registerEvents(univerAPI, {
