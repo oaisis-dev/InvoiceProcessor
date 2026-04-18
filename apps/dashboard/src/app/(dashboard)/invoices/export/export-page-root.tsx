@@ -67,7 +67,6 @@ export function ExportPageRoot({ initialIds, prefetchedData }: ExportPageRootPro
         title={documentTitle}
         columns={state.data.columns}
         rows={state.data.rows}
-        lineItems={state.data.line_items}
         invoices={state.data.invoices}
         onDownload={() => void download()}
         onBack={() => router.push("/invoices")}

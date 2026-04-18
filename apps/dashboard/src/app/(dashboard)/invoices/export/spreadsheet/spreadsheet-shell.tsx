@@ -5,54 +5,14 @@ import { toast } from "sonner";
 import type {
   PreviewColumn,
   PreviewRow,
-  PreviewLineItem,
   PreviewInvoiceMeta,
 } from "../use-preview-and-download";
 import { TopMenuBar } from "./top-menu-bar";
 import { InvoiceSidebar } from "./invoice-sidebar";
 import { SpreadsheetGrid } from "@/components/spreadsheet/univer/univer-grid";
 import type { SpreadsheetGridHandle } from "@/components/spreadsheet/univer/types";
-import type { ExtraSheet } from "@/components/spreadsheet/univer/workbook-data";
 import type { UniverAPI } from "@/components/spreadsheet/univer/types";
 import { generateClientXlsx, downloadBlob, type ExportMode } from "@/lib/export/generate-client-xlsx";
-
-// ---------------------------------------------------------------------------
-// Line-item column schema — matches generate-selected-xlsx.ts ordering
-// ---------------------------------------------------------------------------
-
-const LINE_ITEM_SPECS: {
-  header: string;
-  get: (
-    item: PreviewLineItem,
-    invoiceNumberById: Map<string, string>,
-  ) => string | number | null;
-  valueType: string;
-}[] = [
-  {
-    header: "Invoice #",
-    get: (item, map) => map.get(item.invoice_id) ?? item.invoice_id,
-    valueType: "text",
-  },
-  { header: "Item Code", get: (i) => i.item_code, valueType: "text" },
-  { header: "Description", get: (i) => i.description, valueType: "text" },
-  { header: "Qty", get: (i) => i.quantity, valueType: "number" },
-  { header: "Size", get: (i) => i.size, valueType: "text" },
-  { header: "Unit", get: (i) => i.unit, valueType: "text" },
-  {
-    header: "Unit Price",
-    get: (i) => i.unit_price,
-    valueType: "currency_amount",
-  },
-  {
-    header: "Extended Price",
-    get: (i) => i.extended_price,
-    valueType: "currency_amount",
-  },
-  { header: "Tax", get: (i) => i.tax_amount, valueType: "currency_amount" },
-  { header: "Category", get: (i) => i.category, valueType: "text" },
-  { header: "Account", get: (i) => i.account, valueType: "number" },
-  { header: "Sub Account", get: (i) => i.sub_account, valueType: "number" },
-];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -76,7 +36,6 @@ interface SpreadsheetShellProps {
   title: string;
   columns: PreviewColumn[];
   rows: PreviewRow[];
-  lineItems: PreviewLineItem[];
   invoices: PreviewInvoiceMeta[];
   onDownload: () => void;
   onBack: () => void;
@@ -90,7 +49,6 @@ export function SpreadsheetShell({
   title,
   columns,
   rows,
-  lineItems,
   invoices,
   onDownload,
   onBack,
@@ -98,15 +56,6 @@ export function SpreadsheetShell({
   const gridRef = useRef<SpreadsheetGridHandle>(null);
   const [univerAPI, setUniverAPI] = useState<UniverAPI>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  // Build invoice number lookup for line items
-  const invoiceNumberById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const inv of invoices) {
-      map.set(inv.id, inv.invoice_number ?? inv.id);
-    }
-    return map;
-  }, [invoices]);
 
   // Transform preview data to 2D array for Univer
   const { gridData, gridColumns } = useMemo(() => {
@@ -137,29 +86,8 @@ export function SpreadsheetShell({
     return { gridData: allRows, gridColumns: colWidths };
   }, [columns, rows]);
 
-  // Build Line Items as an ExtraSheet
-  const extraSheets = useMemo((): ExtraSheet[] | undefined => {
-    if (lineItems.length === 0) return undefined;
-
-    const headerRow: (string | number)[] = LINE_ITEM_SPECS.map((s) => s.header);
-    const dataRows: (string | number)[][] = lineItems.map((item) =>
-      LINE_ITEM_SPECS.map((spec) => {
-        const val = spec.get(item, invoiceNumberById);
-        return val ?? "";
-      }),
-    );
-
-    const allRows = [headerRow, ...dataRows];
-
-    const colWidths = LINE_ITEM_SPECS.map((spec, colIdx) => ({
-      width: estimateWidth(
-        spec.header,
-        dataRows.slice(0, 50).map((r) => r[colIdx] ?? ""),
-      ),
-    }));
-
-    return [{ name: "Line Items", data: allRows, columns: colWidths }];
-  }, [lineItems, invoiceNumberById]);
+  // Line items are now merged as columns in the main grid — no extra sheet
+  const extraSheets = undefined;
 
   // Callbacks
   const handleDataChange = useCallback(() => {

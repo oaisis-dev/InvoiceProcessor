@@ -34,7 +34,7 @@ import {
  * to ship to the client (raw_text, confidence_scores, error_message, etc.).
  */
 const INVOICE_SELECT_COLUMNS =
-  "id, status, location_id, normalized_document, " +
+  "id, status, location_id, normalized_document, raw_extraction, " +
   "vendor_name, invoice_number, invoice_date, currency, " +
   "total_amount, subtotal_amount, tax_amount_total, " +
   "freight_amount, shipping_amount, discount_amount";
@@ -290,6 +290,8 @@ export async function prepareExportData(
     status: (row.status as string | null) ?? null,
     normalized_document:
       (row.normalized_document as Record<string, unknown> | null) ?? null,
+    raw_extraction:
+      (row.raw_extraction as Record<string, unknown> | null) ?? null,
     vendor_name: (row.vendor_name as string | null) ?? null,
     invoice_number: (row.invoice_number as string | null) ?? null,
     invoice_date: (row.invoice_date as string | null) ?? null,
@@ -331,22 +333,7 @@ export async function prepareExportData(
   }
   const columns = applyHiddenFilter(allColumns, hiddenKeys);
 
-  // ---------- Rows ----------
-  const rowsBuilt = buildExportRows(invoices, columns);
-
-  // ---------- Missing-extraction warning ----------
-  const missingExtractedCount = rowsBuilt.filter(
-    (r) => r.missingExtractedData,
-  ).length;
-  if (missingExtractedCount > 0) {
-    warnings.push({
-      code: "MISSING_EXTRACTED_DATA",
-      message: `${missingExtractedCount} invoice${missingExtractedCount === 1 ? " has" : "s have"} no extracted data yet. Those rows will be mostly blank.`,
-      details: { count: missingExtractedCount },
-    });
-  }
-
-  // ---------- Line items (optional second sheet) ----------
+  // ---------- Line items ----------
   const lineItems: ExportLineItem[] = [];
   if (includeLineItems && invoices.length > 0) {
     const truncatedInvoiceIds: string[] = [];
@@ -406,6 +393,21 @@ export async function prepareExportData(
         },
       });
     }
+  }
+
+  // ---------- Rows (with line items merged as columns) ----------
+  const rowsBuilt = buildExportRows(invoices, columns, lineItems);
+
+  // ---------- Missing-extraction warning ----------
+  const missingExtractedCount = rowsBuilt.filter(
+    (r) => r.missingExtractedData,
+  ).length;
+  if (missingExtractedCount > 0) {
+    warnings.push({
+      code: "MISSING_EXTRACTED_DATA",
+      message: `${missingExtractedCount} invoice${missingExtractedCount === 1 ? " has" : "s have"} no extracted data yet. Those rows will be mostly blank.`,
+      details: { count: missingExtractedCount },
+    });
   }
 
   return {

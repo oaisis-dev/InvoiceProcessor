@@ -29,6 +29,7 @@ import {
   type ExportWarning,
 } from "@/lib/export/prepare-export";
 import { generateSelectedInvoicesXlsx } from "@/lib/export/generate-selected-xlsx";
+import { uploadToGcs } from "@/lib/gcp/storage";
 
 type RequestBody = {
   ids?: unknown;
@@ -137,22 +138,52 @@ export async function POST(request: NextRequest) {
 
   // ---------- Status transitions + activity log ----------
   const now = new Date().toISOString();
-  const approvedIds = payload.invoices
-    .filter((inv) => inv.status === "approved" || inv.status === "exported")
-    .map((inv) => inv.id);
+  const allIds = payload.invoices.map((inv) => inv.id);
 
-  if (approvedIds.length > 0) {
+  if (allIds.length > 0) {
     const { error: updateError } = await context.supabase
       .from("invoices")
       .update({ status: "exported", exported_at: now })
-      .in("id", approvedIds);
+      .in("id", allIds);
     if (updateError) {
       console.error(
         `[export-selected] Failed to update invoices to exported: ${updateError.message}`,
       );
-      // Intentionally don't fail the download — the user still gets the file
-      // and can retry the transition via /invoices/[id]/export if needed.
     }
+  }
+
+  const filename = `invoices-${now.slice(0, 10)}.xlsx`;
+
+  // ---------- Save Excel file to GCS + record in DB ----------
+  const storedPath = `exports/${context.orgId}/${now.slice(0, 10)}/${Date.now()}-${filename}`;
+  try {
+    const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer as unknown as ArrayBuffer);
+    await uploadToGcs(
+      storedPath,
+      buf,
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    const totalAmount = payload.invoices.reduce(
+      (sum, inv) => sum + (inv.total_amount ?? 0),
+      0,
+    );
+
+    await context.supabase.from("excel_exports").insert({
+      org_id: context.orgId,
+      filename,
+      stored_path: storedPath,
+      invoice_ids: payload.invoices.map((inv) => inv.id),
+      invoice_count: payload.invoices.length,
+      total_amount: totalAmount,
+      file_size: buf.byteLength,
+      created_by: context.appUserId,
+    });
+  } catch (err) {
+    // Don't fail the download if save fails — user still gets the file
+    console.error(
+      `[export-selected] Failed to save Excel to GCS: ${err instanceof Error ? err.message : err}`,
+    );
   }
 
   // Fire-and-forget one activity event per invoice actually exported.
@@ -177,8 +208,7 @@ export async function POST(request: NextRequest) {
   );
 
   revalidatePath("/invoices");
-
-  const filename = `invoices-${now.slice(0, 10)}.xlsx`;
+  revalidatePath("/invoices/excel-files");
 
   return new Response(buffer as unknown as BodyInit, {
     headers: {

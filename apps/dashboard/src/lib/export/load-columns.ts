@@ -20,20 +20,47 @@ export interface ExportColumn {
   /** Human-readable header — written into the Excel header row. */
   display_name: string;
   /** Section on the normalized document this field lives under. */
-  section_type: "header" | "summary";
+  section_type: "header" | "summary" | "line_item";
   /** canonical_value_types.code — "string" | "number" | "currency_amount" | "date" | "boolean" | "enum" | "json" */
   value_type_code: string;
   type_metadata: Record<string, unknown>;
 }
 
 const DEFAULT_COLUMNS: ExportColumn[] = [
+  // Header fields
   { field_key: "invoice_number", display_name: "Invoice Number", section_type: "header", value_type_code: "string", type_metadata: {} },
   { field_key: "invoice_date", display_name: "Invoice Date", section_type: "header", value_type_code: "date", type_metadata: {} },
+  { field_key: "due_date", display_name: "Due Date", section_type: "header", value_type_code: "date", type_metadata: {} },
   { field_key: "vendor_name", display_name: "Vendor Name", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "vendor_address", display_name: "Vendor Address", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "vendor_phone", display_name: "Vendor Phone", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "vendor_email", display_name: "Vendor Email", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "customer_name", display_name: "Customer Name", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "customer_address", display_name: "Customer Address", section_type: "header", value_type_code: "string", type_metadata: {} },
   { field_key: "currency", display_name: "Currency", section_type: "header", value_type_code: "string", type_metadata: {} },
-  { field_key: "subtotal_amount", display_name: "Subtotal", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "payment_terms", display_name: "Payment Terms", section_type: "header", value_type_code: "string", type_metadata: {} },
+  { field_key: "purchase_order_number", display_name: "PO Number", section_type: "header", value_type_code: "string", type_metadata: {} },
+  // Summary fields
+  { field_key: "subtotal", display_name: "Subtotal", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
   { field_key: "tax_amount", display_name: "Tax Amount", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "tax_rate", display_name: "Tax Rate", section_type: "summary", value_type_code: "number", type_metadata: {} },
   { field_key: "total_amount", display_name: "Total Amount", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "freight_amount", display_name: "Freight", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "shipping_amount", display_name: "Shipping", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "discount_amount", display_name: "Discount", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  // Line item fields
+  { field_key: "item_code", display_name: "Item Code", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "description", display_name: "Description", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "quantity", display_name: "Qty", section_type: "line_item", value_type_code: "number", type_metadata: {} },
+  { field_key: "size", display_name: "Size", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "unit", display_name: "Unit", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "unit_of_measure", display_name: "UOM", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "unit_price", display_name: "Unit Price", section_type: "line_item", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "extended_price", display_name: "Extended Price", section_type: "line_item", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "tax_amount", display_name: "Line Tax", section_type: "line_item", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "category", display_name: "Category", section_type: "line_item", value_type_code: "string", type_metadata: {} },
+  { field_key: "account", display_name: "Account", section_type: "line_item", value_type_code: "number", type_metadata: {} },
+  { field_key: "sub_account", display_name: "Sub Account", section_type: "line_item", value_type_code: "number", type_metadata: {} },
 ];
 
 type FieldRow = {
@@ -46,7 +73,7 @@ type FieldRow = {
 };
 
 function rowToColumn(row: FieldRow): ExportColumn | null {
-  if (row.section_type !== "header" && row.section_type !== "summary") {
+  if (row.section_type !== "header" && row.section_type !== "summary" && row.section_type !== "line_item") {
     return null;
   }
   // Supabase's typed join returns an object for to-one and an array for to-many.
@@ -58,18 +85,17 @@ function rowToColumn(row: FieldRow): ExportColumn | null {
   return {
     field_key: row.field_key,
     display_name: row.display_name,
-    section_type: row.section_type as "header" | "summary",
+    section_type: row.section_type as "header" | "summary" | "line_item",
     value_type_code: valueType?.code ?? "string",
     type_metadata: row.type_metadata ?? {},
   };
 }
 
 function sortColumns(columns: ExportColumn[]): ExportColumn[] {
-  // Header fields first, then summary. Within each section, preserve DB sort_order
-  // (which the caller has already applied) — here we just group by section.
   const header = columns.filter((c) => c.section_type === "header");
   const summary = columns.filter((c) => c.section_type === "summary");
-  return [...header, ...summary];
+  const lineItem = columns.filter((c) => c.section_type === "line_item");
+  return [...header, ...summary, ...lineItem];
 }
 
 export type ColumnSource = "org" | "system" | "default";
@@ -96,7 +122,7 @@ export async function loadExportColumns(
     .eq("org_id", orgId)
     .eq("is_active", true)
     .eq("show_in_export", true)
-    .in("section_type", ["header", "summary"])
+    .in("section_type", ["header", "summary", "line_item"])
     .order("section_type", { ascending: true })
     .order("sort_order", { ascending: true });
 
@@ -115,7 +141,7 @@ export async function loadExportColumns(
     )
     .eq("is_active", true)
     .eq("show_in_export", true)
-    .in("section_type", ["header", "summary"])
+    .in("section_type", ["header", "summary", "line_item"])
     .order("section_type", { ascending: true })
     .order("sort_order", { ascending: true });
 
