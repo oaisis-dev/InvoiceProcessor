@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type {
   PreviewColumn,
@@ -53,9 +54,11 @@ export function SpreadsheetShell({
   onDownload,
   onBack,
 }: SpreadsheetShellProps) {
+  const router = useRouter();
   const gridRef = useRef<SpreadsheetGridHandle>(null);
   const [univerAPI, setUniverAPI] = useState<UniverAPI>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Transform preview data to 2D array for Univer
   const { gridData, gridColumns } = useMemo(() => {
@@ -106,6 +109,29 @@ export function SpreadsheetShell({
     setUniverAPI(api);
   }, []);
 
+  const handleSaveToFiles = useCallback(async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const ids = invoices.map((inv) => inv.id);
+      const res = await fetch("/api/invoices/mark-exported", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (res.ok) {
+        toast.success("Saved to Excel Files");
+      } else {
+        const body = await res.json().catch(() => null);
+        toast.error(body?.error?.message ?? "Failed to save");
+      }
+    } catch {
+      toast.error("Failed to save");
+    } finally {
+      setSaving(false);
+    }
+  }, [invoices, saving, router]);
+
   const handleClientExport = useCallback(
     async (mode: ExportMode) => {
       if (!univerAPI) {
@@ -133,6 +159,7 @@ export function SpreadsheetShell({
         onDownload={onDownload}
         onExportValues={() => void handleClientExport("values")}
         onExportFormulas={() => void handleClientExport("formulas")}
+        onSaveToFiles={() => void handleSaveToFiles()}
         onBack={onBack}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}

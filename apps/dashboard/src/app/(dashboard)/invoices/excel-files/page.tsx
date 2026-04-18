@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { Suspense } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentAppUser } from "@/lib/queries/settings";
@@ -9,57 +11,46 @@ async function ExcelFilesContent() {
 
   const supabase = createAdminClient();
 
-  // Run both queries in parallel — use whichever has data
-  const [exportsResult, invoicesResult] = await Promise.all([
-    supabase
-      .from("excel_exports")
-      .select("id, filename, invoice_count, total_amount, file_size, created_at, invoice_ids")
-      .eq("org_id", user.org_id)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("invoices")
-      .select("id, vendor_name, invoice_number, total_amount, exported_at")
-      .eq("org_id", user.org_id)
-      .eq("status", "exported")
-      .not("exported_at", "is", null)
-      .order("exported_at", { ascending: false })
-      .limit(200),
-  ]);
+  const { data: invoices } = await supabase
+    .from("invoices")
+    .select("id, vendor_name, invoice_number, total_amount, exported_at")
+    .eq("org_id", user.org_id)
+    .eq("status", "exported")
+    .not("exported_at", "is", null)
+    .order("exported_at", { ascending: false })
+    .limit(500);
 
-  // Prefer saved exports if available
-  const savedExports = exportsResult.data;
-  if (!exportsResult.error && savedExports && savedExports.length > 0) {
-    return <ExcelFilesClient exports={savedExports} />;
-  }
-
-  // Fallback: build virtual entries from exported invoices
-  const invoices = invoicesResult.data;
   if (!invoices || invoices.length === 0) {
     return <ExcelFilesClient exports={[]} />;
   }
 
+  // Group by exact exported_at timestamp — invoices saved together in one
+  // "Save to Files" click share the exact same timestamp from the single
+  // UPDATE call, so they form one file entry.
   const groups = new Map<string, typeof invoices>();
   for (const inv of invoices) {
-    const date = inv.exported_at
-      ? new Date(inv.exported_at).toISOString().slice(0, 10)
-      : "unknown";
-    const group = groups.get(date) ?? [];
+    const key = inv.exported_at ?? "unknown";
+    const group = groups.get(key) ?? [];
     group.push(inv);
-    groups.set(date, group);
+    groups.set(key, group);
   }
 
-  const virtualExports = Array.from(groups.entries()).map(([date, invs]) => ({
-    id: `legacy-${date}`,
-    filename: `invoices-${date}.xlsx`,
-    invoice_count: invs.length,
-    total_amount: invs.reduce((s, i) => s + (i.total_amount ?? 0), 0),
-    file_size: null,
-    created_at: invs[0].exported_at ?? date,
-    invoice_ids: invs.map((i) => i.id),
-  }));
+  const exports = Array.from(groups.entries()).map(([timestamp, invs]) => {
+    const date = timestamp !== "unknown"
+      ? new Date(timestamp).toISOString().slice(0, 10)
+      : "unknown";
+    return {
+      id: `export-${timestamp}`,
+      filename: `invoices-${date}.xlsx`,
+      invoice_count: invs.length,
+      total_amount: invs.reduce((s, i) => s + (i.total_amount ?? 0), 0),
+      file_size: null,
+      created_at: timestamp,
+      invoice_ids: invs.map((i) => i.id),
+    };
+  });
 
-  return <ExcelFilesClient exports={virtualExports} />;
+  return <ExcelFilesClient exports={exports} />;
 }
 
 export default function ExcelFilesPage() {

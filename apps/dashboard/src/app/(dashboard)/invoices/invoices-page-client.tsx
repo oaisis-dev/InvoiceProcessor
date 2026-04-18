@@ -199,8 +199,17 @@ export function InvoicesPageClient({
   // preview mode and renders a table before the user downloads the file.
   const handleExportSelected = useCallback(() => {
     if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
     const qs = new URLSearchParams();
-    qs.set("ids", Array.from(selectedIds).join(","));
+    qs.set("ids", ids.join(","));
+
+    // Mark invoices as exported so they appear in Excel Files
+    void fetch("/api/invoices/mark-exported", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).catch(() => {});
+
     router.push(`/invoices/export?${qs.toString()}`);
   }, [selectedIds, router]);
 

@@ -40,6 +40,7 @@ interface TopMenuBarProps {
   onDownload: () => void;
   onExportValues?: () => void;
   onExportFormulas?: () => void;
+  onSaveToFiles?: () => void;
   onBack: () => void;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
@@ -119,6 +120,7 @@ export function TopMenuBar({
   onDownload,
   onExportValues,
   onExportFormulas,
+  onSaveToFiles,
   onBack,
   sidebarOpen,
   onToggleSidebar,
@@ -315,6 +317,14 @@ export function TopMenuBar({
 
         {/* Right side */}
         <div className="ml-auto flex items-center gap-2">
+          {onSaveToFiles && (
+            <button
+              className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 transition-colors"
+              onClick={onSaveToFiles}
+            >
+              Save to Files
+            </button>
+          )}
           <button
             className="rounded-md px-3 py-1 text-xs font-medium text-muted-foreground hover:bg-[#f1f3f4] hover:text-foreground transition-colors"
             onClick={onBack}

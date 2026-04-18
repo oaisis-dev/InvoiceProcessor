@@ -89,16 +89,14 @@ function ExcelFileCard({
           <Download className="size-3.5" />
           Download
         </Button>
-        {!file.id.startsWith("legacy-") && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 text-xs text-destructive hover:text-destructive ml-auto"
-            onClick={onDelete}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-xs text-destructive hover:text-destructive ml-auto"
+          onClick={onDelete}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
       </div>
     </div>
   );
@@ -135,14 +133,11 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
 
   const handleDownload = useCallback(async (file: ExcelExport) => {
     try {
-      const isLegacy = file.id.startsWith("legacy-");
-      const res = isLegacy
-        ? await fetch("/api/invoices/export-selected", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids: file.invoice_ids, format: "xlsx" }),
-          })
-        : await fetch(`/api/excel-exports/${file.id}`);
+      const res = await fetch("/api/invoices/export-selected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: file.invoice_ids, format: "xlsx" }),
+      });
       if (!res.ok) throw new Error("Download failed");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
