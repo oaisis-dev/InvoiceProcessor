@@ -25,24 +25,68 @@
   font-family: Arial, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* ── Ribbon tabs: left-align ───────────────────────────────────────────── */
+/* ── Ribbon: hide the separate tab row — tabs are injected into toolbar ─ */
 
-[data-u-comp="ribbon-header-menu"] [role="tablist"] {
+[data-u-comp="ribbon-header-menu"] {
+  display: none !important;
+}
+
+/* Injected tab buttons inside the toolbar */
+.ribbon-inline-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-right: 4px;
+  flex-shrink: 0;
+}
+
+.ribbon-inline-tab {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: #5f6368;
+  cursor: pointer;
+  border-radius: 4px;
+  white-space: nowrap;
+  line-height: 20px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.ribbon-inline-tab:hover {
+  background: #f0f0f0;
+  color: #202124;
+}
+
+.ribbon-inline-tab[data-active="true"] {
+  background: #e8f0fe;
+  color: #1a73e8;
+}
+
+.dark .ribbon-inline-tab {
+  color: #9aa0a6;
+}
+
+.dark .ribbon-inline-tab:hover {
+  background: #333;
+  color: #e8eaed;
+}
+
+.dark .ribbon-inline-tab[data-active="true"] {
+  background: #2a3a4a;
+  color: #8ab4f8;
+}
+
+.dark .ribbon-inline-tabs {
+  border-right-color: #444;
+}
+
+/* ── Toolbar: left-align items, remove double border below ─────────────── */
+
+[data-u-comp="ribbon-toolbar"] {
   justify-content: flex-start !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-  padding: 2px 8px !important;
-  gap: 0 !important;
-}
-
-/* ── Toolbar: collapse spacers so items pack left without gaps ──────────── */
-
-[data-u-comp="ribbon-toolbar"] .univer-flex-1 {
-  flex: 0 0 auto !important;
-}
-
-[data-u-comp="ribbon-toolbar"] .univer-grow {
-  flex-grow: 0 !important;
+  border-bottom: none !important;
 }
 
 /* ── Dark mode support ─────────────────────────────────────────────────── */

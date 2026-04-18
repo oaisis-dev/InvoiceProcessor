@@ -10,6 +10,7 @@ import type { SpreadsheetGridHandle, SpreadsheetGridProps, UniverAPI } from "./t
 import { toWorkbookData, replaceWorkbook, readGridData } from "./workbook-data";
 import { registerEvents } from "./events";
 import { searchCells, clearSearchHighlights } from "./search";
+import { injectRibbonTabs } from "./inject-ribbon-tabs";
 import type { SearchHighlight } from "./search";
 import "./univer.css";
 
@@ -133,6 +134,13 @@ export const SpreadsheetGrid = forwardRef<
     let mounted = true;
     const disposables: { dispose: () => void }[] = [];
 
+    // Suppress harmless Univer internal "column width" warning
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].includes("column width is less than 0")) return;
+      origError.apply(console, args);
+    };
+
     (async () => {
       // Load all Univer modules in parallel (was 13 sequential imports)
       const [
@@ -183,7 +191,7 @@ export const SpreadsheetGrid = forwardRef<
 
       if (!mounted || !containerRef.current) return;
 
-      const { univerAPI } = createUniver({
+      const { univer, univerAPI } = createUniver({
         locale: LocaleType.EN_US,
         locales: {
           [LocaleType.EN_US]: mergeLocales(
@@ -220,6 +228,11 @@ export const SpreadsheetGrid = forwardRef<
       // Create workbook with initial data
       univerAPI.createWorkbook(toWorkbookData(data, columns, minRows, extraSheets));
 
+      // Inject Start / Formulas / Data tabs into toolbar row
+      if (containerRef.current) {
+        const cleanupTabs = injectRibbonTabs(containerRef.current, univer);
+        disposables.push({ dispose: cleanupTabs });
+      }
 
       // Register all event listeners
       disposables.push(
@@ -236,6 +249,7 @@ export const SpreadsheetGrid = forwardRef<
 
     return () => {
       mounted = false;
+      console.error = origError;
       for (const d of disposables) {
         try { d.dispose(); } catch { /* ignore */ }
       }
@@ -278,7 +292,7 @@ export const SpreadsheetGrid = forwardRef<
   return (
     <div
       ref={containerRef}
-      className="invoice-spreadsheet univer-host flex-1 overflow-auto"
+      className="invoice-spreadsheet univer-host flex-1 min-h-0 overflow-auto"
     />
   );
 });

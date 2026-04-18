@@ -59,8 +59,8 @@ export function registerEvents(
       api.Event.BeforeSheetEditStart,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (params: any) => {
-        if (params.row === 0) {
-          // Header row — always read-only
+        if (editableSheets === "first" && params.row === 0) {
+          // Header row — read-only in review mode
           params.cancel = true;
           return;
         }
