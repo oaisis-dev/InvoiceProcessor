@@ -14,37 +14,48 @@ Primary outcomes:
 
 Reference: `docs/PRD.md`.
 
-## Architecture Summary
+## Monorepo Layout
 
-- **Backend API** (`apps/api/`): FastAPI service (Cloud Run) — org-level config, normalization, recommendations, notifications, admin panel.
-- **Invoice Processor** (`apps/worker-invoice/`): FastAPI service (Cloud Run) triggered by Pub/Sub. One message per invoice. Pipeline: rotate PDF → OCR (Vision) → extract (Gemini) → duplicate check → validate → classify → normalize (account mapping via org_categories); results stored in Supabase.
-- **Email Intake** (`apps/worker-email/`): Cloud Run Job (cron) that polls email accounts (OAuth or legacy IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, and publishes Pub/Sub messages to trigger processing.
-- **Dispatcher** (`apps/dispatcher/`): Notification dispatch service — renders and delivers in-app + email notifications for activity events.
-- **MCP Server** (`apps/mcp-server/`): MCP server for AI tool integration.
-- **Shared** (`packages/shared/`): Shared Python library (normalization, repositories, notifications, mailer).
-- **Dashboard** (`apps/dashboard/`): Next.js App Router UI with dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
-- **Admin** (`apps/admin/`): Admin dashboard for platform management.
+Bun workspaces + Turbo. Root `package.json` declares `workspaces: ["packages/*", "apps/*"]`. Package manager is **Bun 1.3.x**.
 
-Key invoice processor files:
-- `apps/worker-invoice/src/main.py`: FastAPI entry point; POST /process (Pub/Sub push), GET /health.
-- `apps/worker-invoice/src/pipeline/orchestrator.py`: pipeline orchestration.
-- `apps/worker-invoice/src/pipeline/steps/*.py`: rotate_pdf, ocr, extract, duplicate_check, validate, classify.
-- `apps/worker-invoice/src/adapters/google_vision_ocr.py`, `apps/worker-invoice/src/adapters/gemini_llm.py`: OCR + LLM.
-- `apps/worker-invoice/src/adapters/gcs_storage.py`: GCS file storage.
-- `apps/worker-invoice/src/repositories/*.py`: Supabase persistence (invoice, line_item, processing_job).
+- **Backend API** (`apps/api/`): Hono/Bun TypeScript service (Cloud Run, port 3003) — org-level config, normalization, recommendations, notifications, admin panel.
+- **Invoice Processor** (`apps/worker-invoice/`): Hono/Bun TypeScript service (Cloud Run, port 8083) triggered by Pub/Sub. One message per invoice. Pipeline implementation lives in `packages/invoice/`. Pipeline steps (in order): rotate-pdf → smart-extract (calls ocr-service) → verify-document → duplicate-check → validate → classify → normalize. Results stored in Supabase.
+- **Email Intake** (`apps/worker-email/`): Hono/Bun TypeScript service — polls email accounts (Gmail API, Microsoft Graph, IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, publishes Pub/Sub messages to trigger processing.
+- **Dispatcher** (`apps/dispatcher/`): Hono/Bun TypeScript notification dispatch service — renders and delivers in-app + email notifications for activity events.
+- **OCR Service** (`apps/ocr-service/`): Python 3.12 FastAPI service (the only Python app). Called by Invoice Processor via HTTP. Combines Unstructured (fast local parse), LlamaParse (hi-res/OCR for scans), and Gemini Pro / Flash for structured extraction (JSON schema output, multi-pass with quality scoring). See `apps/ocr-service/CLAUDE.md`.
+- **MCP Server** (`apps/mcp-server/`): TypeScript MCP server for AI tool integration.
+- **Dashboard** (`apps/dashboard/`): Next.js 16 App Router UI (port 3000). Dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
+- **Admin** (`apps/admin/`): Next.js 16 App Router admin dashboard (port 3001) for platform management.
+- **Deploy CLI** (`apps/deploy-cli/`): Ink-based TypeScript CLI for deployment tooling.
+- **Shared** (`packages/shared/`): TypeScript library — Supabase client, repositories (invoice, line_item, processing_job, org config, format options, normalization settings), auth helpers (JWT/Clerk), zod schemas.
+- **Invoice** (`packages/invoice/`): TypeScript pipeline library — `pipeline/orchestrator.ts`, `steps/*.ts`, `adapters/ocr-service-client.ts`, `domain/`, `ports/`. Imported by `apps/worker-invoice`.
+- **Notifications** (`packages/notifications/`): TypeScript shared notification rendering/delivery logic.
+- **Mailer** (`packages/mailer/`): TypeScript shared email sending utilities (Resend).
 
-Key email intake files:
-- `apps/worker-email/src/main.py`: entry point — multi-account orchestration + legacy IMAP fallback.
-- `apps/worker-email/src/email_discovery.py`: subject keyword matching and sender normalization.
-- `apps/worker-email/src/email_provider_strategy.py`: provider registry (Gmail, Microsoft, legacy IMAP).
-- `apps/worker-email/src/adapters/gmail_api.py`, `apps/worker-email/src/adapters/microsoft_graph.py`, `apps/worker-email/src/adapters/imap_email.py`: email client adapters.
+### Key invoice pipeline files
 
-Key frontend folders:
-- `apps/dashboard/src/app/`: App Router pages.
-- `apps/dashboard/src/app/api/`: Next.js API routes (invoices, settings, data-model, webhooks).
-- `apps/dashboard/src/components/`: shared UI, shadcn/ui components.
+- `apps/worker-invoice/src/index.ts`: Hono entry point; `POST /process` (Pub/Sub push handler), `GET /health`.
+- `apps/worker-invoice/src/build-pipeline.ts`: wires pipeline steps, assigns progress weights.
+- `apps/worker-invoice/src/adapters/pubsub-publisher.ts`, `gcs-storage.ts`, `ocr-service-client.ts`: external I/O adapters.
+- `packages/invoice/src/pipeline/orchestrator.ts`: pipeline orchestration — lock acquisition, status transitions, progress tracking, error handling.
+- `packages/invoice/src/steps/*.ts`: `rotate-pdf`, `smart-extract`, `verify-document`, `duplicate-check`, `validate`, `classify`, `normalize`.
+- `packages/shared/src/repositories/*`: Supabase persistence (invoice, line_item, processing_job, org canonical fields, term mappings, normalization settings, recommendations).
 
-Database:
+### Key email intake files
+
+- `apps/worker-email/src/index.ts`: entry point.
+- `apps/worker-email/src/email-intake-worker.ts`: multi-account orchestration + IMAP fallback.
+- `apps/worker-email/src/core/`: email discovery (subject keyword matching, sender normalization) and provider strategy (Gmail, Microsoft, IMAP registry).
+- `apps/worker-email/src/adapters/`: Gmail API, Microsoft Graph, IMAP client.
+
+### Key frontend folders
+
+- `apps/dashboard/src/app/`: App Router pages (Clerk-gated under `(dashboard)`).
+- `apps/dashboard/src/app/api/`: Next.js API routes — invoices, settings, data-model, webhooks. Most data-model routes proxy to the backend-api service.
+- `apps/dashboard/src/components/`: shared UI, shadcn/ui components (style `new-york`, base color `neutral`).
+
+### Database
+
 - `db/migrations/`: SQL migrations for Supabase (run in order; see `db/migrations/README.md`).
 
 ## MVP Scope (v1)
@@ -58,99 +69,153 @@ Deferred:
 ## Invoice Status Flow
 
 States:
-- Uploaded -> Queued -> Processing -> Ready for Review -> Approved -> Pushed to Excel
+- Uploaded → Queued → Processing → Ready for Review → Approved → Pushed to Excel
 - Failed / Needs Manual Review (branch)
 
 Use these statuses consistently across API, UI, and DB fields.
 
 ## Commands (Reference)
 
-**Pre-commit (all codebases):**
-- Full: `bash scripts/verify-all.sh` (lint + types + tests + build for frontend, admin, workers)
-- Quick: `bash scripts/verify-all.sh --quick` (skips frontend build — faster, still catches real issues)
+**Monorepo root (Turbo + Bun):**
+- Install: `bun install`
+- Build all: `bun run build` (turbo build)
+- Dev all (parallel): `bun run dev`
+- Dev specific app: `bun run dev:dashboard` | `dev:api` | `dev:admin` | `dev:dispatcher` | `dev:worker-invoice` | `dev:worker-email`
+- Lint all: `bun run lint` (turbo lint)
+- Typecheck all: `bun run typecheck` (turbo typecheck)
+- Test all: `bun run test` (turbo test)
+- Deploy: `bun run deploy` (launches Ink-based deploy-cli)
 
-Invoice Processor; **working directory: `apps/worker-invoice/`**:
-- Lint: `ruff check src/ tests/`
-- Type check: `mypy src/`
-- Tests: `python -m pytest tests/ -v --tb=short`
+**Pre-commit verification scripts** (in `scripts/`):
+- Full: `bash scripts/verify-all.sh`
+- Quick: `bash scripts/verify-all.sh --quick` (skips frontend build)
+- Frontend only: `powershell scripts/verify-frontend.ps1`
+- Workers only: `powershell scripts/verify-workers.ps1`
 
-Email Intake; **working directory: `apps/worker-email/`**:
-- Lint: `ruff check src/ tests/`
-- Type check: `mypy src/`
-- Tests: `python -m pytest tests/ -v --tb=short`
+### Per-app commands
 
-Frontend Client; **working directory: `apps/dashboard/`**:
-- Package manager: **Bun** — install deps with `bun install`
-- Dev: `npm run dev`
-- Lint: `npm run lint`
-- Type check: `npx tsc --noEmit`
-- Tests: `npx vitest run`
+**Invoice Processor** (`apps/worker-invoice/`) — Bun / TypeScript / Hono:
+- Dev: `bun run dev` (port 8083, hot reload)
+- Lint: `bun run lint` (Biome)
+- Typecheck: `bun run typecheck` (tsc --noEmit)
+- No unit tests currently — integration verified via `scripts/verify-workers.ps1` and live pipeline runs.
+
+**Email Intake** (`apps/worker-email/`) — Bun / TypeScript:
+- Dev: `bun run dev`
+- Typecheck: `bun run typecheck`
+- No linter script wired yet; no unit tests currently.
+
+**Backend API** (`apps/api/`) — Bun / TypeScript / Hono:
+- Dev: `bun run dev` (port 3003, TZ=UTC)
+- Typecheck: `bun run typecheck`
+
+**Dispatcher** (`apps/dispatcher/`) — Bun / TypeScript / Hono:
+- Dev: `bun run dev`
+- Typecheck: `bun run typecheck`
+
+**Dashboard** (`apps/dashboard/`) — Next.js 16 / Bun:
+- Install: `bun install`
+- Dev: `npm run dev` (port 3000, Turbopack)
 - Build: `npm run build`
+- Lint: `npm run lint` (ESLint `eslint-config-next`)
+- Typecheck: `npx tsc --noEmit`
+- Unit tests: `npm run test` (Vitest)
+- E2E smoke: `npm run test:e2e:smoke` (Playwright)
+- Bundle analysis: `npm run analyze:bundle`
+- Perf budget: `npm run perf:budget`
 
-OCR Service; **working directory: `apps/ocr-service/`**:
-- Setup: `python3.12 -m venv venv && source venv/bin/activate && pip install -e "."`
+**Admin** (`apps/admin/`) — Next.js 16 / Bun:
+- Install: `bun install`
+- Dev: `npm run dev` (port 3001, Turbopack)
+- Lint: `npm run lint`
+- Typecheck: `npx tsc --noEmit`
+- Tests: `npm run test` (Vitest)
+
+**OCR Service** (`apps/ocr-service/`) — Python 3.12 / FastAPI:
+- Setup: `python3.12 -m venv venv && source venv/bin/activate && pip install -e ".[dev]"`
 - Run: `python3.12 -m uvicorn src.main:app --reload --port 8081`
 - Lint: `ruff check src/ tests/`
-- Type check: `mypy src/`
+- Typecheck: `mypy src/`
 - Tests: `python -m pytest tests/ -v --tb=short`
 
-Admin; **working directory: `apps/admin/`**:
-- Package manager: **Bun** — install deps with `bun install`
-- Lint: `npm run lint`
-- Type check: `npx tsc --noEmit`
+**MCP Server** (`apps/mcp-server/`) — Bun / TypeScript:
+- Dev: `bun run dev`
+- Typecheck: `bun run typecheck`
+
+**Deploy CLI** (`apps/deploy-cli/`) — Bun / tsx / Ink:
+- Run: `bun run start` (from repo root: `bun run deploy`)
 
 ## Style and Conventions
 
-Python (apps/worker-invoice, apps/worker-email):
+**TypeScript (all apps except ocr-service + all packages):**
+- TypeScript strict = true, moduleResolution = bundler.
+- Path alias `@/*` maps to `src/*` inside each app.
+- Bun runtime for servers; Next.js for dashboard/admin.
+- Linter varies: Biome for `worker-invoice`, ESLint (next config) for `dashboard`/`admin`. Other TS apps don't have a linter wired yet.
+- Prefer Hono for HTTP services.
+- Use `zod` for schema validation at service boundaries.
+
+**React/Next.js (dashboard, admin):**
+- ESLint `eslint-config-next` (core-web-vitals + typescript).
+- shadcn/ui: style `new-york`, base color `neutral`, CSS variables enabled.
+- TanStack Query for client-side data; Supabase SSR client for server components.
+
+**Python (ocr-service only):**
+- Python 3.12+, FastAPI, Pydantic v2.
 - Ruff: line length 100, select E/F/I/W/UP.
 - mypy: `ignore_missing_imports = true`.
-- Tests live in `apps/worker-invoice/tests/` and `apps/worker-email/tests/` and follow pytest naming.
-- Prefer explicit, module-qualified imports where it prevents namespace confusion.
-- Use `logging` for non-test output.
-
-TypeScript/React:
-- ESLint uses `eslint-config-next` (core-web-vitals + typescript).
-- TypeScript strict = true, moduleResolution = bundler.
-- Path alias `@/*` maps to `src/*`.
-- shadcn/ui config: style `new-york`, base color `neutral`, CSS variables enabled.
+- pytest with `asyncio_mode = "auto"`.
+- Structured JSON logging via `src/logging_config.py`; avoid `print`.
+- Env vars prefixed with `OCR_`.
 
 ## API Endpoints
 
-**Invoice Processor (FastAPI on Cloud Run)**:
-- `POST /process`: Pub/Sub push (one invoice per request); used by frontend upload flow and email intake.
-- `GET /health`: health check for Cloud Run.
+**Invoice Processor** (`apps/worker-invoice/`, Hono):
+- `POST /process`: Pub/Sub push (one invoice per request); consumed by Pub/Sub subscription tied to upload and email-intake publishers.
+- `GET /health`: Cloud Run health check.
 
-**Frontend (Next.js API routes)** — see `apps/dashboard/src/app/api/`:
-- Invoices: upload, get/update by id, approve, export, retry, pdf, duplicate check/resolve.
-- Data Model: categories, fields, mappings, category-rules (CRUD via backend-api proxy).
-- Settings: get/update.
+**Backend API** (`apps/api/`, Hono): Org-level config CRUD, recommendations, notifications, admin operations. See `apps/api/src/routes/`.
+
+**OCR Service** (`apps/ocr-service/`, FastAPI):
+- `POST /parse-and-extract`: PDF → structured invoice extraction. Request body `{file_path, strategy: "fast"|"hi_res"|"ocr_only", org_context?, max_passes?}`. Response includes `invoices[]` with `extraction + quality + pages` plus parsing metadata.
+- `GET /health`: health check.
+
+**Dashboard** (`apps/dashboard/src/app/api/`, Next.js):
+- Invoices: upload, GET/PUT by id, approve, export, retry, pdf, duplicate check/resolve, field-mapping (BFF aggregator).
+- Data Model: categories, fields, mappings, category-rules, normalization-settings, suggestions (CRUD via backend-api proxy).
+- Settings: GET/PUT org settings.
 - Webhooks: Clerk.
 
-Follow FastAPI patterns in workers; validate inputs and raise `HTTPException` for bad requests.
+Validate inputs at route boundaries; raise HTTP 4xx on bad input, 5xx on upstream failure.
 
 ## Data and Storage
 
-- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (categories, fields, mappings, normalization settings), email ingestions. Migrations in `db/migrations/`; apply in order (see `db/migrations/README.md`).
-- **GCS** for stored PDFs (upload and email intake).
+- **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (canonical fields, term mappings, categories, category rules, normalization settings), recommendations, email ingestions. Migrations in `db/migrations/` — apply in order (see `db/migrations/README.md`). Service role key used by workers / packages/shared; row-level security bypassed server-side.
+- **GCS** for stored PDFs (`invoices/{invoice_id}/{filename}`) and email attachments.
+- **Pub/Sub** for worker triggering. Upload route publishes `{invoice_id, org_id, attempt, source}`; worker decodes from `message.data` (base64 JSON).
 - Do not change persistence layer without explicit request; align with existing code.
 
 ## Guardrails
 
 - Keep scope aligned with `docs/PRD.md` and existing sprint status.
 - Avoid changing public API shapes unless required.
-- Avoid adding new tooling or linters without updating CI.
+- Avoid adding new tooling or linters without updating CI (`scripts/verify-all.sh` / `.github/workflows/`).
 - Do not commit `.env` or credential files.
+- Do not `git commit` directly — present commit messages for review first (per user preference).
 
 ## Common Pitfalls
 
-- Keep function call signatures and call sites in sync.
-- Avoid unqualified function calls that depend on namespace leaks.
-- Add type hints/docstrings when return types are easy to misunderstand.
-- Run the pipeline (or relevant tests) after changes to orchestrator or steps.
+- Keep function call signatures and call sites in sync across workspace packages. Shared types flow from `packages/shared` and `packages/invoice`; after changing them, run `bun run typecheck` at the root to catch downstream breaks.
+- Run the pipeline (or relevant step tests) after changes to `packages/invoice/src/pipeline/orchestrator.ts` or `packages/invoice/src/steps/*.ts`.
+- The worker and OCR service run on different ports locally (8083 vs 8081); confirm `OCR_SERVICE_URL` in the worker's env points to the OCR service.
+- The dashboard fetches the aggregated org config for review via `/api/invoices/[id]/field-mapping` — a BFF that fans out to backend-api. If you change org config shapes, update both the backend routes and the BFF.
+- `invoices.raw_extraction` only contains fields defined in the OCR service's Pydantic `InvoiceExtraction` schema — not arbitrary raw labels from the PDF. Any UX that assumes vendor-specific labels survive extraction needs a schema extension on the OCR side.
 
 ## When You Add Tests
 
-- Use pytest under `apps/worker-invoice/tests/` or `apps/worker-email/tests/`.
+- Dashboard / admin: Vitest under `apps/dashboard/src/**/*.test.ts(x)` and `apps/admin/**`. Playwright E2E under `apps/dashboard/tests/`.
+- OCR service: pytest under `apps/ocr-service/tests/`.
+- Workers and packages (`worker-invoice`, `worker-email`, `packages/*`): no unit test runner wired yet. When adding, prefer `bun:test` to stay consistent with the Bun stack, and add a `test` script to the package.
 - Keep tests aligned with real import paths and actual code.
 
 ## If You Need Product Detail
