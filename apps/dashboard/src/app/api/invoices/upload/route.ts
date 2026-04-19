@@ -357,8 +357,8 @@ export async function POST(request: NextRequest) {
         count: createdIds.length,
         source: "web_upload",
         file_names: results
-          .filter((r) => r.status === "success")
-          .map((r) => r.filename)
+          .filter((r) => r.status === "queued")
+          .map((r) => r.fileName)
           .slice(0, 10),
       },
     });
