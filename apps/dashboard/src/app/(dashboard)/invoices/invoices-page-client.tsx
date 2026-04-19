@@ -192,6 +192,7 @@ export function InvoicesPageClient({
       raw === "drafts" || raw === "history" || raw === "overview"
         ? raw
         : "overview";
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing URL → local state intentionally
     setActiveTabState((current) => (current === next ? current : next));
   }, [searchParams]);
 

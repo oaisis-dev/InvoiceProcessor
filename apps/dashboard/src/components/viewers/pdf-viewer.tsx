@@ -74,10 +74,10 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
   // "FPDF_LoadMemDocument failed" when the endpoint returns JSON/404 instead
   // of a PDF.
   useEffect(() => {
-    setFetchError(null);
     if (!fileUrl) return;
     let cancelled = false;
     (async () => {
+      setFetchError(null);
       try {
         const res = await fetch(fileUrl, { method: "HEAD" });
         if (cancelled) return;
