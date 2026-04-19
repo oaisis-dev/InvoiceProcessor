@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cache } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -12,19 +13,8 @@ import { UnreadCountProvider } from "@/components/notifications/unread-count-pro
 import { UploadModalProvider } from "@/components/upload/upload-modal-context";
 import { LazyUploadModal } from "@/components/upload/lazy-upload-modal";
 
-export default async function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  // Fast auth check — only uses Clerk session (no external API call)
-  const { userId } = await auth();
-  if (!userId) {
-    redirect("/sign-in");
-  }
-
-  // Lightweight is_active check via admin client — skips the slow
-  // Clerk getToken() round-trip that createServerClient() requires.
+/** Cached per-request so the is_active check is deduped if called elsewhere. */
+const getIsActive = cache(async (userId: string): Promise<boolean> => {
   try {
     const supabase = createAdminClient();
     const { data: appUser } = await supabase
@@ -32,11 +22,26 @@ export default async function DashboardLayout({
       .select("is_active")
       .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
       .maybeSingle();
-    if (appUser && !appUser.is_active) {
-      redirect("/getting-started");
-    }
+    return appUser ? (appUser.is_active as boolean) : true;
   } catch {
     console.warn("[dashboard-layout] Supabase check failed, allowing authenticated user through");
+    return true;
+  }
+});
+
+export default async function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { userId } = await auth();
+  if (!userId) {
+    redirect("/sign-in");
+  }
+
+  const isActive = await getIsActive(userId);
+  if (!isActive) {
+    redirect("/getting-started");
   }
 
   return (

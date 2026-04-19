@@ -27,8 +27,7 @@ import { ExportCtaSection } from "@/components/dashboard/export-cta-section";
 import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 
 // ---------------------------------------------------------------------------
-// Async server components — each fetches its own data independently so
-// Suspense can stream them as they resolve.
+// Helpers
 // ---------------------------------------------------------------------------
 
 async function getRecentNotifications(): Promise<UserNotification[]> {
@@ -70,46 +69,32 @@ async function getUserFirstName(): Promise<string | null> {
   }
 }
 
-async function GreetingSection() {
-  const [firstName, notifications] = await Promise.all([
+// ---------------------------------------------------------------------------
+// Single async component — fetches ALL data in one parallel batch
+// ---------------------------------------------------------------------------
+
+async function DashboardContent() {
+  const [
+    firstName,
+    notifications,
+    priorityInvoices,
+    template,
+    recentInvoices,
+    stats,
+    emailAccounts,
+    lastEmailSyncAt,
+    lastExport,
+  ] = await Promise.all([
     getUserFirstName(),
     getRecentNotifications(),
-  ]);
-  return (
-    <SectionReveal>
-      <div className="flex flex-col gap-4">
-        <HomeGreeting firstName={firstName} />
-        <AskAnythingInput />
-        <NotificationTicker initialData={notifications} />
-      </div>
-    </SectionReveal>
-  );
-}
-
-async function AttentionSection() {
-  const [priorityInvoices, template] = await Promise.all([
     getPriorityInvoices(10),
     getTemplateCoverage(),
+    getRecentInvoices(20),
+    getDashboardStats(),
+    getEmailAccountSummary(),
+    getLastEmailSync(),
+    getLastExport(),
   ]);
-  const unmappedFieldsCount = template.fieldsUnmapped;
-  return (
-    <SectionReveal delay={0.02}>
-      <NeedsYourAttention
-        invoices={priorityInvoices}
-        unmappedCount={unmappedFieldsCount}
-      />
-    </SectionReveal>
-  );
-}
-
-async function IngestionSection() {
-  const [recentInvoices, stats, emailAccounts, lastEmailSyncAt] =
-    await Promise.all([
-      getRecentInvoices(20),
-      getDashboardStats(),
-      getEmailAccountSummary(),
-      getLastEmailSync(),
-    ]);
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -121,28 +106,32 @@ async function IngestionSection() {
   const manualUploads = recentInvoices.filter((i) => i.source === "web_upload");
 
   return (
-    <SectionReveal delay={0.04}>
-      <IngestionCards
-        emailAccounts={emailAccounts}
-        emailInvoicesThisWeek={stats.email_invoices}
-        lastSyncAt={lastEmailSyncAt}
-        uploadedToday={manualUploadsToday.length}
-        recentUploads={manualUploads}
-      />
-    </SectionReveal>
-  );
-}
-
-async function StatsAndTableSection() {
-  const [stats, recentInvoices, template, lastExport] = await Promise.all([
-    getDashboardStats(),
-    getRecentInvoices(20),
-    getTemplateCoverage(),
-    getLastExport(),
-  ]);
-
-  return (
     <>
+      <SectionReveal>
+        <div className="flex flex-col gap-4">
+          <HomeGreeting firstName={firstName} />
+          <AskAnythingInput />
+          <NotificationTicker initialData={notifications} />
+        </div>
+      </SectionReveal>
+
+      <SectionReveal delay={0.02}>
+        <NeedsYourAttention
+          invoices={priorityInvoices}
+          unmappedCount={template.fieldsUnmapped}
+        />
+      </SectionReveal>
+
+      <SectionReveal delay={0.04}>
+        <IngestionCards
+          emailAccounts={emailAccounts}
+          emailInvoicesThisWeek={stats.email_invoices}
+          lastSyncAt={lastEmailSyncAt}
+          uploadedToday={manualUploadsToday.length}
+          recentUploads={manualUploads}
+        />
+      </SectionReveal>
+
       <SectionReveal delay={0.06}>
         <ExcelTemplateCard
           filename={template.filename}
@@ -176,30 +165,27 @@ async function StatsAndTableSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Page component — renders the shell instantly, streams data sections
+// Page — single Suspense boundary for all dashboard content
 // ---------------------------------------------------------------------------
 
-function SectionSkeleton({ height = "h-32" }: { height?: string }) {
-  return <div className={`${height} rounded-xl bg-muted/30 animate-pulse`} />;
+function DashboardSkeleton() {
+  return (
+    <>
+      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
+      <div className="h-40 rounded-xl bg-muted/30 animate-pulse" />
+      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
+      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
+      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
+      <div className="h-64 rounded-xl bg-muted/30 animate-pulse" />
+    </>
+  );
 }
 
 export default function DashboardPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <Suspense fallback={<SectionSkeleton height="h-24" />}>
-        <GreetingSection />
-      </Suspense>
-
-      <Suspense fallback={<SectionSkeleton height="h-40" />}>
-        <AttentionSection />
-      </Suspense>
-
-      <Suspense fallback={<SectionSkeleton />}>
-        <IngestionSection />
-      </Suspense>
-
-      <Suspense fallback={<SectionSkeleton height="h-64" />}>
-        <StatsAndTableSection />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardContent />
       </Suspense>
     </div>
   );

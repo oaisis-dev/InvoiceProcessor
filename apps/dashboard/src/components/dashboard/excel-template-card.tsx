@@ -1,5 +1,10 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Upload, Pencil, ArrowRight } from "lucide-react";
+import { TemplateImportDialog } from "@/components/settings/template-import-dialog";
 
 interface ExcelTemplateCardProps {
   filename: string | null;
@@ -14,6 +19,8 @@ export function ExcelTemplateCard({
   fieldsUnmapped,
   coveragePercent,
 }: ExcelTemplateCardProps) {
+  const router = useRouter();
+  const [importOpen, setImportOpen] = useState(false);
   const hasTemplate = Boolean(filename);
   const coverage = Math.max(0, Math.min(100, Math.round(coveragePercent)));
 
@@ -101,21 +108,24 @@ export function ExcelTemplateCard({
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-4">
         <Link
           href="/settings/data-model"
-          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors"
+          prefetch
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
         >
           <Pencil className="size-3" aria-hidden="true" />
           Edit template
         </Link>
-        <Link
-          href="/settings/data-model"
-          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors"
+        <button
+          type="button"
+          onClick={() => setImportOpen(true)}
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
         >
           <Upload className="size-3" aria-hidden="true" />
           {hasTemplate ? "Re-upload" : "Upload template"}
-        </Link>
+        </button>
         {hasTemplate && (
           <Link
-            href="/settings/data-model/mappings"
+            href="/settings/data-model"
+            prefetch
             className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             View mappings
@@ -123,6 +133,12 @@ export function ExcelTemplateCard({
           </Link>
         )}
       </div>
+
+      <TemplateImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onSuccess={() => router.refresh()}
+      />
     </section>
   );
 }
