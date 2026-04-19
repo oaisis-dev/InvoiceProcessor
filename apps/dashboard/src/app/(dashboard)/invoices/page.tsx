@@ -44,7 +44,9 @@ async function InvoicesContent({
     ? Math.max(1, Math.min(100, parseInt(params.limit, 10) || DEFAULT_PER_PAGE))
     : DEFAULT_PER_PAGE;
 
-  const [{ data: invoices, count }, orgConfigVersion] = await Promise.all([
+  const isHistory = tab === "history";
+
+  const [{ data: invoices, count }, orgConfigVersion, allInvoicesResult] = await Promise.all([
     getInvoices({
       status,
       statuses: !status ? tabStatuses : undefined,
@@ -55,6 +57,10 @@ async function InvoicesContent({
       perPage,
     }),
     getOrgConfigVersion(),
+    // For the History tab's invoice filter dropdown, fetch all invoices
+    isHistory
+      ? getInvoices({ perPage: 200 })
+      : Promise.resolve({ data: [], count: 0 }),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(count / perPage));
@@ -67,6 +73,7 @@ async function InvoicesContent({
       totalPages={totalPages}
       perPage={perPage}
       orgConfigVersion={orgConfigVersion}
+      allInvoices={isHistory ? allInvoicesResult.data : undefined}
     />
   );
 }

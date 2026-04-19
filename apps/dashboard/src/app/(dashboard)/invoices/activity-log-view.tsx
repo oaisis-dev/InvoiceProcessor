@@ -388,6 +388,13 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
   const count = event.payload?.count as number | undefined;
   const summary = vendorName ?? filename ?? (count ? `${count} files` : "");
 
+  // Override label for exported events based on export_target
+  let label = meta.label;
+  if (event.event_type === "invoice.exported") {
+    const target = event.payload?.export_target as string | undefined;
+    label = target === "download" ? "Exported to Excel" : "Downloaded";
+  }
+
   const link =
     event.resource_type === "invoice" && event.resource_id
       ? `/invoices/review?id=${event.resource_id}`
@@ -403,7 +410,7 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <p className="truncate text-sm text-foreground">
-            <span className="font-medium">{meta.label}</span>
+            <span className="font-medium">{label}</span>
             {summary && (
               <>
                 {" — "}

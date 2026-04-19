@@ -156,6 +156,8 @@ interface InvoicesPageClientProps {
   totalPages: number;
   perPage: number;
   orgConfigVersion: number;
+  /** All invoices (unfiltered) for the History tab's invoice filter dropdown. */
+  allInvoices?: Invoice[];
 }
 
 export function InvoicesPageClient({
@@ -165,6 +167,7 @@ export function InvoicesPageClient({
   totalPages,
   perPage,
   orgConfigVersion,
+  allInvoices,
 }: InvoicesPageClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -557,7 +560,7 @@ export function InvoicesPageClient({
           transition={{ duration: 0.09, ease: "easeOut" }}
         >
       {activeTab === "history" ? (
-        <ActivityLogView invoices={invoices} />
+        <ActivityLogView invoices={allInvoices ?? invoices} />
       ) : viewMode === "list" ? (
         <div className="mx-4 sm:mx-6 lg:mx-8 rounded-xl border border-border bg-background overflow-hidden">
           <Table>

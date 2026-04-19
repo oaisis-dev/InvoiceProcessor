@@ -12,6 +12,8 @@ const statusConfig: Record<
   failed: { label: "Failed", bg: "bg-red-50", text: "text-red-700", icon: "warning" },
   cancelled: { label: "Cancelled", bg: "bg-stone-100", text: "text-stone-500", icon: "none" },
   approved: { label: "Approved", bg: "bg-emerald-50", text: "text-emerald-700", icon: "success" },
+  exported_excel: { label: "Excel", bg: "bg-emerald-50", text: "text-emerald-700", icon: "success" },
+  exported_download: { label: "Downloaded", bg: "bg-sky-50", text: "text-sky-700", icon: "success" },
   exported: { label: "Exported", bg: "bg-emerald-50", text: "text-emerald-700", icon: "success" },
 };
 
@@ -37,7 +39,13 @@ export function InvoiceStatusBadge({
     );
   }
 
-  const config = statusConfig[status] ?? statusConfig.uploaded;
+  // For exported invoices, distinguish between Excel export and download
+  let resolvedStatus: string = status;
+  if (status === "exported") {
+    resolvedStatus = invoice.exported_at ? "exported_excel" : "exported_download";
+  }
+
+  const config = statusConfig[resolvedStatus] ?? statusConfig.uploaded;
 
   return (
     <span
