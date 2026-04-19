@@ -60,7 +60,10 @@ export const getOrgSettingsBundle = cache(
       return { organization: null, locations: [] };
     }
 
-    const supabase = await createServerClient();
+    // Use admin client for read-only settings queries — avoids a second
+    // Clerk getToken() round-trip. Auth is already verified via getCurrentAppUser().
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const supabase = createAdminClient();
     const [orgResult, locationsResult] = await Promise.all([
       supabase
         .from("organizations")

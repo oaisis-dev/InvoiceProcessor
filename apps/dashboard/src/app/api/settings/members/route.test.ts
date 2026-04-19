@@ -57,6 +57,10 @@ beforeEach(() => {
             data: { domain: null },
             error: null,
           }));
+          builder.single = vi.fn(async () => ({
+            data: { domain: null, name: "Test Org", full_name: "Test User", email: "owner@example.com" },
+            error: null,
+          }));
           return builder;
         }),
       },

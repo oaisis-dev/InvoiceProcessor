@@ -14,7 +14,7 @@ import { generateInvoiceXlsx } from "@/lib/export/generate-xlsx";
 import { parseInvoiceCharges } from "@/lib/invoice/mismatch";
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const authResult = await requireAuthContext();
@@ -24,6 +24,12 @@ export async function POST(
   const { context } = authResult;
 
   const { id } = await params;
+
+  let theme: "light" | "dark" = "light";
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    if (body.theme === "dark") theme = "dark";
+  } catch { /* no body is fine */ }
   const roleError = assertRole(context, ["admin", "manager"]);
   if (roleError) {
     return roleError;
@@ -187,6 +193,7 @@ export async function POST(
     destination,
     now,
     charges,
+    theme,
   );
 
   return new Response(buffer as unknown as BodyInit, {

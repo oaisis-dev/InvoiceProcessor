@@ -5,7 +5,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { DashboardHeader } from "@/components/layout/dashboard-header";
 import { SearchProvider } from "@/components/search/search-provider";
 import { PageTransition } from "@/components/ui/page-transition";
-import { getCurrentAppUser } from "@/lib/queries/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 import { UnreadCountProvider } from "@/components/notifications/unread-count-provider";
@@ -23,15 +23,19 @@ export default async function DashboardLayout({
     redirect("/sign-in");
   }
 
-  // Reuse the cached user query — same call the child pages make,
-  // so this adds zero extra DB round-trips thanks to React cache().
+  // Lightweight is_active check via admin client — skips the slow
+  // Clerk getToken() round-trip that createServerClient() requires.
   try {
-    const appUser = await getCurrentAppUser();
+    const supabase = createAdminClient();
+    const { data: appUser } = await supabase
+      .from("users")
+      .select("is_active")
+      .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
+      .maybeSingle();
     if (appUser && !appUser.is_active) {
       redirect("/getting-started");
     }
   } catch {
-    // Supabase unreachable — allow through since Clerk auth passed
     console.warn("[dashboard-layout] Supabase check failed, allowing authenticated user through");
   }
 

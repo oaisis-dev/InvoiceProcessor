@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { getXlsxPalette, type XlsxTheme } from "./xlsx-theme";
 
 interface InvoiceData {
   vendor_name: string | null;
@@ -36,19 +37,7 @@ export interface ExportCharges {
 const CURRENCY_FORMAT = "$#,##0.00";
 const DATE_FORMAT = "YYYY-MM-DD";
 const QTY_FORMAT = "#,##0";
-const BOLD: Partial<ExcelJS.Font> = { bold: true };
 const RIGHT_ALIGN: Partial<ExcelJS.Alignment> = { horizontal: "right" };
-const HEADER_FILL: ExcelJS.FillPattern = {
-  type: "pattern",
-  pattern: "solid",
-  fgColor: { argb: "F3F4F6" },
-};
-const THIN_BORDER: Partial<ExcelJS.Borders> = {
-  bottom: { style: "thin", color: { argb: "D1D5DB" } },
-};
-const TOTAL_BORDER: Partial<ExcelJS.Borders> = {
-  top: { style: "double", color: { argb: "374151" } },
-};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -84,7 +73,14 @@ export async function generateInvoiceXlsx(
   destination: string,
   exportedAt: string,
   charges?: ExportCharges,
+  theme: XlsxTheme = "light",
 ): Promise<Buffer> {
+  const palette = getXlsxPalette(theme);
+  const BOLD = palette.headerFont;
+  const HEADER_FILL = palette.headerFill;
+  const THIN_BORDER = palette.thinBorder;
+  const TOTAL_BORDER = palette.totalBorder;
+
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Invoice");
 
@@ -160,6 +156,13 @@ export async function generateInvoiceXlsx(
     // Right-align numeric columns
     for (const colIdx of NUMERIC_COLS) {
       row.getCell(colIdx).alignment = RIGHT_ALIGN;
+    }
+
+    // Apply data font color for dark mode
+    if (palette.dataFont.color) {
+      row.eachCell((cell) => {
+        cell.font = { ...cell.font, ...palette.dataFont };
+      });
     }
   }
 

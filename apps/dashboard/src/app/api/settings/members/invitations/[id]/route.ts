@@ -132,6 +132,33 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    // Resend invitation email
+    if (invitation.invite_url) {
+      const { sendInvitationEmail } = await import("@/lib/email/send-invitation");
+      const { data: orgRow } = await context.supabase
+        .from("organizations")
+        .select("name")
+        .eq("id", context.orgId)
+        .single();
+      const { data: userRow } = await context.supabase
+        .from("users")
+        .select("full_name, email")
+        .eq("id", context.appUserId)
+        .single();
+
+      void sendInvitationEmail({
+        recipientEmail: invitation.email,
+        inviteUrl: invitation.invite_url,
+        orgName: (orgRow as { name: string } | null)?.name ?? "your organization",
+        invitedByName: (userRow as { full_name: string | null; email: string } | null)?.full_name
+          ?? (userRow as { email: string } | null)?.email
+          ?? "A team member",
+        role: invitation.role === "admin" ? "Owner" : "Manager",
+      }).catch((err) => {
+        console.error("[invitations] Failed to resend invitation email:", err);
+      });
+    }
+
     return NextResponse.json({ invitation });
   } catch (error) {
     return NextResponse.json(

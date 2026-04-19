@@ -32,6 +32,19 @@ vi.mock("@/lib/gcp/storage", () => ({
   uploadToGcs: vi.fn(async () => undefined),
 }));
 
+vi.mock("@/lib/supabase/admin", () => {
+  const chain: Record<string, unknown> = {};
+  chain.from = vi.fn(() => chain);
+  chain.select = vi.fn(() => chain);
+  chain.eq = vi.fn(() => chain);
+  chain.or = vi.fn(() => chain);
+  chain.maybeSingle = vi.fn(async () => ({
+    data: { id: "user-1", org_id: "org-1", role: "admin", location_id: null },
+    error: null,
+  }));
+  return { createAdminClient: vi.fn(() => chain) };
+});
+
 import { POST } from "./route";
 import { assertRole, requireAuthContext } from "@/lib/auth/authz";
 import { appendActivityEvent } from "@/lib/api/activity-events";

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -67,7 +66,13 @@ export default function FieldsPage() {
   }, [fetchFields]);
 
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading fields...</div>;
+    return (
+      <div className="space-y-3">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />
+        ))}
+      </div>
+    );
   }
 
   if (error) {
@@ -93,16 +98,14 @@ export default function FieldsPage() {
         if (sectionOrgFields.length === 0 && sectionSysFields.length === 0) return null;
 
         return (
-          <GlassCard key={section}>
-            <GlassCardHeader>
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-medium capitalize">{section.replace("_", " ")} Fields</h3>
-                <Button variant="outline" size="sm">
-                  <Plus className="size-4 mr-1" /> Add Field
-                </Button>
-              </div>
-            </GlassCardHeader>
-            <GlassCardContent>
+          <div key={section}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold capitalize text-foreground">{section.replace("_", " ")} Fields</h3>
+              <Button variant="outline" size="xs">
+                <Plus className="size-3 mr-1" /> Add
+              </Button>
+            </div>
+            <div className="rounded-lg border border-border overflow-hidden">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -170,8 +173,8 @@ export default function FieldsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </GlassCardContent>
-          </GlassCard>
+            </div>
+          </div>
         );
       })}
     </div>

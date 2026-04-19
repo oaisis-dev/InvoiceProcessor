@@ -133,10 +133,11 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
 
   const handleDownload = useCallback(async (file: ExcelExport) => {
     try {
+      const isDark = document.documentElement.classList.contains("dark");
       const res = await fetch("/api/invoices/export-selected", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: file.invoice_ids, format: "xlsx" }),
+        body: JSON.stringify({ ids: file.invoice_ids, format: "xlsx", theme: isDark ? "dark" : "light" }),
       });
       if (!res.ok) throw new Error("Download failed");
       const blob = await res.blob();

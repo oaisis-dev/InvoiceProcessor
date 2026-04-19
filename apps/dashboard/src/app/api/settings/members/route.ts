@@ -10,6 +10,7 @@ import {
   listOrganizationMembers,
   listOrganizationPendingInvitations,
 } from "@/lib/auth/organization-members";
+import { sendInvitationEmail } from "@/lib/email/send-invitation";
 
 type InvitePayload = {
   email?: string;
@@ -169,6 +170,33 @@ export async function POST(request: NextRequest) {
         role,
       },
     });
+
+    // Send invitation email to the invitee (fire-and-forget)
+    if (invitation.invite_url) {
+      // Get org name and inviter name for the email
+      const { data: orgRow } = await context.supabase
+        .from("organizations")
+        .select("name")
+        .eq("id", context.orgId)
+        .single();
+      const { data: userRow } = await context.supabase
+        .from("users")
+        .select("full_name, email")
+        .eq("id", context.appUserId)
+        .single();
+
+      void sendInvitationEmail({
+        recipientEmail: email,
+        inviteUrl: invitation.invite_url,
+        orgName: (orgRow as { name: string } | null)?.name ?? "your organization",
+        invitedByName: (userRow as { full_name: string | null; email: string } | null)?.full_name
+          ?? (userRow as { email: string } | null)?.email
+          ?? "A team member",
+        role: role === "admin" ? "Owner" : "Manager",
+      }).catch((err) => {
+        console.error("[members] Failed to send invitation email:", err);
+      });
+    }
 
     return NextResponse.json(
       {

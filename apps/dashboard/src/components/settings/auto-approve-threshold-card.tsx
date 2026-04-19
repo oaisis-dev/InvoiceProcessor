@@ -50,8 +50,8 @@ export function AutoApproveThresholdCard({
       <SettingsCardHeader>
         <SettingsCardTitle>Auto-approve threshold</SettingsCardTitle>
         <SettingsCardDescription>
-          Invoices with extraction confidence at or above this percentage are
-          approved automatically without manual review.
+          Invoices with extraction quality at or above this percentage are
+          marked as &ldquo;Processed&rdquo; and don&rsquo;t need manual review.
         </SettingsCardDescription>
       </SettingsCardHeader>
 

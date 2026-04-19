@@ -23,21 +23,9 @@ import type {
   SelectedExportInvoice,
 } from "./build-rows";
 import { formatCell } from "./format-cell";
+import { getXlsxPalette, type XlsxTheme } from "./xlsx-theme";
 
 export type { SelectedExportInvoice } from "./build-rows";
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const HEADER_FILL: ExcelJS.FillPattern = {
-  type: "pattern",
-  pattern: "solid",
-  fgColor: { argb: "F3F4F6" },
-};
-const HEADER_BORDER: Partial<ExcelJS.Borders> = {
-  bottom: { style: "thin", color: { argb: "D1D5DB" } },
-};
 
 const CURRENCY_FORMAT = "$#,##0.00";
 const NUMBER_FORMAT = "#,##0.##";
@@ -94,11 +82,13 @@ export async function generateSelectedInvoicesXlsx(
   columns: ExportColumn[],
   rows: ExportRow[],
   _options: GenerateXlsxOptions = { invoices: [], lineItems: [] },
+  theme: XlsxTheme = "light",
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
+  const palette = getXlsxPalette(theme);
 
   // Single sheet with invoice headers + line item columns merged
-  writeInvoicesSheet(workbook, columns, rows);
+  writeInvoicesSheet(workbook, columns, rows, palette);
 
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);
@@ -112,15 +102,16 @@ function writeInvoicesSheet(
   workbook: ExcelJS.Workbook,
   columns: ExportColumn[],
   rows: ExportRow[],
+  palette: ReturnType<typeof getXlsxPalette>,
 ): void {
   const sheet = workbook.addWorksheet("Invoices");
 
   // --- Header row ---
   const headerRow = sheet.addRow(columns.map((c) => c.display_name));
   headerRow.eachCell((cell) => {
-    cell.font = { bold: true };
-    cell.fill = HEADER_FILL;
-    cell.border = HEADER_BORDER;
+    cell.font = palette.headerFont;
+    cell.fill = palette.headerFill;
+    cell.border = palette.headerBorder;
   });
   sheet.views = [{ state: "frozen", ySplit: 1, xSplit: 0 }];
 
@@ -133,6 +124,7 @@ function writeInvoicesSheet(
       if (cell.align === "right") {
         target.alignment = { horizontal: "right" };
       }
+      if (palette.dataFont.color) target.font = { ...palette.dataFont };
     });
   }
 
@@ -162,8 +154,6 @@ function writeLineItemsSheet(
   const headerRow = sheet.addRow(headers);
   headerRow.eachCell((cell) => {
     cell.font = { bold: true };
-    cell.fill = HEADER_FILL;
-    cell.border = HEADER_BORDER;
   });
   sheet.views = [{ state: "frozen", ySplit: 1, xSplit: 0 }];
 

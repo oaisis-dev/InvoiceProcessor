@@ -36,6 +36,10 @@ beforeEach(() => {
             data: { email: "manager@example.com", role: "manager" },
             error: null,
           }));
+          builder.single = vi.fn(async () => ({
+            data: { name: "Test Org", full_name: "Test User", email: "owner@example.com" },
+            error: null,
+          }));
           return builder;
         }),
       },

@@ -180,12 +180,16 @@ export function usePreviewAndDownload(
     setDownloadError(null);
 
     try {
+      const isDark =
+        typeof document !== "undefined" &&
+        document.documentElement.classList.contains("dark");
       const res = await fetch("/api/invoices/export-selected", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ids,
           format: "xlsx",
+          theme: isDark ? "dark" : "light",
         }),
       });
 

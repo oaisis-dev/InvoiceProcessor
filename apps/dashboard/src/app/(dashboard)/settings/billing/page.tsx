@@ -1,12 +1,7 @@
-import { redirect } from "next/navigation";
-import { getCurrentUserRole } from "@/lib/queries/settings";
+"use client";
+
 import { BillingClient } from "./billing-client";
 
-export default async function BillingSettingsPage() {
-  const role = await getCurrentUserRole();
-  if (role !== "admin") {
-    redirect("/settings/data-model");
-  }
-
+export default function BillingSettingsPage() {
   return <BillingClient />;
 }

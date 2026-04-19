@@ -182,10 +182,10 @@ export class InvoicePipeline {
 
   /**
    * Tag the invoice with a review_reason in metadata based on quality score
-   * and blocking conditions.
+   * and the org's auto-approve threshold.
    *
-   * - score === 100, no issues → review_reason: "processed" (clean, no review needed)
-   * - score < 100 or issues    → review_reason: "needs_review" + review_details
+   * - score >= threshold, no blocking issues → review_reason: "processed"
+   * - score < threshold or issues → review_reason: "needs_review" + details
    */
   private async tagReviewReason(invoiceId: string): Promise<void> {
     const invoice = await this.invoiceRepo.getById(invoiceId);
@@ -194,6 +194,10 @@ export class InvoicePipeline {
     const metadata = (invoice.metadata as Record<string, unknown>) ?? {};
     const confidence = invoice.confidence_scores as Record<string, unknown> | null;
     const reasons: string[] = [];
+
+    // Get org threshold (defaults to 95 if not set)
+    const orgSettings = await this.invoiceRepo.getOrgSettings(invoiceId);
+    const threshold = orgSettings.auto_approve_threshold;
 
     // Check blocking conditions
     if (invoice.has_total_mismatch) reasons.push("Total mismatch");
@@ -219,8 +223,8 @@ export class InvoicePipeline {
       reasons.push("Quality issues detected");
     }
 
-    if (score !== null && score < 100) {
-      reasons.push(`Quality score: ${Math.round(score)}/100`);
+    if (score !== null && score < threshold) {
+      reasons.push(`Quality score: ${Math.round(score)}/${threshold}`);
     }
 
     const reviewReason = reasons.length === 0 ? "processed" : "needs_review";
@@ -229,6 +233,7 @@ export class InvoicePipeline {
       ...metadata,
       review_reason: reviewReason,
       review_details: reasons.length > 0 ? reasons : undefined,
+      quality_threshold_used: threshold,
     });
   }
 }

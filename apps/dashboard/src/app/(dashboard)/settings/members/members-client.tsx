@@ -314,8 +314,8 @@ export function MembersClient() {
           </SettingsCardDescription>
         </SettingsCardHeader>
         <SettingsCardContent>
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px_auto]">
-            <div className="space-y-1.5">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px_auto] md:items-end">
+            <div>
               <Label htmlFor="invite-email">Email</Label>
               <Input
                 id="invite-email"
@@ -325,23 +325,10 @@ export function MembersClient() {
                 placeholder={
                   orgDomain ? `person@${orgDomain}` : "manager@example.com"
                 }
+                className="mt-1.5"
               />
-              {orgDomain && (
-                <p
-                  className={`flex items-center gap-1.5 text-xs ${
-                    outsideOrgDomain
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  {outsideOrgDomain && <AlertTriangle className="size-3" />}
-                  {outsideOrgDomain
-                    ? `Outside your domain (@${orgDomain}) — you'll be asked to confirm`
-                    : `Organization domain: @${orgDomain}`}
-                </p>
-              )}
             </div>
-            <div className="space-y-1.5">
+            <div>
               <Label>Role</Label>
               <Select
                 value={inviteRole}
@@ -349,7 +336,7 @@ export function MembersClient() {
                   setInviteRole(value as Member["role"])
                 }
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full mt-1.5">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -358,21 +345,36 @@ export function MembersClient() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end">
+            <div>
+              <Label className="invisible">Action</Label>
               <Button
                 onClick={handleInvite}
                 disabled={isPending}
-                className="w-full bg-[var(--primary)] text-white hover:bg-[var(--primary)]/90 md:w-auto"
+                className="w-full mt-1.5 bg-[var(--primary)] text-white hover:bg-[var(--primary)]/90 md:w-auto"
               >
-                {isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <MailPlus className="size-4" />
-                )}
-                Send invite
+              {isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <MailPlus className="size-4" />
+              )}
+              Send invite
               </Button>
             </div>
           </div>
+          {orgDomain && (
+            <p
+              className={`mt-2 flex items-center gap-1.5 text-xs ${
+                outsideOrgDomain
+                  ? "text-amber-600 dark:text-amber-400"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              {outsideOrgDomain && <AlertTriangle className="size-3" />}
+              {outsideOrgDomain
+                ? `Outside your domain (@${orgDomain}) — you'll be asked to confirm`
+                : `Organization domain: @${orgDomain}`}
+            </p>
+          )}
         </SettingsCardContent>
       </SettingsCard>
 

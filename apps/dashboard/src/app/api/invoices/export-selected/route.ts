@@ -36,16 +36,10 @@ type RequestBody = {
   format?: unknown;
   hiddenColumnKeys?: unknown;
   includeLineItems?: unknown;
+  theme?: unknown;
 };
 
 export async function POST(request: NextRequest) {
-  const authResult = await requireAuthContext();
-  if (authResult.error) return authResult.error;
-  const { context } = authResult;
-
-  const roleError = assertRole(context, ["admin", "manager"]);
-  if (roleError) return roleError;
-
   // ---------- Parse body ----------
   let body: RequestBody = {};
   try {
@@ -59,6 +53,43 @@ export async function POST(request: NextRequest) {
 
   const format: "xlsx" | "preview" =
     body.format === "preview" ? "preview" : "xlsx";
+  const theme = body.theme === "dark" ? "dark" as const : "light" as const;
+
+  // For preview: use lightweight auth (skip Clerk token exchange)
+  // For xlsx: use full auth context (needed for status updates)
+  let context;
+  if (format === "preview") {
+    const { auth } = await import("@clerk/nextjs/server");
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: { message: "Unauthorized" } }, { status: 401 });
+    }
+    const supabase = createAdminClient();
+    const { data: user } = await supabase
+      .from("users")
+      .select("id, org_id, role, location_id")
+      .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
+      .maybeSingle();
+    if (!user) {
+      return NextResponse.json({ error: { message: "User not found" } }, { status: 403 });
+    }
+    context = {
+      clerkUserId: userId,
+      appUserId: user.id as string,
+      orgId: user.org_id as string,
+      role: (user.role ?? "staff") as "admin" | "manager" | "staff",
+      locationId: (user.location_id as string | null) ?? null,
+      supabase,
+    };
+  } else {
+    const authResult = await requireAuthContext();
+    if (authResult.error) return authResult.error;
+    context = authResult.context;
+
+    const roleError = assertRole(context, ["admin", "manager"]);
+    if (roleError) return roleError;
+  }
 
   // ---------- Shared prep ----------
   let payload;
@@ -134,6 +165,7 @@ export async function POST(request: NextRequest) {
       invoices: payload.invoices,
       lineItems: payload.lineItems,
     },
+    theme,
   );
 
   // ---------- Status transitions + activity log ----------

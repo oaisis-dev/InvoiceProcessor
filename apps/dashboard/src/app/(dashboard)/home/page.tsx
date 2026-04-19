@@ -6,7 +6,6 @@ import {
   getPriorityInvoices,
   getRecentInvoices,
 } from "@/lib/queries/invoices";
-import { createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserNotification } from "@/types/notifications";
 import {
@@ -34,10 +33,15 @@ import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 
 async function getRecentNotifications(): Promise<UserNotification[]> {
   try {
-    const supabase = await createServerClient();
+    const { getCurrentAppUser } = await import("@/lib/queries/settings");
+    const user = await getCurrentAppUser();
+    if (!user) return [];
+    const supabase = createAdminClient();
     const { data } = await supabase
       .from("user_notifications")
       .select("*")
+      .eq("org_id", user.org_id)
+      .eq("recipient_user_id", user.id)
       .is("dismissed_at", null)
       .order("created_at", { ascending: false })
       .limit(20);
@@ -175,22 +179,26 @@ async function StatsAndTableSection() {
 // Page component — renders the shell instantly, streams data sections
 // ---------------------------------------------------------------------------
 
+function SectionSkeleton({ height = "h-32" }: { height?: string }) {
+  return <div className={`${height} rounded-xl bg-muted/30 animate-pulse`} />;
+}
+
 export default function DashboardPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <Suspense fallback={null}>
+      <Suspense fallback={<SectionSkeleton height="h-24" />}>
         <GreetingSection />
       </Suspense>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<SectionSkeleton height="h-40" />}>
         <AttentionSection />
       </Suspense>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<SectionSkeleton />}>
         <IngestionSection />
       </Suspense>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<SectionSkeleton height="h-64" />}>
         <StatsAndTableSection />
       </Suspense>
     </div>
