@@ -93,17 +93,12 @@ export interface GenerateXlsxOptions {
 export async function generateSelectedInvoicesXlsx(
   columns: ExportColumn[],
   rows: ExportRow[],
-  options: GenerateXlsxOptions = { invoices: [], lineItems: [] },
+  _options: GenerateXlsxOptions = { invoices: [], lineItems: [] },
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
 
-  // ===== Sheet 1: Invoices =====
+  // Single sheet with invoice headers + line item columns merged
   writeInvoicesSheet(workbook, columns, rows);
-
-  // ===== Sheet 2: Line Items (skip when empty) =====
-  if (options.lineItems.length > 0) {
-    writeLineItemsSheet(workbook, options.invoices, options.lineItems);
-  }
 
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);

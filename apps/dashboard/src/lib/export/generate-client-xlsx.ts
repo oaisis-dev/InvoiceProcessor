@@ -1,12 +1,20 @@
 /**
  * Client-side XLSX generation from a live Univer workbook.
- * Reads cell values and basic formatting, produces a downloadable .xlsx via ExcelJS.
+ * Two modes:
+ *   - "values": exports computed cell values (what you see)
+ *   - "formulas": exports formulas as-is (e.g. =SUM(A1:A10))
+ *
  * ExcelJS is dynamically imported to avoid adding 600KB to the initial bundle.
  */
 
 import type { UniverAPI } from "@/components/spreadsheet/univer/types";
 
-export async function generateClientXlsx(api: UniverAPI): Promise<Blob> {
+export type ExportMode = "values" | "formulas";
+
+export async function generateClientXlsx(
+  api: UniverAPI,
+  mode: ExportMode = "values",
+): Promise<Blob> {
   const ExcelJS = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
 
@@ -31,14 +39,14 @@ export async function generateClientXlsx(api: UniverAPI): Promise<Blob> {
       try {
         const colData = innerSheet.getColumnWidth?.(c);
         if (colData && typeof colData === "number") {
-          ws.getColumn(c + 1).width = Math.round(colData / 7); // Univer px to Excel char width
+          ws.getColumn(c + 1).width = Math.round(colData / 7);
         }
       } catch {
         // Column width API may not be available
       }
     }
 
-    // Read cell values
+    // Read cell data
     const values = sheet.getRange(0, 0, rowCount, colCount).getValues() ?? [];
 
     for (let r = 0; r < values.length; r++) {
@@ -52,8 +60,30 @@ export async function generateClientXlsx(api: UniverAPI): Promise<Blob> {
         if (val == null || val === "") continue;
 
         const cell = wsRow.getCell(c + 1);
+        const range = sheet.getRange(r, c);
 
-        // Set value, preserving numeric types
+        if (mode === "formulas") {
+          // Try to get the formula string from the cell
+          try {
+            const cellData = innerSheet.getCellData(r, c);
+            const formula =
+              cellData?.f ?? cellData?.si != null
+                ? innerSheet.getCellFormula?.(r, c)
+                : null;
+            if (formula && typeof formula === "string") {
+              // ExcelJS expects formula without leading '='
+              const formulaStr = formula.startsWith("=")
+                ? formula.slice(1)
+                : formula;
+              cell.value = { formula: formulaStr };
+              continue;
+            }
+          } catch {
+            // Fall through to value export
+          }
+        }
+
+        // Export the computed value
         if (typeof val === "number") {
           cell.value = val;
         } else if (typeof val === "boolean") {
@@ -61,16 +91,56 @@ export async function generateClientXlsx(api: UniverAPI): Promise<Blob> {
         } else {
           cell.value = String(val);
         }
+
+        // Read cell styling
+        try {
+          const fontWeight = range.getFontWeight?.();
+          const fontStyle = range.getFontStyle?.();
+          const fontSize = range.getFontSize?.();
+          const fontColor = range.getFontColor?.();
+          const bgColor = range.getBackground?.();
+          const hAlign = range.getHorizontalAlignment?.();
+
+          const font: Record<string, unknown> = {};
+          if (fontWeight === "bold" || fontWeight === 700) font.bold = true;
+          if (fontStyle === "italic") font.italic = true;
+          if (fontSize && typeof fontSize === "number") font.size = fontSize;
+          if (fontColor && typeof fontColor === "string" && fontColor !== "#000000") {
+            font.color = { argb: "FF" + fontColor.replace("#", "") };
+          }
+          if (Object.keys(font).length > 0) {
+            cell.font = font as Record<string, unknown>;
+          }
+
+          if (bgColor && typeof bgColor === "string" && bgColor !== "#ffffff" && bgColor !== "transparent") {
+            cell.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: "FF" + bgColor.replace("#", "") },
+            };
+          }
+
+          if (hAlign === "center" || hAlign === "right" || hAlign === "left") {
+            cell.alignment = { horizontal: hAlign };
+          }
+        } catch {
+          // Styling API may not be available for all cells
+        }
       }
 
-      // Style header row
+      // Style header row (always)
       if (r === 0) {
-        wsRow.font = { bold: true, size: 10 };
-        wsRow.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FFF2F2F2" },
-        };
+        for (let c = 0; c < row.length; c++) {
+          const cell = wsRow.getCell(c + 1);
+          cell.font = { ...cell.font, bold: true, size: 10 };
+          if (!cell.fill || (cell.fill as { pattern?: string }).pattern !== "solid") {
+            cell.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: "FFF2F2F2" },
+            };
+          }
+        }
         wsRow.border = {
           bottom: { style: "thin", color: { argb: "FFD0D0D0" } },
         };
@@ -90,7 +160,6 @@ export async function generateClientXlsx(api: UniverAPI): Promise<Blob> {
     });
   }
 
-  // Generate blob
   const buffer = await workbook.xlsx.writeBuffer();
   return new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

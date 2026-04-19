@@ -9,3 +9,6 @@ export { CategoriesSheet } from "./categories-sheet";
 export type { CategoriesSheetProps } from "./categories-sheet";
 export { SpreadsheetTabBar } from "./spreadsheet-tab-bar";
 export type { SpreadsheetTabBarProps, TabDef } from "./spreadsheet-tab-bar";
+export { SpreadsheetRibbon } from "./ribbon";
+export { RibbonTabs, RibbonPanel, RibbonGroup } from "./ribbon";
+export type { RibbonTabDef } from "./ribbon";

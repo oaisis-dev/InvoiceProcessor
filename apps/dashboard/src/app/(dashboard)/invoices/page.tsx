@@ -16,6 +16,11 @@ function parseInvoiceStatus(
   return undefined;
 }
 
+const TAB_STATUSES: Record<string, InvoiceStatus[]> = {
+  drafts: ["uploaded", "queued", "processing", "ready_for_review"],
+  history: ["approved", "exported", "failed", "cancelled"],
+};
+
 async function InvoicesContent({
   searchParams,
 }: {
@@ -23,6 +28,9 @@ async function InvoicesContent({
 }) {
   const params = searchParams;
 
+  // If a tab is specified, use its status filter for the server query
+  const tab = typeof params.tab === "string" ? params.tab : undefined;
+  const tabStatuses = tab ? TAB_STATUSES[tab] : undefined;
   const status = parseInvoiceStatus(params.status);
   const source = typeof params.source === "string"
     ? (params.source as InvoiceSource | "all")
@@ -39,6 +47,7 @@ async function InvoicesContent({
   const [{ data: invoices, count }, orgConfigVersion] = await Promise.all([
     getInvoices({
       status,
+      statuses: !status ? tabStatuses : undefined,
       source,
       search,
       duplicateStatus,

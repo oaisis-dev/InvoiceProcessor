@@ -106,8 +106,13 @@ interface UsePreviewAndDownloadResult {
 
 export function usePreviewAndDownload(
   ids: string[],
+  prefetchedData?: PreviewResponse,
 ): UsePreviewAndDownloadResult {
-  const [state, setState] = useState<PreviewFetchState>({ status: "idle" });
+  const [state, setState] = useState<PreviewFetchState>(
+    prefetchedData
+      ? { status: "success", data: prefetchedData }
+      : { status: "idle" },
+  );
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -219,6 +224,8 @@ export function usePreviewAndDownload(
   }, [ids, downloading]);
 
   useMountEffect(() => {
+    // Skip client-side fetch if server already prefetched the data
+    if (prefetchedData) return;
     void refresh();
     return () => abortRef.current?.abort();
   });

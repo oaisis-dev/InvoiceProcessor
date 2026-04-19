@@ -1,64 +1,38 @@
-import { cache, Suspense } from "react";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { Suspense } from "react";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { DashboardHeader } from "@/components/layout/dashboard-header";
 import { SearchProvider } from "@/components/search/search-provider";
 import { PageTransition } from "@/components/ui/page-transition";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentAppUser } from "@/lib/queries/settings";
 import { DottedGrid } from "@/components/ui/dotted-grid";
 import { SubscriptionProvider } from "@/components/subscription/subscription-provider";
 import { UnreadCountProvider } from "@/components/notifications/unread-count-provider";
 import { UploadModalProvider } from "@/components/upload/upload-modal-context";
 import { LazyUploadModal } from "@/components/upload/lazy-upload-modal";
 
-/**
- * Cached per-request: avoids re-querying the users table and Clerk API
- * when layout + child pages both need access state.
- */
-const getDashboardAccessState = cache(async () => {
-  const { userId } = await auth();
-  if (!userId) return { authorized: false as const };
-
-  const supabase = createAdminClient();
-  const [userResult, clerkPromise] = await Promise.all([
-    supabase
-      .from("users")
-      .select("id, org_id, is_active")
-      .or(
-        `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`
-      )
-      .maybeSingle(),
-    clerkClient().then((clerk) => clerk.users.getUser(userId)),
-  ]);
-
-  if (userResult.error) {
-    throw new Error(`Failed to load dashboard access state: ${userResult.error.message}`);
-  }
-
-  const appUser = userResult.data;
-  if (!appUser?.is_active) return { authorized: false as const };
-
-  const clerkUser = clerkPromise;
-  const activeOrgId = typeof clerkUser.publicMetadata?.org_id === "string"
-    ? clerkUser.publicMetadata.org_id
-    : null;
-
-  if (activeOrgId !== appUser.org_id) return { authorized: false as const };
-
-  return { authorized: true as const };
-});
-
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const access = await getDashboardAccessState();
+  // Fast auth check — only uses Clerk session (no external API call)
+  const { userId } = await auth();
+  if (!userId) {
+    redirect("/sign-in");
+  }
 
-  if (!access.authorized) {
-    const { userId } = await auth();
-    redirect(userId ? "/getting-started" : "/sign-in");
+  // Reuse the cached user query — same call the child pages make,
+  // so this adds zero extra DB round-trips thanks to React cache().
+  try {
+    const appUser = await getCurrentAppUser();
+    if (appUser && !appUser.is_active) {
+      redirect("/getting-started");
+    }
+  } catch {
+    // Supabase unreachable — allow through since Clerk auth passed
+    console.warn("[dashboard-layout] Supabase check failed, allowing authenticated user through");
   }
 
   return (

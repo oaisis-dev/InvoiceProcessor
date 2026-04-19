@@ -67,12 +67,13 @@ function getTabStatuses(tab: InvoiceTab): string[] | null {
 // Filter chip definitions
 // ---------------------------------------------------------------------------
 
-type FilterChip = "missing_info" | "ready_for_review" | "queued";
+type FilterChip = "missing_info" | "ready_for_review" | "queued" | "auto_approved";
 
 const FILTER_CHIPS: { value: FilterChip; label: string }[] = [
   { value: "missing_info", label: "Missing info" },
   { value: "ready_for_review", label: "Ready for review" },
   { value: "queued", label: "Queued" },
+  { value: "auto_approved", label: "Auto-approved" },
 ];
 
 type SourceFilter = "web_upload" | "email";
@@ -90,6 +91,8 @@ function matchesChipFilter(invoice: Invoice, chip: FilterChip): boolean {
       return invoice.status === "ready_for_review";
     case "queued":
       return invoice.status === "queued" || invoice.status === "uploaded";
+    case "auto_approved":
+      return invoice.status === "approved" && invoice.approved_by === "system-auto";
     default:
       return true;
   }
@@ -196,8 +199,9 @@ export function InvoicesPageClient({
   // preview mode and renders a table before the user downloads the file.
   const handleExportSelected = useCallback(() => {
     if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
     const qs = new URLSearchParams();
-    qs.set("ids", Array.from(selectedIds).join(","));
+    qs.set("ids", ids.join(","));
     router.push(`/invoices/export?${qs.toString()}`);
   }, [selectedIds, router]);
 

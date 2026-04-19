@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { SectionReveal } from "@/components/ui/section-reveal";
 import {
   getDashboardStats,
@@ -7,7 +7,14 @@ import {
   getRecentInvoices,
 } from "@/lib/queries/invoices";
 import { createServerClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserNotification } from "@/types/notifications";
+import {
+  getEmailAccountSummary,
+  getLastEmailSync,
+  getTemplateCoverage,
+  getLastExport,
+} from "@/lib/queries/home-data";
 
 // Dashboard components
 import { HomeGreeting } from "@/components/dashboard/home-greeting";
@@ -40,15 +47,34 @@ async function getRecentNotifications(): Promise<UserNotification[]> {
   }
 }
 
+async function getUserFirstName(): Promise<string | null> {
+  try {
+    const { userId } = await auth();
+    if (!userId) return null;
+    const supabase = createAdminClient();
+    const { data } = await supabase
+      .from("users")
+      .select("display_name")
+      .or(
+        `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`,
+      )
+      .maybeSingle();
+    const name = data?.display_name as string | null;
+    return name?.split(" ")[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function GreetingSection() {
-  const [user, notifications] = await Promise.all([
-    currentUser(),
+  const [firstName, notifications] = await Promise.all([
+    getUserFirstName(),
     getRecentNotifications(),
   ]);
   return (
     <SectionReveal>
       <div className="flex flex-col gap-4">
-        <HomeGreeting firstName={user?.firstName ?? null} />
+        <HomeGreeting firstName={firstName} />
         <AskAnythingInput />
         <NotificationTicker initialData={notifications} />
       </div>
@@ -57,8 +83,11 @@ async function GreetingSection() {
 }
 
 async function AttentionSection() {
-  const priorityInvoices = await getPriorityInvoices(10);
-  const unmappedFieldsCount = 0;
+  const [priorityInvoices, template] = await Promise.all([
+    getPriorityInvoices(10),
+    getTemplateCoverage(),
+  ]);
+  const unmappedFieldsCount = template.fieldsUnmapped;
   return (
     <SectionReveal delay={0.02}>
       <NeedsYourAttention
@@ -70,7 +99,14 @@ async function AttentionSection() {
 }
 
 async function IngestionSection() {
-  const recentInvoices = await getRecentInvoices(20);
+  const [recentInvoices, stats, emailAccounts, lastEmailSyncAt] =
+    await Promise.all([
+      getRecentInvoices(20),
+      getDashboardStats(),
+      getEmailAccountSummary(),
+      getLastEmailSync(),
+    ]);
+
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const manualUploadsToday = recentInvoices.filter(
@@ -80,19 +116,11 @@ async function IngestionSection() {
   );
   const manualUploads = recentInvoices.filter((i) => i.source === "web_upload");
 
-  const stats = await getDashboardStats();
-  const emailAccounts: {
-    provider: "gmail" | "microsoft" | "imap";
-    count: number;
-  }[] = [];
-  const emailInvoicesThisWeek = stats.email_invoices;
-  const lastEmailSyncAt: string | null = null;
-
   return (
     <SectionReveal delay={0.04}>
       <IngestionCards
         emailAccounts={emailAccounts}
-        emailInvoicesThisWeek={emailInvoicesThisWeek}
+        emailInvoicesThisWeek={stats.email_invoices}
         lastSyncAt={lastEmailSyncAt}
         uploadedToday={manualUploadsToday.length}
         recentUploads={manualUploads}
@@ -102,26 +130,21 @@ async function IngestionSection() {
 }
 
 async function StatsAndTableSection() {
-  const [stats, recentInvoices] = await Promise.all([
+  const [stats, recentInvoices, template, lastExport] = await Promise.all([
     getDashboardStats(),
     getRecentInvoices(20),
+    getTemplateCoverage(),
+    getLastExport(),
   ]);
-
-  const templateFilename: string | null = null;
-  const fieldsMapped = 0;
-  const fieldsUnmapped = 0;
-  const coveragePercent = 0;
-  const lastExport: { date: string; count: number; filename: string } | null =
-    null;
 
   return (
     <>
       <SectionReveal delay={0.06}>
         <ExcelTemplateCard
-          filename={templateFilename}
-          fieldsMapped={fieldsMapped}
-          fieldsUnmapped={fieldsUnmapped}
-          coveragePercent={coveragePercent}
+          filename={template.filename}
+          fieldsMapped={template.fieldsMapped}
+          fieldsUnmapped={template.fieldsUnmapped}
+          coveragePercent={template.coveragePercent}
         />
       </SectionReveal>
 
