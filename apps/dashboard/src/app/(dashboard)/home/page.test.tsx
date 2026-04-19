@@ -212,10 +212,9 @@ describe("DashboardPage", () => {
     it("renders Suspense children as they resolve", async () => {
       setupMocks();
       await renderPage();
-      // Greeting section should resolve and render HomeGreeting
-      // HomeGreeting renders "Hello" initially (before client effect),
-      // with suffix ", Peter" from the DB-fetched first name.
-      expect(screen.getByText(/Peter/)).toBeInTheDocument();
+      // DashboardContent is async — wait for it to resolve past the skeleton
+      const greeting = await screen.findByText(/Peter/, {}, { timeout: 3000 });
+      expect(greeting).toBeInTheDocument();
     });
   });
 

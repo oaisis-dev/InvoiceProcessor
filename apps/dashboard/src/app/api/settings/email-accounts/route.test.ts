@@ -7,14 +7,19 @@ vi.mock("@/lib/auth/authz", () => ({
   assertRole: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/lightweight-auth", () => ({
+  requireLightAuthContext: vi.fn(),
+}));
+
 vi.mock("@/lib/supabase/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { assertRole } from "@/lib/auth/authz";
+import { requireLightAuthContext } from "@/lib/auth/lightweight-auth";
 import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
 
-const mockedRequireAuthContext = vi.mocked(requireAuthContext);
+const mockedRequireAuthContext = vi.mocked(requireLightAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
 
