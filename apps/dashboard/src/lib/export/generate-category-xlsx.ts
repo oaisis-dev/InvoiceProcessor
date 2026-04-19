@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { getXlsxPalette, type XlsxTheme } from "./xlsx-theme";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,27 +43,7 @@ export interface CategoryExportFilters {
 const CURRENCY_FORMAT = "$#,##0.00";
 const DATE_FORMAT = "YYYY-MM-DD";
 const QTY_FORMAT = "#,##0";
-const BOLD: Partial<ExcelJS.Font> = { bold: true };
 const RIGHT_ALIGN: Partial<ExcelJS.Alignment> = { horizontal: "right" };
-const HEADER_FILL: ExcelJS.FillPattern = {
-  type: "pattern",
-  pattern: "solid",
-  fgColor: { argb: "F3F4F6" },
-};
-const CATEGORY_FILL: ExcelJS.FillPattern = {
-  type: "pattern",
-  pattern: "solid",
-  fgColor: { argb: "FFF8E1" },
-};
-const THIN_BORDER: Partial<ExcelJS.Borders> = {
-  bottom: { style: "thin", color: { argb: "D1D5DB" } },
-};
-const SUBTOTAL_BORDER: Partial<ExcelJS.Borders> = {
-  top: { style: "thin", color: { argb: "9CA3AF" } },
-};
-const GRAND_TOTAL_BORDER: Partial<ExcelJS.Borders> = {
-  top: { style: "double", color: { argb: "374151" } },
-};
 
 const COLUMNS = [
   "Invoice #",
@@ -142,7 +123,16 @@ export async function generateCategoryXlsx(
   lineItems: CategoryExportLineItem[],
   filters: CategoryExportFilters,
   generatedAt: string,
+  theme: XlsxTheme = "light",
 ): Promise<Buffer> {
+  const palette = getXlsxPalette(theme);
+  const BOLD: Partial<ExcelJS.Font> = palette.headerFont;
+  const HEADER_FILL = palette.headerFill;
+  const CATEGORY_FILL = palette.categoryFill;
+  const THIN_BORDER = palette.thinBorder;
+  const SUBTOTAL_BORDER = palette.subtotalBorder;
+  const GRAND_TOTAL_BORDER = palette.totalBorder;
+
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Items by Category");
 
@@ -265,6 +255,12 @@ export async function generateCategoryXlsx(
       // Right-align numeric columns
       for (const colIdx of NUMERIC_COLS) {
         row.getCell(colIdx).alignment = RIGHT_ALIGN;
+      }
+
+      if (palette.dataFont.color) {
+        row.eachCell((cell) => {
+          cell.font = { ...cell.font, ...palette.dataFont };
+        });
       }
 
       if (item.extended_price != null) {

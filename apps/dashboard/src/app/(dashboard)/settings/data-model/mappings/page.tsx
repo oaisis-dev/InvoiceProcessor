@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
+
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -73,7 +73,7 @@ export default function MappingsPage() {
   }, [fetchData]);
 
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading mappings...</div>;
+    return (<div className="space-y-3">{[1,2,3,4,5].map((i)=>(<div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />))}</div>);
   }
 
   if (error) {
@@ -82,8 +82,8 @@ export default function MappingsPage() {
 
   return (
     <div className="space-y-6">
-      <GlassCard>
-        <GlassCardHeader>
+      <div className="rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-medium">Term Mappings</h3>
             <Button variant="outline" size="sm">
@@ -93,8 +93,8 @@ export default function MappingsPage() {
           <p className="text-xs text-[var(--text-secondary)] mt-1">
             Map raw invoice labels to canonical fields.
           </p>
-        </GlassCardHeader>
-        <GlassCardContent>
+        </div>
+        <div className="p-0">
           {mappings.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
               No term mappings configured. System defaults are active.
@@ -141,11 +141,11 @@ export default function MappingsPage() {
               </TableBody>
             </Table>
           )}
-        </GlassCardContent>
-      </GlassCard>
+        </div>
+      </div>
 
-      <GlassCard>
-        <GlassCardHeader>
+      <div className="rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-medium">Category Rules</h3>
             <Button variant="outline" size="sm">
@@ -155,8 +155,8 @@ export default function MappingsPage() {
           <p className="text-xs text-[var(--text-secondary)] mt-1">
             Assign categories to line items based on matching rules.
           </p>
-        </GlassCardHeader>
-        <GlassCardContent>
+        </div>
+        <div className="p-0">
           {rules.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
               No category rules configured. LLM classification is used as default.
@@ -197,8 +197,8 @@ export default function MappingsPage() {
               </TableBody>
             </Table>
           )}
-        </GlassCardContent>
-      </GlassCard>
+        </div>
+      </div>
     </div>
   );
 }

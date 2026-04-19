@@ -1,9 +1,23 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -13,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Plus, Eye, EyeOff, FileOutput } from "lucide-react";
+import { toast } from "sonner";
 
 type Field = {
   id: string;
@@ -42,6 +57,12 @@ export default function FieldsPage() {
   const [systemFields, setSystemFields] = useState<SystemField[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [addSection, setAddSection] = useState("header");
+  const [addFieldKey, setAddFieldKey] = useState("");
+  const [addDisplayName, setAddDisplayName] = useState("");
+  const [addValueType, setAddValueType] = useState("string");
+  const [addPending, setAddPending] = useState(false);
 
   const fetchFields = useCallback(async () => {
     try {
@@ -66,8 +87,48 @@ export default function FieldsPage() {
     fetchFields();
   }, [fetchFields]);
 
+  const handleAddField = useCallback(async () => {
+    if (!addFieldKey.trim() || !addDisplayName.trim()) {
+      toast.error("Field key and display name are required");
+      return;
+    }
+    setAddPending(true);
+    try {
+      const res = await fetch("/api/settings/data-model/fields", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          field_key: addFieldKey.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+          display_name: addDisplayName.trim(),
+          section_type: addSection,
+          value_type_code: addValueType,
+        }),
+      });
+      if (res.ok) {
+        toast.success("Field added");
+        setAddDialogOpen(false);
+        setAddFieldKey("");
+        setAddDisplayName("");
+        void fetchFields();
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error?.message ?? "Failed to add field");
+      }
+    } catch {
+      toast.error("Failed to add field");
+    } finally {
+      setAddPending(false);
+    }
+  }, [addFieldKey, addDisplayName, addSection, addValueType, fetchFields]);
+
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading fields...</div>;
+    return (
+      <div className="space-y-3">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />
+        ))}
+      </div>
+    );
   }
 
   if (error) {
@@ -93,16 +154,14 @@ export default function FieldsPage() {
         if (sectionOrgFields.length === 0 && sectionSysFields.length === 0) return null;
 
         return (
-          <GlassCard key={section}>
-            <GlassCardHeader>
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-medium capitalize">{section.replace("_", " ")} Fields</h3>
-                <Button variant="outline" size="sm">
-                  <Plus className="size-4 mr-1" /> Add Field
-                </Button>
-              </div>
-            </GlassCardHeader>
-            <GlassCardContent>
+          <div key={section}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold capitalize text-foreground">{section.replace("_", " ")} Fields</h3>
+              <Button variant="outline" size="xs" onClick={() => { setAddSection(section); setAddDialogOpen(true); }}>
+                <Plus className="size-3 mr-1" /> Add
+              </Button>
+            </div>
+            <div className="rounded-lg border border-border overflow-hidden">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -170,10 +229,61 @@ export default function FieldsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </GlassCardContent>
-          </GlassCard>
+            </div>
+          </div>
         );
       })}
+
+      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Add {addSection.replace("_", " ")} field</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div>
+              <Label>Display Name</Label>
+              <Input
+                value={addDisplayName}
+                onChange={(e) => {
+                  setAddDisplayName(e.target.value);
+                  if (!addFieldKey || addFieldKey === addDisplayName.toLowerCase().replace(/[^a-z0-9]+/g, "_")) {
+                    setAddFieldKey(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+                  }
+                }}
+                placeholder="e.g. GL Code"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>Field Key</Label>
+              <Input
+                value={addFieldKey}
+                onChange={(e) => setAddFieldKey(e.target.value)}
+                placeholder="e.g. gl_code"
+                className="mt-1 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <Label>Type</Label>
+              <Select value={addValueType} onValueChange={setAddValueType}>
+                <SelectTrigger className="mt-1 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="string">Text</SelectItem>
+                  <SelectItem value="number">Number</SelectItem>
+                  <SelectItem value="currency_amount">Currency</SelectItem>
+                  <SelectItem value="date">Date</SelectItem>
+                  <SelectItem value="boolean">Boolean</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={handleAddField} disabled={addPending} className="w-full mt-1">
+              {addPending ? "Adding..." : "Add Field"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

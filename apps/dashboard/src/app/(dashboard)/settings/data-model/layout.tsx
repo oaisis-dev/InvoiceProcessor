@@ -1,51 +1,59 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+/**
+ * Data Model layout — renders all sub-pages as inline tabs within one table
+ * container. All tabs are mounted and kept alive so switching is instant.
+ */
+
+import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { SectionReveal } from "@/components/ui/section-reveal";
+import FieldsPage from "./fields/page";
+import CategoriesPage from "./categories/page";
+import MappingsPage from "./mappings/page";
+import NormalizationSettingsPage from "./normalization-settings/page";
 
 const TABS = [
-  { label: "Fields", href: "/settings/data-model/fields" },
-  { label: "Categories", href: "/settings/data-model/categories" },
-  { label: "Mappings", href: "/settings/data-model/mappings" },
-  { label: "Suggestions", href: "/settings/data-model/suggestions" },
-  { label: "Settings", href: "/settings/data-model/normalization-settings" },
-];
+  { id: "fields", label: "Fields" },
+  { id: "categories", label: "Categories" },
+  { id: "mappings", label: "Mappings" },
+  { id: "settings", label: "Settings" },
+] as const;
+
+type TabId = (typeof TABS)[number]["id"];
 
 export default function DataModelLayout({
-  children,
+  children: _children,
 }: {
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const [activeTab, setActiveTab] = useState<TabId>("fields");
 
   return (
-    <div className="space-y-6">
-      <SectionReveal>
-        <nav className="flex gap-1 border-b border-[var(--border)]">
-          {TABS.map(({ label, href }) => {
-            const isActive =
-              pathname === href || (pathname === "/settings/data-model" && href.endsWith("/fields"));
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "px-4 py-2 text-sm font-medium transition-colors -mb-px border-b-2",
-                  isActive
-                    ? "border-[var(--primary)] text-[var(--primary)]"
-                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
-      </SectionReveal>
+    <div className="rounded-lg border border-border overflow-hidden bg-background">
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-border bg-muted/20">
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setActiveTab(id)}
+            className={cn(
+              "px-3 py-1 text-sm font-medium transition-all cursor-pointer rounded-md",
+              activeTab === id
+                ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      <SectionReveal delay={0.03}>{children}</SectionReveal>
+      <div className="p-4">
+        {activeTab === "fields" && <FieldsPage />}
+        {activeTab === "categories" && <CategoriesPage />}
+        {activeTab === "mappings" && <MappingsPage />}
+        {activeTab === "settings" && <NormalizationSettingsPage />}
+      </div>
     </div>
   );
 }

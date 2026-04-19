@@ -217,6 +217,8 @@ describe("exportInvoice", () => {
 
     expect(mockFetch).toHaveBeenCalledWith("/api/invoices/inv_002/export", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: expect.stringContaining('"theme"'),
     });
     expect(result).toBeInstanceOf(Blob);
   });

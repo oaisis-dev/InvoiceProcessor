@@ -135,6 +135,12 @@ const EVENT_META: Record<string, EventMeta> = {
     color: "text-cyan-500 bg-cyan-500/10",
     filterKey: "other",
   },
+  "system.config_updated": {
+    icon: Upload,
+    label: "Template uploaded",
+    color: "text-violet-500 bg-violet-500/10",
+    filterKey: "uploaded",
+  },
 };
 
 const FALLBACK_META: EventMeta = {
@@ -495,6 +501,23 @@ function buildDetailedSummary(event: ActivityEvent): { label: string; summary: s
       return {
         label: "Duplicate resolved",
         summary: `${invoiceRef} — ${action === "confirm_duplicate" ? "confirmed as duplicate" : "dismissed"}`,
+      };
+    }
+
+    case "system.config_updated": {
+      const configArea = p.config_area as string | undefined;
+      const origFilename = p.original_filename as string | undefined;
+      const totalFields = p.total_fields as number | undefined;
+      const matchedFields = p.matched_fields as number | undefined;
+      if (configArea === "Excel template" && origFilename) {
+        return {
+          label: "Template uploaded",
+          summary: `${origFilename} — ${totalFields ?? 0} columns, ${matchedFields ?? 0} auto-matched`,
+        };
+      }
+      return {
+        label: "Settings updated",
+        summary: configArea ?? "",
       };
     }
 

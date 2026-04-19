@@ -131,11 +131,13 @@ export async function POST(request: NextRequest) {
     };
   });
 
+  const theme = (body as Record<string, unknown>).theme === "dark" ? "dark" as const : "light" as const;
   const buffer = await generateCategoryXlsx(
     typedInvoices,
     allLineItems,
     body,
     now,
+    theme,
   );
 
   const filename = `invoice-items-by-category-${now}.xlsx`;

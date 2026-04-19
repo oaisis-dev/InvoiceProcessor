@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-
+// The layout renders all tabs inline — this page is just the default route.
 export default function DataModelPage() {
-  redirect("/settings/data-model/fields");
+  return null;
 }

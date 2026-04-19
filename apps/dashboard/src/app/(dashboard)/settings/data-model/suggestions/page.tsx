@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
+
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -147,7 +147,7 @@ export default function SuggestionsPage() {
   };
 
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading suggestions...</div>;
+    return (<div className="space-y-3">{[1,2,3,4,5].map((i)=>(<div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />))}</div>);
   }
 
   if (error) {
@@ -161,19 +161,19 @@ export default function SuggestionsPage() {
   return (
     <div className="space-y-6">
       {totalPending === 0 && (
-        <GlassCard>
-          <GlassCardContent className="py-8 text-center">
+        <div className="rounded-lg border border-border overflow-hidden">
+          <div className="py-8 text-center">
             <p className="text-sm text-[var(--text-secondary)]">
               No pending suggestions. Suggestions appear when the pipeline encounters unresolved
               labels or reviewers make corrections.
             </p>
-          </GlassCardContent>
-        </GlassCard>
+          </div>
+        </div>
       )}
 
       {pipelineTerms.length > 0 && (
-        <GlassCard>
-          <GlassCardHeader>
+        <div className="rounded-lg border border-border overflow-hidden">
+          <div className="px-4 py-3 border-b border-border bg-muted/30">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-medium">Unresolved Labels</h3>
               <Badge variant="secondary">{pipelineTerms.length}</Badge>
@@ -181,8 +181,8 @@ export default function SuggestionsPage() {
             <p className="text-xs text-[var(--text-secondary)] mt-1">
               Raw labels from processed invoices that could not be mapped to canonical fields.
             </p>
-          </GlassCardHeader>
-          <GlassCardContent>
+          </div>
+          <div className="p-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -226,13 +226,13 @@ export default function SuggestionsPage() {
                 ))}
               </TableBody>
             </Table>
-          </GlassCardContent>
-        </GlassCard>
+          </div>
+        </div>
       )}
 
       {correctionTerms.length > 0 && (
-        <GlassCard>
-          <GlassCardHeader>
+        <div className="rounded-lg border border-border overflow-hidden">
+          <div className="px-4 py-3 border-b border-border bg-muted/30">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-medium">Reviewer Corrections</h3>
               <Badge variant="secondary">{correctionTerms.length}</Badge>
@@ -240,8 +240,8 @@ export default function SuggestionsPage() {
             <p className="text-xs text-[var(--text-secondary)] mt-1">
               Corrections made during invoice review, pending admin approval.
             </p>
-          </GlassCardHeader>
-          <GlassCardContent>
+          </div>
+          <div className="p-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -285,19 +285,19 @@ export default function SuggestionsPage() {
                 ))}
               </TableBody>
             </Table>
-          </GlassCardContent>
-        </GlassCard>
+          </div>
+        </div>
       )}
 
       {catRecs.length > 0 && (
-        <GlassCard>
-          <GlassCardHeader>
+        <div className="rounded-lg border border-border overflow-hidden">
+          <div className="px-4 py-3 border-b border-border bg-muted/30">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-medium">Category Suggestions</h3>
               <Badge variant="secondary">{catRecs.length}</Badge>
             </div>
-          </GlassCardHeader>
-          <GlassCardContent>
+          </div>
+          <div className="p-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -341,8 +341,8 @@ export default function SuggestionsPage() {
                 ))}
               </TableBody>
             </Table>
-          </GlassCardContent>
-        </GlassCard>
+          </div>
+        </div>
       )}
     </div>
   );

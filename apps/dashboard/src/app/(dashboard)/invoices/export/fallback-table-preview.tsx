@@ -240,6 +240,7 @@ export function FallbackTablePreview({ initialIds }: FallbackTablePreviewProps) 
     setDownloadError(null);
 
     try {
+      const isDark = document.documentElement.classList.contains("dark");
       const res = await fetch("/api/invoices/export-selected", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -247,6 +248,7 @@ export function FallbackTablePreview({ initialIds }: FallbackTablePreviewProps) 
           ids,
           format: "xlsx",
           hiddenColumnKeys: Array.from(hiddenKeys),
+          theme: isDark ? "dark" : "light",
         }),
       });
 

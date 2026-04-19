@@ -85,6 +85,14 @@ vi.mock("@clerk/nextjs/server", () => ({
 // Mock server-only to prevent errors in test environment
 vi.mock("server-only", () => ({}));
 
+// Mock activity-events to prevent calls to backend-api / Supabase admin in tests.
+// Individual test files can override this with their own vi.mock if they need
+// to assert on activity event calls.
+vi.mock("@/lib/api/activity-events", () => ({
+  appendActivityEvent: vi.fn(async () => "activity-id"),
+  appendActivityEventAdmin: vi.fn(async () => "activity-id"),
+}));
+
 // Polyfills for Radix UI and motion APIs in jsdom.
 class MockIntersectionObserver {
   observe() {}

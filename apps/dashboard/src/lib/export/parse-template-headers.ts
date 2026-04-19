@@ -71,19 +71,37 @@ export async function parseTemplateHeaders(
  * Known system field mappings for fuzzy matching.
  */
 const KNOWN_FIELD_ALIASES: Record<string, string[]> = {
-  vendor_name: ["vendor", "vendor name", "supplier", "supplier name", "company"],
-  invoice_number: ["invoice #", "invoice no", "invoice number", "inv #", "inv no", "bill number"],
+  // Header fields
+  vendor_name: ["vendor", "vendor name", "supplier", "supplier name", "company", "payee"],
+  invoice_number: ["invoice #", "invoice no", "invoice number", "inv #", "inv no", "bill number", "bill #", "bill no"],
   invoice_date: ["invoice date", "date", "bill date", "inv date"],
-  total_amount: ["total", "total amount", "amount", "grand total", "balance due"],
-  subtotal_amount: ["subtotal", "sub total", "sub-total", "net amount"],
-  tax_amount_total: ["tax", "tax amount", "sales tax", "vat", "gst"],
+  due_date: ["due date", "payment due", "due", "pay by"],
+  vendor_address: ["vendor address", "supplier address", "address", "remit to"],
+  vendor_phone: ["vendor phone", "phone", "phone number", "tel"],
+  vendor_email: ["vendor email", "email", "e-mail"],
+  customer_name: ["customer", "customer name", "bill to", "ship to", "location"],
+  customer_address: ["customer address", "delivery address", "ship to address"],
   currency: ["currency", "curr", "ccy"],
-  due_date: ["due date", "payment due", "due"],
   payment_terms: ["payment terms", "terms", "net terms"],
-  vendor_address: ["vendor address", "supplier address", "address"],
-  purchase_order_number: ["po number", "po #", "purchase order", "po"],
-  freight_amount: ["freight", "shipping", "delivery"],
+  purchase_order_number: ["po number", "po #", "purchase order", "po", "p.o."],
+  // Summary fields
+  total_amount: ["total", "total amount", "amount", "grand total", "balance due", "amount due"],
+  subtotal_amount: ["subtotal", "sub total", "sub-total", "net amount"],
+  tax_amount: ["tax", "tax amount", "sales tax", "vat", "gst"],
+  tax_rate: ["tax rate", "tax rate %", "tax %", "vat rate"],
+  freight_amount: ["freight", "freight amount", "delivery charge"],
+  shipping_amount: ["shipping", "shipping amount", "shipping cost"],
   discount_amount: ["discount", "discount amount"],
+  // Line item fields
+  description: ["description", "item description", "item", "product", "item name", "line description"],
+  item_code: ["item code", "sku", "product code", "part number", "part #", "code"],
+  quantity: ["qty", "quantity", "case qty", "cases", "count", "units"],
+  unit_price: ["unit price", "unit cost", "price", "cost", "rate", "each"],
+  extended_price: ["extension", "extended price", "ext price", "line total", "ext amount", "amount"],
+  unit: ["unit", "uom", "unit of measure", "measure", "pack size"],
+  category: ["category", "gl description", "account name", "expense type", "class"],
+  account: ["account", "gl code", "gl account", "acct", "account #", "account number"],
+  sub_account: ["sub account", "sub acct", "sub-account", "department", "dept"],
 };
 
 /**

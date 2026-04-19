@@ -13,7 +13,6 @@ import {
   PanelLeft,
   Settings,
   Sun,
-  Users,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { OrgSwitcher } from "@/components/layout/org-switcher";
@@ -62,7 +61,6 @@ const SETTINGS_CHILDREN: NavChild[] = [
   { title: "Members", href: "/settings/members" },
   { title: "Data Model", href: "/settings/data-model" },
   { title: "Notifications", href: "/settings/notifications" },
-  { title: "Security", href: "/settings/security" },
 ];
 
 function useNavSections(): NavSection[] {
@@ -102,7 +100,6 @@ function useNavSections(): NavSection[] {
     {
       label: "Workspace",
       items: [
-        { title: "Company", href: "/settings/members", icon: Users },
         {
           title: "Settings",
           href: "/settings",

@@ -1,18 +1,13 @@
 /**
  * Proxy helper for forwarding BFF requests to the backend-api service.
  *
- * All data-model routes delegate to backend-api, passing the Clerk JWT
- * for authentication. Business logic lives in shared Python services.
- *
- * The Clerk session JWT does not include org_id, so the proxy resolves
- * the user's org context from Supabase and passes it via X-Org-Id and
- * X-User-Role headers. The backend-api reads these when the JWT lacks
- * org_id (see backend-api/src/auth.py require_org_auth).
+ * Uses lightweight auth: Clerk session check + admin client for org context.
+ * Avoids the slow createServerClient() → Clerk getToken() round-trip.
  */
 
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { requireAuthContext } from "@/lib/auth/authz";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const BACKEND_API_URL =
   process.env.BACKEND_API_URL ?? "http://localhost:8001";
@@ -29,19 +24,40 @@ export async function proxyToBackendApi(
     searchParams?: URLSearchParams;
   } = {}
 ): Promise<NextResponse> {
-  const [authResult, { getToken }] = await Promise.all([
-    requireAuthContext(),
-    auth(),
-  ]);
-  if (authResult.error) return authResult.error;
-  const { context } = authResult;
+  // Single auth() call — gets both userId and getToken in one shot
+  const { userId, getToken } = await auth();
+  if (!userId) {
+    return NextResponse.json(
+      { error: { message: "Not authenticated" } },
+      { status: 401 }
+    );
+  }
 
-  const token = await getToken();
+  // Resolve org context via admin client (no Clerk token exchange needed)
+  const supabase = createAdminClient();
+  const [tokenResult, userResult] = await Promise.all([
+    getToken(),
+    supabase
+      .from("users")
+      .select("id, org_id, role")
+      .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
+      .maybeSingle(),
+  ]);
+
+  const token = tokenResult;
+  const user = userResult.data;
 
   if (!token) {
     return NextResponse.json(
       { error: { message: "Not authenticated" } },
       { status: 401 }
+    );
+  }
+
+  if (!user) {
+    return NextResponse.json(
+      { error: { message: "User not found" } },
+      { status: 403 }
     );
   }
 
@@ -53,9 +69,9 @@ export async function proxyToBackendApi(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
-    "X-Org-Id": context.orgId,
-    "X-User-Id": context.appUserId,
-    "X-User-Role": context.role,
+    "X-Org-Id": user.org_id as string,
+    "X-User-Id": user.id as string,
+    "X-User-Role": (user.role as string) ?? "staff",
   };
 
   const fetchOptions: RequestInit = {

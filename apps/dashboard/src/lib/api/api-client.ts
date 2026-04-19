@@ -129,8 +129,13 @@ export async function approveInvoice(id: string): Promise<void> {
  * Export an approved invoice. Returns a Blob (Excel file).
  */
 export async function exportInvoice(id: string): Promise<Blob> {
+  const isDark =
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("dark");
   const res = await fetch(`/api/invoices/${id}/export`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ theme: isDark ? "dark" : "light" }),
   });
 
   if (!res.ok) {
@@ -213,10 +218,13 @@ export async function exportByCategory(filters: {
   dateFrom?: string;
   dateTo?: string;
 }): Promise<Blob> {
+  const isDark =
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("dark");
   const res = await fetch("/api/invoices/export-by-category", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(filters),
+    body: JSON.stringify({ ...filters, theme: isDark ? "dark" : "light" }),
   });
 
   if (!res.ok) {

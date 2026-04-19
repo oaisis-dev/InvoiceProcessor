@@ -38,7 +38,7 @@ export function OrgSwitcher({ isExpanded = true }: { isExpanded?: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/memberships", { cache: "no-store" });
+      const res = await fetch("/api/auth/memberships");
       if (!res.ok) {
         setLoading(false);
         return;
