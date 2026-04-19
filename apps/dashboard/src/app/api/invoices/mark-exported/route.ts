@@ -1,9 +1,9 @@
 /**
  * POST /api/invoices/mark-exported
  *
- * Lightweight endpoint that sets status='exported' and exported_at=now()
- * on the given invoice ids. No XLSX generation, no GCS upload — just a
- * fast DB update so invoices appear on the Excel Files page immediately.
+ * Records an export batch so it appears on the Excel Files page.
+ * Sets exported_at on invoices that don't have it yet (non-destructive).
+ * Also tries to insert into excel_exports table if it exists.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -44,20 +44,44 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ updated: 0 });
   }
 
-  // Use admin client to bypass RLS — we already verified auth + role above
   const supabase = createAdminClient();
   const now = new Date().toISOString();
-  const { error } = await supabase
+  const date = now.slice(0, 10);
+
+  // Set exported_at only on invoices that don't have it yet —
+  // never overwrite, so existing file groupings stay intact.
+  await supabase
     .from("invoices")
-    .update({ status: "exported", exported_at: now })
+    .update({ exported_at: now })
     .eq("org_id", context.orgId)
+    .is("exported_at", null)
     .in("id", ids);
 
-  if (error) {
-    return NextResponse.json(
-      { error: { message: error.message } },
-      { status: 500 },
-    );
+  // Try to insert into excel_exports table (may not exist yet).
+  // Get total amount for the batch.
+  const { data: invData } = await supabase
+    .from("invoices")
+    .select("total_amount")
+    .in("id", ids);
+
+  const totalAmount = (invData ?? []).reduce(
+    (sum, inv) => sum + ((inv as { total_amount: number | null }).total_amount ?? 0),
+    0,
+  );
+
+  const { error: insertError } = await supabase.from("excel_exports").insert({
+    org_id: context.orgId,
+    filename: `invoices-${date}.xlsx`,
+    stored_path: "",
+    invoice_ids: ids,
+    invoice_count: ids.length,
+    total_amount: totalAmount,
+    file_size: null,
+    created_by: context.appUserId,
+  });
+
+  if (insertError) {
+    console.error(`[mark-exported] excel_exports insert failed: ${insertError.message}`);
   }
 
   revalidatePath("/invoices");
