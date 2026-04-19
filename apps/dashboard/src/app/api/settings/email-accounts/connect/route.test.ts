@@ -46,11 +46,12 @@ beforeEach(() => {
 });
 
 describe("POST /api/settings/email-accounts/connect", () => {
-  it("returns a conflict when an active inbox already exists", async () => {
+  it("allows reconnection when an active inbox already exists", async () => {
     mockedRequireAuthContext.mockResolvedValue({
       context: {
         orgId: "org-1",
         appUserId: "user-1",
+        clerkUserId: "clerk-user-1",
         supabase: {
           from: vi.fn((table: string) => {
             if (table === "email_accounts") {
@@ -72,21 +73,17 @@ describe("POST /api/settings/email-accounts/connect", () => {
       ) as never
     );
 
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual(
-      expect.objectContaining({
-        error: expect.objectContaining({
-          code: "ACTIVE_INBOX_EXISTS",
-        }),
-      })
-    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.authorization_url).toBeDefined();
   });
 
-  it("returns a conflict when a paused inbox already exists", async () => {
+  it("allows reconnection when a paused inbox already exists", async () => {
     mockedRequireAuthContext.mockResolvedValue({
       context: {
         orgId: "org-1",
         appUserId: "user-1",
+        clerkUserId: "clerk-user-1",
         supabase: {
           from: vi.fn((table: string) => {
             if (table === "email_accounts") {
@@ -112,15 +109,9 @@ describe("POST /api/settings/email-accounts/connect", () => {
       ) as never
     );
 
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual(
-      expect.objectContaining({
-        error: expect.objectContaining({
-          code: "ACTIVE_INBOX_EXISTS",
-          message: expect.stringContaining("billing@example.com"),
-        }),
-      })
-    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.authorization_url).toBeDefined();
   });
 
   it("binds the OAuth state to the default location", async () => {

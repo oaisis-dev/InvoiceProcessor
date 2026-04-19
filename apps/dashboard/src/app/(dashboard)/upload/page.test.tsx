@@ -34,15 +34,15 @@ beforeEach(() => {
 
 describe("UploadSection", () => {
   describe("Upload Invoices section", () => {
-    it("renders 'Upload Invoices' heading", () => {
+    it("renders drop zone heading", () => {
       render(<UploadSection />);
-      expect(screen.getByText("Upload Invoices")).toBeInTheDocument();
+      expect(screen.getByText("Drop your invoices here")).toBeInTheDocument();
     });
 
     it("renders drop zone with descriptive text", () => {
       render(<UploadSection />);
       expect(
-        screen.getByText("Drop your files here")
+        screen.getByText(/PDF, PNG, JPG, or TIFF/i)
       ).toBeInTheDocument();
     });
 

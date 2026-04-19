@@ -15,6 +15,16 @@ vi.mock("@/lib/invoice/image-preview", () => ({
   convertTiffToPng: vi.fn(),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: vi.fn(() => ({
+    storage: {
+      from: vi.fn(() => ({
+        download: vi.fn(async () => ({ data: null, error: { message: "not found" } })),
+      })),
+    },
+  })),
+}));
+
 import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 import { downloadFromGcs } from "@/lib/gcp/storage";
 import { convertTiffToPng } from "@/lib/invoice/image-preview";

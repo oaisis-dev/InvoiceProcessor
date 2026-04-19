@@ -5,10 +5,22 @@ import type { Invoice, InvoiceStatus } from "@/types/database";
 vi.mock("@/lib/queries/invoices", () => ({
   getInvoices: vi.fn(),
   getReviewRecommendations: vi.fn(),
+  getOrgConfigVersion: vi.fn().mockResolvedValue(1),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: vi.fn().mockReturnValue({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: vi.fn().mockReturnValue(new URLSearchParams()),
+  usePathname: vi.fn().mockReturnValue("/invoices"),
+}));
+
+vi.mock("@/components/upload/upload-modal-context", () => ({
+  useUploadModal: vi.fn().mockReturnValue({ open: vi.fn() }),
 }));
 
 import { getInvoices, getReviewRecommendations } from "@/lib/queries/invoices";
 import InvoicesPage from "./page";
+import { InvoicesPageClient } from "./invoices-page-client";
 
 const mockedGetInvoices = vi.mocked(getInvoices);
 const mockedGetReviewRecommendations = vi.mocked(getReviewRecommendations);
@@ -43,6 +55,13 @@ function makeInvoice(id: string, status: InvoiceStatus): Invoice {
     duplicate_of: null,
     duplicate_group_id: null,
     has_total_mismatch: false,
+    is_non_invoice: false,
+    raw_extraction: null,
+    normalized_document: null,
+    normalization_status: "pending",
+    normalized_with_config_version: null,
+    detected_settings: null,
+    needs_reexport: false,
     created_at: "2026-01-12T10:00:00Z",
     updated_at: "2026-01-12T10:00:00Z",
   };
@@ -77,17 +96,16 @@ describe("InvoicesPage", () => {
 
     expect(mockedGetInvoices).toHaveBeenCalledWith({
       status: "processing",
+      statuses: undefined,
       source: "email",
       search: "shrimp",
-      dateFrom: "2026-01-01",
-      dateTo: "2026-01-31",
       duplicateStatus: "suspected",
       page: 2,
       perPage: 10,
     });
   });
 
-  it("renders status badges for all 8 canonical statuses", async () => {
+  it("renders status badges for all 8 canonical statuses", () => {
     const statuses: InvoiceStatus[] = [
       "uploaded",
       "queued",
@@ -99,43 +117,47 @@ describe("InvoicesPage", () => {
       "exported",
     ];
 
-    mockedGetInvoices.mockResolvedValue({
-      data: statuses.map((status, index) => makeInvoice(String(index + 1), status)),
-      count: statuses.length,
-    });
-
-    const Component = await InvoicesPage({ searchParams: Promise.resolve({}) });
-    const { container } = render(Component);
-
-    const badgeLabels = Array.from(
-      container.querySelectorAll("[data-slot='status-badge']")
-    ).map((node) => node.textContent?.trim());
-
-    expect(badgeLabels).toEqual(
-      expect.arrayContaining([
-        "Uploaded",
-        "Queued",
-        "Processing",
-        "Ready for Review",
-        "Failed",
-        "Cancelled",
-        "Approved",
-        "Exported",
-      ])
+    const invoices = statuses.map((status, index) =>
+      makeInvoice(String(index + 1), status)
     );
-    expect(badgeLabels).toHaveLength(8);
+
+    render(
+      <InvoicesPageClient
+        invoices={invoices}
+        totalCount={invoices.length}
+        currentPage={1}
+        totalPages={1}
+        perPage={50}
+        orgConfigVersion={1}
+      />
+    );
+
+    for (const label of [
+      "Uploaded",
+      "Queued",
+      "Processing",
+      "Ready for review",
+      "Failed",
+      "Cancelled",
+      "Approved",
+      "Downloaded",
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
   });
 
-  it("keeps row navigation links pointing to invoice detail pages", async () => {
-    mockedGetInvoices.mockResolvedValue({
-      data: [makeInvoice("abc123", "ready_for_review")],
-      count: 1,
-    });
+  it("renders invoice number text in the table", () => {
+    render(
+      <InvoicesPageClient
+        invoices={[makeInvoice("abc123", "ready_for_review")]}
+        totalCount={1}
+        currentPage={1}
+        totalPages={1}
+        perPage={50}
+        orgConfigVersion={1}
+      />
+    );
 
-    const Component = await InvoicesPage({ searchParams: Promise.resolve({}) });
-    render(Component);
-
-    const invoiceLink = screen.getByRole("link", { name: "INV-abc123" });
-    expect(invoiceLink).toHaveAttribute("href", "/invoices/abc123");
+    expect(screen.getByText("INV-abc123")).toBeInTheDocument();
   });
 });

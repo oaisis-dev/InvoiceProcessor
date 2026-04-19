@@ -49,6 +49,16 @@ beforeEach(() => {
           ],
           error: null,
         })),
+        from: vi.fn(() => {
+          const builder: Record<string, ReturnType<typeof vi.fn>> = {};
+          builder.select = vi.fn(() => builder);
+          builder.eq = vi.fn(() => builder);
+          builder.maybeSingle = vi.fn(async () => ({
+            data: { domain: null },
+            error: null,
+          }));
+          return builder;
+        }),
       },
     } as never,
     error: null,
@@ -76,6 +86,7 @@ describe("/api/settings/members", () => {
       currentUserId: "user-1",
       members: [expect.objectContaining({ id: "user-1" })],
       invitations: [],
+      orgDomain: null,
     });
   });
 
