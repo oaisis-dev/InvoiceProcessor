@@ -87,6 +87,11 @@ function NotificationRow({
           >
             {notification.title}
           </p>
+          {notification.body && (
+            <p className="text-xs leading-tight text-foreground/70 truncate">
+              {notification.body}
+            </p>
+          )}
           <span className="text-xs leading-tight text-[#606060]">
             {timeAgo(notification.created_at)}
           </span>

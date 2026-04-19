@@ -87,6 +87,7 @@ export async function POST(
     notificationPolicy: "actor_only",
     payload: {
       vendor_name: (updated as Record<string, unknown>).vendor_name ?? "",
+      invoice_number: (updated as Record<string, unknown>).invoice_number ?? "",
       total: (updated as Record<string, unknown>).total_amount ?? "",
     },
   });
