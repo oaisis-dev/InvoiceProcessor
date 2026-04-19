@@ -67,13 +67,11 @@ function getTabStatuses(tab: InvoiceTab): string[] | null {
 // Filter chip definitions
 // ---------------------------------------------------------------------------
 
-type FilterChip = "missing_info" | "ready_for_review" | "queued" | "auto_approved";
+type FilterChip = "missing_info" | "processed";
 
 const FILTER_CHIPS: { value: FilterChip; label: string }[] = [
   { value: "missing_info", label: "Missing info" },
-  { value: "ready_for_review", label: "Ready for review" },
-  { value: "queued", label: "Queued" },
-  { value: "auto_approved", label: "Auto-approved" },
+  { value: "processed", label: "Processed" },
 ];
 
 type SourceFilter = "web_upload" | "email";
@@ -83,16 +81,36 @@ const SOURCE_CHIPS: { value: SourceFilter; label: string }[] = [
   { value: "email", label: "Email" },
 ];
 
+function getQualityScore(invoice: Invoice): number | null {
+  const meta = (invoice.metadata ?? {}) as Record<string, unknown>;
+  // Check metadata.ocr_quality_score (0-100 scale)
+  if (typeof meta.ocr_quality_score === "number") return meta.ocr_quality_score;
+  // Check confidence_scores.ocr (0-1 scale, convert to 0-100)
+  const conf = invoice.confidence_scores as Record<string, unknown> | null;
+  if (conf && typeof conf.ocr === "number") return conf.ocr * 100;
+  return null;
+}
+
 function matchesChipFilter(invoice: Invoice, chip: FilterChip): boolean {
+  const meta = (invoice.metadata ?? {}) as Record<string, unknown>;
   switch (chip) {
     case "missing_info":
       return invoice.has_total_mismatch || invoice.is_non_invoice || !invoice.vendor_name || !invoice.invoice_number;
-    case "ready_for_review":
-      return invoice.status === "ready_for_review";
-    case "queued":
-      return invoice.status === "queued" || invoice.status === "uploaded";
-    case "auto_approved":
-      return invoice.status === "approved" && invoice.approved_by === "system-auto";
+    case "processed": {
+      // Explicit review_reason from new pipeline
+      if (meta.review_reason === "processed") return true;
+      // Quality score = 100
+      const score = getQualityScore(invoice);
+      if (score !== null && score >= 100) return true;
+      // Fallback: no issues detected = clean extraction
+      return invoice.status === "ready_for_review"
+        && !invoice.has_total_mismatch
+        && !invoice.is_non_invoice
+        && !invoice.error_message
+        && !!invoice.vendor_name
+        && !!invoice.invoice_number
+        && invoice.total_amount != null;
+    }
     default:
       return true;
   }

@@ -124,7 +124,9 @@ export class InvoicePipeline {
         await progress.advance(invoiceId, step.progressWeight);
       }
 
-      // 7. On completion
+      // 7. On completion — set ready_for_review.
+      //    If quality score is 100 with no issues, mark as "processed"
+      //    (clean extraction, no review needed). Otherwise note the reason.
       await this.invoiceRepo.updateStatus(
         invoiceId,
         InvoiceStatus.ready_for_review,
@@ -133,12 +135,11 @@ export class InvoicePipeline {
       await this.jobRepo.complete(jobId);
       await progress.complete(invoiceId);
 
-      // 7b. Auto-approval: if confidence is high enough and no blocking issues,
-      //     automatically transition to approved status.
+      // 7b. Tag the invoice with its review reason based on quality score.
       try {
-        await this.tryAutoApprove(invoiceId);
+        await this.tagReviewReason(invoiceId);
       } catch {
-        // Non-fatal — invoice stays ready_for_review if auto-approve fails
+        // Non-fatal
       }
     } catch (err) {
       if (err instanceof InvoiceValidationError) {
@@ -180,41 +181,54 @@ export class InvoicePipeline {
   }
 
   /**
-   * Attempt auto-approval based on confidence score and org threshold.
-   * Non-fatal — if anything fails, the invoice stays ready_for_review.
+   * Tag the invoice with a review_reason in metadata based on quality score
+   * and blocking conditions.
+   *
+   * - score === 100, no issues → review_reason: "processed" (clean, no review needed)
+   * - score < 100 or issues    → review_reason: "needs_review" + review_details
    */
-  private async tryAutoApprove(invoiceId: string): Promise<void> {
+  private async tagReviewReason(invoiceId: string): Promise<void> {
     const invoice = await this.invoiceRepo.getById(invoiceId);
     if (!invoice || invoice.status !== InvoiceStatus.ready_for_review) return;
 
-    // Blocking conditions — any of these prevent auto-approval
-    if (invoice.has_total_mismatch) return;
-    if (invoice.is_non_invoice) return;
-    if (invoice.duplicate_status === "suspected") return;
-    if (invoice.error_message) return;
-    if (!invoice.vendor_name && !invoice.invoice_number && !invoice.total_amount) return;
-
-    // Get org threshold
-    const orgSettings = await this.invoiceRepo.getOrgSettings(invoiceId);
-    const threshold = orgSettings.auto_approve_threshold;
-
-    // Extract quality score from confidence_scores or metadata
+    const metadata = (invoice.metadata as Record<string, unknown>) ?? {};
     const confidence = invoice.confidence_scores as Record<string, unknown> | null;
-    const metadata = invoice.metadata as Record<string, unknown> | null;
-    let score: number | null = null;
+    const reasons: string[] = [];
 
+    // Check blocking conditions
+    if (invoice.has_total_mismatch) reasons.push("Total mismatch");
+    if (invoice.is_non_invoice) reasons.push("Not an invoice");
+    if (invoice.duplicate_status === "suspected") reasons.push("Suspected duplicate");
+    if (invoice.error_message) reasons.push("Validation errors");
+    if (!invoice.vendor_name) reasons.push("Missing vendor name");
+    if (!invoice.invoice_number) reasons.push("Missing invoice number");
+    if (invoice.total_amount == null) reasons.push("Missing total amount");
+
+    // Get quality score
+    let score: number | null = null;
     if (confidence && typeof confidence.ocr === "number") {
-      // OCR confidence is 0-1, convert to 0-100
       score = confidence.ocr * 100;
     }
-    // Override with quality score if available (already 0-100)
-    if (metadata && typeof metadata.ocr_quality_score === "number") {
+    if (typeof metadata.ocr_quality_score === "number") {
       score = metadata.ocr_quality_score;
     }
 
-    if (score === null || score < threshold) return;
+    // Check quality issues
+    const qualityIssues = metadata.ocr_quality_issues;
+    if (Array.isArray(qualityIssues) && qualityIssues.length > 0) {
+      reasons.push("Quality issues detected");
+    }
 
-    // All checks passed — auto-approve
-    await this.invoiceRepo.approve(invoiceId, "system-auto");
+    if (score !== null && score < 100) {
+      reasons.push(`Quality score: ${Math.round(score)}/100`);
+    }
+
+    const reviewReason = reasons.length === 0 ? "processed" : "needs_review";
+
+    await this.invoiceRepo.updateMetadata(invoiceId, {
+      ...metadata,
+      review_reason: reviewReason,
+      review_details: reasons.length > 0 ? reasons : undefined,
+    });
   }
 }
