@@ -101,6 +101,22 @@ describe("organization-members", () => {
           };
         }
 
+        if (table === "user_organization_memberships") {
+          return {
+            select() {
+              return {
+                eq() {
+                  return this;
+                },
+                ilike() {
+                  return this;
+                },
+                maybeSingle: async () => ({ data: null, error: null }),
+              };
+            },
+          };
+        }
+
         if (table === "organization_invitations") {
           return {
             select(selection: string) {

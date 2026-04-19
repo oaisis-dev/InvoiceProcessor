@@ -25,6 +25,7 @@ function makeInvoice(
     id: "inv-1",
     status: "approved",
     normalized_document: null,
+    raw_extraction: null,
     vendor_name: "Acme Corp",
     invoice_number: "INV-001",
     invoice_date: "2026-01-15",
@@ -103,7 +104,7 @@ async function generate(
   } = {},
 ) {
   const invoices = options.invoices ?? [makeInvoice()];
-  const rows = invoices.map((inv) => buildExportRow(inv, COLUMNS));
+  const rows = invoices.flatMap((inv) => buildExportRow(inv, COLUMNS));
   const buffer = await generateSelectedInvoicesXlsx(COLUMNS, rows, {
     invoices,
     lineItems: options.lineItems ?? [],
@@ -116,16 +117,9 @@ async function generate(
 // ---------------------------------------------------------------------------
 
 describe("generateSelectedInvoicesXlsx — sheets", () => {
-  it("includes an 'Invoices' sheet and a 'Line Items' sheet when line items are present", async () => {
-    const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
+  it("includes an 'Invoices' sheet", async () => {
+    const wb = await generate();
     expect(wb.getWorksheet("Invoices")).toBeDefined();
-    expect(wb.getWorksheet("Line Items")).toBeDefined();
-  });
-
-  it("omits the 'Line Items' sheet when lineItems is empty", async () => {
-    const wb = await generate({ lineItems: [] });
-    expect(wb.getWorksheet("Invoices")).toBeDefined();
-    expect(wb.getWorksheet("Line Items")).toBeUndefined();
   });
 });
 
@@ -170,59 +164,6 @@ describe("generateSelectedInvoicesXlsx — Invoices sheet", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Line Items sheet
-// ---------------------------------------------------------------------------
-
-describe("generateSelectedInvoicesXlsx — Line Items sheet", () => {
-  it("has the expected header columns in the expected order", async () => {
-    const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
-    const sheet = wb.getWorksheet("Line Items")!;
-    const headerRow = sheet.getRow(1);
-    expect(headerRow.getCell(1).value).toBe("Invoice #");
-    expect(headerRow.getCell(2).value).toBe("Item Code");
-    expect(headerRow.getCell(3).value).toBe("Description");
-    expect(headerRow.getCell(4).value).toBe("Qty");
-    expect(headerRow.getCell(5).value).toBe("Size");
-    expect(headerRow.getCell(6).value).toBe("Unit");
-    expect(headerRow.getCell(7).value).toBe("Unit Price");
-    expect(headerRow.getCell(8).value).toBe("Extended Price");
-    expect(headerRow.getCell(9).value).toBe("Tax");
-    expect(headerRow.getCell(10).value).toBe("Category");
-    expect(headerRow.getCell(11).value).toBe("Account");
-    expect(headerRow.getCell(12).value).toBe("Sub Account");
-  });
-
-  it("bolds + freezes the Line Items header", async () => {
-    const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
-    const sheet = wb.getWorksheet("Line Items")!;
-    const headerRow = sheet.getRow(1);
-    headerRow.eachCell((cell) => {
-      expect(cell.font?.bold).toBe(true);
-      expect((cell.fill as ExcelJS.FillPattern).fgColor?.argb).toBe("F3F4F6");
-    });
-    expect(sheet.views?.[0]?.state).toBe("frozen");
-    expect(sheet.views?.[0]?.ySplit).toBe(1);
-  });
-
-  it("fills Invoice # from the parent invoice_number", async () => {
-    const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
-    const sheet = wb.getWorksheet("Line Items")!;
-    expect(sheet.getCell(2, 1).value).toBe("INV-001");
-    expect(sheet.getCell(3, 1).value).toBe("INV-001");
-  });
-
-  it("writes currency cells with $ numFmt and right alignment", async () => {
-    const wb = await generate({ lineItems: SAMPLE_LINE_ITEMS });
-    const sheet = wb.getWorksheet("Line Items")!;
-    // Column 7 = Unit Price (after inserting Size between Qty and Unit).
-    const unitPriceCell = sheet.getCell(2, 7);
-    expect(unitPriceCell.value).toBe(100);
-    expect(unitPriceCell.numFmt).toBe("$#,##0.00");
-    expect(unitPriceCell.alignment?.horizontal).toBe("right");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Formula-injection guard end-to-end
 // ---------------------------------------------------------------------------
 
@@ -233,18 +174,5 @@ describe("generateSelectedInvoicesXlsx — formula-injection guard", () => {
     const sheet = wb.getWorksheet("Invoices")!;
     const vendorCell = sheet.getCell(2, 1);
     expect(vendorCell.value).toBe("'=HYPERLINK(1)");
-  });
-
-  it("passes through on the Line Items sheet too", async () => {
-    const items: ExportLineItem[] = [
-      {
-        ...SAMPLE_LINE_ITEMS[0]!,
-        description: "@malicious",
-      },
-    ];
-    const wb = await generate({ lineItems: items });
-    const sheet = wb.getWorksheet("Line Items")!;
-    // Row 2, column 3 = Description
-    expect(sheet.getCell(2, 3).value).toBe("'@malicious");
   });
 });

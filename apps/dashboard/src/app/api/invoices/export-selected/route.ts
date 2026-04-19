@@ -198,6 +198,7 @@ export async function POST(request: NextRequest) {
         notificationPolicy: "actor_only",
         payload: {
           vendor_name: inv.vendor_name ?? "",
+          invoice_number: inv.invoice_number ?? "",
           total: inv.total_amount ?? "",
           export_target: "download",
           export_mode: "multi_selected",

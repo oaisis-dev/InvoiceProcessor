@@ -4,6 +4,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mock next/navigation before importing the component
 vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/"),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
+  useRouter: vi.fn(() => ({
+    push: vi.fn(),
+    back: vi.fn(),
+    refresh: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+  })),
+  useParams: vi.fn(() => ({})),
+  notFound: vi.fn(),
+  redirect: vi.fn(),
 }));
 
 // Mock use-mobile hook to avoid matchMedia issues in jsdom
@@ -19,18 +30,22 @@ vi.mock("@/components/notifications/unread-count-provider", () => ({
   })),
 }));
 
+// Mock upload modal context
+vi.mock("@/components/upload/upload-modal-context", () => ({
+  useUploadModal: vi.fn(() => ({
+    isOpen: false,
+    open: vi.fn(),
+    close: vi.fn(),
+  })),
+}));
+
 import { AppSidebar } from "./app-sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "next/navigation";
 import { useUnreadCountContext } from "@/components/notifications/unread-count-provider";
 
 function renderSidebar(pathname = "/") {
   vi.mocked(usePathname).mockReturnValue(pathname);
-  return render(
-    <SidebarProvider defaultOpen>
-      <AppSidebar />
-    </SidebarProvider>
-  );
+  return render(<AppSidebar />);
 }
 
 describe("AppSidebar", () => {
@@ -56,18 +71,14 @@ describe("AppSidebar", () => {
 
   it("marks Home as active when on /home path", () => {
     renderSidebar("/home");
-    const homeButton = screen.getByText("Home").closest(
-      "[data-sidebar='menu-button']"
-    );
-    expect(homeButton).toHaveAttribute("data-active", "true");
+    const homeSpan = screen.getByText("Home");
+    expect(homeSpan).toHaveClass("font-bold");
   });
 
   it("marks Invoices as active when on /invoices path", () => {
     renderSidebar("/invoices");
-    const invoicesButton = screen.getByText("Invoices").closest(
-      "[data-sidebar='menu-button']"
-    );
-    expect(invoicesButton).toHaveAttribute("data-active", "true");
+    const invoicesSpan = screen.getByText("Invoices");
+    expect(invoicesSpan).toHaveClass("font-bold");
   });
 
   it("renders navigation links for items", () => {
@@ -81,8 +92,7 @@ describe("AppSidebar", () => {
 
   it("has correct sidebar landmark", () => {
     renderSidebar();
-    const sidebar = document.querySelector("[data-sidebar='sidebar']");
-    expect(sidebar).toBeInTheDocument();
+    expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
   });
 
   it("shows unread count badge on Home when count > 0", () => {

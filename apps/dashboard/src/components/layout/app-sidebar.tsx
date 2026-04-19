@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Building2,
   ChevronDown,
@@ -88,8 +88,8 @@ function useNavSections(): NavSection[] {
           href: "/invoices",
           icon: FileText,
           children: [
-            { title: "Upload", href: "/upload", onClick: openUploadModal },
             { title: "Excel Files", href: "/invoices/excel-files" },
+            { title: "Upload", href: "/upload", onClick: openUploadModal },
             { title: "History", href: "/invoices?tab=history" },
           ],
         },
@@ -411,11 +411,11 @@ export function AppSidebar() {
 
 function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
   const [orgName, setOrgName] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     let cancelled = false;

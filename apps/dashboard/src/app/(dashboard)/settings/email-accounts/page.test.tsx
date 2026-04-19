@@ -17,6 +17,10 @@ vi.mock("./email-accounts-client", () => ({
   ),
 }));
 
+vi.mock("@/components/inbox/inbox-blocklist-settings", () => ({
+  InboxBlocklistSettings: () => <div data-testid="blocklist-settings" />,
+}));
+
 import { redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/queries/settings";
 import EmailAccountsPage from "./page";

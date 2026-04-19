@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { DashboardStats, Invoice } from "@/types/database";
 
 // ---------------------------------------------------------------------------
-// Mock the Supabase query layer used by the server component
+// Mock all data-fetching layers used by the page's async server components
 // ---------------------------------------------------------------------------
 
 const mockStats: DashboardStats = {
@@ -44,6 +44,17 @@ const mockInvoices: Invoice[] = [
     exported_at: null,
     rejection_note: null,
     progress: 100,
+    duplicate_status: "none",
+    duplicate_of: null,
+    duplicate_group_id: null,
+    has_total_mismatch: false,
+    is_non_invoice: false,
+    raw_extraction: null,
+    normalized_document: null,
+    normalization_status: "pending" as const,
+    normalized_with_config_version: null,
+    detected_settings: null,
+    needs_reexport: false,
     created_at: "2024-12-15T10:00:00Z",
     updated_at: "2024-12-15T10:00:00Z",
   },
@@ -72,41 +83,118 @@ const mockInvoices: Invoice[] = [
     exported_at: null,
     rejection_note: null,
     progress: 100,
+    duplicate_status: "none",
+    duplicate_of: null,
+    duplicate_group_id: null,
+    has_total_mismatch: false,
+    is_non_invoice: false,
+    raw_extraction: null,
+    normalized_document: null,
+    normalization_status: "pending" as const,
+    normalized_with_config_version: null,
+    detected_settings: null,
+    needs_reexport: false,
     created_at: "2024-12-14T10:00:00Z",
     updated_at: "2024-12-14T10:00:00Z",
   },
 ];
 
+// --- Query layer mocks ---
 vi.mock("@/lib/queries/invoices", () => ({
   getDashboardStats: vi.fn(),
   getPriorityInvoices: vi.fn(),
+  getRecentInvoices: vi.fn(),
 }));
 
-vi.mock("@/lib/queries/analytics", () => ({
-  getSpendByPeriod: vi.fn().mockResolvedValue([]),
-  getSpendByVendor: vi.fn().mockResolvedValue([]),
-  getProcessingMetrics: vi.fn().mockResolvedValue([]),
+vi.mock("@/lib/queries/home-data", () => ({
+  getEmailAccountSummary: vi.fn().mockResolvedValue([]),
+  getLastEmailSync: vi.fn().mockResolvedValue(null),
+  getTemplateCoverage: vi.fn().mockResolvedValue({
+    filename: null,
+    fieldsMapped: 0,
+    fieldsUnmapped: 0,
+    coveragePercent: 0,
+  }),
+  getLastExport: vi.fn().mockResolvedValue(null),
 }));
 
+// --- Supabase mocks (used by inline getRecentNotifications & getUserFirstName) ---
+const mockSupabaseChain = {
+  from: vi.fn(() => mockSupabaseChain),
+  select: vi.fn(() => mockSupabaseChain),
+  eq: vi.fn(() => mockSupabaseChain),
+  is: vi.fn(() => mockSupabaseChain),
+  or: vi.fn(() => mockSupabaseChain),
+  order: vi.fn(() => mockSupabaseChain),
+  limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  maybeSingle: vi.fn(() =>
+    Promise.resolve({ data: { display_name: "Peter Maltby" }, error: null })
+  ),
+};
+
+vi.mock("@/lib/supabase/server", () => ({
+  createServerClient: vi.fn(() => Promise.resolve(mockSupabaseChain)),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: vi.fn(() => mockSupabaseChain),
+}));
+
+// --- Clerk server auth mock ---
 vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn().mockResolvedValue({ userId: "test_user_id" }),
   currentUser: vi.fn().mockResolvedValue({
     firstName: "Peter",
     fullName: "Peter Maltby",
   }),
 }));
 
+// --- Mock client-side components that need hooks/context ---
+vi.mock("@/components/dashboard/notification-ticker", () => ({
+  NotificationTicker: () => <div data-testid="notification-ticker" />,
+}));
+
+vi.mock("@/components/dashboard/ask-anything-input", () => ({
+  AskAnythingInput: () => <div data-testid="ask-anything" />,
+}));
+
+// --- Mock SectionReveal to avoid motion dependency issues ---
+vi.mock("@/components/ui/section-reveal", () => ({
+  SectionReveal: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+import React from "react";
 import {
   getDashboardStats,
   getPriorityInvoices,
+  getRecentInvoices,
 } from "@/lib/queries/invoices";
+import { createAdminClient } from "@/lib/supabase/admin";
 import DashboardPage from "./page";
 
 const mockedGetStats = vi.mocked(getDashboardStats);
-const mockedGetRecentInvoices = vi.mocked(getPriorityInvoices);
+const mockedGetPriorityInvoices = vi.mocked(getPriorityInvoices);
+const mockedGetRecentInvoices = vi.mocked(getRecentInvoices);
+const mockedCreateAdminClient = vi.mocked(createAdminClient);
 
 function setupMocks() {
   mockedGetStats.mockResolvedValue(mockStats);
+  mockedGetPriorityInvoices.mockResolvedValue(mockInvoices);
   mockedGetRecentInvoices.mockResolvedValue(mockInvoices);
+}
+
+/**
+ * Helper: render the page and flush all microtasks so Suspense children
+ * (async server components) resolve and their output appears in the DOM.
+ */
+async function renderPage() {
+  let result!: ReturnType<typeof render>;
+  await act(async () => {
+    result = render(<DashboardPage />);
+  });
+  return result;
 }
 
 beforeEach(() => {
@@ -114,167 +202,160 @@ beforeEach(() => {
 });
 
 describe("DashboardPage", () => {
-  describe("stat cards", () => {
-    it("renders stat cards with correct labels", async () => {
+  describe("page shell", () => {
+    it("renders the outer layout container", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      expect(screen.getByText("Total Invoices")).toBeInTheDocument();
-      expect(screen.getAllByText("Ready for Review").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Processing").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Approved").length).toBeGreaterThanOrEqual(1);
+      await renderPage();
+      expect(document.querySelector(".flex.min-w-0")).toBeInTheDocument();
     });
 
-    it("displays stat values", async () => {
+    it("renders Suspense children as they resolve", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      expect(screen.getByText("127")).toBeInTheDocument(); // total
-      // Values may appear in multiple places (stat cards, greeting card, right rail)
-      expect(screen.getAllByText("8").length).toBeGreaterThanOrEqual(1); // pending
-      expect(screen.getAllByText("5").length).toBeGreaterThanOrEqual(1); // queued
-      expect(screen.getAllByText("12").length).toBeGreaterThanOrEqual(1); // approved
-    });
-
-    it("displays subtitles for stat cards", async () => {
-      setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      expect(screen.getByText("All time")).toBeInTheDocument();
-      expect(screen.getByText("Awaiting review")).toBeInTheDocument();
-      expect(screen.getByText("In the pipeline")).toBeInTheDocument();
-      expect(screen.getByText("9 exported")).toBeInTheDocument();
-    });
-
-    it("uses GlassCard components for stat cards", async () => {
-      setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      const { container } = render(Component);
-
-      const glassCards = container.querySelectorAll(
-        "[data-slot='glass-card']"
-      );
-      expect(glassCards.length).toBeGreaterThanOrEqual(4);
+      await renderPage();
+      // Greeting section should resolve and render HomeGreeting
+      // HomeGreeting renders "Hello" initially (before client effect),
+      // with suffix ", Peter" from the DB-fetched first name.
+      expect(screen.getByText(/Peter/)).toBeInTheDocument();
     });
   });
 
-  describe("recent invoices table", () => {
+  describe("week-at-a-glance stats", () => {
+    it("renders stat labels", async () => {
+      setupMocks();
+      await renderPage();
+      expect(screen.getByText("Processed today")).toBeInTheDocument();
+      // "Approved" may also appear as a status badge in the attention section
+      expect(
+        screen.getAllByText("Approved").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Failed").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("Pending review")).toBeInTheDocument();
+    });
+
+    it("displays stat values from dashboard stats", async () => {
+      setupMocks();
+      await renderPage();
+      // processed_today=23, approved=12, failed=3, pending=8
+      // Values may appear in multiple sections (stats + attention items)
+      expect(
+        screen.getAllByText("23").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("12").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("3").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("8").length
+      ).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe("recently processed table", () => {
     it("renders table header with correct columns", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      // "Name" may appear in multiple places (table header + right rail headers)
-      expect(screen.getAllByText("Name").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Date").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Amount").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Status").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Source").length).toBeGreaterThanOrEqual(1);
+      await renderPage();
+      expect(
+        screen.getAllByText("Vendor").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Invoice #").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Status").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Amount").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Source").length
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it("renders section heading and subtitle", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      expect(screen.getByText("List of Invoices to Review")).toBeInTheDocument();
+      await renderPage();
+      expect(screen.getByText("Recently uploaded")).toBeInTheDocument();
       expect(
-        screen.getByText("Latest invoice processing activity")
+        screen.getByText(
+          "Newest invoices from email intake and manual uploads"
+        )
       ).toBeInTheDocument();
     });
 
     it("renders invoice rows from query response", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      // Invoice numbers may appear in table + right rail + activity feed
-      expect(screen.getAllByText("INV-001").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("INV-002").length).toBeGreaterThanOrEqual(1);
+      await renderPage();
+      expect(
+        screen.getAllByText("US Foods").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("Sysco Corp").length
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it("renders status badges", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      const { container } = render(Component);
-
+      const { container } = await renderPage();
       const statusBadges = container.querySelectorAll(
         "[data-slot='status-badge']"
       );
-      // 2 in table + potentially more in right rail processed section
       expect(statusBadges.length).toBeGreaterThanOrEqual(2);
     });
 
     it("formats amounts with dollar sign and commas", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      // Amounts appear in table + right rail task list
-      expect(screen.getAllByText("$2,450.00").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("$1,890.50").length).toBeGreaterThanOrEqual(1);
+      await renderPage();
+      expect(
+        screen.getAllByText("$2,450.00").length
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText("$1,890.50").length
+      ).toBeGreaterThanOrEqual(1);
     });
   });
 
   describe("query integration", () => {
     it("calls getDashboardStats", async () => {
       setupMocks();
-      await DashboardPage({ searchParams: Promise.resolve({}) });
-
-      expect(mockedGetStats).toHaveBeenCalledOnce();
+      await renderPage();
+      expect(mockedGetStats).toHaveBeenCalled();
     });
 
-    it("calls getPriorityInvoices for recent invoices", async () => {
+    it("calls getPriorityInvoices for attention section", async () => {
       setupMocks();
-      await DashboardPage({ searchParams: Promise.resolve({}) });
-
-      expect(mockedGetRecentInvoices).toHaveBeenCalledWith(10);
+      await renderPage();
+      expect(mockedGetPriorityInvoices).toHaveBeenCalledWith(10);
     });
   });
 
   describe("empty state", () => {
-    it("renders empty state when no invoices", async () => {
+    it("renders empty table message when no invoices", async () => {
       mockedGetStats.mockResolvedValue(mockStats);
+      mockedGetPriorityInvoices.mockResolvedValue([]);
       mockedGetRecentInvoices.mockResolvedValue([]);
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
-
-      expect(screen.getByText("No invoices yet")).toBeInTheDocument();
+      await renderPage();
+      expect(
+        screen.getByText("No invoices uploaded yet.")
+      ).toBeInTheDocument();
     });
   });
 
-  describe("greeting card", () => {
-    it("renders greeting with user name", async () => {
+  describe("greeting section", () => {
+    it("renders greeting with user name from database", async () => {
       setupMocks();
-      const Component = await DashboardPage({
-        searchParams: Promise.resolve({}),
-      });
-      render(Component);
+      await renderPage();
+      // HomeGreeting renders "Hello, Peter" (or time-of-day greeting + name)
+      expect(screen.getByText(/Peter/)).toBeInTheDocument();
+    });
 
-      expect(screen.getByText("Hello Peter")).toBeInTheDocument();
+    it("fetches user name from supabase admin client", async () => {
+      setupMocks();
+      await renderPage();
+      expect(mockedCreateAdminClient).toHaveBeenCalled();
     });
   });
 });
