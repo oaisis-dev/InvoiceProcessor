@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getInvoices, getOrgConfigVersion } from "@/lib/queries/invoices";
-import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import type { Invoice, InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 import { INVOICE_STATUSES } from "@/lib/invoice/invoice-status";
 import { InvoicesPageClient } from "./invoices-page-client";
 
@@ -60,7 +60,7 @@ async function InvoicesContent({
     // For the History tab's invoice filter dropdown, fetch all invoices
     isHistory
       ? getInvoices({ perPage: 200 })
-      : Promise.resolve({ data: [], count: 0 }),
+      : Promise.resolve({ data: [] as Invoice[], count: 0 }),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(count / perPage));
