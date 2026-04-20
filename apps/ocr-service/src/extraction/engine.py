@@ -8,6 +8,7 @@ import logging
 
 import google.generativeai as genai
 
+from src.core.request_context import RequestContext
 from src.extraction.math_validation import fix_math_consistency
 from src.extraction.models import (
     ExtractionResult,
@@ -20,14 +21,21 @@ from src.parsing.unstructured_parser import ParseResult
 from src.prompts.factory import create_invoice_prompt
 from src.prompts.field_specific import FIELD_PROMPTS, FIELD_SCHEMAS
 from src.prompts.format_detection import detect_format
-from src.core.request_context import RequestContext
 
 logger = logging.getLogger(__name__)
 
 
 def _clean_schema_for_gemini(schema: dict) -> dict:
-    """Remove fields that Gemini's API doesn't support (e.g. $defs, title)."""
+    """Remove fields that Gemini's API doesn't support (e.g. $defs, title).
+
+    Phase 0a: also strips `additionalProperties` (emitted by Pydantic for
+    `extra='allow'` classes and `dict[str, Any]` fields) — Gemini's response
+    schema validator rejects it. Freeform dict fields become plain `{type: object}`.
+    """
     defs = schema.pop("$defs", {})
+
+    # Keys that Pydantic emits but Gemini rejects / ignores.
+    _DROP_KEYS = {"title", "default", "additionalProperties"}
 
     def _resolve(obj: dict) -> dict:
         if "$ref" in obj:
@@ -42,7 +50,7 @@ def _clean_schema_for_gemini(schema: dict) -> dict:
             return {"type": "string"}
         cleaned: dict = {}
         for key, value in obj.items():
-            if key in ("title", "default"):
+            if key in _DROP_KEYS:
                 continue
             if isinstance(value, dict):
                 cleaned[key] = _resolve(value)

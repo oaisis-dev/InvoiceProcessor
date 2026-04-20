@@ -107,6 +107,40 @@ Before returning your answer, verify:
 - All amounts are positive numbers (unless this is a credit memo)
 - Dates are valid and in YYYY-MM-DD format
 - Currency is a valid 3-letter ISO 4217 code
-- vendor_name is not the same as customer_name
-- total_amount >= subtotal (if both present)
-- tax_amount is reasonable (typically 0-25% of subtotal)"""
+- vendor_name is not the same as customer_name"""
+# Math-consistency checks (subtotal + tax ≈ total, tax_amount reasonable)
+# moved to the worker's Normalize step in Phase 0b / Shift E. The worker
+# reports these as user-facing recommendations on canonical values post-cast.
+
+RAW_LABELS_INSTRUCTIONS = """\
+Raw-label capture:
+- For every field you extract (header, summary, line items), record the PDF's
+  LITERAL label as printed (including punctuation, casing, spaces) in the
+  raw_labels dict — not the canonical field_key.
+- Header + summary labels go into the top-level raw_labels dict. Example:
+    raw_labels = {"Invoice No.": "INV-001", "Bill To": "Acme Restaurant", ...}
+- Per-line labels go into that line item's raw_labels dict. Example:
+    line_items[0].raw_labels = {"Product Name": "Apron", "Qty": "12", ...}
+- The canonical fields you return (invoice_number, vendor_name, etc.) still use
+  canonical keys; raw_labels is an audit trail in parallel."""
+
+EXTRA_FIELDS_INSTRUCTIONS = """\
+Labels outside the known schema:
+- If a label clearly matches one of the fields above, extract it normally.
+- If a label is something the schema does NOT cover (e.g. "Driver Name",
+  "Route Code", "P.O. #"), drop it into extra_fields keyed by the literal
+  label. Same per line item — line-specific unknown labels go into that
+  line's extra_fields.
+- extra_fields values stay AS PRINTED (no canonicalisation)."""
+
+CLASSIFIER_INSTRUCTIONS = """\
+Document classification:
+- Emit document_type as one of:
+    "invoice", "receipt", "purchase_order", "quote", "statement",
+    "credit_memo", "other"
+  Pick the best single category based on the document's contents.
+- Emit is_invoice_confidence as a float in [0.0, 1.0] representing how
+  confident you are this is specifically an invoice (vs any other
+  document_type). 1.0 = certain invoice; 0.0 = definitely not an invoice.
+- If document_type != "invoice", still extract every field you can see but
+  flag the type — downstream decides whether to route for manual review."""

@@ -19,8 +19,8 @@ import logging
 import google.generativeai as genai
 from pydantic import BaseModel, Field
 
-from src.parsing.unstructured_parser import ParseResult
 from src.core.request_context import RequestContext
+from src.parsing.unstructured_parser import ParseResult
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +107,8 @@ class InvoiceSegmenter:
         pages_text = _build_pages_text(parse_result)
         if not pages_text:
             logger.warning(
-                "[segmentation] no per-page text from parser, falling back to whole document (1-%d)",
+                "[segmentation] no per-page text from parser, "
+                "falling back to whole document (1-%d)",
                 page_count,
             )
             return [InvoiceSegment(start_page=1, end_page=page_count)]

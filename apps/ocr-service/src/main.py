@@ -7,6 +7,7 @@ Exposes:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -14,11 +15,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
-import asyncio
-
 from src.adapters.llm_providers import configure_gemini, get_model
 from src.adapters.storage import StorageClient
 from src.core.config import get_settings
+from src.core.logging_config import configure_logging, get_handler
+from src.core.request_context import RequestContext
+from src.core.tail_sampling import TailSampler
 from src.extraction.engine import ExtractionEngine
 from src.extraction.models import (
     ExtractionRequest,
@@ -28,13 +30,13 @@ from src.extraction.models import (
     PageRange,
     PerInvoiceResult,
     QualityScore,
+    to_canonical_extraction,
+    to_line_item_results,
+    to_raw_extraction,
 )
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
-from src.core.logging_config import configure_logging, get_handler
 from src.parsing.llamaparse_parser import LlamaParseParser
 from src.parsing.unstructured_parser import UnstructuredParser
-from src.core.request_context import RequestContext
-from src.core.tail_sampling import TailSampler
 
 logger = logging.getLogger(__name__)
 
@@ -191,9 +193,16 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
 
     per_invoice: list[PerInvoiceResult] = [
         PerInvoiceResult(
-            extraction=res.data,
+            # Phase 0a — worker-facing shapes (derived from InvoiceExtraction).
+            # Each level mirrors the raw/canonical split: top-level header+summary,
+            # and each line_items[i] also carries its own raw + canonical.
+            raw_extraction=to_raw_extraction(res.data),
+            canonical_extraction=to_canonical_extraction(res.data),
+            line_items=to_line_item_results(res.data),
             quality=res.quality,
             pages=PageRange(start=seg.start_page, end=seg.end_page),
+            # Back-compat alias (flat InvoiceExtraction) — removed in Phase 5b.
+            extraction=res.data,
         )
         for seg, res in zip(segments, extraction_results, strict=True)
     ]

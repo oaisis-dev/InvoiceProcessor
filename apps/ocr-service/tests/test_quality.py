@@ -1,6 +1,6 @@
 """Tests for quality scoring and confidence-weighted merging."""
 
-from src.extraction.models import InvoiceExtraction, LineItem
+from src.extraction.models import InvoiceExtraction
 from src.extraction.quality import confidence_weighted_merge, score_quality
 
 

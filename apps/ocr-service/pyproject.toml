@@ -24,6 +24,8 @@ dev = [
     "httpx>=0.27.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    # Fixture generation (used by scripts under tests/fixtures/pdfs/generators/)
+    "reportlab>=4.2.0",
 ]
 
 [tool.ruff]

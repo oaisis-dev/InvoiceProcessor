@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from src.prompts.base import (
     CHAIN_OF_THOUGHT_INSTRUCTIONS,
+    CLASSIFIER_INSTRUCTIONS,
+    EXTRA_FIELDS_INSTRUCTIONS,
     INVOICE_BASE_PROMPT,
     INVOICE_COMMON_ERRORS,
+    INVOICE_FEW_SHOT_EXAMPLES,
     INVOICE_FIELD_REQUIREMENTS,
     INVOICE_FIELD_RULES,
-    INVOICE_FEW_SHOT_EXAMPLES,
+    RAW_LABELS_INSTRUCTIONS,
     SELF_CHECK_INSTRUCTIONS,
 )
 from src.prompts.components import PromptComponents
@@ -34,6 +37,9 @@ def create_invoice_prompt(
         format_hints=format_hints_for(detected_format) if detected_format else "",
         context=_build_context(company_name),
         validation=SELF_CHECK_INSTRUCTIONS,
+        raw_labels=RAW_LABELS_INSTRUCTIONS,
+        extra_fields_handling=EXTRA_FIELDS_INSTRUCTIONS,
+        classifier=CLASSIFIER_INSTRUCTIONS,
     )
     return _compose(components)
 
@@ -64,6 +70,14 @@ def _compose(c: PromptComponents) -> str:
         sections.append(c.format_hints)
     if c.context:
         sections.append(c.context)
+
+    # Phase 0a — new sections for raw_labels capture, extras handling, classifier.
+    if c.raw_labels:
+        sections.append(c.raw_labels)
+    if c.extra_fields_handling:
+        sections.append(c.extra_fields_handling)
+    if c.classifier:
+        sections.append(c.classifier)
 
     sections.append(c.validation)
     sections.append("Document text:\n{text}")

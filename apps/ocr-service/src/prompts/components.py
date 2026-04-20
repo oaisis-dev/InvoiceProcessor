@@ -5,7 +5,7 @@ Each component is a discrete concern that gets assembled by the factory.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -21,3 +21,7 @@ class PromptComponents:
     format_hints: str = ""
     context: str = ""
     validation: str = ""
+    # Phase 0a additions.
+    raw_labels: str = ""
+    extra_fields_handling: str = ""
+    classifier: str = ""
