@@ -16,6 +16,7 @@ import {
   OrgCategoryRuleRepository,
   OrgCategoryRecommendationRepository,
   OrgNormalizationSettingsRepository,
+  OrgSectionRepository,
   OrgTermMappingRepository,
   OrgTermRecommendationRepository,
   // System repos
@@ -40,6 +41,7 @@ import {
   OrgCategoryService,
   OrgNormalizationSettingsService,
   OrgRecommendationService,
+  OrgSectionService,
   OrgTermMappingService,
   SystemConfigService,
   SystemRecommendationService,
@@ -82,6 +84,7 @@ export interface ServiceContainer {
   orgCategoryService: OrgCategoryService;
   orgSettingsService: OrgNormalizationSettingsService;
   orgRecommendationService: OrgRecommendationService;
+  orgSectionService: OrgSectionService;
   systemConfigService: SystemConfigService;
   systemRecommendationService: SystemRecommendationService;
   correctionDetectionService: CorrectionDetectionService;
@@ -120,6 +123,7 @@ function createContainerFromEnv(): ServiceContainer {
   const orgSettingsRepo = new OrgNormalizationSettingsRepository(db);
   const orgMappingRepo = new OrgTermMappingRepository(db);
   const orgTermRecRepo = new OrgTermRecommendationRepository(db);
+  const orgSectionRepo = new OrgSectionRepository(db);
 
   // -- System repos --
   const sysFieldRepo = new SystemCanonicalFieldRepository(db);
@@ -134,7 +138,10 @@ function createContainerFromEnv(): ServiceContainer {
   const formatOptionsRepo = new FormatOptionsRepository(db);
 
   // -- Services --
-  const orgFieldService = new OrgCanonicalFieldService(orgFieldRepo, sysFieldRepo);
+  const orgSectionService = new OrgSectionService(orgSectionRepo);
+  const orgFieldService = new OrgCanonicalFieldService(orgFieldRepo, sysFieldRepo, {
+    sectionService: orgSectionService,
+  });
   const orgCategoryService = new OrgCategoryService(orgCatRepo, orgRuleRepo, sysCatRepo);
   const orgSettingsService = new OrgNormalizationSettingsService(orgSettingsRepo);
   const orgRecommendationService = new OrgRecommendationService(orgTermRecRepo, orgCatRecRepo);
@@ -183,6 +190,7 @@ function createContainerFromEnv(): ServiceContainer {
     orgCategoryService,
     orgSettingsService,
     orgRecommendationService,
+    orgSectionService,
     systemConfigService,
     systemRecommendationService,
     correctionDetectionService,

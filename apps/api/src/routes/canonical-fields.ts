@@ -5,7 +5,10 @@
 
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { FieldKeyConflictError } from "@invoiceprocessor/shared";
+import {
+  FieldKeyConflictError,
+  UnknownSectionError,
+} from "@invoiceprocessor/shared";
 import type { InvoiceProcessorEnv } from "../types";
 import { clerkAuth } from "../middleware";
 import { toDict } from "../serialization";
@@ -56,6 +59,19 @@ app.post("/", clerkAuth, async (c) => {
           field_key: err.fieldKey,
         },
         409,
+      );
+    }
+    if (err instanceof UnknownSectionError) {
+      // Phase 5c: section_type must reference an existing row in org_sections.
+      // Frontend's "+ Create new section" affordance should POST /api/org/sections
+      // first, then retry this request.
+      return c.json(
+        {
+          error: "unknown_section",
+          message: err.message,
+          section_type: err.sectionType,
+        },
+        400,
       );
     }
     throw err;

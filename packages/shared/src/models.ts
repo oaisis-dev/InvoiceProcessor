@@ -229,6 +229,18 @@ export interface OrgCanonicalField {
   updated_at: string | null;
 }
 
+export interface OrgSection {
+  id: string;
+  org_id: string;
+  key: string;
+  display_name: string;
+  sort_order: number;
+  is_active: boolean;
+  is_system: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
 export interface OrgTermMapping {
   id: string;
   org_id: string;

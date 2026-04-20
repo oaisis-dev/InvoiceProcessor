@@ -17,6 +17,7 @@ import type { OrgCanonicalField } from "../../models.js";
 import {
   FieldKeyConflictError,
   OrgCanonicalFieldService,
+  UnknownSectionError,
 } from "../org-canonical-field-service.js";
 
 type FieldRow = Omit<OrgCanonicalField, "created_at" | "updated_at">;
@@ -42,6 +43,7 @@ function field(partial: Partial<FieldRow> & Pick<FieldRow, "id" | "section_type"
 function makeService(opts: {
   existing: OrgCanonicalField[];
   findByKey?: (section: string, key: string) => OrgCanonicalField | null;
+  sectionLookup?: (key: string) => { is_active: boolean } | null;
 }): {
   service: OrgCanonicalFieldService;
   createdPayloads: Record<string, unknown>[];
@@ -74,7 +76,18 @@ function makeService(opts: {
     listActive: mock(async () => []),
     getById: mock(async () => null),
   };
-  const service = new OrgCanonicalFieldService(orgRepo, sysRepo);
+
+  const sectionSvc: any = opts.sectionLookup
+    ? {
+        findByKey: mock(async (_orgId: string, key: string) =>
+          opts.sectionLookup!(key),
+        ),
+      }
+    : null;
+
+  const service = new OrgCanonicalFieldService(orgRepo, sysRepo, {
+    sectionService: sectionSvc,
+  });
   return { service, createdPayloads };
 }
 
@@ -188,5 +201,74 @@ describe("OrgCanonicalFieldService.createCustom — field_key uniqueness", () =>
     } catch (err) {
       expect(err).toBeInstanceOf(FieldKeyConflictError);
     }
+  });
+});
+
+describe("OrgCanonicalFieldService.createCustom — Phase 5c section validation", () => {
+  it("accepts a known section when the section service is wired in", async () => {
+    const { service, createdPayloads } = makeService({
+      existing: [],
+      sectionLookup: (key) => (key === "delivery" ? { is_active: true } : null),
+    });
+    await service.createCustom("org-1", {
+      section_type: "delivery",
+      field_key: "driver_name",
+      display_name: "Driver Name",
+      value_type_id: "vt-string",
+    });
+    expect(createdPayloads).toHaveLength(1);
+    expect(createdPayloads[0]!.section_type).toBe("delivery");
+  });
+
+  it("throws UnknownSectionError when section_type isn't in org_sections", async () => {
+    const { service, createdPayloads } = makeService({
+      existing: [],
+      sectionLookup: () => null,
+    });
+    try {
+      await service.createCustom("org-1", {
+        section_type: "bogus",
+        field_key: "x",
+        display_name: "X",
+        value_type_id: "vt-string",
+      });
+      throw new Error("expected UnknownSectionError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(UnknownSectionError);
+      expect((err as UnknownSectionError).sectionType).toBe("bogus");
+    }
+    expect(createdPayloads).toHaveLength(0);
+  });
+
+  it("throws UnknownSectionError when the section exists but is inactive (archived)", async () => {
+    const { service } = makeService({
+      existing: [],
+      sectionLookup: (key) =>
+        key === "delivery" ? { is_active: false } : null,
+    });
+    try {
+      await service.createCustom("org-1", {
+        section_type: "delivery",
+        field_key: "driver_name",
+        display_name: "Driver Name",
+        value_type_id: "vt-string",
+      });
+      throw new Error("expected UnknownSectionError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(UnknownSectionError);
+    }
+  });
+
+  it("skips section validation when no section service is wired (legacy path)", async () => {
+    // Without sectionLookup, makeService constructs the field service with
+    // sectionService: null, so any section_type value passes through.
+    const { service, createdPayloads } = makeService({ existing: [] });
+    await service.createCustom("org-1", {
+      section_type: "arbitrary_section",
+      field_key: "x",
+      display_name: "X",
+      value_type_id: "vt-string",
+    });
+    expect(createdPayloads).toHaveLength(1);
   });
 });
