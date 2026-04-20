@@ -14,6 +14,7 @@
  */
 
 import type {
+  CanonicalFieldsRepository,
   InvoiceRecord,
   InvoiceRepository,
   LineItemRepository,
@@ -23,6 +24,7 @@ import type { StepContext } from "../pipeline/step-context.js";
 import type { PipelineStep } from "../pipeline/step.js";
 import type {
   LineItemResult,
+  OcrCanonicalFieldSpec,
   OcrPageRange,
   OcrQualityScore,
   OcrServicePort,
@@ -40,6 +42,7 @@ export class SmartExtractStep implements PipelineStep {
     private readonly invoiceRepo: InvoiceRepository,
     private readonly lineItemRepo: LineItemRepository,
     private readonly stepContext: StepContext,
+    private readonly canonicalFieldsRepo?: CanonicalFieldsRepository,
   ) {}
 
   async shouldRun(invoice: InvoiceRecord): Promise<boolean> {
@@ -50,9 +53,18 @@ export class SmartExtractStep implements PipelineStep {
   }
 
   async execute(invoice: InvoiceRecord): Promise<InvoiceRecord> {
+    // Phase 5b — when a canonical-fields repo is wired in, fetch the merged
+    // system+org spec list (with aliases) so OCR can use its dynamic-schema
+    // path. Absent repo → old hardcoded-schema path.
+    const canonicalFields: OcrCanonicalFieldSpec[] | undefined =
+      this.canonicalFieldsRepo
+        ? await this.canonicalFieldsRepo.listForOrg(invoice.org_id)
+        : undefined;
+
     const response = await this.ocrService.parseAndExtract({
       filePath: invoice.stored_path,
       strategy: "fast",
+      canonicalFields,
     });
 
     // Each segment corresponds to one invoice detected in the PDF.

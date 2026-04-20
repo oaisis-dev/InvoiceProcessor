@@ -11,6 +11,31 @@
 // Request / Response types
 // ---------------------------------------------------------------------------
 
+export type OcrFieldSectionType = "header" | "summary" | "line_item";
+
+export type OcrFieldDataType =
+  | "text"
+  | "string"
+  | "number"
+  | "currency_amount"
+  | "date"
+  | "boolean"
+  | "enum";
+
+/**
+ * One canonical field description the worker sends to OCR per Phase 5b.
+ * Mirrors `CanonicalFieldSpec` in apps/ocr-service/src/extraction/models.py.
+ * OCR uses the list to build a dynamic Pydantic model (Gemini response_schema)
+ * and to render alias hints into the extraction prompt.
+ */
+export interface OcrCanonicalFieldSpec {
+  field_key: string;
+  display_name: string;
+  section_type: OcrFieldSectionType;
+  data_type: OcrFieldDataType;
+  aliases: string[];
+}
+
 export interface ParseAndExtractRequest {
   /** Path to PDF in Supabase Storage (e.g. "invoices/abc123.pdf"). */
   filePath: string;
@@ -25,41 +50,18 @@ export interface ParseAndExtractRequest {
   maxPasses?: number;
   /** User ID for logging/tail sampling. */
   userId?: string;
+  /**
+   * Phase 5b — when provided, OCR builds a dynamic Pydantic schema from these
+   * specs instead of using the hardcoded InvoiceExtraction shape. Each spec
+   * carries aliases (merged from system + org term mappings) so the LLM can
+   * bind vendor-specific labels to the canonical field_key.
+   */
+  canonicalFields?: OcrCanonicalFieldSpec[];
 }
 
 // ---------------------------------------------------------------------------
-// Legacy flat shape (Phase 0a back-compat alias — removed in Phase 5b)
+// Response value types
 // ---------------------------------------------------------------------------
-
-export interface OcrLineItem {
-  description: string;
-  quantity: number | null;
-  unitPrice: number | null;
-  total: number | null;
-  unitOfMeasure: string | null;
-  category: string | null;
-  itemCode: string | null;
-}
-
-export interface OcrInvoiceExtraction {
-  invoiceNumber: string | null;
-  invoiceDate: string | null;
-  dueDate: string | null;
-  vendorName: string | null;
-  vendorAddress: string | null;
-  vendorPhone: string | null;
-  vendorEmail: string | null;
-  customerName: string | null;
-  customerAddress: string | null;
-  subtotal: number | null;
-  taxAmount: number | null;
-  taxRate: number | null;
-  totalAmount: number | null;
-  currency: string | null;
-  paymentTerms: string | null;
-  purchaseOrderNumber: string | null;
-  lineItems: OcrLineItem[];
-}
 
 export interface OcrQualityScore {
   score: number;
@@ -182,9 +184,6 @@ export interface PerInvoiceResult {
 
   quality: OcrQualityScore;
   pages: OcrPageRange;
-
-  /** @deprecated Legacy flat alias — kept one release, removed in Phase 5b. */
-  extraction: OcrInvoiceExtraction;
 }
 
 export interface ParseAndExtractResponse {
@@ -193,11 +192,6 @@ export interface ParseAndExtractResponse {
    * populated; single-invoice PDFs produce a 1-element array.
    */
   invoices: PerInvoiceResult[];
-
-  /** @deprecated Mirrors invoices[0].extraction (legacy flat shape). Removed in Phase 5b. */
-  extraction: OcrInvoiceExtraction;
-  /** @deprecated Mirrors invoices[0].quality. Removed in Phase 5b. */
-  quality: OcrQualityScore;
 
   parsing: {
     strategyUsed: string;

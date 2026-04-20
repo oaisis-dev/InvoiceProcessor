@@ -205,7 +205,6 @@ class TestPerInvoiceResultShape:
             line_items=to_line_item_results(inv),
             quality=QualityScore(),
             pages=PageRange(start=1, end=1),
-            extraction=inv,  # legacy alias
         )
         # Top-level header + summary: raw/canonical split.
         assert result.canonical_extraction.details.invoice_number == "INV-1"
@@ -214,13 +213,15 @@ class TestPerInvoiceResultShape:
         assert isinstance(result.line_items[0], LineItemResult)
         assert result.line_items[0].raw_extraction == {"P": "W"}
         assert result.line_items[0].canonical_extraction.extended_price == 10.0
-        # Legacy alias still works
-        assert result.extraction.invoice_number == "INV-1"
-        assert result.extraction.vendor_name == "Acme"
+        # Phase 5b removed the legacy `PerInvoiceResult.extraction` alias.
+        assert "extraction" not in PerInvoiceResult.model_fields
 
 
-class TestExtractionResponseTopLevelAliases:
-    def test_response_keeps_flat_top_level_extraction(self):
+class TestExtractionResponseShape:
+    """Phase 5b removed the top-level `response.extraction` / `response.quality`
+    back-compat aliases. Callers read `response.invoices[i]` instead."""
+
+    def test_response_exposes_invoices_only(self):
         inv = InvoiceExtraction(invoice_number="INV-1", total_amount=100.0)
         result = PerInvoiceResult(
             raw_extraction=to_raw_extraction(inv),
@@ -228,19 +229,14 @@ class TestExtractionResponseTopLevelAliases:
             line_items=to_line_item_results(inv),
             quality=QualityScore(score=95),
             pages=PageRange(start=1, end=1),
-            extraction=inv,
         )
-        response = ExtractionResponse(
-            invoices=[result],
-            extraction=inv,
-            quality=result.quality,
-        )
-        # Old callers reading response.extraction.invoice_number still work.
-        assert response.extraction.invoice_number == "INV-1"
-        assert response.extraction.total_amount == 100.0
-        assert response.quality.score == 95
-        # New callers reading response.invoices[0].canonical_extraction still work.
+        response = ExtractionResponse(invoices=[result])
+        assert len(response.invoices) == 1
         assert response.invoices[0].canonical_extraction.details.invoice_number == "INV-1"
+        assert response.invoices[0].quality.score == 95
+        # The removed aliases are gone from the schema.
+        assert "extraction" not in ExtractionResponse.model_fields
+        assert "quality" not in ExtractionResponse.model_fields
 
 
 class TestCanonicalExtractionAllowsExtraKeys:

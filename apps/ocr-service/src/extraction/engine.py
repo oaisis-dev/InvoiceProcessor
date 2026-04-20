@@ -7,14 +7,17 @@ import json
 import logging
 
 import google.generativeai as genai
+from pydantic import BaseModel
 
 from src.core.request_context import RequestContext
 from src.extraction.math_validation import fix_math_consistency
 from src.extraction.models import (
+    CanonicalFieldSpec,
     ExtractionResult,
     InvoiceExtraction,
     OrgContext,
     QualityScore,
+    build_canonical_extraction_model,
 )
 from src.extraction.quality import confidence_weighted_merge, score_quality
 from src.parsing.unstructured_parser import ParseResult
@@ -85,11 +88,56 @@ class ExtractionEngine:
         parse_result: ParseResult,
         org_context: OrgContext | None = None,
         max_passes: int | None = None,
+        field_specs: list[CanonicalFieldSpec] | None = None,
     ) -> ExtractionResult:
-        """Extract structured invoice data with multi-pass quality improvement."""
+        """Extract structured invoice data with multi-pass quality improvement.
+
+        Phase 5b: when `field_specs` is supplied, the engine builds a dynamic
+        Pydantic model from the spec list and runs ONE pass against Gemini using
+        that schema + an alias-aware prompt. Multi-pass retries are skipped
+        (quality scoring depends on the hardcoded InvoiceExtraction shape). The
+        dynamic result is returned in `ExtractionResult.dynamic_result` for the
+        caller to lift into `PerInvoiceResult` without the InvoiceExtraction
+        transform helpers.
+        """
         ctx = org_context or OrgContext()
-        max_p = max_passes or self._max_passes
         text = self._prepare_text(parse_result)
+
+        # --- Phase 5b — dynamic-schema single pass ---
+        if field_specs is not None:
+            dynamic_model = build_canonical_extraction_model(field_specs)
+            prompt = create_invoice_prompt(
+                company_name=ctx.company_name,
+                field_specs=field_specs,
+            )
+            dynamic_instance = await self._call_gemini_dynamic(
+                self._primary, prompt, text, dynamic_model,
+            )
+            # Quality reflects the outcome — 100 on success, 0 on Gemini failure.
+            # Score feeds the worker's metadata.ocr.quality_score; lying about
+            # it would break triage/alerting when the LLM call fails silently.
+            if dynamic_instance is None:
+                quality = QualityScore(
+                    score=0,
+                    passes_used=1,
+                    issues=["dynamic_extraction_failed"],
+                )
+            else:
+                quality = QualityScore(score=100, passes_used=1, issues=[])
+            logger.info(
+                "Dynamic extraction: %d fields, passes_used=1, success=%s",
+                len(field_specs),
+                dynamic_instance is not None,
+            )
+            return ExtractionResult(
+                data=InvoiceExtraction(),
+                quality=quality,
+                dynamic_result=dynamic_instance.model_dump()
+                if dynamic_instance is not None
+                else None,
+            )
+
+        max_p = max_passes or self._max_passes
 
         # --- Pass 1: Primary model (Pro), standard prompt ---
         prompt = create_invoice_prompt(company_name=ctx.company_name)
@@ -194,6 +242,63 @@ class ExtractionEngine:
                 "code": "LLM_EXTRACTION_FAILED",
             })
             return InvoiceExtraction()
+
+    async def _call_gemini_dynamic(
+        self,
+        model: genai.GenerativeModel,
+        prompt_template: str,
+        text: str,
+        schema: type[BaseModel],
+    ) -> BaseModel | None:
+        """Call Gemini with a caller-supplied dynamic Pydantic schema.
+
+        Differs from `_call_gemini`: returns the dynamic model instance directly
+        (not an InvoiceExtraction). Single pass, no multi-pass retry logic. On
+        timeout / failure, returns None — caller surfaces `dynamic_result=None`
+        in the ExtractionResult so the worker can persist a degraded invoice.
+        """
+        prompt = prompt_template.format(text=text)
+        try:
+            response = await asyncio.wait_for(
+                asyncio.to_thread(
+                    model.generate_content,
+                    prompt,
+                    generation_config=genai.GenerationConfig(
+                        response_mime_type="application/json",
+                        response_schema=_clean_schema_for_gemini(
+                            schema.model_json_schema()
+                        ),
+                        max_output_tokens=8192,
+                    ),
+                ),
+                timeout=self._timeout,
+            )
+            raw = response.text
+            logger.debug(
+                "Dynamic Gemini raw response (%d chars): %s",
+                len(raw),
+                raw[:500],
+            )
+            data = json.loads(raw)
+            return schema.model_validate(data)
+        except TimeoutError:
+            logger.warning(
+                "Dynamic Gemini call timed out after %.0fs", self._timeout
+            )
+            RequestContext.bind(error={
+                "type": "TimeoutError",
+                "message": f"Gemini call timed out after {self._timeout:.0f}s",
+                "code": "LLM_TIMEOUT",
+            })
+            return None
+        except Exception as exc:
+            logger.error("Dynamic Gemini extraction failed: %s", exc)
+            RequestContext.bind(error={
+                "type": type(exc).__name__,
+                "message": str(exc)[:200],
+                "code": "LLM_EXTRACTION_FAILED",
+            })
+            return None
 
     async def _extract_single_field(
         self,

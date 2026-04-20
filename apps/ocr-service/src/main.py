@@ -23,13 +23,14 @@ from src.core.request_context import RequestContext
 from src.core.tail_sampling import TailSampler
 from src.extraction.engine import ExtractionEngine
 from src.extraction.models import (
+    CanonicalExtraction,
     ExtractionRequest,
     ExtractionResponse,
-    InvoiceExtraction,
+    LineItemResult,
     OrgContext,
     PageRange,
     PerInvoiceResult,
-    QualityScore,
+    RawExtraction,
     to_canonical_extraction,
     to_line_item_results,
     to_raw_extraction,
@@ -187,25 +188,47 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
             parse_result=filter_parse_result(parse_result, seg),
             org_context=org_ctx,
             max_passes=body.max_passes,
+            field_specs=body.canonical_fields,
         )
         for seg in segments
     ])
 
-    per_invoice: list[PerInvoiceResult] = [
-        PerInvoiceResult(
-            # Phase 0a — worker-facing shapes (derived from InvoiceExtraction).
-            # Each level mirrors the raw/canonical split: top-level header+summary,
-            # and each line_items[i] also carries its own raw + canonical.
-            raw_extraction=to_raw_extraction(res.data),
-            canonical_extraction=to_canonical_extraction(res.data),
-            line_items=to_line_item_results(res.data),
-            quality=res.quality,
-            pages=PageRange(start=seg.start_page, end=seg.end_page),
-            # Back-compat alias (flat InvoiceExtraction) — removed in Phase 5b.
-            extraction=res.data,
-        )
-        for seg, res in zip(segments, extraction_results, strict=True)
-    ]
+    per_invoice: list[PerInvoiceResult] = []
+    for seg, res in zip(segments, extraction_results, strict=True):
+        pages = PageRange(start=seg.start_page, end=seg.end_page)
+        if res.dynamic_result is not None:
+            # Phase 5b — dynamic-schema path. Dynamic model already shaped as
+            # PerInvoiceResult body; validate straight in (extra='allow' on the
+            # static CanonicalExtractionDetails + LineItemCanonical accepts any
+            # caller-driven field_keys).
+            dyn = res.dynamic_result
+            per_invoice.append(
+                PerInvoiceResult(
+                    raw_extraction=RawExtraction.model_validate(
+                        dyn.get("raw_extraction", {})
+                    ),
+                    canonical_extraction=CanonicalExtraction.model_validate(
+                        dyn.get("canonical_extraction", {})
+                    ),
+                    line_items=[
+                        LineItemResult.model_validate(li)
+                        for li in dyn.get("line_items", [])
+                    ],
+                    quality=res.quality,
+                    pages=pages,
+                )
+            )
+        else:
+            # Hardcoded-schema path — transform InvoiceExtraction → new shapes.
+            per_invoice.append(
+                PerInvoiceResult(
+                    raw_extraction=to_raw_extraction(res.data),
+                    canonical_extraction=to_canonical_extraction(res.data),
+                    line_items=to_line_item_results(res.data),
+                    quality=res.quality,
+                    pages=pages,
+                )
+            )
 
     RequestContext.bind(
         passes_used=extraction_results[0].quality.passes_used,
@@ -214,15 +237,8 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
 
     elapsed_ms = int((time.monotonic() - start) * 1000)
 
-    # Backward-compat: expose invoices[0] at top level for callers still on
-    # the old response shape. Remove once all clients read `invoices[]`.
-    head_extraction = per_invoice[0].extraction if per_invoice else InvoiceExtraction()
-    head_quality = per_invoice[0].quality if per_invoice else QualityScore()
-
     return ExtractionResponse(
         invoices=per_invoice,
-        extraction=head_extraction,
-        quality=head_quality,
         parsing={
             "strategy_used": body.strategy,
             "page_count": parse_result.page_count,

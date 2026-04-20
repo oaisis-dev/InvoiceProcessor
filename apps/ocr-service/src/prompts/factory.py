@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.extraction.models import CanonicalFieldSpec
 from src.prompts.base import (
     CHAIN_OF_THOUGHT_INSTRUCTIONS,
     CLASSIFIER_INSTRUCTIONS,
@@ -22,10 +23,16 @@ def create_invoice_prompt(
     company_name: str | None = None,
     use_cot: bool = False,
     detected_format: DocumentFormat | None = None,
+    field_specs: list[CanonicalFieldSpec] | None = None,
 ) -> str:
     """Build an invoice extraction prompt from composable components.
 
     Returns a string template with a {text} placeholder for the document content.
+
+    Phase 5a additions:
+    - `field_specs` (optional) — when provided, the prompt appends a section
+      listing each canonical field with its aliases. Helps the LLM absorb the
+      alias registry at extraction time (Shift A). No effect when absent.
     """
     components = PromptComponents(
         base=INVOICE_BASE_PROMPT,
@@ -40,8 +47,49 @@ def create_invoice_prompt(
         raw_labels=RAW_LABELS_INSTRUCTIONS,
         extra_fields_handling=EXTRA_FIELDS_INSTRUCTIONS,
         classifier=CLASSIFIER_INSTRUCTIONS,
+        field_aliases=_build_field_aliases(field_specs),
     )
     return _compose(components)
+
+
+def _build_field_aliases(
+    specs: list[CanonicalFieldSpec] | None,
+) -> str:
+    """Render the alias block for Phase 5a dynamic-schema requests.
+
+    Empty string when no specs supplied — backward-compatible with callers
+    that don't yet pass field_specs.
+    """
+    if not specs:
+        return ""
+
+    sections: dict[str, list[CanonicalFieldSpec]] = {
+        "HEADER": [],
+        "SUMMARY": [],
+        "LINE_ITEM": [],
+    }
+    for spec in specs:
+        sections[spec.section_type.upper()].append(spec)
+
+    out: list[str] = [
+        "Known canonical fields (with common label aliases):",
+        "",
+        "If a label on the PDF matches or closely resembles one of the aliases",
+        "below, bind the value to the canonical field_key. Otherwise drop the",
+        "label into extra_fields (per the earlier instructions).",
+    ]
+    for section_title, section_specs in sections.items():
+        if not section_specs:
+            continue
+        out.append("")
+        out.append(f"{section_title}:")
+        for spec in section_specs:
+            alias_list = ", ".join(f'"{a}"' for a in spec.aliases) or "(none)"
+            out.append(
+                f"  - {spec.field_key} ({spec.display_name}, type: {spec.data_type})"
+                f" — aliases: {alias_list}"
+            )
+    return "\n".join(out)
 
 
 def _build_context(company_name: str | None) -> str:
@@ -78,6 +126,10 @@ def _compose(c: PromptComponents) -> str:
         sections.append(c.extra_fields_handling)
     if c.classifier:
         sections.append(c.classifier)
+
+    # Phase 5a — field aliases (only emitted when canonical_fields supplied).
+    if c.field_aliases:
+        sections.append(c.field_aliases)
 
     sections.append(c.validation)
     sections.append("Document text:\n{text}")

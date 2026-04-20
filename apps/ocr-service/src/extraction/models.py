@@ -194,21 +194,63 @@ class OrgContext(BaseModel):
     known_vendors: list[str] = Field(default_factory=list)
 
 
+SectionType = Literal["header", "summary", "line_item"]
+
+# Data types the dynamic model factory knows how to map.
+# Aligns with canonical_value_types.base_kind in the DB seed + a few aliases.
+FieldDataType = Literal[
+    "text",             # Python str
+    "string",           # alias of text (system seed uses "string")
+    "number",           # Python float
+    "currency_amount",  # Python float
+    "date",             # ISO 8601 string, validated at app layer
+    "boolean",          # Python bool
+    "enum",             # Python str
+]
+
+
+class CanonicalFieldSpec(BaseModel):
+    """One canonical field description sent by the worker to OCR (Phase 5a).
+
+    Collected from `system_canonical_fields ∪ org_canonical_fields` + joined
+    term-mapping aliases. OCR builds a dynamic Pydantic model from the list,
+    injects the alias hints into the prompt, and uses the model as Gemini's
+    `response_schema`.
+    """
+
+    field_key: str
+    display_name: str
+    section_type: SectionType
+    data_type: FieldDataType
+    aliases: list[str] = Field(default_factory=list)
+
+
 class ExtractionRequest(BaseModel):
     file_path: str
     strategy: str = "fast"  # fast | hi_res | ocr_only
     org_context: OrgContext | None = None
     max_passes: int | None = None  # override default from config
     user_id: str | None = None
-    # canonical_fields will be added in Phase 5a (dynamic schema).
+    # Phase 5a — optional dynamic schema. When provided, OCR builds a dynamic
+    # Pydantic model from the spec list and uses it as Gemini's response_schema.
+    # When absent, OCR falls back to the hardcoded InvoiceExtraction schema.
+    canonical_fields: list[CanonicalFieldSpec] | None = None
 
 
 class ExtractionResult(BaseModel):
     """Internal engine output. Carries InvoiceExtraction for back-compat +
-    the derived canonical + raw shapes for the worker contract."""
+    the derived canonical + raw shapes for the worker contract.
+
+    Phase 5b: when the engine ran the dynamic-schema path (caller supplied
+    `field_specs`), `dynamic_result` holds the dumped dict from the dynamic
+    Pydantic instance — already shaped as the `PerInvoiceResult` body (minus
+    `quality` / `pages`). Callers lift it directly without needing the
+    InvoiceExtraction → PerInvoiceResult transform helpers.
+    """
 
     data: InvoiceExtraction
     quality: QualityScore
+    dynamic_result: dict[str, Any] | None = None
 
 
 class PageRange(BaseModel):
@@ -217,7 +259,7 @@ class PageRange(BaseModel):
 
 
 class PerInvoiceResult(BaseModel):
-    """One detected invoice's output. New worker-facing shape (Phase 0a).
+    """One detected invoice's output. Worker-facing shape (Phase 0a contract).
 
     Structure mirrors at every level:
       PerInvoiceResult:
@@ -236,19 +278,11 @@ class PerInvoiceResult(BaseModel):
     quality: QualityScore = Field(default_factory=QualityScore)
     pages: PageRange
 
-    # Backward-compat alias (deprecated — removed in Phase 5b).
-    # Callers still reading `invoices[i].extraction` (flat old shape) keep working.
-    extraction: InvoiceExtraction = Field(default_factory=InvoiceExtraction)
-
 
 class ExtractionResponse(BaseModel):
-    # New shape: one entry per distinct invoice detected in the PDF.
-    invoices: list[PerInvoiceResult] = Field(default_factory=list)
+    """One entry per distinct invoice detected in the PDF."""
 
-    # Backward-compat aliases: mirror invoices[0].extraction / quality at the top level
-    # for callers on the old response shape. Removed in Phase 5b.
-    extraction: InvoiceExtraction = Field(default_factory=InvoiceExtraction)
-    quality: QualityScore = Field(default_factory=QualityScore)
+    invoices: list[PerInvoiceResult] = Field(default_factory=list)
 
     parsing: dict = Field(default_factory=dict)
     processing_time_ms: int = 0
@@ -358,3 +392,135 @@ def to_line_item_results(inv: InvoiceExtraction) -> list[LineItemResult]:
             )
         )
     return results
+
+
+# ---------------------------------------------------------------------------
+# Phase 5a/5b — Dynamic model factory
+# ---------------------------------------------------------------------------
+#
+# When the worker supplies `canonical_fields` in the request, OCR builds a
+# Pydantic model whose shape mirrors the static CanonicalExtraction but with
+# a caller-driven field set per section. `ExtractionEngine.extract()` uses
+# the factory output as Gemini's response_schema on the dynamic-path branch;
+# main.py then lifts the dumped dict directly into PerInvoiceResult.
+
+
+from pydantic import create_model  # noqa: E402 — keep factory imports grouped here
+
+# Map each FieldDataType to the Python type used in the dynamic model.
+# Dates come through as ISO 8601 strings; app-layer validation stays optional.
+_DATA_TYPE_TO_PYTHON: dict[str, type] = {
+    "text": str,
+    "string": str,
+    "enum": str,
+    "date": str,  # YYYY-MM-DD
+    "number": float,
+    "currency_amount": float,
+    "boolean": bool,
+}
+
+
+def _python_type_for(data_type: str) -> type:
+    py = _DATA_TYPE_TO_PYTHON.get(data_type)
+    if py is None:
+        raise ValueError(
+            f"Unsupported data_type '{data_type}' for dynamic canonical field. "
+            f"Expected one of: {sorted(_DATA_TYPE_TO_PYTHON)}"
+        )
+    return py
+
+
+def _build_dynamic_section(
+    model_name: str,
+    specs: list[CanonicalFieldSpec],
+) -> type[BaseModel]:
+    """Build a Pydantic model with one Optional[T] field per spec, plus extra_fields."""
+    field_defs: dict[str, tuple[Any, Any]] = {}
+    for spec in specs:
+        py_type = _python_type_for(spec.data_type)
+        # Optional[py_type] with default None.
+        field_defs[spec.field_key] = (py_type | None, None)
+    field_defs["extra_fields"] = (dict[str, Any], Field(default_factory=dict))
+    # extra='allow' matches the static CanonicalExtractionDetails behaviour.
+    return create_model(  # type: ignore[call-overload,no-any-return]
+        model_name,
+        __config__=ConfigDict(extra="allow"),
+        **field_defs,
+    )
+
+
+def build_canonical_extraction_model(
+    specs: list[CanonicalFieldSpec],
+) -> type[BaseModel]:
+    """Build a dynamic Pydantic model from a spec list for Gemini's response_schema.
+
+    Shape mirrors PerInvoiceResult (Phase 0a contract) minus quality/pages:
+        {
+          raw_extraction:       { details: {...literal labels} },
+          canonical_extraction: { details: {...canonical values + extra_fields},
+                                  document_type, is_invoice_confidence },
+          line_items:           [{ raw_extraction: {...}, canonical_extraction: {...} }]
+        }
+
+    The LLM receives this as its response schema and emits the whole structure
+    in one pass. `main.py` then lifts the fields directly into PerInvoiceResult
+    without needing any transform (unlike the hardcoded-InvoiceExtraction path
+    which still uses to_raw_extraction / to_canonical_extraction helpers).
+    """
+    header_summary = [
+        s for s in specs if s.section_type in ("header", "summary")
+    ]
+    line_item_specs = [s for s in specs if s.section_type == "line_item"]
+
+    details_model = _build_dynamic_section(
+        "DynamicCanonicalExtractionDetails",
+        header_summary,
+    )
+    line_item_model = _build_dynamic_section(
+        "DynamicLineItemCanonical",
+        line_item_specs,
+    )
+
+    # Per-line wrapper: literal labels + canonical values.
+    dynamic_line_item_result = create_model(
+        "DynamicLineItemResult",
+        raw_extraction=(dict[str, Any], Field(default_factory=dict)),
+        canonical_extraction=(line_item_model, Field(default_factory=line_item_model)),
+    )
+
+    # Header+summary literal-label wrapper.
+    dynamic_raw_extraction = create_model(
+        "DynamicRawExtraction",
+        details=(dict[str, Any], Field(default_factory=dict)),
+    )
+
+    # Canonical wrapper (header+summary) — matches the static CanonicalExtraction shape.
+    dynamic_canonical_extraction = create_model(  # type: ignore[call-overload]
+        "DynamicCanonicalExtractionInner",
+        __config__=ConfigDict(extra="allow"),
+        details=(details_model, Field(default_factory=details_model)),
+        document_type=(DocumentType, "invoice"),
+        is_invoice_confidence=(float, 1.0),
+    )
+
+    # Top-level model: full PerInvoiceResult shape (minus quality/pages which
+    # the engine adds separately from Gemini's response).
+    raw_field: tuple[Any, Any] = (
+        dynamic_raw_extraction,
+        Field(default_factory=dynamic_raw_extraction),
+    )
+    canonical_field: tuple[Any, Any] = (
+        dynamic_canonical_extraction,
+        Field(default_factory=dynamic_canonical_extraction),
+    )
+    line_items_field: tuple[Any, Any] = (
+        list[dynamic_line_item_result],  # type: ignore[valid-type]
+        Field(default_factory=list),
+    )
+    return create_model(  # type: ignore[call-overload,no-any-return]
+        "DynamicPerInvoiceExtraction",
+        __config__=ConfigDict(extra="allow"),
+        raw_extraction=raw_field,
+        canonical_extraction=canonical_field,
+        line_items=line_items_field,
+    )

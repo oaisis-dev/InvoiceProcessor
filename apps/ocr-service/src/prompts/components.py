@@ -25,3 +25,5 @@ class PromptComponents:
     raw_labels: str = ""
     extra_fields_handling: str = ""
     classifier: str = ""
+    # Phase 5a addition: alias block for dynamic canonical_fields requests.
+    field_aliases: str = ""

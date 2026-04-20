@@ -58,6 +58,12 @@ export { OrgCategoryRecommendationRepository } from "./repositories/org/org-cate
 export { OrgNormalizationSettingsRepository } from "./repositories/org/org-normalization-settings-repo.js";
 export { OrgTermMappingRepository } from "./repositories/org/org-term-mapping-repo.js";
 export { OrgTermRecommendationRepository } from "./repositories/org/org-term-recommendation-repo.js";
+export { CanonicalFieldsRepository } from "./repositories/org/canonical-fields-repo.js";
+export type {
+  CanonicalFieldSpec,
+  CanonicalFieldSectionType,
+  CanonicalFieldDataType,
+} from "./repositories/org/canonical-fields-repo.js";
 
 // Repositories — system data model
 export { SystemCanonicalFieldRepository } from "./repositories/system/system-canonical-field-repo.js";
