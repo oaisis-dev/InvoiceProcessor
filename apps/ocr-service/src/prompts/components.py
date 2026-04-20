@@ -17,8 +17,6 @@ class PromptComponents:
     field_rules: str = ""
     common_errors: str = ""
     examples: str = ""
-    chain_of_thought: str = ""
-    format_hints: str = ""
     context: str = ""
     validation: str = ""
     # Phase 0a additions.

@@ -31,9 +31,6 @@ from src.extraction.models import (
     PageRange,
     PerInvoiceResult,
     RawExtraction,
-    to_canonical_extraction,
-    to_line_item_results,
-    to_raw_extraction,
 )
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
 from src.parsing.llamaparse_parser import LlamaParseParser
@@ -70,10 +67,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         timeout=settings.timeout_parsing,
     )
     application.state.engine = ExtractionEngine(
-        primary_model=get_model("pro"),
-        fallback_model=get_model("pro"),
-        quality_threshold=settings.quality_threshold,
-        max_passes=settings.max_passes,
+        model=get_model("pro"),
         timeout_llm=settings.timeout_llm,
     )
     application.state.segmenter = InvoiceSegmenter(
@@ -149,6 +143,18 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
     storage: StorageClient = request.app.state.storage
     engine: ExtractionEngine = request.app.state.engine
 
+    # Phase 5b — the canonical-fields list is required. There's no longer a
+    # hardcoded schema fallback; callers must send the merged system ∪ org spec
+    # list so the engine can build a dynamic response_schema.
+    if not body.canonical_fields:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "canonical_fields is required: send the merged system ∪ org "
+                "canonical-field spec list (with aliases) in the request body."
+            ),
+        )
+
     # 1. Download PDF from Supabase Storage
     try:
         pdf_bytes = storage.download(body.file_path)
@@ -187,7 +193,6 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         engine.extract(
             parse_result=filter_parse_result(parse_result, seg),
             org_context=org_ctx,
-            max_passes=body.max_passes,
             field_specs=body.canonical_fields,
         )
         for seg in segments
@@ -196,39 +201,27 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
     per_invoice: list[PerInvoiceResult] = []
     for seg, res in zip(segments, extraction_results, strict=True):
         pages = PageRange(start=seg.start_page, end=seg.end_page)
-        if res.dynamic_result is not None:
-            # Phase 5b — dynamic-schema path. Dynamic model already shaped as
-            # PerInvoiceResult body; validate straight in (extra='allow' on the
-            # static CanonicalExtractionDetails + LineItemCanonical accepts any
-            # caller-driven field_keys).
-            dyn = res.dynamic_result
-            per_invoice.append(
-                PerInvoiceResult(
-                    raw_extraction=RawExtraction.model_validate(
-                        dyn.get("raw_extraction", {})
-                    ),
-                    canonical_extraction=CanonicalExtraction.model_validate(
-                        dyn.get("canonical_extraction", {})
-                    ),
-                    line_items=[
-                        LineItemResult.model_validate(li)
-                        for li in dyn.get("line_items", [])
-                    ],
-                    quality=res.quality,
-                    pages=pages,
-                )
+        # Dynamic model is already shaped as the PerInvoiceResult body
+        # (extra='allow' on CanonicalExtractionDetails + LineItemCanonical
+        # accepts any caller-driven field_keys). When Gemini fails,
+        # dynamic_result is None and we emit empty shapes with quality.score=0.
+        dyn = res.dynamic_result or {}
+        per_invoice.append(
+            PerInvoiceResult(
+                raw_extraction=RawExtraction.model_validate(
+                    dyn.get("raw_extraction", {})
+                ),
+                canonical_extraction=CanonicalExtraction.model_validate(
+                    dyn.get("canonical_extraction", {})
+                ),
+                line_items=[
+                    LineItemResult.model_validate(li)
+                    for li in dyn.get("line_items", [])
+                ],
+                quality=res.quality,
+                pages=pages,
             )
-        else:
-            # Hardcoded-schema path — transform InvoiceExtraction → new shapes.
-            per_invoice.append(
-                PerInvoiceResult(
-                    raw_extraction=to_raw_extraction(res.data),
-                    canonical_extraction=to_canonical_extraction(res.data),
-                    line_items=to_line_item_results(res.data),
-                    quality=res.quality,
-                    pages=pages,
-                )
-            )
+        )
 
     RequestContext.bind(
         passes_used=extraction_results[0].quality.passes_used,

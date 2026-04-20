@@ -1,18 +1,43 @@
-"""Phase 0a — tests for _clean_schema_for_gemini handling the extended
-InvoiceExtraction shape.
+"""Phase 0a + 5b — tests for _clean_schema_for_gemini handling the dynamic
+canonical-fields schema (now the only schema Gemini ever sees).
 
 Covers:
 - All forbidden keys stripped (title, default, additionalProperties, $defs, $ref)
-- New fields (document_type, is_invoice_confidence, raw_labels, extra_fields) preserved
-- Literal enum emitted as {enum: [...], type: string}
-- dict[str, Any] fields survive with type: object but WITHOUT additionalProperties
-- Nested LineItem schema resolved (no $ref leaks)
+- Dynamic field_keys preserved with correct types
+- Literal DocumentType enum emitted as {enum: [...], type: string}
+- dict[str, Any] fields (raw_extraction.details, extra_fields) survive with
+  type: object but WITHOUT additionalProperties
+- Nested line_items / canonical_extraction schemas resolved inline (no $ref leaks)
 """
 
 from __future__ import annotations
 
 from src.extraction.engine import _clean_schema_for_gemini
-from src.extraction.models import InvoiceExtraction
+from src.extraction.models import (
+    CanonicalFieldSpec,
+    build_canonical_extraction_model,
+)
+
+
+def _specs() -> list[CanonicalFieldSpec]:
+    def spec(k, s, t, aliases=None):
+        return CanonicalFieldSpec(
+            field_key=k,
+            display_name=k.replace("_", " ").title(),
+            section_type=s,
+            data_type=t,
+            aliases=aliases or [],
+        )
+
+    return [
+        spec("invoice_number", "header", "text", ["Invoice #"]),
+        spec("invoice_date", "header", "date"),
+        spec("vendor_name", "header", "text"),
+        spec("total_amount", "summary", "currency_amount"),
+        spec("is_paid", "summary", "boolean"),
+        spec("description", "line_item", "text"),
+        spec("quantity", "line_item", "number"),
+    ]
 
 
 def _walk_keys(obj: object, path: str = ""):
@@ -26,85 +51,96 @@ def _walk_keys(obj: object, path: str = ""):
             yield from _walk_keys(item, f"{path}[{i}]")
 
 
-class TestForbiddenKeysStripped:
-    def _cleaned(self) -> dict:
-        return _clean_schema_for_gemini(InvoiceExtraction.model_json_schema())
+def _cleaned_schema() -> dict:
+    model = build_canonical_extraction_model(_specs())
+    return _clean_schema_for_gemini(model.model_json_schema())
 
+
+class TestForbiddenKeysStripped:
     def test_no_title_anywhere(self):
-        schema = self._cleaned()
-        for _path, key, _value in _walk_keys(schema):
+        for _path, key, _value in _walk_keys(_cleaned_schema()):
             assert key != "title", f"'title' leaked at {_path}"
 
     def test_no_default_anywhere(self):
-        schema = self._cleaned()
-        for _path, key, _value in _walk_keys(schema):
+        for _path, key, _value in _walk_keys(_cleaned_schema()):
             assert key != "default", f"'default' leaked at {_path}"
 
     def test_no_additional_properties_anywhere(self):
-        schema = self._cleaned()
-        for _path, key, _value in _walk_keys(schema):
-            assert key != "additionalProperties", f"'additionalProperties' leaked at {_path}"
+        for _path, key, _value in _walk_keys(_cleaned_schema()):
+            assert key != "additionalProperties", (
+                f"'additionalProperties' leaked at {_path}"
+            )
 
     def test_no_defs_at_root(self):
-        schema = self._cleaned()
-        assert "$defs" not in schema
+        assert "$defs" not in _cleaned_schema()
 
     def test_no_ref_anywhere(self):
-        schema = self._cleaned()
-        for _path, key, _value in _walk_keys(schema):
+        for _path, key, _value in _walk_keys(_cleaned_schema()):
             assert key != "$ref", f"'$ref' leaked at {_path}"
 
 
-class TestNewFieldsPresent:
-    def _cleaned(self) -> dict:
-        return _clean_schema_for_gemini(InvoiceExtraction.model_json_schema())
+class TestDynamicFieldsPresent:
+    def test_header_summary_fields_land_in_canonical_details(self):
+        schema = _cleaned_schema()
+        details = schema["properties"]["canonical_extraction"]["properties"]["details"]
+        assert "invoice_number" in details["properties"]
+        assert "invoice_date" in details["properties"]
+        assert "total_amount" in details["properties"]
+        # Line-item specs do NOT appear in canonical details.
+        assert "description" not in details["properties"]
+        assert "quantity" not in details["properties"]
 
-    def test_document_type_present(self):
-        schema = self._cleaned()
-        props = schema["properties"]
-        assert "document_type" in props
+    def test_line_item_specs_land_in_line_items_canonical(self):
+        schema = _cleaned_schema()
+        line_item_props = (
+            schema["properties"]["line_items"]["items"]["properties"]
+            ["canonical_extraction"]["properties"]
+        )
+        assert "description" in line_item_props
+        assert "quantity" in line_item_props
+        # Header-only fields absent from line-item canonical.
+        assert "invoice_number" not in line_item_props
 
     def test_document_type_has_enum(self):
-        schema = self._cleaned()
-        dt = schema["properties"]["document_type"]
+        schema = _cleaned_schema()
+        canonical = schema["properties"]["canonical_extraction"]["properties"]
+        dt = canonical["document_type"]
         assert "enum" in dt
         assert "invoice" in dt["enum"]
         assert "receipt" in dt["enum"]
-        assert "purchase_order" in dt["enum"]
 
     def test_is_invoice_confidence_is_number(self):
-        schema = self._cleaned()
-        conf = schema["properties"]["is_invoice_confidence"]
+        schema = _cleaned_schema()
+        conf = (
+            schema["properties"]["canonical_extraction"]["properties"]
+            ["is_invoice_confidence"]
+        )
         assert conf.get("type") == "number"
 
-    def test_raw_labels_is_object(self):
-        schema = self._cleaned()
-        rl = schema["properties"]["raw_labels"]
-        assert rl.get("type") == "object"
+    def test_raw_extraction_details_is_object(self):
+        schema = _cleaned_schema()
+        raw_details = (
+            schema["properties"]["raw_extraction"]["properties"]["details"]
+        )
+        assert raw_details.get("type") == "object"
 
-    def test_extra_fields_is_object(self):
-        schema = self._cleaned()
-        ef = schema["properties"]["extra_fields"]
-        assert ef.get("type") == "object"
+    def test_boolean_data_type_maps_to_boolean(self):
+        schema = _cleaned_schema()
+        is_paid = (
+            schema["properties"]["canonical_extraction"]["properties"]
+            ["details"]["properties"]["is_paid"]
+        )
+        assert is_paid.get("type") == "boolean"
 
-
-class TestLineItemNested:
-    def _cleaned(self) -> dict:
-        return _clean_schema_for_gemini(InvoiceExtraction.model_json_schema())
+    def test_number_and_currency_map_to_number(self):
+        schema = _cleaned_schema()
+        details_props = (
+            schema["properties"]["canonical_extraction"]["properties"]
+            ["details"]["properties"]
+        )
+        assert details_props["total_amount"].get("type") == "number"
 
     def test_line_items_is_array(self):
-        schema = self._cleaned()
+        schema = _cleaned_schema()
         li = schema["properties"]["line_items"]
         assert li.get("type") == "array"
-
-    def test_line_item_resolved_inline(self):
-        """LineItem nested schema should be resolved inline, not left as $ref."""
-        schema = self._cleaned()
-        items = schema["properties"]["line_items"]["items"]
-        # Should be an object with its own properties, not a {$ref: ...} stub.
-        assert items.get("type") == "object"
-        assert "properties" in items
-        # Core LineItem fields + new raw_labels/extra_fields.
-        assert "description" in items["properties"]
-        assert "raw_labels" in items["properties"]
-        assert "extra_fields" in items["properties"]

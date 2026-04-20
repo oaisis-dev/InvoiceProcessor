@@ -21,10 +21,6 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     llama_cloud_api_key: str = ""
 
-    # Extraction
-    max_passes: int = 4
-    quality_threshold: int = 70
-
     # Timeouts (seconds)
     timeout_parsing: float = 120.0
     timeout_llm: float = 60.0

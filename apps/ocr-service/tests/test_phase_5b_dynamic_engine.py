@@ -1,10 +1,10 @@
 """Phase 5b — engine + main.py wiring for the dynamic-schema path.
 
 Covers:
-- `ExtractionEngine.extract(..., field_specs=...)` takes the dynamic branch:
-  single pass, no multi-pass retry, `dynamic_result` populated on
-  `ExtractionResult`; `data` is an empty InvoiceExtraction placeholder.
-- `extract()` without `field_specs` still runs the multi-pass hardcoded path.
+- `ExtractionEngine.extract(field_specs=...)` runs one Gemini call with a
+  dynamic Pydantic schema; `dynamic_result` is populated on success.
+- Gemini failure → `dynamic_result=None` + `quality.score=0` +
+  `issues=["dynamic_extraction_failed"]` so worker telemetry flags the run.
 - Dynamic result shape round-trips into `PerInvoiceResult` via
   `RawExtraction`/`CanonicalExtraction`/`LineItemResult` model_validate
   (the adapter code `main.py` uses).
@@ -16,12 +16,15 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from src.extraction.engine import ExtractionEngine
+from src.extraction.engine import (
+    ExtractionEngine,
+    _apply_math_consistency_fix,
+    _score_dynamic_result,
+)
 from src.extraction.models import (
     CanonicalExtraction,
     CanonicalFieldSpec,
     ExtractionResult,
-    InvoiceExtraction,
     LineItemResult,
     OrgContext,
     RawExtraction,
@@ -50,23 +53,19 @@ def _parse_result() -> ParseResult:
 
 
 # ---------------------------------------------------------------------------
-# engine.extract(field_specs=...) takes the dynamic single-pass branch
+# engine.extract(field_specs=...) — single-pass dynamic extraction
 # ---------------------------------------------------------------------------
 
 
 class TestEngineDynamicBranch:
     @pytest.mark.asyncio
-    async def test_dynamic_path_single_pass_populates_dynamic_result(self, monkeypatch):
-        """With `field_specs`, engine runs ONE pass and returns the dynamic
-        payload under `dynamic_result`, not via InvoiceExtraction."""
+    async def test_dynamic_path_populates_dynamic_result_on_success(self, monkeypatch):
         specs = [
             _spec("invoice_number", "header", "text", ["Invoice #"]),
             _spec("total_amount", "summary", "currency_amount", ["Total"]),
         ]
         dynamic_model = build_canonical_extraction_model(specs)
 
-        # Simulate the Gemini call: directly return a dynamic-model instance
-        # shaped like what Gemini would emit for this spec list.
         fake_dynamic_instance = dynamic_model(
             raw_extraction={
                 "details": {"Invoice #": "INV-2024-0042", "Total": "$100.00"}
@@ -79,18 +78,14 @@ class TestEngineDynamicBranch:
             line_items=[],
         )
 
-        engine = ExtractionEngine(
-            primary_model=MagicMock(),
-            fallback_model=MagicMock(),
-            max_passes=4,
-        )
+        engine = ExtractionEngine(model=MagicMock())
         mock_call = AsyncMock(return_value=fake_dynamic_instance)
         monkeypatch.setattr(engine, "_call_gemini_dynamic", mock_call)
 
         result = await engine.extract(
             parse_result=_parse_result(),
-            org_context=OrgContext(),
             field_specs=specs,
+            org_context=OrgContext(),
         )
 
         # One Gemini call — no retry.
@@ -98,9 +93,7 @@ class TestEngineDynamicBranch:
         assert isinstance(result, ExtractionResult)
         assert result.dynamic_result is not None
         assert result.quality.passes_used == 1
-        # `data` stays as an empty InvoiceExtraction placeholder on the dynamic branch.
-        assert isinstance(result.data, InvoiceExtraction)
-        assert result.data.invoice_number is None
+        assert result.quality.score == 100
 
         dyn = result.dynamic_result
         assert dyn["canonical_extraction"]["details"]["invoice_number"] == "INV-2024-0042"
@@ -111,15 +104,12 @@ class TestEngineDynamicBranch:
         }
 
     @pytest.mark.asyncio
-    async def test_dynamic_path_gemini_failure_returns_none_dynamic_result(self, monkeypatch):
+    async def test_gemini_failure_returns_none_with_zero_quality(self, monkeypatch):
         """If `_call_gemini_dynamic` returns None (timeout / parse failure),
-        the engine still returns an ExtractionResult — with `dynamic_result=None`
-        — so the worker can persist a degraded invoice."""
+        ExtractionResult flags the failure via quality.score=0 so the worker
+        can persist a degraded invoice without the telemetry lying about it."""
         specs = [_spec("invoice_number", "header", "text")]
-        engine = ExtractionEngine(
-            primary_model=MagicMock(),
-            fallback_model=MagicMock(),
-        )
+        engine = ExtractionEngine(model=MagicMock())
         monkeypatch.setattr(engine, "_call_gemini_dynamic", AsyncMock(return_value=None))
 
         result = await engine.extract(
@@ -128,38 +118,8 @@ class TestEngineDynamicBranch:
         )
         assert result.dynamic_result is None
         assert result.quality.passes_used == 1
-        # Quality signals failure so worker telemetry doesn't lie about success.
         assert result.quality.score == 0
         assert "dynamic_extraction_failed" in result.quality.issues
-
-    @pytest.mark.asyncio
-    async def test_hardcoded_path_when_field_specs_absent(self, monkeypatch):
-        """No `field_specs` → engine runs the existing multi-pass hardcoded
-        `InvoiceExtraction` flow and never touches `_call_gemini_dynamic`."""
-        engine = ExtractionEngine(
-            primary_model=MagicMock(),
-            fallback_model=MagicMock(),
-            max_passes=1,  # Exit after Pass 1 for test speed.
-            quality_threshold=0,  # Treat any response as "good enough".
-        )
-
-        fake_invoice = InvoiceExtraction(invoice_number="INV-OLD", total_amount=50.0)
-        mock_hardcoded = AsyncMock(return_value=fake_invoice)
-        monkeypatch.setattr(engine, "_call_gemini", mock_hardcoded)
-
-        mock_dynamic = AsyncMock()
-        monkeypatch.setattr(engine, "_call_gemini_dynamic", mock_dynamic)
-
-        result = await engine.extract(
-            parse_result=_parse_result(),
-            # No field_specs.
-        )
-
-        # Hardcoded branch hit — dynamic branch NOT hit.
-        assert mock_hardcoded.await_count >= 1
-        assert mock_dynamic.await_count == 0
-        assert result.dynamic_result is None
-        assert result.data.invoice_number == "INV-OLD"
 
 
 # ---------------------------------------------------------------------------
@@ -213,3 +173,217 @@ class TestDynamicResultRoundTrip:
         canon_line = line_items[0].canonical_extraction.model_dump()
         assert canon_line["description"] == "Widget"
         assert canon_line["quantity"] == 2.0
+
+
+# ---------------------------------------------------------------------------
+# Post-extraction safety nets — math fix + quality scoring
+# ---------------------------------------------------------------------------
+
+
+class TestMathConsistencyFix:
+    """Deterministic Pass-4 recovery carried over from the old multi-pass
+    engine. Runs after Gemini returns; no extra LLM call."""
+
+    def test_derives_missing_total_from_subtotal_plus_tax(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": 100.0,
+                    "tax_amount": 10.0,
+                    "total_amount": None,
+                },
+            },
+        }
+        _apply_math_consistency_fix(dyn)
+        assert dyn["canonical_extraction"]["details"]["total_amount"] == 110.0
+
+    def test_derives_missing_subtotal_from_total_minus_tax(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": None,
+                    "tax_amount": 10.0,
+                    "total_amount": 110.0,
+                },
+            },
+        }
+        _apply_math_consistency_fix(dyn)
+        assert dyn["canonical_extraction"]["details"]["subtotal_amount"] == 100.0
+
+    def test_leaves_complete_invoice_alone(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": 100.0,
+                    "tax_amount": 10.0,
+                    "total_amount": 110.0,
+                },
+            },
+        }
+        _apply_math_consistency_fix(dyn)
+        # No change: all three present.
+        assert dyn["canonical_extraction"]["details"]["total_amount"] == 110.0
+        assert dyn["canonical_extraction"]["details"]["subtotal_amount"] == 100.0
+
+    def test_does_not_invent_values_from_partial_data(self):
+        """If both total AND subtotal are missing, don't guess."""
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": None,
+                    "tax_amount": 10.0,
+                    "total_amount": None,
+                },
+            },
+        }
+        _apply_math_consistency_fix(dyn)
+        assert dyn["canonical_extraction"]["details"]["total_amount"] is None
+        assert dyn["canonical_extraction"]["details"]["subtotal_amount"] is None
+
+    def test_rounds_to_two_decimals(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": 1.333,
+                    "tax_amount": 0.667,
+                    "total_amount": None,
+                },
+            },
+        }
+        _apply_math_consistency_fix(dyn)
+        assert dyn["canonical_extraction"]["details"]["total_amount"] == 2.0
+
+    def test_handles_missing_details_gracefully(self):
+        """No canonical_extraction? No-op, no crash."""
+        _apply_math_consistency_fix({})
+        _apply_math_consistency_fix({"canonical_extraction": {}})
+        _apply_math_consistency_fix({"canonical_extraction": {"details": None}})
+
+
+class TestDynamicQualityScoring:
+    """Real quality score on the dynamic output — flags math inconsistency and
+    invalid amounts so worker telemetry is accurate."""
+
+    def test_perfect_score_when_clean(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": 100.0,
+                    "tax_amount": 10.0,
+                    "total_amount": 110.0,
+                },
+            },
+        }
+        q = _score_dynamic_result(dyn)
+        assert q.score == 100
+        assert q.issues == []
+        assert q.invalid_fields == []
+
+    def test_math_inconsistency_penalised(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": 100.0,
+                    "tax_amount": 10.0,
+                    "total_amount": 200.0,  # 100 + 10 != 200
+                },
+            },
+        }
+        q = _score_dynamic_result(dyn)
+        assert q.score == 90
+        assert any("amount inconsistency" in issue for issue in q.issues)
+
+    def test_negative_total_flagged_as_invalid_field(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "total_amount": -50.0,
+                },
+            },
+        }
+        q = _score_dynamic_result(dyn)
+        assert q.score == 95
+        assert "total_amount" in q.invalid_fields
+
+    def test_negative_subtotal_flagged_as_invalid_field(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": -10.0,
+                },
+            },
+        }
+        q = _score_dynamic_result(dyn)
+        assert q.score == 95
+        assert "subtotal_amount" in q.invalid_fields
+
+    def test_missing_fields_dont_penalise_score(self):
+        """Completeness is the worker's job. Empty canonical extraction =
+        quality 100 as far as OCR is concerned; worker emits recommendations."""
+        dyn = {"canonical_extraction": {"details": {}}}
+        q = _score_dynamic_result(dyn)
+        assert q.score == 100
+
+    def test_multiple_issues_stack(self):
+        dyn = {
+            "canonical_extraction": {
+                "details": {
+                    "subtotal_amount": -100.0,
+                    "tax_amount": 10.0,
+                    "total_amount": 999.0,  # negative subtotal + math inconsistent
+                },
+            },
+        }
+        q = _score_dynamic_result(dyn)
+        # -5 (negative subtotal) -10 (math mismatch) = 85
+        assert q.score == 85
+        assert "subtotal_amount" in q.invalid_fields
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: engine integrates math fix + scoring before returning
+# ---------------------------------------------------------------------------
+
+
+class TestEngineAppliesMathFixAndRealScore:
+    @pytest.mark.asyncio
+    async def test_engine_fills_missing_total_and_scores_result(self, monkeypatch):
+        from unittest.mock import AsyncMock, MagicMock
+
+        specs = [
+            _spec("subtotal_amount", "summary", "currency_amount"),
+            _spec("tax_amount", "summary", "currency_amount"),
+            _spec("total_amount", "summary", "currency_amount"),
+        ]
+        dynamic_model = build_canonical_extraction_model(specs)
+        # Simulate Gemini missing total_amount but emitting subtotal + tax.
+        fake_instance = dynamic_model(
+            raw_extraction={"details": {}},
+            canonical_extraction={
+                "details": {
+                    "subtotal_amount": 200.0,
+                    "tax_amount": 20.0,
+                    "total_amount": None,
+                },
+                "document_type": "invoice",
+                "is_invoice_confidence": 0.9,
+            },
+            line_items=[],
+        )
+        engine = ExtractionEngine(model=MagicMock())
+        monkeypatch.setattr(
+            engine, "_call_gemini_dynamic", AsyncMock(return_value=fake_instance)
+        )
+
+        result = await engine.extract(
+            parse_result=_parse_result(),
+            field_specs=specs,
+        )
+
+        assert result.dynamic_result is not None
+        # Math fix filled in the total.
+        details = result.dynamic_result["canonical_extraction"]["details"]
+        assert details["total_amount"] == 220.0
+        # Quality score reflects the (now-consistent) result.
+        assert result.quality.score == 100
+        assert result.quality.issues == []

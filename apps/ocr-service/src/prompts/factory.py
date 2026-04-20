@@ -1,10 +1,15 @@
-"""Prompt factory — assembles composable components into final prompt strings."""
+"""Prompt factory — assembles composable components into final prompt strings.
+
+Phase 5b: chain-of-thought / format-detection helpers were only used by the
+old multi-pass engine (Pass 2 retries). Now the engine runs one dynamic-schema
+pass per invoice; the prompt carries a canonical-field alias block derived
+from the worker-supplied `field_specs`.
+"""
 
 from __future__ import annotations
 
 from src.extraction.models import CanonicalFieldSpec
 from src.prompts.base import (
-    CHAIN_OF_THOUGHT_INSTRUCTIONS,
     CLASSIFIER_INSTRUCTIONS,
     EXTRA_FIELDS_INSTRUCTIONS,
     INVOICE_BASE_PROMPT,
@@ -16,23 +21,19 @@ from src.prompts.base import (
     SELF_CHECK_INSTRUCTIONS,
 )
 from src.prompts.components import PromptComponents
-from src.prompts.format_detection import DocumentFormat, format_hints_for
 
 
 def create_invoice_prompt(
     company_name: str | None = None,
-    use_cot: bool = False,
-    detected_format: DocumentFormat | None = None,
     field_specs: list[CanonicalFieldSpec] | None = None,
 ) -> str:
     """Build an invoice extraction prompt from composable components.
 
     Returns a string template with a {text} placeholder for the document content.
 
-    Phase 5a additions:
-    - `field_specs` (optional) — when provided, the prompt appends a section
-      listing each canonical field with its aliases. Helps the LLM absorb the
-      alias registry at extraction time (Shift A). No effect when absent.
+    `field_specs` (optional) — when provided, the prompt appends a section
+    listing each canonical field with its aliases. Helps the LLM absorb the
+    alias registry at extraction time (Shift A). No effect when absent.
     """
     components = PromptComponents(
         base=INVOICE_BASE_PROMPT,
@@ -40,8 +41,6 @@ def create_invoice_prompt(
         field_rules=INVOICE_FIELD_RULES,
         common_errors=INVOICE_COMMON_ERRORS,
         examples=INVOICE_FEW_SHOT_EXAMPLES,
-        chain_of_thought=CHAIN_OF_THOUGHT_INSTRUCTIONS if use_cot else "",
-        format_hints=format_hints_for(detected_format) if detected_format else "",
         context=_build_context(company_name),
         validation=SELF_CHECK_INSTRUCTIONS,
         raw_labels=RAW_LABELS_INSTRUCTIONS,
@@ -112,14 +111,10 @@ def _compose(c: PromptComponents) -> str:
         c.examples,
     ]
 
-    if c.chain_of_thought:
-        sections.append(c.chain_of_thought)
-    if c.format_hints:
-        sections.append(c.format_hints)
     if c.context:
         sections.append(c.context)
 
-    # Phase 0a — new sections for raw_labels capture, extras handling, classifier.
+    # Phase 0a — raw-labels capture, extras handling, classifier.
     if c.raw_labels:
         sections.append(c.raw_labels)
     if c.extra_fields_handling:

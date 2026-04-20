@@ -90,18 +90,6 @@ Total HT: 1.234,56 € | TVA 19%: 234,57 € | Total TTC: 1.469,13 €"
 Output: invoice_number=F-2024-789, invoice_date=2024-03-15, vendor_name=Metro AG, \
 total_amount=1469.13, subtotal=1234.56, tax_amount=234.57, tax_rate=19, currency=EUR"""
 
-CHAIN_OF_THOUGHT_INSTRUCTIONS = """\
-Before extracting, reason through these steps:
-1. Identify the document type (invoice, credit memo, receipt, quote)
-2. Locate the vendor information (usually top/letterhead area)
-3. Locate the customer/bill-to information
-4. Find all date fields and determine their meaning
-5. Identify the invoice number vs other reference numbers
-6. Locate the amounts section and identify subtotal, tax, and total
-7. Parse each line item carefully
-8. Verify: does subtotal + tax ≈ total?
-9. Verify: vendor ≠ customer"""
-
 SELF_CHECK_INSTRUCTIONS = """\
 Before returning your answer, verify:
 - All amounts are positive numbers (unless this is a credit memo)

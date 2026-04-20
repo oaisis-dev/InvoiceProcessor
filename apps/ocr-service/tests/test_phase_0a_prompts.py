@@ -68,10 +68,6 @@ class TestExistingBehaviourPreserved:
         prompt = create_invoice_prompt(company_name="Joe's Pizza")
         assert "Joe's Pizza" in prompt
 
-    def test_cot_still_works(self):
-        prompt = create_invoice_prompt(use_cot=True)
-        assert "reason through these steps" in prompt
-
     def test_text_placeholder_present(self):
         prompt = create_invoice_prompt()
         assert "{text}" in prompt

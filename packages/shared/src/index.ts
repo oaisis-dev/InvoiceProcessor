@@ -93,7 +93,10 @@ export {
 export { CorrectionDetectionService } from "./services/correction-detection-service.js";
 export type { DetectedCorrection } from "./services/correction-detection-service.js";
 export { FormatOptionsService } from "./services/format-options-service.js";
-export { OrgCanonicalFieldService } from "./services/org-canonical-field-service.js";
+export {
+  OrgCanonicalFieldService,
+  FieldKeyConflictError,
+} from "./services/org-canonical-field-service.js";
 export { OrgCategoryService } from "./services/org-category-service.js";
 export { OrgNormalizationSettingsService } from "./services/org-normalization-settings-service.js";
 export { OrgRecommendationService } from "./services/org-recommendation-service.js";

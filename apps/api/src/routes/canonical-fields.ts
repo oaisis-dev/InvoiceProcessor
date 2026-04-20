@@ -5,6 +5,7 @@
 
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { FieldKeyConflictError } from "@invoiceprocessor/shared";
 import type { InvoiceProcessorEnv } from "../types";
 import { clerkAuth } from "../middleware";
 import { toDict } from "../serialization";
@@ -39,8 +40,26 @@ app.post("/", clerkAuth, async (c) => {
     show_in_export?: boolean;
     sort_order?: number;
   }>();
-  const field = await container.orgFieldService.createCustom(auth.orgId, body);
-  return c.json(toDict(field));
+  try {
+    const field = await container.orgFieldService.createCustom(auth.orgId, body);
+    return c.json(toDict(field));
+  } catch (err) {
+    if (err instanceof FieldKeyConflictError) {
+      // Resolvable 409 — Phase 9 retry path can read existing_id from the body.
+      return c.json(
+        {
+          error: "field_key_conflict",
+          message: err.message,
+          existing_id: err.conflictingField.id,
+          existing_section_type: err.conflictingField.section_type,
+          attempted_section_type: err.attemptedSection,
+          field_key: err.fieldKey,
+        },
+        409,
+      );
+    }
+    throw err;
+  }
 });
 
 app.post("/ensure", clerkAuth, async (c) => {
