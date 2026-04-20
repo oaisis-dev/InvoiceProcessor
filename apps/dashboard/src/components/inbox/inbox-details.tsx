@@ -88,12 +88,17 @@ function getInvoiceSummaryAmount(item: InboxInvoiceItem): number | null {
   if (!invoice) return null;
   if (invoice.total_amount != null) return invoice.total_amount;
 
+  // Phase 0b: normalized_document.details is the canonical home for invoice-level amounts.
+  // Legacy fallbacks kept for rows predating migration 0057.
+  const details = readNestedRecord(invoice.normalized_document ?? null, "details");
   const rawExtraction = invoice.raw_extraction ?? null;
   const rawSummary = readNestedRecord(rawExtraction, "summary");
   const rawHeader = readNestedRecord(rawExtraction, "header");
   const metadataInfo = readNestedRecord(invoice.metadata ?? null, "Invoice Information");
 
   return (
+    readRecordNumber(details, "total_amount") ??
+    readRecordNumber(details, "subtotal_amount") ??
     readRecordNumber(rawSummary, "total") ??
     readRecordNumber(rawHeader, "total_amount") ??
     readRecordNumber(rawHeader, "total") ??

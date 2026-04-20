@@ -2,21 +2,34 @@
  * HTTP client implementing OcrServicePort.
  *
  * Calls the real OCR service's POST /parse-and-extract endpoint.
+ *
+ * Phase 0a contract: each invoice segment returns raw_extraction + canonical_extraction
+ * (header+summary) + line_items[] where each element has its own raw/canonical split.
+ * Legacy top-level `extraction` + per-segment `extraction` are preserved as aliases
+ * until Phase 5b removes them.
  */
 
 import type {
+  CanonicalExtraction,
+  CanonicalExtractionDetails,
   ClassificationResult,
+  LineItemCanonical,
   LineItemInput,
+  LineItemResult,
   OcrInvoiceExtraction,
   OcrQualityScore,
   OcrServicePort,
   ParseAndExtractRequest,
   ParseAndExtractResponse,
   PerInvoiceResult,
+  RawExtraction,
 } from "../ports/ocr-service.js";
 
-// Raw snake_case shapes returned by the Python OCR service.
-interface RawExtraction {
+// ---------------------------------------------------------------------------
+// Raw shapes returned by the Python OCR service (snake_case throughout)
+// ---------------------------------------------------------------------------
+
+interface RawFlatExtraction {
   invoice_number: string | null;
   invoice_date: string | null;
   due_date: string | null;
@@ -52,16 +65,31 @@ interface RawQuality {
   passes_used: number;
 }
 
+interface RawLineItemResult {
+  raw_extraction: Record<string, unknown>;
+  canonical_extraction: LineItemCanonical; // snake_case aligns with TS type
+}
+
 interface RawPerInvoice {
-  extraction: RawExtraction;
+  // Phase 0a shape.
+  raw_extraction?: RawExtraction;
+  canonical_extraction?: CanonicalExtraction;
+  line_items?: RawLineItemResult[];
+
+  // Legacy alias (populated by the OCR service for one release).
+  extraction: RawFlatExtraction;
+
   quality: RawQuality;
   pages: { start: number; end: number };
 }
 
 interface RawResponse {
-  invoices?: RawPerInvoice[]; // new shape (multi-invoice)
-  extraction: RawExtraction; // legacy: mirrors invoices[0]
-  quality: RawQuality; // legacy: mirrors invoices[0]
+  invoices?: RawPerInvoice[];
+
+  // Legacy top-level aliases.
+  extraction: RawFlatExtraction;
+  quality: RawQuality;
+
   parsing: {
     strategy_used: string;
     page_count: number;
@@ -71,7 +99,11 @@ interface RawResponse {
   processing_time_ms: number;
 }
 
-function mapExtraction(r: RawExtraction): OcrInvoiceExtraction {
+// ---------------------------------------------------------------------------
+// Mappers
+// ---------------------------------------------------------------------------
+
+function mapLegacyExtraction(r: RawFlatExtraction): OcrInvoiceExtraction {
   return {
     invoiceNumber: r.invoice_number,
     invoiceDate: r.invoice_date,
@@ -110,6 +142,62 @@ function mapQuality(r: RawQuality): OcrQualityScore {
     passesUsed: r.passes_used,
   };
 }
+
+/**
+ * When the OCR response doesn't yet carry the Phase 0a canonical_extraction
+ * (old service build talking to new worker), synthesise it from the legacy
+ * flat extraction. Returns a best-effort CanonicalExtraction so the worker
+ * path still compiles and works.
+ */
+function synthesiseCanonicalFromLegacy(
+  flat: RawFlatExtraction,
+): CanonicalExtraction {
+  const details: CanonicalExtractionDetails = {
+    invoice_number: flat.invoice_number,
+    invoice_date: flat.invoice_date,
+    due_date: flat.due_date,
+    vendor_name: flat.vendor_name,
+    vendor_address: flat.vendor_address,
+    vendor_phone: flat.vendor_phone,
+    vendor_email: flat.vendor_email,
+    customer_name: flat.customer_name,
+    customer_address: flat.customer_address,
+    currency: flat.currency,
+    payment_terms: flat.payment_terms,
+    purchase_order_number: flat.purchase_order_number,
+    subtotal_amount: flat.subtotal,
+    tax_amount: flat.tax_amount,
+    tax_rate: flat.tax_rate,
+    total_amount: flat.total_amount,
+    extra_fields: {},
+  };
+  return {
+    details,
+    document_type: "invoice",
+    is_invoice_confidence: 1.0,
+  };
+}
+
+function synthesiseLineItemsFromLegacy(
+  flat: RawFlatExtraction,
+): LineItemResult[] {
+  return (flat.line_items ?? []).map((li) => ({
+    raw_extraction: {}, // old service didn't capture per-line literal labels
+    canonical_extraction: {
+      description: li.description,
+      quantity: li.quantity,
+      unit_price: li.unit_price,
+      extended_price: li.total, // legacy `total` → canonical `extended_price`
+      unit: li.unit_of_measure, // legacy `unit_of_measure` → canonical `unit`
+      item_code: li.item_code,
+      extra_fields: {},
+    } satisfies LineItemCanonical,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Client
+// ---------------------------------------------------------------------------
 
 export class OcrServiceClient implements OcrServicePort {
   private readonly baseUrl: string;
@@ -153,24 +241,37 @@ export class OcrServiceClient implements OcrServicePort {
 
     const data = (await res.json()) as RawResponse;
 
-    // Always populate invoices[]. If the OCR service is still on the old
-    // response shape (no invoices[] field), synthesize a 1-element array
-    // from the legacy extraction/quality fields.
+    // Always populate invoices[]. If the service is still on an older response
+    // shape (no invoices[] field), synthesise a 1-element array from the legacy
+    // top-level extraction/quality fields.
     const pageCount = data.parsing.page_count;
-    const invoices: PerInvoiceResult[] =
+    const rawInvoices: RawPerInvoice[] =
       data.invoices && data.invoices.length > 0
-        ? data.invoices.map((inv) => ({
-            extraction: mapExtraction(inv.extraction),
-            quality: mapQuality(inv.quality),
-            pages: { start: inv.pages.start, end: inv.pages.end },
-          }))
+        ? data.invoices
         : [
             {
-              extraction: mapExtraction(data.extraction),
-              quality: mapQuality(data.quality),
+              extraction: data.extraction,
+              quality: data.quality,
               pages: { start: 1, end: Math.max(pageCount, 1) },
             },
           ];
+
+    const invoices: PerInvoiceResult[] = rawInvoices.map((inv) => {
+      // Use Phase 0a shape when present; synthesise from legacy otherwise.
+      const canonical = inv.canonical_extraction
+        ?? synthesiseCanonicalFromLegacy(inv.extraction);
+      const rawExt = inv.raw_extraction ?? { details: {} };
+      const lineItems = inv.line_items ?? synthesiseLineItemsFromLegacy(inv.extraction);
+
+      return {
+        raw_extraction: rawExt,
+        canonical_extraction: canonical,
+        line_items: lineItems,
+        quality: mapQuality(inv.quality),
+        pages: { start: inv.pages.start, end: inv.pages.end },
+        extraction: mapLegacyExtraction(inv.extraction),
+      };
+    });
 
     return {
       invoices,

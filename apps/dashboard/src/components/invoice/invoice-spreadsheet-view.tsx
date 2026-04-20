@@ -463,7 +463,7 @@ export function InvoiceSpreadsheetView({
   const showDuplicateBanner =
     invoice.duplicate_status === "suspected" && !!invoice.duplicate_group;
 
-  const invoiceCharges = useMemo(() => parseInvoiceCharges(invoice.metadata), [invoice.metadata]);
+  const invoiceCharges = useMemo(() => parseInvoiceCharges(invoice.normalized_document), [invoice.normalized_document]);
   const totalMismatch = useMemo(
     () => computeMismatchDetails(invoice.total_amount, invoice.line_items, invoiceCharges),
     [invoice.total_amount, invoice.line_items, invoiceCharges]

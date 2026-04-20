@@ -14,7 +14,13 @@ const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
 
 type InboxInvoiceSummary = Pick<
   Invoice,
-  "id" | "status" | "vendor_name" | "total_amount" | "raw_extraction" | "metadata"
+  | "id"
+  | "status"
+  | "vendor_name"
+  | "total_amount"
+  | "raw_extraction"
+  | "normalized_document"
+  | "metadata"
 >;
 
 type OcrRefreshResult = {
@@ -40,11 +46,17 @@ function getInvoiceDisplayAmount(invoice: InboxInvoiceSummary | null | undefined
   if (!invoice) return null;
   if (invoice.total_amount != null) return invoice.total_amount;
 
+  // Phase 0b: canonical invoice-level amounts live in normalized_document.details.
+  // Legacy fallbacks (raw_extraction.summary/header, metadata["Invoice Information"])
+  // are kept for rows predating migration 0057 until reprocessed.
+  const details = getNestedRecord(invoice.normalized_document ?? null, "details");
   const rawSummary = getNestedRecord(invoice.raw_extraction ?? null, "summary");
   const rawHeader = getNestedRecord(invoice.raw_extraction ?? null, "header");
   const metadataInfo = getNestedRecord(invoice.metadata ?? null, "Invoice Information");
 
   const candidates = [
+    details?.total_amount,
+    details?.subtotal_amount,
     rawSummary?.total,
     rawHeader?.total_amount,
     rawHeader?.total,
@@ -159,7 +171,7 @@ async function hydrateAttachmentInvoices(
   if (invoiceIds.length > 0) {
     const { data, error } = await supabase
       .from("invoices")
-      .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path")
+      .select("id, status, vendor_name, total_amount, raw_extraction, normalized_document, metadata, stored_path")
       .in("id", invoiceIds);
 
     if (error) {
@@ -187,7 +199,7 @@ async function hydrateAttachmentInvoices(
   if (unmatchedPaths.length > 0) {
     const { data: matches, error: matchError } = await supabase
       .from("invoices")
-      .select("id, status, vendor_name, total_amount, raw_extraction, metadata, stored_path")
+      .select("id, status, vendor_name, total_amount, raw_extraction, normalized_document, metadata, stored_path")
       .in("stored_path", unmatchedPaths);
 
     if (!matchError && matches && matches.length > 0) {

@@ -8,6 +8,8 @@ export type { PipelineStep } from "./pipeline/step.js";
 export { ProgressTracker } from "./pipeline/progress.js";
 export { InvoicePipeline } from "./pipeline/orchestrator.js";
 export type { InvoicePipelineOptions } from "./pipeline/orchestrator.js";
+export { StepContext } from "./pipeline/step-context.js";
+export type { PerInvoiceStepContext } from "./pipeline/step-context.js";
 
 // Ports
 export type {
@@ -18,7 +20,13 @@ export type {
   OcrQualityScore,
   OcrLineItem,
   OcrPageRange,
+  OcrDocumentType,
   PerInvoiceResult,
+  RawExtraction,
+  CanonicalExtraction,
+  CanonicalExtractionDetails,
+  LineItemCanonical,
+  LineItemResult,
   LineItemInput,
   ClassificationResult,
 } from "./ports/ocr-service.js";
@@ -26,13 +34,11 @@ export type {
 // Adapters
 export { OcrServiceClient } from "./adapters/ocr-service-client.js";
 
-// Steps
+// Steps (Phase 0b deletions: RotatePdfStep + ValidateStep)
 export { VerifyDocumentStep } from "./steps/verify-document.js";
 export { DuplicateCheckStep, computeLockKey } from "./steps/duplicate-check.js";
-export { ValidateStep, checkTotalMismatch } from "./steps/validate.js";
 export { NormalizeStep } from "./steps/normalize.js";
 export type { NormalizeStepDeps } from "./steps/normalize.js";
-export { RotatePdfStep } from "./steps/rotate-pdf.js";
 export { SmartExtractStep } from "./steps/smart-extract.js";
 export { ClassifyStep } from "./steps/classify.js";
 

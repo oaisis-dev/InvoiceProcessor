@@ -12,9 +12,8 @@ import {
 	InvoicePipeline,
 	NormalizeStep,
 	OcrServiceClient,
-	RotatePdfStep,
 	SmartExtractStep,
-	ValidateStep,
+	StepContext,
 	VerifyDocumentStep,
 } from "@invoiceprocessor/invoice";
 import {
@@ -94,13 +93,17 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 	// Normalization engine (shared by NormalizeStep)
 	const normalizationEngine = new NormalizationEngine();
 
-	// Real pipeline steps
+	// Phase 0b — in-memory context passed from SmartExtract to NormalizeStep
+	// (carries canonical_extraction + per-line canonicals without DB round-trip).
+	const stepContext = new StepContext();
+
+	// Real pipeline steps — Phase 0b deletions:
+	//   RotatePdfStep (dead no-op; OCR handles rotation)
+	//   ValidateStep  (folded into NormalizeStep)
 	const steps = [
-		new RotatePdfStep(invoiceRepo),
-		new SmartExtractStep(ocrClient, invoiceRepo, lineItemRepo),
+		new SmartExtractStep(ocrClient, invoiceRepo, lineItemRepo, stepContext),
 		new VerifyDocumentStep(invoiceRepo),
 		new DuplicateCheckStep(invoiceRepo),
-		new ValidateStep(invoiceRepo, lineItemRepo),
 		new ClassifyStep(ocrClient, lineItemRepo),
 		new NormalizeStep(
 			{
@@ -118,6 +121,7 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 				sysSettingsRepo,
 			},
 			normalizationEngine,
+			stepContext,
 		),
 	];
 

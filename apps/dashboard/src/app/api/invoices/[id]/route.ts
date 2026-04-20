@@ -336,7 +336,7 @@ export async function PUT(
     tax_amount: number | null;
   }[];
   const charges = parseInvoiceCharges(
-    updatedRecord.metadata as Record<string, unknown>
+    updatedRecord.normalized_document as Record<string, unknown>
   );
   const hasMismatch = computeHasMismatch(
     updatedRecord.total_amount as number | null,

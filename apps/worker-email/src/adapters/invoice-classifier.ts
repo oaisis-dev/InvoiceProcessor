@@ -58,7 +58,16 @@ async function callOcrService(storagePath: string): Promise<ClassificationResult
     throw new Error(`OCR service returned ${res.status}: ${await res.text()}`);
   }
 
-  const data = await res.json();
+  interface OcrExtractionLike {
+    total_amount?: number | null;
+    vendor_name?: string | null;
+    currency?: string | null;
+    invoice_date?: string | null;
+    invoice_number?: string | null;
+  }
+  const data = (await res.json()) as
+    | { extraction?: OcrExtractionLike; invoices?: Array<{ extraction?: OcrExtractionLike }> }
+    | null;
   const extraction = data?.extraction ?? data?.invoices?.[0]?.extraction;
 
   if (!extraction) {
