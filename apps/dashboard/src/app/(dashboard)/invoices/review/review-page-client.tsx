@@ -276,6 +276,7 @@ export function ReviewPageClient({
             invoice={mergedInvoice}
             onMetadataChange={handleMetadataChange}
             onLineItemChange={handleLineItemChange}
+            pendingFields={pendingConfig.fields}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground text-sm">

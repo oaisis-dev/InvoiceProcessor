@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
+import type { DataType, PendingField } from "./configure-fields-types";
 
 // ---------------------------------------------------------------------------
 // Field configuration
@@ -233,6 +234,46 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 — pending-field integration helpers
+// ---------------------------------------------------------------------------
+
+/** Stable default so consumers that don't pass pendingFields don't trigger
+ *  new memo dependencies on every render. */
+const EMPTY_PENDING: PendingField[] = [];
+
+/** Maps the canonical `data_type` from Phase 7 drafts to the form's
+ *  simpler FieldType used by the Input renderer. Everything unknown
+ *  falls back to text. */
+function pendingDataTypeToFieldType(t: DataType): FieldType {
+  if (t === "currency_amount") return "currency";
+  if (t === "number") return "number";
+  if (t === "date") return "date";
+  return "text";
+}
+
+/** Map org_sections.key → DEFAULT_SECTIONS title so pending fields appended
+ *  via the sheet land under the right form section. Phase 8 keeps the four
+ *  hardcoded display sections; the full switch to dynamic section rendering
+ *  is a follow-up. */
+const SECTION_KEY_TO_TITLE: Record<string, string> = {
+  header: "Bill Details",
+  summary: "Summary",
+  line_item: "Line Items",
+  // Common custom keys we seeded in Local Test Org:
+  vendor: "Vendor",
+  customer: "Customer",
+};
+
+function resolveSectionTitle(sectionKey: string): string | null {
+  const k = sectionKey.toLowerCase();
+  if (SECTION_KEY_TO_TITLE[k]) return SECTION_KEY_TO_TITLE[k]!;
+  // Unknown section_key → Phase 8 can't render it (no section block exists).
+  // Phase 8-follow-up will swap DEFAULT_SECTIONS for dynamic sections, at
+  // which point this fallback goes away.
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +513,15 @@ export interface ReviewFormPanelProps {
   onLineItemChange: (index: number, field: string, value: unknown) => void;
   onAddLineItem?: () => void;
   onDeleteLineItem?: (index: number) => void;
+  /**
+   * Phase 8 — staged canonical fields added via the Configure Fields sheet
+   * (Phase 7). Each one is appended to the matching DEFAULT_SECTIONS block
+   * via `section_key` ↔ section title mapping; if the mapping misses the
+   * field is silently skipped. Phase 9's atomic Approve persists these to
+   * org_canonical_fields (scope=org) or normalized_document.details.extra_fields
+   * (scope=invoice) — neither happens inside this component.
+   */
+  pendingFields?: PendingField[];
 }
 
 export function ReviewFormPanel({
@@ -480,6 +530,7 @@ export function ReviewFormPanel({
   onLineItemChange,
   onAddLineItem,
   onDeleteLineItem,
+  pendingFields = EMPTY_PENDING,
 }: ReviewFormPanelProps) {
   // ------ Custom sections/fields state (local to this invoice session) ------
   const [customSections, setCustomSections] = useState<SectionDef[]>([]);
@@ -489,15 +540,31 @@ export function ReviewFormPanel({
   const [hiddenFields, setHiddenFields] = useState<Set<string>>(new Set());
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set());
 
+  // Phase 8 — group pending fields by the form section title they target.
+  // Pending fields whose section_key doesn't resolve (e.g. a user-created
+  // "delivery" section before the dynamic-sections refactor lands) are
+  // silently skipped here; the Configure Fields sheet keeps showing them.
+  const pendingFieldsByTitle = useMemo(() => {
+    const map = new Map<string, PendingField[]>();
+    for (const f of pendingFields) {
+      const title = resolveSectionTitle(f.section_key);
+      if (!title) continue;
+      if (!map.has(title)) map.set(title, []);
+      map.get(title)!.push(f);
+    }
+    return map;
+  }, [pendingFields]);
+
   const sections = useMemo(() => {
     const merged = DEFAULT_SECTIONS.map((s) => {
       const extra = customFields[s.title] ?? [];
-      const allFields = extra.length === 0
-        ? s.fields
-        : [
-            ...s.fields,
-            ...extra.map((f) => `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`),
-          ];
+      const pending = pendingFieldsByTitle.get(s.title) ?? [];
+      const pendingKeys = pending.map((p) => p.field_key);
+      const allFields = [
+        ...s.fields,
+        ...extra.map((f) => `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`),
+        ...pendingKeys,
+      ];
       return {
         ...s,
         fields: allFields.filter((f) => !hiddenFields.has(`${s.title}::${f}`)),
@@ -511,9 +578,9 @@ export function ReviewFormPanel({
       })),
     ];
     return all.filter((s) => !hiddenSections.has(s.title));
-  }, [customFields, customSections, hiddenFields, hiddenSections]);
+  }, [customFields, customSections, hiddenFields, hiddenSections, pendingFieldsByTitle]);
 
-  // Build a merged field map that includes custom fields
+  // Build a merged field map that includes custom fields + pending drafts.
   const fieldMap = useMemo(() => {
     const map = { ...FIELD_MAP };
     for (const [, fields] of Object.entries(customFields)) {
@@ -533,8 +600,25 @@ export function ReviewFormPanel({
         }
       }
     }
+    // Phase 8 — pending canonical-field drafts from the Configure Fields sheet.
+    for (const f of pendingFields) {
+      map[f.field_key] = {
+        label: f.display_name || f.field_key,
+        type: pendingDataTypeToFieldType(f.data_type),
+      };
+    }
     return map;
-  }, [customFields, customSections]);
+  }, [customFields, customSections, pendingFields]);
+
+  // Lookup: field_key → matching pending draft. Used by the row renderer to
+  // (a) pre-populate inputs from the binding's extracted value, and
+  // (b) flag the row with a "Pending" indicator so reviewers know it hasn't
+  // been persisted yet.
+  const pendingFieldByKey = useMemo(() => {
+    const map = new Map<string, PendingField>();
+    for (const f of pendingFields) map.set(f.field_key, f);
+    return map;
+  }, [pendingFields]);
 
   const handleAddField = useCallback(
     (sectionTitle: string, label: string, type: FieldType) => {
@@ -729,7 +813,20 @@ export function ReviewFormPanel({
                     label: fieldKey,
                     type: "text" as FieldType,
                   };
-                  const value = resolveValue(invoice, fieldKey);
+                  const pending = pendingFieldByKey.get(fieldKey);
+                  let value = resolveValue(invoice, fieldKey);
+                  // Pre-populate pending fields with the binding's extracted
+                  // value when no user edit exists yet. Once the user types,
+                  // editedMetadata[fieldKey] takes over via resolveValue's
+                  // topLevel branch (editedMetadata is spread into the merged
+                  // invoice by ReviewPageClient).
+                  if (
+                    pending &&
+                    (value === null || value === undefined || value === "") &&
+                    pending.binding?.kind === "extracted"
+                  ) {
+                    value = pending.binding.value;
+                  }
 
                   return (
                     <div key={fieldKey} className="group/field flex flex-col gap-1.5">
@@ -740,6 +837,14 @@ export function ReviewFormPanel({
                         >
                           {meta.label}
                         </Label>
+                        {pending ? (
+                          <span
+                            className="rounded border border-amber-500/40 bg-amber-50 px-1 py-0 text-[10px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                            title="Staged in Configure Fields — persists on Approve"
+                          >
+                            Pending
+                          </span>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleDeleteField(section.title, fieldKey)}
