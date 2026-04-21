@@ -112,9 +112,9 @@ jobs:
       # Build and push — staging only
       - name: Build frontend image
         if: env.ENVIRONMENT != 'production'
-        working-directory: apps/dashboard
         run: |
           docker build \
+            -f apps/dashboard/Dockerfile \
             --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
             --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }} \
             --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
