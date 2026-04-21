@@ -167,31 +167,14 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         logger.error("Failed to download %s: %s", body.file_path, exc)
         raise HTTPException(status_code=400, detail=f"Failed to download PDF: {exc}")
 
-    # 2. Parse — fast uses local Unstructured, hi_res/ocr_only use LlamaParse.
+    # 2. Parse — fast uses PyMuPDF (Phase 1), hi_res/ocr_only use LlamaParse.
     #
-    # If the `fast` strategy returns zero elements (image-only PDFs, scanned
-    # docs, or a broken text layer that Unstructured can't parse), we must
-    # NOT fall through to Gemini with an empty {text} placeholder — the LLM
-    # will happily hallucinate a plausible invoice from the prompt's example
-    # data and return confident-looking nonsense.
-    #
-    # Two-step defense:
-    #   1. Auto-escalate fast → hi_res when LlamaParse is configured (cloud OCR
-    #      handles the cases Unstructured can't).
-    #   2. If both strategies (or fast alone, when no LlamaParse key) still
-    #      return zero elements, raise 422 with a clear operator-facing error.
+    # Phase 2 — the engine's multimodal path handles image-only PDFs
+    # natively by sending the raw bytes to Gemini, so a zero-element parse
+    # is no longer fatal. The `is_text_based` flag PyMuPdfParser sets on
+    # ParseResult drives the engine's text-vs-multimodal routing.
     if body.strategy == "fast":
         parse_result = request.app.state.fast_parser.parse(pdf_bytes, strategy="fast")
-        if len(parse_result.elements) == 0:
-            llama_configured = bool(get_settings().llama_cloud_api_key.strip())
-            if llama_configured:
-                logger.warning(
-                    "fast parse returned 0 elements for %s; escalating to hi_res",
-                    body.file_path,
-                )
-                parse_result = await request.app.state.ai_parser.parse(
-                    pdf_bytes, strategy="hi_res",
-                )
     else:
         parse_result = await request.app.state.ai_parser.parse(
             pdf_bytes, strategy=body.strategy,
@@ -201,17 +184,8 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         page_count=parse_result.page_count,
         tables_found=len(parse_result.tables),
         elements_parsed=len(parse_result.elements),
+        is_text_based=parse_result.is_text_based,
     )
-
-    if len(parse_result.elements) == 0:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "PDF yielded zero text elements. The document is likely "
-                "image-based or scanned; configure OCR_LLAMA_CLOUD_API_KEY "
-                "and re-upload, or retry with strategy='ocr_only'."
-            ),
-        )
 
     # 3. Segment into distinct invoices (single-invoice PDFs → one segment)
     segmenter: InvoiceSegmenter = request.app.state.segmenter
@@ -219,13 +193,26 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
 
     RequestContext.bind(segment_count=len(segments))
 
-    # 4. Run extraction per segment (in parallel across segments)
+    # 4. Run extraction per segment (in parallel across segments).
+    #
+    # Phase 2 — we pass the full `pdf_bytes` to each segment extract. The
+    # engine routes to multimodal Gemini when the filtered ParseResult has
+    # `is_text_based=False`, which on a multi-invoice PDF can differ per
+    # segment (rare but possible: one segment has a text layer, the next
+    # is a scan). For segments that carry text, Gemini still runs the
+    # cheaper text-only path.
+    #
+    # Sending the entire PDF on every segment is intentionally conservative:
+    # Gemini's multimodal API accepts the full document and ignores pages
+    # outside the prompt's scope, and segment-level PDF splitting would need
+    # a separate PyMuPDF pass per segment for marginal cost savings.
     org_ctx = body.org_context or OrgContext()
     extraction_results = await asyncio.gather(*[
         engine.extract(
             parse_result=filter_parse_result(parse_result, seg),
             org_context=org_ctx,
             field_specs=body.canonical_fields,
+            pdf_bytes=pdf_bytes,
         )
         for seg in segments
     ])

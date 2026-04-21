@@ -87,6 +87,7 @@ class ExtractionEngine:
         self,
         parse_result: ParseResult,
         field_specs: list[CanonicalFieldSpec],
+        pdf_bytes: bytes | None = None,
         org_context: OrgContext | None = None,
     ) -> ExtractionResult:
         """Run one Gemini call with a dynamic Pydantic schema built from
@@ -96,6 +97,13 @@ class ExtractionEngine:
         quality score — the two safety nets kept from the old multi-pass
         engine. Gemini failure → `dynamic_result=None` + `quality.score=0` so
         worker telemetry flags the degraded run.
+
+        Phase 2 — when `pdf_bytes` is supplied AND `parse_result.is_text_based`
+        is False, route to the multimodal Gemini path so the model reads the
+        PDF visually (image-only scans, flattened text-layer PDFs, etc.).
+        Otherwise the text-only path is fine and cheaper. Callers that don't
+        have the PDF bytes handy (tests, segmentation re-entry) get the
+        text-only path unconditionally.
         """
         ctx = org_context or OrgContext()
         text = self._prepare_text(parse_result)
@@ -105,9 +113,26 @@ class ExtractionEngine:
             company_name=ctx.company_name,
             field_specs=field_specs,
         )
-        dynamic_instance = await self._call_gemini_dynamic(
-            prompt, text, dynamic_model,
+
+        # Phase 2 routing — multimodal when the PDF has no text layer and
+        # we actually have the bytes. The strategy_used tag surfaces in
+        # request context for observability.
+        use_multimodal = (
+            pdf_bytes is not None
+            and not parse_result.is_text_based
         )
+        strategy_used = "multimodal" if use_multimodal else "text"
+        RequestContext.bind(extraction_strategy=strategy_used)
+
+        if use_multimodal:
+            assert pdf_bytes is not None  # narrowed by `use_multimodal` above
+            dynamic_instance = await self._call_gemini_multimodal(
+                prompt, pdf_bytes, dynamic_model, enrichment_text=text or None,
+            )
+        else:
+            dynamic_instance = await self._call_gemini_dynamic(
+                prompt, text, dynamic_model,
+            )
 
         if dynamic_instance is None:
             quality = QualityScore(
@@ -190,6 +215,96 @@ class ExtractionEngine:
                 "type": type(exc).__name__,
                 "message": str(exc)[:200],
                 "code": "LLM_EXTRACTION_FAILED",
+            })
+            return None
+
+    async def _call_gemini_multimodal(
+        self,
+        prompt_template: str,
+        pdf_bytes: bytes,
+        schema: type[BaseModel],
+        enrichment_text: str | None = None,
+    ) -> BaseModel | None:
+        """Call Gemini with the PDF as a multimodal input — the model reads
+        the document natively, handling scans and image-only text layers that
+        the text path can't extract. Restores the capability lost during the
+        monolithic-worker → OCR-service migration.
+
+        `enrichment_text` (optional) — when the PDF had at least some text
+        layer, pass it alongside the PDF so Gemini benefits from both views.
+        For pure image scans it's None and Gemini works from pixels alone.
+
+        Returns None on timeout / failure, matching the text-path contract.
+        """
+        # The {text} placeholder in the prompt template is irrelevant here —
+        # the PDF itself is the content. Swap in a short hint describing what
+        # to do so the prompt doesn't read as an incomplete template to the
+        # LLM.
+        if enrichment_text:
+            prompt = prompt_template.replace(
+                "{text}",
+                (
+                    "The attached PDF is the primary source. Additional text "
+                    "extracted by a local parser is included below for "
+                    "reference, but trust the PDF when they disagree:\n\n"
+                    f"{enrichment_text}"
+                ),
+            )
+        else:
+            prompt = prompt_template.replace(
+                "{text}",
+                (
+                    "The attached PDF is the only source — no text extraction "
+                    "was possible upstream (image-only / scanned document). "
+                    "Read the PDF directly and extract all fields from its "
+                    "visual content."
+                ),
+            )
+
+        pdf_part: dict[str, Any] = {
+            "mime_type": "application/pdf",
+            "data": pdf_bytes,
+        }
+
+        try:
+            response = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._model.generate_content,
+                    [prompt, pdf_part],
+                    generation_config=genai.GenerationConfig(
+                        response_mime_type="application/json",
+                        response_schema=_clean_schema_for_gemini(
+                            schema.model_json_schema()
+                        ),
+                        max_output_tokens=8192,
+                    ),
+                ),
+                timeout=self._timeout,
+            )
+            raw = response.text
+            logger.debug(
+                "Multimodal Gemini raw response (%d chars): %s",
+                len(raw),
+                raw[:500],
+            )
+            data = json.loads(raw)
+            return schema.model_validate(data)
+        except TimeoutError:
+            logger.warning(
+                "Multimodal Gemini call timed out after %.0fs", self._timeout
+            )
+            RequestContext.bind(error={
+                "type": "TimeoutError",
+                "message": f"Multimodal Gemini timed out after {self._timeout:.0f}s",
+                "code": "LLM_MULTIMODAL_TIMEOUT",
+            })
+            return None
+        except Exception as exc:
+            logger.error("Multimodal Gemini extraction failed: %s", exc)
+            RequestContext.bind(error={
+                "type": type(exc).__name__,
+                "message": str(exc)[:200],
+                "code": "LLM_MULTIMODAL_FAILED",
             })
             return None
 
