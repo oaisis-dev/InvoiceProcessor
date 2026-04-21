@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   FileSpreadsheet,
@@ -9,6 +10,8 @@ import {
   Search,
   Calendar,
   ChevronRight,
+  ClipboardList,
+  ChevronUp,
   Trash2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -25,8 +28,19 @@ interface ExcelExport {
   invoice_ids: string[];
 }
 
+interface InvoiceDetail {
+  id: string;
+  vendor_name: string | null;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  total_amount: number | null;
+  status: string;
+  original_filename: string;
+}
+
 interface ExcelFilesClientProps {
   exports: ExcelExport[];
+  invoiceMap?: Record<string, InvoiceDetail>;
 }
 
 function formatFileSize(bytes: number | null): string {
@@ -36,40 +50,73 @@ function formatFileSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const STATUS_COLORS: Record<string, string> = {
+  approved: "bg-emerald-500/10 text-emerald-700",
+  exported: "bg-emerald-500/10 text-emerald-700",
+  ready_for_review: "bg-amber-500/10 text-amber-700",
+  processing: "bg-blue-500/10 text-blue-700",
+  failed: "bg-red-500/10 text-red-700",
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const label = status.replace(/_/g, " ");
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${STATUS_COLORS[status] ?? "bg-muted text-muted-foreground"}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 function ExcelFileCard({
   file,
   onOpen,
   onDownload,
   onDelete,
+  prefetchedInvoices,
 }: {
   file: ExcelExport;
   onOpen: () => void;
   onDownload: () => void;
   onDelete: () => void;
+  prefetchedInvoices?: InvoiceDetail[];
 }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const invoices = useMemo(() => {
+    if (prefetchedInvoices) return prefetchedInvoices;
+    return null;
+  }, [prefetchedInvoices]);
+
+  const toggleExpand = useCallback(() => {
+    setExpanded((prev) => !prev);
+  }, []);
+
   return (
-    <div className="group rounded-xl border border-border bg-background hover:shadow-md transition-shadow">
+    <div className="group rounded-xl border border-border bg-background transition-shadow hover:shadow-md">
       <div className="flex items-center gap-4 px-5 py-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
-          <FileSpreadsheet className="size-5 text-emerald-600" />
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+          <FileSpreadsheet className="size-5 text-primary" strokeWidth={2.75} />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">
             {file.filename}
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {formatDate(file.created_at)} &middot; {file.invoice_count}{" "}
             {file.invoice_count === 1 ? "invoice" : "invoices"}
             {file.file_size ? ` \u00b7 ${formatFileSize(file.file_size)}` : ""}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-sm font-semibold text-foreground tabular-nums">
+          <p className="text-sm font-semibold tabular-nums text-foreground">
             {formatCurrency(file.total_amount)}
           </p>
         </div>
       </div>
 
+      {/* Action buttons */}
       <div className="flex items-center gap-2 border-t border-border/50 px-5 py-3">
         <Button
           variant="outline"
@@ -90,19 +137,91 @@ function ExcelFileCard({
           Download
         </Button>
         <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 text-xs"
+          onClick={toggleExpand}
+        >
+          {expanded ? (
+            <ChevronUp className="size-3.5" />
+          ) : (
+            <ClipboardList className="size-3.5" />
+          )}
+          {file.invoice_count} {file.invoice_count === 1 ? "Invoice" : "Invoices"}
+        </Button>
+        <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-xs text-destructive hover:text-destructive ml-auto"
+          className="ml-auto gap-1.5 text-xs text-destructive hover:text-destructive"
           onClick={onDelete}
         >
           <Trash2 className="size-3.5" />
         </Button>
       </div>
+
+      {/* Expandable invoice list */}
+      {expanded && (
+        <div className="border-t border-border/50">
+          {!invoices || invoices.length === 0 ? (
+            <div className="px-5 py-4 text-xs text-muted-foreground">
+              No invoice details available.
+            </div>
+          ) : (
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border/50 text-left text-muted-foreground">
+                    <th className="px-5 py-2 font-medium">Vendor</th>
+                    <th className="px-3 py-2 font-medium">Invoice #</th>
+                    <th className="px-3 py-2 font-medium">Date</th>
+                    <th className="px-3 py-2 text-right font-medium">Amount</th>
+                    <th className="px-5 py-2 text-right font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/30">
+                  {invoices.map((inv) => (
+                    <tr
+                      key={inv.id}
+                      className="transition-colors hover:bg-muted/30"
+                    >
+                      <td className="px-5 py-2.5">
+                        <Link
+                          href={`/invoices/${inv.id}`}
+                          className="font-medium text-foreground hover:underline"
+                        >
+                          {inv.vendor_name ?? inv.original_filename}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2.5 text-muted-foreground">
+                        {inv.invoice_number ?? "\u2014"}
+                      </td>
+                      <td className="px-3 py-2.5 text-muted-foreground">
+                        {inv.invoice_date
+                          ? formatDate(inv.invoice_date)
+                          : "\u2014"}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-foreground">
+                        {formatCurrency(inv.total_amount)}
+                      </td>
+                      <td className="px-5 py-2.5 text-right">
+                        <StatusBadge status={inv.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientProps) {
+export function ExcelFilesClient({
+  exports: initialExports,
+  invoiceMap = {},
+}: ExcelFilesClientProps) {
   const router = useRouter();
   const [exports, setExports] = useState(initialExports);
   const [search, setSearch] = useState("");
@@ -116,7 +235,8 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
     }
     if (filterDate) {
       result = result.filter(
-        (f) => new Date(f.created_at).toISOString().slice(0, 10) === filterDate,
+        (f) =>
+          new Date(f.created_at).toISOString().slice(0, 10) === filterDate,
       );
     }
     return result;
@@ -137,7 +257,11 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
       const res = await fetch("/api/invoices/export-selected", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: file.invoice_ids, format: "xlsx", theme: isDark ? "dark" : "light" }),
+        body: JSON.stringify({
+          ids: file.invoice_ids,
+          format: "xlsx",
+          theme: isDark ? "dark" : "light",
+        }),
       });
       if (!res.ok) throw new Error("Download failed");
       const blob = await res.blob();
@@ -171,13 +295,13 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
     <div className="flex flex-col gap-6">
       {/* Filters */}
       <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative max-w-sm flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search files..."
-            className="pl-10 h-9"
+            className="h-9 pl-10"
           />
         </div>
         <div className="relative">
@@ -186,7 +310,7 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
             type="date"
             value={filterDate}
             onChange={(e) => setFilterDate(e.target.value)}
-            className="pl-10 h-9 w-44"
+            className="h-9 w-44 pl-10"
           />
         </div>
         {(search || filterDate) && (
@@ -207,7 +331,7 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
       {/* File cards */}
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16">
-          <FileSpreadsheet className="size-12 text-muted-foreground/30 mb-4" />
+          <FileSpreadsheet className="mb-4 size-12 text-muted-foreground/30" />
           <p className="text-sm font-medium text-foreground">
             No exported Excel files yet
           </p>
@@ -225,7 +349,7 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {filtered.map((file) => (
             <ExcelFileCard
               key={file.id}
@@ -233,6 +357,11 @@ export function ExcelFilesClient({ exports: initialExports }: ExcelFilesClientPr
               onOpen={() => handleOpen(file)}
               onDownload={() => void handleDownload(file)}
               onDelete={() => void handleDelete(file)}
+              prefetchedInvoices={
+                file.invoice_ids
+                  .map((id) => invoiceMap[id] as InvoiceDetail | undefined)
+                  .filter((inv): inv is InvoiceDetail => inv != null)
+              }
             />
           ))}
         </div>

@@ -99,5 +99,23 @@ export async function GET() {
 
   entries.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  return NextResponse.json(entries);
+  // Prefetch invoice details for all exports so the client doesn't need per-card fetches
+  const allInvoiceIds = [...new Set(entries.flatMap((e) => e.invoice_ids))];
+  let invoiceMap: Record<string, unknown> = {};
+
+  if (allInvoiceIds.length > 0) {
+    const { data: invoiceDetails } = await supabase
+      .from("invoices")
+      .select("id, vendor_name, invoice_number, invoice_date, total_amount, status, original_filename")
+      .eq("org_id", orgId)
+      .in("id", allInvoiceIds.slice(0, 1000));
+
+    if (invoiceDetails) {
+      for (const inv of invoiceDetails) {
+        invoiceMap[inv.id as string] = inv;
+      }
+    }
+  }
+
+  return NextResponse.json({ entries, invoiceMap });
 }
