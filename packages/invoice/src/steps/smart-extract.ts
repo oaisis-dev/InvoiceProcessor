@@ -151,11 +151,25 @@ export class SmartExtractStep implements PipelineStep {
     for (const li of lineItems) {
       const canon = li.canonical_extraction;
       if (!canon.description?.toString().trim()) continue;
+      // Coalesce extended_price ← amount when the former is null. The
+      // system seed historically carried both `amount` and `extended_price`
+      // as numeric line-item fields (semantically identical — the line
+      // total), and Gemini reliably picked `amount`. Without this fallback,
+      // invoices processed before migration 0059 deactivated `amount`
+      // landed in invoice_line_items.extended_price = NULL despite the
+      // LLM returning the correct value under a different key.
+      //
+      // `amount` isn't declared on LineItemCanonical, but reaches us via
+      // the index signature / `extra='allow'` path on the dynamic model.
+      const rawAmount = (canon as Record<string, unknown>).amount;
+      const extendedPrice =
+        canon.extended_price ??
+        (typeof rawAmount === "number" ? rawAmount : null);
       rows.push({
         description: canon.description,
         quantity: canon.quantity,
         unit_price: canon.unit_price,
-        extended_price: canon.extended_price,
+        extended_price: extendedPrice,
         unit: canon.unit,
         item_code: canon.item_code,
         tax_amount: canon.tax_amount,
