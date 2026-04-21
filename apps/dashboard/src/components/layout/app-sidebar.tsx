@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Building2,
   ChevronDown,
@@ -13,7 +13,6 @@ import {
   PanelLeft,
   Settings,
   Sun,
-  Users,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { OrgSwitcher } from "@/components/layout/org-switcher";
@@ -62,7 +61,6 @@ const SETTINGS_CHILDREN: NavChild[] = [
   { title: "Members", href: "/settings/members" },
   { title: "Data Model", href: "/settings/data-model" },
   { title: "Notifications", href: "/settings/notifications" },
-  { title: "Security", href: "/settings/security" },
 ];
 
 function useNavSections(): NavSection[] {
@@ -88,6 +86,7 @@ function useNavSections(): NavSection[] {
           href: "/invoices",
           icon: FileText,
           children: [
+            { title: "Excel Files", href: "/invoices/excel-files" },
             { title: "Upload", href: "/upload", onClick: openUploadModal },
             { title: "History", href: "/invoices?tab=history" },
           ],
@@ -101,7 +100,6 @@ function useNavSections(): NavSection[] {
     {
       label: "Workspace",
       items: [
-        { title: "Company", href: "/settings/members", icon: Users },
         {
           title: "Settings",
           href: "/settings",
@@ -410,11 +408,11 @@ export function AppSidebar() {
 
 function ActiveOrgRow({ isExpanded }: { isExpanded: boolean }) {
   const [orgName, setOrgName] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     let cancelled = false;

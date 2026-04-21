@@ -152,6 +152,52 @@ export class InvoiceRepository {
     if (error) throw error;
   }
 
+  /**
+   * Approve an invoice — sets status, approved_by, and approved_at.
+   */
+  async approve(
+    invoiceId: string,
+    approvedBy: string,
+  ): Promise<void> {
+    const { error } = await this.db.client
+      .from(TABLE)
+      .update({
+        status: InvoiceStatus.approved,
+        approved_by: approvedBy,
+        approved_at: new Date().toISOString(),
+      })
+      .eq("id", invoiceId);
+    if (error) throw error;
+  }
+
+  /**
+   * Get org settings (auto_approve_threshold, etc.) for an invoice's org.
+   */
+  async getOrgSettings(
+    invoiceId: string,
+  ): Promise<{ auto_approve_threshold: number }> {
+    const { data, error } = await this.db.client
+      .from(TABLE)
+      .select("org_id")
+      .eq("id", invoiceId)
+      .single();
+    if (error) throw error;
+
+    const { data: org } = await this.db.client
+      .from("organizations")
+      .select("settings")
+      .eq("id", data.org_id)
+      .single();
+
+    const settings = (org?.settings ?? {}) as Record<string, unknown>;
+    return {
+      auto_approve_threshold:
+        typeof settings.auto_approve_threshold === "number"
+          ? settings.auto_approve_threshold
+          : 95,
+    };
+  }
+
   async insert(params: {
     invoiceId: string;
     orgId: string;

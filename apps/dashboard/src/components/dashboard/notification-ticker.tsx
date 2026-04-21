@@ -73,19 +73,30 @@ function TickerItem({ notification }: TickerItemProps) {
   const color = SEVERITY_COLORS[notification.severity];
   const href = getNotificationHref(notification) ?? "/notifications";
 
+  // Build a concise but specific label: "Title — body" or just "Title"
+  const body = notification.body?.replace(/\{[^}]+\}/g, "").trim();
+  const displayText = body && body !== notification.title
+    ? `${notification.title} — ${body}`
+    : notification.title;
+
   return (
     <Link
       href={href}
       className="group flex shrink-0 items-center gap-1.5 px-3 text-[11px] text-foreground/90 hover:text-foreground transition-colors"
-      aria-label={notification.title}
+      aria-label={displayText}
     >
       <Icon
         className={cn("size-3 shrink-0", color)}
         aria-hidden="true"
       />
-      <span className="font-medium tabular-nums">
+      <span className="font-medium">
         {notification.title}
       </span>
+      {body && body !== notification.title && (
+        <span className="text-muted-foreground/80 max-w-[200px] truncate">
+          {body}
+        </span>
+      )}
       <span className="text-muted-foreground/60 tabular-nums">
         {relativeTime(notification.created_at)}
       </span>

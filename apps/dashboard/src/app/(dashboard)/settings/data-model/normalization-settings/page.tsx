@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useTransition } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
+
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -220,7 +220,7 @@ export default function NormalizationSettingsPage() {
   }
 
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading settings...</div>;
+    return (<div className="space-y-3">{[1,2,3,4,5].map((i)=>(<div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />))}</div>);
   }
 
   if (error) {
@@ -246,8 +246,8 @@ export default function NormalizationSettingsPage() {
       </div>
 
       {/* Org Defaults (Tier 2) */}
-      <GlassCard>
-        <GlassCardHeader>
+      <div className="rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-medium">Org Defaults</h3>
@@ -264,8 +264,8 @@ export default function NormalizationSettingsPage() {
               <Plus className="size-4 mr-1" /> Add Default
             </Button>
           </div>
-        </GlassCardHeader>
-        <GlassCardContent>
+        </div>
+        <div className="p-0">
           {defaults.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
               No org defaults configured. System defaults will be used.
@@ -311,12 +311,12 @@ export default function NormalizationSettingsPage() {
               </TableBody>
             </Table>
           )}
-        </GlassCardContent>
-      </GlassCard>
+        </div>
+      </div>
 
       {/* Vendor Overrides (Tier 3) */}
-      <GlassCard>
-        <GlassCardHeader>
+      <div className="rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-medium">Vendor Overrides</h3>
@@ -328,8 +328,8 @@ export default function NormalizationSettingsPage() {
               <Plus className="size-4 mr-1" /> Add Override
             </Button>
           </div>
-        </GlassCardHeader>
-        <GlassCardContent>
+        </div>
+        <div className="p-0">
           {overrides.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
               No vendor overrides configured. Org defaults will apply to all vendors.
@@ -379,8 +379,8 @@ export default function NormalizationSettingsPage() {
               </TableBody>
             </Table>
           )}
-        </GlassCardContent>
-      </GlassCard>
+        </div>
+      </div>
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

@@ -53,8 +53,7 @@ export function ExportFormatCard({
       <SettingsCardHeader>
         <SettingsCardTitle>Default export format</SettingsCardTitle>
         <SettingsCardDescription>
-          Format used when exporting approved invoices to your routing
-          destinations.
+          Format used when exporting invoices. Additional formats coming soon.
         </SettingsCardDescription>
       </SettingsCardHeader>
 
@@ -68,7 +67,7 @@ export function ExportFormatCard({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="xlsx">Excel (.xlsx)</SelectItem>
-            <SelectItem value="csv">CSV (.csv)</SelectItem>
+            <SelectItem value="csv" disabled>CSV (.csv) — coming soon</SelectItem>
           </SelectContent>
         </Select>
       </SettingsCardContent>

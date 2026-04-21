@@ -29,22 +29,17 @@ import {
   type ExportWarning,
 } from "@/lib/export/prepare-export";
 import { generateSelectedInvoicesXlsx } from "@/lib/export/generate-selected-xlsx";
+import { uploadToGcs } from "@/lib/gcp/storage";
 
 type RequestBody = {
   ids?: unknown;
   format?: unknown;
   hiddenColumnKeys?: unknown;
   includeLineItems?: unknown;
+  theme?: unknown;
 };
 
 export async function POST(request: NextRequest) {
-  const authResult = await requireAuthContext();
-  if (authResult.error) return authResult.error;
-  const { context } = authResult;
-
-  const roleError = assertRole(context, ["admin", "manager"]);
-  if (roleError) return roleError;
-
   // ---------- Parse body ----------
   let body: RequestBody = {};
   try {
@@ -58,6 +53,43 @@ export async function POST(request: NextRequest) {
 
   const format: "xlsx" | "preview" =
     body.format === "preview" ? "preview" : "xlsx";
+  const theme = body.theme === "dark" ? "dark" as const : "light" as const;
+
+  // For preview: use lightweight auth (skip Clerk token exchange)
+  // For xlsx: use full auth context (needed for status updates)
+  let context;
+  if (format === "preview") {
+    const { auth } = await import("@clerk/nextjs/server");
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: { message: "Unauthorized" } }, { status: 401 });
+    }
+    const supabase = createAdminClient();
+    const { data: user } = await supabase
+      .from("users")
+      .select("id, org_id, role, location_id")
+      .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
+      .maybeSingle();
+    if (!user) {
+      return NextResponse.json({ error: { message: "User not found" } }, { status: 403 });
+    }
+    context = {
+      clerkUserId: userId,
+      appUserId: user.id as string,
+      orgId: user.org_id as string,
+      role: (user.role ?? "staff") as "admin" | "manager" | "staff",
+      locationId: (user.location_id as string | null) ?? null,
+      supabase,
+    };
+  } else {
+    const authResult = await requireAuthContext();
+    if (authResult.error) return authResult.error;
+    context = authResult.context;
+
+    const roleError = assertRole(context, ["admin", "manager"]);
+    if (roleError) return roleError;
+  }
 
   // ---------- Shared prep ----------
   let payload;
@@ -133,26 +165,57 @@ export async function POST(request: NextRequest) {
       invoices: payload.invoices,
       lineItems: payload.lineItems,
     },
+    theme,
   );
 
   // ---------- Status transitions + activity log ----------
   const now = new Date().toISOString();
-  const approvedIds = payload.invoices
-    .filter((inv) => inv.status === "approved" || inv.status === "exported")
-    .map((inv) => inv.id);
+  const allIds = payload.invoices.map((inv) => inv.id);
 
-  if (approvedIds.length > 0) {
+  if (allIds.length > 0) {
     const { error: updateError } = await context.supabase
       .from("invoices")
       .update({ status: "exported", exported_at: now })
-      .in("id", approvedIds);
+      .in("id", allIds);
     if (updateError) {
       console.error(
         `[export-selected] Failed to update invoices to exported: ${updateError.message}`,
       );
-      // Intentionally don't fail the download — the user still gets the file
-      // and can retry the transition via /invoices/[id]/export if needed.
     }
+  }
+
+  const filename = `invoices-${now.slice(0, 10)}.xlsx`;
+
+  // ---------- Save Excel file to GCS + record in DB ----------
+  const storedPath = `exports/${context.orgId}/${now.slice(0, 10)}/${Date.now()}-${filename}`;
+  try {
+    const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer as unknown as ArrayBuffer);
+    await uploadToGcs(
+      storedPath,
+      buf,
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    const totalAmount = payload.invoices.reduce(
+      (sum, inv) => sum + (inv.total_amount ?? 0),
+      0,
+    );
+
+    await context.supabase.from("excel_exports").insert({
+      org_id: context.orgId,
+      filename,
+      stored_path: storedPath,
+      invoice_ids: payload.invoices.map((inv) => inv.id),
+      invoice_count: payload.invoices.length,
+      total_amount: totalAmount,
+      file_size: buf.byteLength,
+      created_by: context.appUserId,
+    });
+  } catch (err) {
+    // Don't fail the download if save fails — user still gets the file
+    console.error(
+      `[export-selected] Failed to save Excel to GCS: ${err instanceof Error ? err.message : err}`,
+    );
   }
 
   // Fire-and-forget one activity event per invoice actually exported.
@@ -167,6 +230,7 @@ export async function POST(request: NextRequest) {
         notificationPolicy: "actor_only",
         payload: {
           vendor_name: inv.vendor_name ?? "",
+          invoice_number: inv.invoice_number ?? "",
           total: inv.total_amount ?? "",
           export_target: "download",
           export_mode: "multi_selected",
@@ -177,8 +241,7 @@ export async function POST(request: NextRequest) {
   );
 
   revalidatePath("/invoices");
-
-  const filename = `invoices-${now.slice(0, 10)}.xlsx`;
+  revalidatePath("/invoices/excel-files");
 
   return new Response(buffer as unknown as BodyInit, {
     headers: {

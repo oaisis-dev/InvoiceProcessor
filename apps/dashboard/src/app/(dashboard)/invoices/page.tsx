@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getInvoices, getOrgConfigVersion } from "@/lib/queries/invoices";
-import type { InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
+import type { Invoice, InvoiceStatus, InvoiceSource, DuplicateStatus } from "@/types/database";
 import { INVOICE_STATUSES } from "@/lib/invoice/invoice-status";
 import { InvoicesPageClient } from "./invoices-page-client";
 
@@ -16,6 +16,11 @@ function parseInvoiceStatus(
   return undefined;
 }
 
+const TAB_STATUSES: Record<string, InvoiceStatus[]> = {
+  drafts: ["uploaded", "queued", "processing", "ready_for_review"],
+  history: ["approved", "exported", "failed", "cancelled"],
+};
+
 async function InvoicesContent({
   searchParams,
 }: {
@@ -23,6 +28,9 @@ async function InvoicesContent({
 }) {
   const params = searchParams;
 
+  // If a tab is specified, use its status filter for the server query
+  const tab = typeof params.tab === "string" ? params.tab : undefined;
+  const tabStatuses = tab ? TAB_STATUSES[tab] : undefined;
   const status = parseInvoiceStatus(params.status);
   const source = typeof params.source === "string"
     ? (params.source as InvoiceSource | "all")
@@ -36,9 +44,12 @@ async function InvoicesContent({
     ? Math.max(1, Math.min(100, parseInt(params.limit, 10) || DEFAULT_PER_PAGE))
     : DEFAULT_PER_PAGE;
 
-  const [{ data: invoices, count }, orgConfigVersion] = await Promise.all([
+  const isHistory = tab === "history";
+
+  const [{ data: invoices, count }, orgConfigVersion, allInvoicesResult] = await Promise.all([
     getInvoices({
       status,
+      statuses: !status ? tabStatuses : undefined,
       source,
       search,
       duplicateStatus,
@@ -46,6 +57,10 @@ async function InvoicesContent({
       perPage,
     }),
     getOrgConfigVersion(),
+    // For the History tab's invoice filter dropdown, fetch all invoices
+    isHistory
+      ? getInvoices({ perPage: 200 })
+      : Promise.resolve({ data: [] as Invoice[], count: 0 }),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(count / perPage));
@@ -58,6 +73,7 @@ async function InvoicesContent({
       totalPages={totalPages}
       perPage={perPage}
       orgConfigVersion={orgConfigVersion}
+      allInvoices={isHistory ? allInvoicesResult.data : undefined}
     />
   );
 }

@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+"use client";
+
 import { SectionReveal } from "@/components/ui/section-reveal";
-import { getCurrentUserRole } from "@/lib/queries/settings";
 import { EmailAccountsClient } from "./email-accounts-client";
 import { InboxBlocklistSettings } from "@/components/inbox/inbox-blocklist-settings";
 import {
@@ -8,16 +8,11 @@ import {
   SettingsCardContent,
 } from "@/components/settings/settings-card";
 
-export default async function EmailAccountsPage() {
-  const role = await getCurrentUserRole();
-  if (role !== "admin" && role !== "manager") {
-    redirect("/invoices");
-  }
-
+export default function EmailAccountsPage() {
   return (
     <div className="space-y-6">
       <SectionReveal>
-        <EmailAccountsClient role={role} />
+        <EmailAccountsClient role="admin" />
       </SectionReveal>
 
       <SectionReveal>

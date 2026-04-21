@@ -57,6 +57,7 @@ function makeInvoice(
     id: "inv-1",
     status: "approved",
     normalized_document: null,
+    raw_extraction: null,
     vendor_name: null,
     invoice_number: null,
     invoice_date: null,
@@ -78,20 +79,20 @@ function makeInvoice(
 describe("buildExportRow — native promoted column lookup", () => {
   it("reads vendor_name from the top-level invoice field", () => {
     const invoice = makeInvoice({ vendor_name: "Acme Corp" });
-    const row = buildExportRow(invoice, [vendorColumn]);
+    const row = buildExportRow(invoice, [vendorColumn])[0]!;
     expect(row.cells[0]!.raw).toBe("Acme Corp");
     expect(row.cells[0]!.display).toBe("Acme Corp");
   });
 
   it("reads total_amount as a number", () => {
     const invoice = makeInvoice({ total_amount: 1234.56 });
-    const row = buildExportRow(invoice, [totalColumn]);
+    const row = buildExportRow(invoice, [totalColumn])[0]!;
     expect(row.cells[0]!.raw).toBe(1234.56);
   });
 
   it("resolves canonical tax_amount via the tax_amount_total rename", () => {
     const invoice = makeInvoice({ tax_amount_total: 42.0 });
-    const row = buildExportRow(invoice, [taxColumn]);
+    const row = buildExportRow(invoice, [taxColumn])[0]!;
     expect(row.cells[0]!.raw).toBe(42.0);
   });
 });
@@ -103,7 +104,7 @@ describe("buildExportRow — normalized_document fallback", () => {
         header: { vendor_address: "123 Main St" },
       },
     });
-    const row = buildExportRow(invoice, [customHeaderColumn]);
+    const row = buildExportRow(invoice, [customHeaderColumn])[0]!;
     expect(row.cells[0]!.raw).toBe("123 Main St");
     expect(row.cells[0]!.display).toBe("123 Main St");
   });
@@ -122,7 +123,7 @@ describe("buildExportRow — normalized_document fallback", () => {
         summary: { service_charge: 15.5 },
       },
     });
-    const row = buildExportRow(invoice, [customSummary]);
+    const row = buildExportRow(invoice, [customSummary])[0]!;
     expect(row.cells[0]!.raw).toBe(15.5);
   });
 
@@ -133,7 +134,7 @@ describe("buildExportRow — normalized_document fallback", () => {
         header: { vendor_name: "From JSONB" },
       },
     });
-    const row = buildExportRow(invoice, [vendorColumn]);
+    const row = buildExportRow(invoice, [vendorColumn])[0]!;
     expect(row.cells[0]!.raw).toBe("From Native");
   });
 
@@ -144,7 +145,7 @@ describe("buildExportRow — normalized_document fallback", () => {
         header: { vendor_name: "From JSONB" },
       },
     });
-    const row = buildExportRow(invoice, [vendorColumn]);
+    const row = buildExportRow(invoice, [vendorColumn])[0]!;
     expect(row.cells[0]!.raw).toBe("From JSONB");
   });
 });
@@ -152,7 +153,7 @@ describe("buildExportRow — normalized_document fallback", () => {
 describe("buildExportRow — fallback to null", () => {
   it("returns null when neither source has a value", () => {
     const invoice = makeInvoice();
-    const row = buildExportRow(invoice, [customHeaderColumn]);
+    const row = buildExportRow(invoice, [customHeaderColumn])[0]!;
     expect(row.cells[0]!.raw).toBeNull();
     expect(row.cells[0]!.display).toBe("");
   });
@@ -168,7 +169,7 @@ describe("buildExportRow — fallback to null", () => {
       type_metadata: {},
     };
     const invoice = makeInvoice({ status: "approved" });
-    const row = buildExportRow(invoice, [statusColumn]);
+    const row = buildExportRow(invoice, [statusColumn])[0]!;
     // `status` is NOT in PROMOTED_COLUMN_MAP.header, so it does NOT leak the
     // invoice.status value. Falls through to normalized_document, then null.
     expect(row.cells[0]!.raw).toBeNull();
@@ -182,20 +183,20 @@ describe("buildExportRow — missingExtractedData flag", () => {
       vendorColumn,
       invoiceNumberColumn,
       totalColumn,
-    ]);
+    ])[0]!;
     expect(row.cells.every((c) => c.raw === null)).toBe(true);
     expect(row.missingExtractedData).toBe(true);
   });
 
   it("is false when any cell has a value", () => {
     const invoice = makeInvoice({ vendor_name: "Acme" });
-    const row = buildExportRow(invoice, [vendorColumn, invoiceNumberColumn]);
+    const row = buildExportRow(invoice, [vendorColumn, invoiceNumberColumn])[0]!;
     expect(row.missingExtractedData).toBe(false);
   });
 
   it("is false for an empty column list (nothing to render → nothing missing)", () => {
     const invoice = makeInvoice();
-    const row = buildExportRow(invoice, []);
+    const row = buildExportRow(invoice, [])[0]!;
     expect(row.missingExtractedData).toBe(false);
   });
 });

@@ -39,6 +39,7 @@ export interface SelectedExportInvoice {
   id: string;
   status: string | null;
   normalized_document: Record<string, unknown> | null;
+  raw_extraction: Record<string, unknown> | null;
   // Promoted native columns (header section)
   vendor_name: string | null;
   invoice_number: string | null;
@@ -151,8 +152,10 @@ function resolveFieldValue(
   invoice: SelectedExportInvoice,
   column: ExportColumn,
 ): unknown {
-  // 1. Native promoted column
-  const sectionMap = PROMOTED_COLUMN_MAP[column.section_type];
+  // 1. Native promoted column (only for header/summary sections)
+  const sectionMap = column.section_type === "header" || column.section_type === "summary"
+    ? PROMOTED_COLUMN_MAP[column.section_type]
+    : undefined;
   const nativeKey = sectionMap?.[column.field_key];
   if (nativeKey) {
     const raw = invoice[nativeKey];
@@ -169,7 +172,21 @@ function resolveFieldValue(
     }
   }
 
-  // 3. nothing
+  // 3. raw_extraction[field_key] — flat OCR output fallback
+  const ext = invoice.raw_extraction;
+  if (ext && typeof ext === "object") {
+    // Try the extraction sub-object first (OCR service nests under "extraction")
+    const nested = (ext as Record<string, unknown>).extraction;
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      const raw = (nested as Record<string, unknown>)[column.field_key];
+      if (raw !== undefined && raw !== null && raw !== "") return raw;
+    }
+    // Then try top-level
+    const raw = (ext as Record<string, unknown>)[column.field_key];
+    if (raw !== undefined && raw !== null && raw !== "") return raw;
+  }
+
+  // 4. nothing
   return null;
 }
 
@@ -252,29 +269,50 @@ function formatNumber(n: number): string {
 // Public entry points
 // ---------------------------------------------------------------------------
 
+/**
+ * Build rows for a single invoice. If the column schema includes line_item
+ * columns, the invoice is expanded into N rows (one per line item) with
+ * invoice-level fields repeated on each row. If there are no line items,
+ * a single row with empty line-item cells is produced.
+ */
 export function buildExportRow(
   invoice: SelectedExportInvoice,
   columns: ExportColumn[],
-): ExportRow {
-  const cells = columns.map((col) =>
-    buildCell(resolveFieldValue(invoice, col), col),
-  );
-  // "Missing extracted data" = every visible cell would be blank.
-  // Computing it from the resolved cells (rather than from normalized_document
-  // shape) means promoted-column-only invoices still render fields correctly
-  // and only get flagged when there's truly nothing to show.
-  const missingExtractedData =
-    cells.length > 0 && cells.every((c) => c.raw === null);
-  return {
-    invoiceId: invoice.id,
-    cells,
-    missingExtractedData,
-  };
+  lineItems?: ExportLineItem[],
+): ExportRow[] {
+  const hasLineItemCols = columns.some((c) => c.section_type === "line_item");
+  const invoiceLineItems = lineItems?.filter((li) => li.invoice_id === invoice.id) ?? [];
+
+  // If no line item columns or no line items, produce one row
+  if (!hasLineItemCols || invoiceLineItems.length === 0) {
+    const cells = columns.map((col) =>
+      buildCell(
+        col.section_type === "line_item" ? null : resolveFieldValue(invoice, col),
+        col,
+      ),
+    );
+    const missingExtractedData =
+      cells.length > 0 && cells.every((c) => c.raw === null);
+    return [{ invoiceId: invoice.id, cells, missingExtractedData }];
+  }
+
+  // Expand: one row per line item, invoice fields repeated
+  return invoiceLineItems.map((li) => {
+    const cells = columns.map((col) => {
+      if (col.section_type === "line_item") {
+        const val = (li as unknown as Record<string, unknown>)[col.field_key] ?? null;
+        return buildCell(val, col);
+      }
+      return buildCell(resolveFieldValue(invoice, col), col);
+    });
+    return { invoiceId: invoice.id, cells, missingExtractedData: false };
+  });
 }
 
 export function buildExportRows(
   invoices: SelectedExportInvoice[],
   columns: ExportColumn[],
+  lineItems?: ExportLineItem[],
 ): ExportRow[] {
-  return invoices.map((inv) => buildExportRow(inv, columns));
+  return invoices.flatMap((inv) => buildExportRow(inv, columns, lineItems));
 }

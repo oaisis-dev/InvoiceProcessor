@@ -7,48 +7,63 @@ vi.mock("@/lib/auth/authz", () => ({
   assertRole: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/lightweight-auth", () => ({
+  requireLightAuthContext: vi.fn(),
+}));
+
 vi.mock("@/lib/supabase/default-location", () => ({
   getDefaultLocationForOrg: vi.fn(),
 }));
 
-import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { assertRole } from "@/lib/auth/authz";
+import { requireLightAuthContext } from "@/lib/auth/lightweight-auth";
 import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
 
-const mockedRequireAuthContext = vi.mocked(requireAuthContext);
+const mockedRequireAuthContext = vi.mocked(requireLightAuthContext);
 const mockedAssertRole = vi.mocked(assertRole);
 const mockedGetDefaultLocationForOrg = vi.mocked(getDefaultLocationForOrg);
 
 function createEmailAccountsBuilder() {
+  const accountData = {
+    id: "acct-1",
+    org_id: "org-1",
+    location_id: "loc-1",
+    provider: "google",
+    email_address: "billing@example.com",
+    token_expires_at: null,
+    subject_filter: "Invoice Upload",
+    is_active: true,
+    last_polled_at: "2026-03-14T08:00:00Z",
+    last_verified_at: "2026-03-14T07:55:00Z",
+    last_verification_status: "verified",
+    last_verification_error: null,
+    last_error: null,
+    consecutive_failures: 0,
+    disconnected_at: null,
+    created_at: "2026-03-10T10:00:00Z",
+    updated_at: "2026-03-14T08:00:00Z",
+    location: {
+      id: "loc-1",
+      name: "Main",
+      is_default: true,
+    },
+  };
+  // The route chains .select().eq().order().order().order() with no terminal
+  // method — the last .order() must resolve to { data, error }.
+  let orderCallCount = 0;
   const builder: Record<string, ReturnType<typeof vi.fn>> = {};
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
-  builder.order = vi.fn(() => builder);
+  builder.order = vi.fn(() => {
+    orderCallCount++;
+    if (orderCallCount >= 3) {
+      return Promise.resolve({ data: [accountData], error: null });
+    }
+    return builder;
+  });
   builder.limit = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => ({
-    data: {
-      id: "acct-1",
-      org_id: "org-1",
-      location_id: "loc-1",
-      provider: "google",
-      email_address: "billing@example.com",
-      token_expires_at: null,
-      subject_filter: "Invoice Upload",
-      is_active: true,
-      last_polled_at: "2026-03-14T08:00:00Z",
-      last_verified_at: "2026-03-14T07:55:00Z",
-      last_verification_status: "verified",
-      last_verification_error: null,
-      last_error: null,
-      consecutive_failures: 0,
-      disconnected_at: null,
-      created_at: "2026-03-10T10:00:00Z",
-      updated_at: "2026-03-14T08:00:00Z",
-      location: {
-        id: "loc-1",
-        name: "Main",
-        is_default: true,
-      },
-    },
+    data: accountData,
     error: null,
   }));
   return builder;
@@ -198,7 +213,7 @@ describe("/api/settings/email-accounts", () => {
         email_address: "billing@example.com",
       }),
     ]);
-    expect(emailAccounts.maybeSingle).toHaveBeenCalledTimes(1);
+    expect(emailAccounts.order).toHaveBeenCalled();
   });
 
   it("returns the role guard response for unauthorized roles", async () => {

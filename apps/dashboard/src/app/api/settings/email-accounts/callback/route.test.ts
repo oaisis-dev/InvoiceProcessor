@@ -107,7 +107,7 @@ beforeEach(() => {
 });
 
 describe("GET /api/settings/email-accounts/callback", () => {
-  it("redirects with a clear error when another inbox is already active", async () => {
+  it("allows reconnection when another inbox is already active", async () => {
     const emailAccounts = createEmailAccountsBuilder({
       activeAccount: { id: "acct-1", email_address: "billing@example.com" },
     });
@@ -131,6 +131,22 @@ describe("GET /api/settings/email-accounts/callback", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ email: "new@example.com", id: "user-1" }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ emailAddress: "new@example.com" }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ messages: [{ id: "msg-1" }] }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ labelIds: ["INBOX"] }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: "msg-1" }),
       } as never);
 
     const response = await GET(
@@ -141,11 +157,11 @@ describe("GET /api/settings/email-accounts/callback", () => {
 
     expect(response.status).toBe(307);
     const redirectUrl = response.headers.get("location");
-    expect(redirectUrl).toContain("error=active_inbox_exists");
-    expect(redirectUrl).toContain("existing_email=billing%40example.com");
+    expect(redirectUrl).toContain("success=connected");
+    expect(emailAccounts.upsert).toHaveBeenCalled();
   });
 
-  it("redirects with a clear error when another inbox exists but is paused", async () => {
+  it("allows reconnection when another inbox exists but is paused", async () => {
     const emailAccounts = createEmailAccountsBuilder({
       activeAccount: {
         id: "acct-1",
@@ -173,6 +189,22 @@ describe("GET /api/settings/email-accounts/callback", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ email: "new@example.com", id: "user-1" }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ emailAddress: "new@example.com" }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ messages: [{ id: "msg-1" }] }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ labelIds: ["INBOX"] }),
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: "msg-1" }),
       } as never);
 
     const response = await GET(
@@ -183,8 +215,8 @@ describe("GET /api/settings/email-accounts/callback", () => {
 
     expect(response.status).toBe(307);
     const redirectUrl = response.headers.get("location");
-    expect(redirectUrl).toContain("error=active_inbox_exists");
-    expect(redirectUrl).toContain("existing_email=billing%40example.com");
+    expect(redirectUrl).toContain("success=connected");
+    expect(emailAccounts.upsert).toHaveBeenCalled();
   });
 
   it("stores the inbox against the default location and syncs intake_email", async () => {

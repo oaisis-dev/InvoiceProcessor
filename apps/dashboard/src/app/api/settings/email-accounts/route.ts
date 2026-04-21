@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { assertRole, requireAuthContext } from "@/lib/auth/authz";
+import { assertRole } from "@/lib/auth/authz";
+import { requireLightAuthContext } from "@/lib/auth/lightweight-auth";
 import {
   EMAIL_DISCOVERY_KEYWORDS,
   getEffectiveAllowedSenderScope,
@@ -12,7 +13,7 @@ import { getDefaultLocationForOrg } from "@/lib/supabase/default-location";
  * Owners and managers can read inbox health; tokens are never returned.
  */
 export async function GET() {
-  const authResult = await requireAuthContext();
+  const authResult = await requireLightAuthContext();
   if (authResult.error) return authResult.error;
   const { context } = authResult;
 

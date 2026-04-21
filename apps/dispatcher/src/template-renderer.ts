@@ -19,44 +19,44 @@ import type { RenderedEmail, RenderedNotification } from "./models.ts";
 const INAPP_TEMPLATES: Record<string, { title: string; body?: string }> = {
   // Invoice events
   [ActivityEventType.invoice_upload_batch_started]: {
-    title: "Upload started",
-    body: "{count} invoice(s) queued for processing",
+    title: "Invoices uploaded",
+    body: "{count} file(s) queued for OCR processing",
   },
   [ActivityEventType.invoice_ready_for_review]: {
-    title: "Invoice ready for review",
-    body: "{vendor_name} — ${total}",
+    title: "Invoice processed",
+    body: "{vendor_name} #{invoice_number} — ${total} · quality {quality_score}/100 via {ocr_strategy}",
   },
   [ActivityEventType.invoice_processing_failed]: {
-    title: "Invoice processing failed",
-    body: "{error_summary}",
+    title: "Processing failed",
+    body: "{vendor_name} #{invoice_number} — {error_summary}",
   },
   [ActivityEventType.invoice_needs_attention]: {
     title: "Invoice needs attention",
-    body: "{vendor_name} — validation issues found",
+    body: "{vendor_name} #{invoice_number} — {error_summary}",
   },
   [ActivityEventType.invoice_approved]: {
     title: "Invoice approved",
-    body: "{vendor_name} — ${total}",
+    body: "{vendor_name} #{invoice_number} — ${total}",
   },
   [ActivityEventType.invoice_exported]: {
-    title: "Invoice exported",
-    body: "{vendor_name} exported to {export_target}",
+    title: "Exported to Excel",
+    body: "{vendor_name} #{invoice_number} — ${total} · batch of {selected_count} invoices",
   },
   [ActivityEventType.invoice_retry_requested]: {
-    title: "Invoice retry requested",
-    body: "Reprocessing {vendor_name}",
+    title: "Retry requested",
+    body: "{vendor_name} #{invoice_number} — reprocessing attempt #{attempt}",
   },
   [ActivityEventType.invoice_corrected]: {
     title: "Invoice corrected",
-    body: "{vendor_name} — corrections saved",
+    body: "{vendor_name} #{invoice_number} — corrections saved",
   },
   [ActivityEventType.invoice_deleted]: {
     title: "Invoice deleted",
-    body: "{vendor_name} was removed",
+    body: "{vendor_name} #{invoice_number} permanently removed",
   },
   [ActivityEventType.invoice_review_reminder]: {
     title: "Invoice awaiting review",
-    body: "{vendor_name} has been waiting for review for {hours_waiting} hours",
+    body: "{vendor_name} #{invoice_number} has been waiting {hours_waiting} hours",
   },
 
   // Member events

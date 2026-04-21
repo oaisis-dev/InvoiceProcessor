@@ -595,7 +595,7 @@ export function InvoiceSpreadsheetView({
         </div>
       ) : (
         <div className="flex flex-1 min-h-0">
-          <div className={`${hasRightPanel ? "w-[60%]" : "w-full"} flex flex-col border border-border bg-white overflow-hidden`}>
+          <div className={`${hasRightPanel ? "w-[60%]" : "w-full"} flex flex-col min-h-0 border border-border bg-white overflow-hidden`}>
             <SpreadsheetGrid
               ref={gridRef}
               data={spreadsheetData}

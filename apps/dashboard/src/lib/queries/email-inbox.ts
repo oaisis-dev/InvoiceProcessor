@@ -604,7 +604,7 @@ export async function getInboxAttachmentsCursor(
     throw new Error(`Failed to fetch inbox attachments: ${error.message}`);
   }
 
-  let items = await hydrateAttachmentInvoices((data ?? []) as unknown as Record<string, unknown>[]);
+  const items = await hydrateAttachmentInvoices((data ?? []) as unknown as Record<string, unknown>[]);
 
   // OCR enrichment: fire-and-forget so page loads instantly.
   // Enriched data will be available on the next page load.

@@ -5,7 +5,7 @@ import type { Invoice } from "@/types/database";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type AttentionType = "review" | "unmapped" | "flagged";
+type AttentionType = "review" | "unmapped" | "flagged" | "ready_to_export";
 
 type AttentionItem = {
   id: string;
@@ -42,6 +42,12 @@ const TYPE_META: Record<
     icon: AlertTriangle,
     accentClass: "text-amber-600 bg-amber-500/10 border-amber-500/20",
     ctaLabel: "Resolve",
+  },
+  ready_to_export: {
+    label: "Ready to export",
+    icon: ArrowRight,
+    accentClass: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+    ctaLabel: "Export",
   },
 };
 
@@ -96,7 +102,23 @@ function buildAttentionItems(
         ? `Invoice #${inv.invoice_number}`
         : "Ready for review",
       meta: formatRelativeTime(inv.uploaded_at),
-      href: `/invoices/${inv.id}`,
+      href: `/invoices/review?id=${inv.id}`,
+    });
+  }
+
+  // Approved and ready to export
+  for (const inv of invoices) {
+    if (inv.status !== "approved") continue;
+    const isAutoApproved = inv.approved_by === "system-auto";
+    items.push({
+      id: `export-${inv.id}`,
+      type: "ready_to_export",
+      title: inv.vendor_name ?? inv.original_filename,
+      subtitle: isAutoApproved
+        ? "Auto-approved — ready to export"
+        : `Invoice #${inv.invoice_number ?? ""}`,
+      meta: formatRelativeTime(inv.approved_at ?? inv.uploaded_at),
+      href: `/invoices?tab=drafts`,
     });
   }
 

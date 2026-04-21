@@ -10,10 +10,13 @@
  * A term mapping is just: "when the LLM sees this PDF label, populate this
  * canonical field in this section". That's all the v1 pipeline needs; the
  * deferred FieldMapper knobs stay schema-only.
+ *
+ * Category Rules was dropped from this page per the cleanup plan —
+ * classification is deferred and Categories is hidden from the nav, so a
+ * non-functional Category Rules box would mislead admins.
  */
 
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -143,8 +146,10 @@ export default function MappingsPage() {
 
   if (loading) {
     return (
-      <div className="text-sm text-[var(--text-secondary)]">
-        Loading mappings...
+      <div className="space-y-3">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />
+        ))}
       </div>
     );
   }
@@ -155,8 +160,8 @@ export default function MappingsPage() {
 
   return (
     <div className="space-y-6">
-      <GlassCard>
-        <GlassCardHeader>
+      <div className="rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-medium">Term Mappings</h3>
@@ -179,8 +184,8 @@ export default function MappingsPage() {
               <Plus className="size-4 mr-1" /> Add Mapping
             </Button>
           </div>
-        </GlassCardHeader>
-        <GlassCardContent>
+        </div>
+        <div className="p-0">
           {mappings.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
               No term mappings yet. Add one above, or create them while
@@ -244,8 +249,8 @@ export default function MappingsPage() {
               </TableBody>
             </Table>
           )}
-        </GlassCardContent>
-      </GlassCard>
+        </div>
+      </div>
 
       <MappingEditorDialog
         open={dialogOpen}

@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Try to read extended fields (vendor_name, amount, etc.) — may not exist
-  let extendedData = new Map<string, Record<string, unknown>>();
+  const extendedData = new Map<string, Record<string, unknown>>();
   {
     const ids = attachments.map((a) => a.id);
     const extended = await context.supabase

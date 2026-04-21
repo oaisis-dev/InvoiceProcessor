@@ -135,6 +135,12 @@ const EVENT_META: Record<string, EventMeta> = {
     color: "text-cyan-500 bg-cyan-500/10",
     filterKey: "other",
   },
+  "system.config_updated": {
+    icon: Upload,
+    label: "Template uploaded",
+    color: "text-violet-500 bg-violet-500/10",
+    filterKey: "uploaded",
+  },
 };
 
 const FALLBACK_META: EventMeta = {
@@ -380,13 +386,155 @@ export function ActivityLogView({ invoices }: { invoices: Invoice[] }) {
 // Individual activity row
 // ---------------------------------------------------------------------------
 
+/** Build a detailed, specific summary from the event payload. */
+function buildDetailedSummary(event: ActivityEvent): { label: string; summary: string } {
+  const p = event.payload ?? {};
+  const vendor = p.vendor_name as string | undefined;
+  const invoiceNum = p.invoice_number as string | undefined;
+  const filename = p.original_filename as string | undefined;
+  const total = p.total as number | string | undefined;
+  const count = p.count as number | undefined;
+  const selectedCount = p.selected_count as number | undefined;
+  const quality = p.quality_score as number | undefined;
+  const strategy = p.ocr_strategy as string | undefined;
+  const error = p.error_summary as string | undefined;
+  const attempt = p.attempt as number | undefined;
+  const exportTarget = p.export_target as string | undefined;
+  const exportMode = p.export_mode as string | undefined;
+
+  const invoiceRef = vendor
+    ? `${vendor}${invoiceNum ? ` #${invoiceNum}` : ""}`
+    : invoiceNum
+      ? `Invoice #${invoiceNum}`
+      : filename ?? "";
+
+  const totalStr = total != null && total !== "" ? ` ($${Number(total).toFixed(2)})` : "";
+
+  switch (event.event_type) {
+    case "invoice.upload_batch_started": {
+      const fileNames = p.file_names as string[] | undefined;
+      const nameList = fileNames?.length
+        ? fileNames.slice(0, 3).join(", ") + (fileNames.length > 3 ? ` +${fileNames.length - 3} more` : "")
+        : null;
+      return {
+        label: "Uploaded",
+        summary: count === 1
+          ? `${nameList ?? filename ?? "1 file"} queued for processing`
+          : `${count} files queued — ${nameList ?? "processing started"}`,
+      };
+    }
+
+    case "invoice.upload_skipped_duplicate":
+      return {
+        label: "Skipped duplicate",
+        summary: `${filename ?? "File"} — already uploaded`,
+      };
+
+    case "invoice.ready_for_review": {
+      const parts = [invoiceRef];
+      if (quality != null) parts.push(`quality ${quality}/100`);
+      if (strategy) parts.push(`via ${strategy}`);
+      parts.push(totalStr);
+      return {
+        label: "Processed",
+        summary: parts.filter(Boolean).join(" · "),
+      };
+    }
+
+    case "invoice.needs_attention":
+      return {
+        label: "Needs attention",
+        summary: `${invoiceRef} — ${error ?? "validation issues found"}`,
+      };
+
+    case "invoice.corrected":
+      return {
+        label: "Corrected",
+        summary: `${invoiceRef} — corrections saved${totalStr}`,
+      };
+
+    case "invoice.approved":
+      return {
+        label: "Approved",
+        summary: `${invoiceRef}${totalStr}`,
+      };
+
+    case "invoice.exported":
+      return {
+        label: exportTarget === "download" ? "Exported to Excel" : "Downloaded",
+        summary: exportMode === "multi_selected" && selectedCount
+          ? `${invoiceRef} — batch of ${selectedCount} invoices${totalStr}`
+          : `${invoiceRef}${totalStr}`,
+      };
+
+    case "invoice.processing_failed":
+      return {
+        label: "Processing failed",
+        summary: `${invoiceRef || filename || "Invoice"} — ${error ?? "unknown error"}`,
+      };
+
+    case "invoice.retry_requested":
+      return {
+        label: "Retry requested",
+        summary: `${invoiceRef} — attempt #${attempt ?? 2}`,
+      };
+
+    case "invoice.deleted":
+      return {
+        label: "Deleted",
+        summary: `${invoiceRef || filename || "Invoice"} removed${totalStr}`,
+      };
+
+    case "invoice.duplicate_check_requested": {
+      const result = p.result as string | undefined;
+      const matchCount = p.match_count as number | undefined;
+      return {
+        label: "Duplicate check",
+        summary: result === "no_matches"
+          ? `${invoiceRef} — no duplicates found`
+          : `${invoiceRef} — ${matchCount ?? 0} potential match${matchCount === 1 ? "" : "es"} found`,
+      };
+    }
+
+    case "invoice.duplicate_resolved": {
+      const action = p.duplicate_action as string | undefined;
+      return {
+        label: "Duplicate resolved",
+        summary: `${invoiceRef} — ${action === "confirm_duplicate" ? "confirmed as duplicate" : "dismissed"}`,
+      };
+    }
+
+    case "system.config_updated": {
+      const configArea = p.config_area as string | undefined;
+      const origFilename = p.original_filename as string | undefined;
+      const totalFields = p.total_fields as number | undefined;
+      const matchedFields = p.matched_fields as number | undefined;
+      if (configArea === "Excel template" && origFilename) {
+        return {
+          label: "Template uploaded",
+          summary: `${origFilename} — ${totalFields ?? 0} columns, ${matchedFields ?? 0} auto-matched`,
+        };
+      }
+      return {
+        label: "Settings updated",
+        summary: configArea ?? "",
+      };
+    }
+
+    default: {
+      const meta = getMeta(event.event_type);
+      return {
+        label: meta.label,
+        summary: invoiceRef || filename || (count ? `${count} files` : ""),
+      };
+    }
+  }
+}
+
 function ActivityRow({ event }: { event: ActivityEvent }) {
   const meta = getMeta(event.event_type);
   const Icon = meta.icon;
-  const vendorName = event.payload?.vendor_name as string | undefined;
-  const filename = event.payload?.original_filename as string | undefined;
-  const count = event.payload?.count as number | undefined;
-  const summary = vendorName ?? filename ?? (count ? `${count} files` : "");
+  const { label, summary } = buildDetailedSummary(event);
 
   const link =
     event.resource_type === "invoice" && event.resource_id
@@ -403,7 +551,7 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <p className="truncate text-sm text-foreground">
-            <span className="font-medium">{meta.label}</span>
+            <span className="font-medium">{label}</span>
             {summary && (
               <>
                 {" — "}

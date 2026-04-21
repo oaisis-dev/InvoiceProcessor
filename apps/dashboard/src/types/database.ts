@@ -424,6 +424,8 @@ export type DashboardStats = {
 
 export type InvoiceFilters = {
   status?: InvoiceStatus;
+  /** Filter to multiple statuses at once (e.g. for tab-based filtering). */
+  statuses?: InvoiceStatus[];
   search?: string;
   source?: InvoiceSource | "all";
   duplicateStatus?: DuplicateStatus;

@@ -124,7 +124,9 @@ export class InvoicePipeline {
         await progress.advance(invoiceId, step.progressWeight);
       }
 
-      // 7. On completion
+      // 7. On completion — set ready_for_review.
+      //    If quality score is 100 with no issues, mark as "processed"
+      //    (clean extraction, no review needed). Otherwise note the reason.
       await this.invoiceRepo.updateStatus(
         invoiceId,
         InvoiceStatus.ready_for_review,
@@ -132,6 +134,13 @@ export class InvoicePipeline {
       await this.invoiceRepo.setProcessedAt(invoiceId);
       await this.jobRepo.complete(jobId);
       await progress.complete(invoiceId);
+
+      // 7b. Tag the invoice with its review reason based on quality score.
+      try {
+        await this.tagReviewReason(invoiceId);
+      } catch {
+        // Non-fatal
+      }
     } catch (err) {
       if (err instanceof InvoiceValidationError) {
         // 8. Validation error -- set ready_for_review with error message
@@ -169,5 +178,62 @@ export class InvoicePipeline {
         }
       }
     }
+  }
+
+  /**
+   * Tag the invoice with a review_reason in metadata based on quality score
+   * and the org's auto-approve threshold.
+   *
+   * - score >= threshold, no blocking issues → review_reason: "processed"
+   * - score < threshold or issues → review_reason: "needs_review" + details
+   */
+  private async tagReviewReason(invoiceId: string): Promise<void> {
+    const invoice = await this.invoiceRepo.getById(invoiceId);
+    if (!invoice || invoice.status !== InvoiceStatus.ready_for_review) return;
+
+    const metadata = (invoice.metadata as Record<string, unknown>) ?? {};
+    const confidence = invoice.confidence_scores as Record<string, unknown> | null;
+    const reasons: string[] = [];
+
+    // Get org threshold (defaults to 95 if not set)
+    const orgSettings = await this.invoiceRepo.getOrgSettings(invoiceId);
+    const threshold = orgSettings.auto_approve_threshold;
+
+    // Check blocking conditions
+    if (invoice.has_total_mismatch) reasons.push("Total mismatch");
+    if (invoice.is_non_invoice) reasons.push("Not an invoice");
+    if (invoice.duplicate_status === "suspected") reasons.push("Suspected duplicate");
+    if (invoice.error_message) reasons.push("Validation errors");
+    if (!invoice.vendor_name) reasons.push("Missing vendor name");
+    if (!invoice.invoice_number) reasons.push("Missing invoice number");
+    if (invoice.total_amount == null) reasons.push("Missing total amount");
+
+    // Get quality score
+    let score: number | null = null;
+    if (confidence && typeof confidence.ocr === "number") {
+      score = confidence.ocr * 100;
+    }
+    if (typeof metadata.ocr_quality_score === "number") {
+      score = metadata.ocr_quality_score;
+    }
+
+    // Check quality issues
+    const qualityIssues = metadata.ocr_quality_issues;
+    if (Array.isArray(qualityIssues) && qualityIssues.length > 0) {
+      reasons.push("Quality issues detected");
+    }
+
+    if (score !== null && score < threshold) {
+      reasons.push(`Quality score: ${Math.round(score)}/${threshold}`);
+    }
+
+    const reviewReason = reasons.length === 0 ? "processed" : "needs_review";
+
+    await this.invoiceRepo.updateMetadata(invoiceId, {
+      ...metadata,
+      review_reason: reviewReason,
+      review_details: reasons.length > 0 ? reasons : undefined,
+      quality_threshold_used: threshold,
+    });
   }
 }

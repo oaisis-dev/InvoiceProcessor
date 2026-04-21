@@ -397,7 +397,7 @@ function InboxCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {isOwner ? (
               <>
                 <Button variant="outline" size="sm" onClick={handleTestConnection} disabled={isPending} className="h-9 px-3 text-xs cursor-pointer">

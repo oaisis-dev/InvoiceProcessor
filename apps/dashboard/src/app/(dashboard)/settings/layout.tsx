@@ -25,7 +25,6 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["admin", "manager"],
   },
   { path: "/settings/notifications", label: "Notifications" },
-  { path: "/settings/security", label: "Security" },
 ];
 
 export default async function SettingsLayout({
@@ -40,9 +39,17 @@ export default async function SettingsLayout({
   ).map(({ path, label, matchPrefix }) => ({ path, label, matchPrefix }));
 
   return (
-    <div className="max-w-[800px]">
+    <div className="max-w-[800px] -mt-4">
+      <div className="mb-4">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          Settings
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Manage your organization preferences and configuration
+        </p>
+      </div>
       <SecondaryMenu items={visibleItems} />
-      <main className="mt-8">{children}</main>
+      <main className="mt-4">{children}</main>
     </div>
   );
 }
