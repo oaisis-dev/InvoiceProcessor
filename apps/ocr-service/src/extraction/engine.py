@@ -146,7 +146,11 @@ class ExtractionEngine:
     ) -> BaseModel | None:
         """Call Gemini with a dynamic Pydantic schema as response_schema.
         On timeout / failure returns None (caller surfaces degraded quality)."""
-        prompt = prompt_template.format(text=text)
+        # Use str.replace rather than .format(): the prompt template contains
+        # literal JSON examples like {"Invoice No.": "INV-001"} that .format
+        # would parse as placeholders and crash on. The only real placeholder
+        # we need to fill is {text}, so a targeted replace is safer.
+        prompt = prompt_template.replace("{text}", text)
         try:
             response = await asyncio.wait_for(
                 asyncio.to_thread(

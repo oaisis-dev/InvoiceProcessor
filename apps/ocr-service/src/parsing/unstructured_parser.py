@@ -23,6 +23,13 @@ class ParseResult:
     tables: list[Table] = field(default_factory=list)
     page_count: int = 0
     elements: list[dict] = field(default_factory=list)
+    # Phase 1 — text-layer availability signal. True when the PDF had a
+    # readable text layer during parsing; False for image-only / scanned
+    # PDFs. Drives the extraction engine's multimodal-vs-text decision.
+    is_text_based: bool = False
+    # Phase 1 — per-page text split. Optional but used by the quality
+    # scoring (Phase 5) to localize issues. Empty list when unavailable.
+    page_texts: list[str] = field(default_factory=list)
 
 
 class UnstructuredParser:

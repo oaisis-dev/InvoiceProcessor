@@ -34,7 +34,7 @@ from src.extraction.models import (
 )
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
 from src.parsing.llamaparse_parser import LlamaParseParser
-from src.parsing.unstructured_parser import UnstructuredParser
+from src.parsing.pymupdf_parser import PyMuPdfParser
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         key=settings.supabase_service_key,
         bucket=settings.supabase_bucket_name,
     )
-    application.state.fast_parser = UnstructuredParser(timeout=settings.timeout_parsing)
+    application.state.fast_parser = PyMuPdfParser(timeout=settings.timeout_parsing)
     application.state.ai_parser = LlamaParseParser(
         api_key=settings.llama_cloud_api_key,
         timeout=settings.timeout_parsing,
@@ -167,9 +167,31 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         logger.error("Failed to download %s: %s", body.file_path, exc)
         raise HTTPException(status_code=400, detail=f"Failed to download PDF: {exc}")
 
-    # 2. Parse — fast uses local Unstructured, hi_res/ocr_only use LlamaParse
+    # 2. Parse — fast uses local Unstructured, hi_res/ocr_only use LlamaParse.
+    #
+    # If the `fast` strategy returns zero elements (image-only PDFs, scanned
+    # docs, or a broken text layer that Unstructured can't parse), we must
+    # NOT fall through to Gemini with an empty {text} placeholder — the LLM
+    # will happily hallucinate a plausible invoice from the prompt's example
+    # data and return confident-looking nonsense.
+    #
+    # Two-step defense:
+    #   1. Auto-escalate fast → hi_res when LlamaParse is configured (cloud OCR
+    #      handles the cases Unstructured can't).
+    #   2. If both strategies (or fast alone, when no LlamaParse key) still
+    #      return zero elements, raise 422 with a clear operator-facing error.
     if body.strategy == "fast":
         parse_result = request.app.state.fast_parser.parse(pdf_bytes, strategy="fast")
+        if len(parse_result.elements) == 0:
+            llama_configured = bool(get_settings().llama_cloud_api_key.strip())
+            if llama_configured:
+                logger.warning(
+                    "fast parse returned 0 elements for %s; escalating to hi_res",
+                    body.file_path,
+                )
+                parse_result = await request.app.state.ai_parser.parse(
+                    pdf_bytes, strategy="hi_res",
+                )
     else:
         parse_result = await request.app.state.ai_parser.parse(
             pdf_bytes, strategy=body.strategy,
@@ -180,6 +202,16 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         tables_found=len(parse_result.tables),
         elements_parsed=len(parse_result.elements),
     )
+
+    if len(parse_result.elements) == 0:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "PDF yielded zero text elements. The document is likely "
+                "image-based or scanned; configure OCR_LLAMA_CLOUD_API_KEY "
+                "and re-upload, or retry with strategy='ocr_only'."
+            ),
+        )
 
     # 3. Segment into distinct invoices (single-invoice PDFs → one segment)
     segmenter: InvoiceSegmenter = request.app.state.segmenter
