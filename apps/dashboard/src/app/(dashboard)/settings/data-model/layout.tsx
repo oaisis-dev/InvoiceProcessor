@@ -16,6 +16,7 @@ import { SectionReveal } from "@/components/ui/section-reveal";
 // surface for org_sections (Phase 5c).
 const TABS = [
   { label: "Fields", href: "/settings/data-model/fields" },
+  { label: "Sections", href: "/settings/data-model/sections" },
   { label: "Mappings", href: "/settings/data-model/mappings" },
   { label: "Settings", href: "/settings/data-model/normalization-settings" },
 ];
