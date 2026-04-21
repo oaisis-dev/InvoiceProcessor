@@ -182,23 +182,10 @@ async function DashboardContent() {
 // Page — single Suspense boundary for all dashboard content
 // ---------------------------------------------------------------------------
 
-function DashboardSkeleton() {
-  return (
-    <>
-      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-40 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-64 rounded-xl bg-muted/30 animate-pulse" />
-    </>
-  );
-}
-
 export default function DashboardPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <Suspense fallback={<DashboardSkeleton />}>
+      <Suspense fallback={null}>
         <DashboardContent />
       </Suspense>
     </div>

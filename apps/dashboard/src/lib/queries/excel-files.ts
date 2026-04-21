@@ -47,8 +47,9 @@ export const getExcelFilesData = cache(async (): Promise<ExcelFilesData> => {
     if (!user?.org_id) return empty;
     const orgId = user.org_id as string;
 
-    // Fetch exports + legacy exported invoices in parallel
-    const [exportsResult, invoicesResult] = await Promise.all([
+    // Fetch all three queries in parallel — exports, legacy invoices, and
+    // invoice details all at once instead of waterfall.
+    const [exportsResult, invoicesResult, detailsResult] = await Promise.all([
       supabase
         .from("excel_exports")
         .select(
@@ -64,7 +65,24 @@ export const getExcelFilesData = cache(async (): Promise<ExcelFilesData> => {
         .not("exported_at", "is", null)
         .order("exported_at", { ascending: false })
         .limit(500),
+      // Prefetch all invoice details for the org that have been exported
+      supabase
+        .from("invoices")
+        .select(
+          "id, vendor_name, invoice_number, invoice_date, total_amount, status, original_filename",
+        )
+        .eq("org_id", orgId)
+        .not("exported_at", "is", null)
+        .limit(1000),
     ]);
+
+    // Build invoice detail map from parallel query
+    const invoiceMap: Record<string, InvoiceDetail> = {};
+    if (!detailsResult.error && detailsResult.data) {
+      for (const inv of detailsResult.data) {
+        invoiceMap[inv.id as string] = inv as unknown as InvoiceDetail;
+      }
+    }
 
     const entries: ExcelFileEntry[] = [];
     const seenInvoiceIds = new Set<string>();
@@ -117,26 +135,6 @@ export const getExcelFilesData = cache(async (): Promise<ExcelFilesData> => {
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
-
-    // Prefetch invoice details
-    const allInvoiceIds = [...new Set(entries.flatMap((e) => e.invoice_ids))];
-    const invoiceMap: Record<string, InvoiceDetail> = {};
-
-    if (allInvoiceIds.length > 0) {
-      const { data: details } = await supabase
-        .from("invoices")
-        .select(
-          "id, vendor_name, invoice_number, invoice_date, total_amount, status, original_filename",
-        )
-        .eq("org_id", orgId)
-        .in("id", allInvoiceIds.slice(0, 1000));
-
-      if (details) {
-        for (const inv of details) {
-          invoiceMap[inv.id as string] = inv as unknown as InvoiceDetail;
-        }
-      }
-    }
 
     return { entries, invoiceMap };
   } catch {
