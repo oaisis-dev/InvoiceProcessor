@@ -20,7 +20,7 @@ export const config = {
   pollIntervalMs: Number(optionalEnv("POLL_INTERVAL_MS", "60000")),
 
   /** GCS bucket for uploaded PDF attachments */
-  gcsBucket: requireEnv("GCS_BUCKET"),
+  gcsBucket: process.env.GCS_BUCKET ?? requireEnv("GCS_BUCKET_NAME"),
 
   /** GCS key prefix for uploaded files */
   gcsPrefix: optionalEnv("GCS_PREFIX", "email-intake/"),
