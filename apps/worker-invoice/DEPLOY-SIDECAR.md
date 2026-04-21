@@ -16,7 +16,7 @@ Both live alongside the existing Python service + subscription. Flip traffic by 
 The deploy workflow (`.github/workflows/deploy-ts-worker-invoice.yml`) triggers on pushes to the `feature/bun-hono-migration` branch — **no merge to main required**. Python worker keeps running in `invoice-worker-staging` via whatever is on `main`.
 
 Apply the migration manually in Supabase SQL editor:
-- `db/migrations/0056_multi_invoice_siblings.sql`
+- `db/migrations/0056_multi_invoice_siblings/migration.sql`
 
 ## Step 1 — Deploy Cloud Run service
 

@@ -14,12 +14,12 @@
   --primary-05: rgba(200, 214, 48, 0.05);
 
   /* ── Page & Surface Colors ────────────────────── */
-  --bg-page: #ffffff;
+  --bg-page: #f5f5f4;
   --bg-card: #ffffff;
   --bg-card-border: #ece6dd;
   --bg-input: #ffffff;
   --bg-sidebar: #f9f7f4;
-  --bg-header: #ffffff;
+  --bg-header: #f5f5f4;
 
   /* ── Glass Effect Tokens (kept for compat) ───── */
   --glass-blur: 24px;
@@ -111,10 +111,10 @@
   --tracking-wide: 0.4px;
 
   /* ── Dashboard-specific tokens ─────────────────── */
-  --dashboard-bg-start: #ffffff;
-  --dashboard-bg-end: #ffffff;
+  --dashboard-bg-start: #f5f5f4;
+  --dashboard-bg-end: #f5f5f4;
   --dashboard-panel: #ffffff;
-  --dashboard-panel-muted: #ffffff;
+  --dashboard-panel-muted: #fafaf9;
   --dashboard-nav-active: rgba(200, 214, 48, 0.12);
   --dashboard-hairline: #f0ebe4;
 
@@ -166,12 +166,12 @@
   --primary-10: rgba(200, 214, 48, 0.15);
   --primary-05: rgba(200, 214, 48, 0.07);
 
-  --bg-page: #000000;
-  --bg-card: #1a1a1a;
+  --bg-page: #161616;
+  --bg-card: #1e1e1e;
   --bg-card-border: #2a2a2a;
-  --bg-input: #1a1a1a;
-  --bg-sidebar: #000000;
-  --bg-header: #000000;
+  --bg-input: #1e1e1e;
+  --bg-sidebar: #121212;
+  --bg-header: #161616;
 
   --glass-border: #2a2a2a;
   --glass-border-strong: #333333;
@@ -197,15 +197,15 @@
   --shadow-glass-hover: 0 4px 12px rgba(0, 0, 0, 0.4),
     0 2px 4px rgba(0, 0, 0, 0.2);
 
-  --dashboard-bg-start: #000000;
-  --dashboard-bg-end: #000000;
-  --dashboard-panel: #1a1a1a;
-  --dashboard-panel-muted: #1a1a1a;
+  --dashboard-bg-start: #161616;
+  --dashboard-bg-end: #161616;
+  --dashboard-panel: #1e1e1e;
+  --dashboard-panel-muted: #1e1e1e;
   --dashboard-nav-active: rgba(200, 214, 48, 0.12);
   --dashboard-hairline: #2a2a2a;
 
   /* Sidebar goes dark in dark mode */
-  --sidebar-bg: #000000;
+  --sidebar-bg: #121212;
   --sidebar-bg-hover: rgba(255, 255, 255, 0.06);
   --sidebar-bg-active: rgba(255, 255, 255, 0.1);
   --sidebar-text: rgba(255, 255, 255, 0.65);

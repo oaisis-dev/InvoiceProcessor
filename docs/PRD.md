@@ -404,7 +404,7 @@ organizations ─┬── locations
 
 #### Finalized schema adjustments (implemented in baseline migration)
 
-Migration: `db/migrations/0001_mvp_baseline.up.sql`
+Migration: `db/migrations/0001_mvp_baseline/up.sql`
 
 - Added explicit `CHECK` constraints for `users.role`, `invoices.status`, `invoices.processing_stage`, `invoices.source`, and `processing_jobs.status/stage`.
 - Added canonical index set for the core query paths (`org_id + status/vendor/date/number`, invoice line item lookup, vendor-rule uniqueness, and audit timelines).
@@ -1750,7 +1750,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | **Backend framework** | FastAPI (Python) | **Finalized** | AI pipeline (OCR, Gemini, PyMuPDF, Pandas) is Python. FastAPI handles processing pipeline + complex business logic. Simple CRUD goes through Supabase PostgREST directly. |
 | **API versioning** | `/api/v1` canonical + `/api` legacy alias (one release) | **Finalized** | Versioned contracts for stability, with low-risk migration window. |
 | **Test determinism** | LLM/OCR mocked in tests | **Finalized** | No live external API dependency; stable CI runs. |
-| **Schema baseline** | Full-fidelity SQL baseline committed under `db/migrations/0001_mvp_baseline.up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
+| **Schema baseline** | Full-fidelity SQL baseline committed under `db/migrations/0001_mvp_baseline/up.sql` | **Finalized** | Canonical snapshot from Supabase prevents drift. |
 | **Backend hosting** | GCP Cloud Run | **Finalized** | Uses existing GCP credits. Auto-scales 0→N. Request timeout up to 60 min. IAM-based security for internal endpoints. See §3.9. |
 | **File storage** | Supabase Storage | **Finalized** | S3-compatible, signed URLs, integrated with Supabase access flows. PDFs upload from frontend → Storage, then workers pull them for processing. |
 | **Real-time updates** | Supabase Real-time (Postgres WAL) | **Finalized** | Processing progress, new invoices, and invoice detail changes use real-time subscriptions. Dashboard stats use 30s polling (aggregates don't need real-time). Added `processing_stage` column for granular progress. See §3.7. |
@@ -1830,7 +1830,7 @@ The **Feb 14 demo** must demonstrate the core value prop: **upload a PDF invoice
 | Authentication runtime baseline (deployment) | Some environments still use Clerk + pre-provisioned `public.users` records. Open-signup provisioning is a target-state flow, not a guaranteed current runtime behavior. | 2026-03-11 |
 | API versioning | Canonical `/api/v1` paths with temporary `/api` legacy alias (one release). | 2026-02-07 |
 | Test determinism | Stub Gemini/LLM calls and mock OCR in tests; no live external API dependency. | 2026-02-07 |
-| Supabase schema baseline | Commit full-fidelity baseline SQL under `db/migrations/0001_mvp_baseline.up.sql` sourced from Supabase MCP. | 2026-02-07 |
+| Supabase schema baseline | Commit full-fidelity baseline SQL under `db/migrations/0001_mvp_baseline/up.sql` sourced from Supabase MCP. | 2026-02-07 |
 | Client demo deadline | Solidly functioning tool must be ready by **Feb 14** for client presentation. Team has one week after demo for remaining implementation. | 2026-02-07 |
 | Batch size limit | Maximum 20 invoices per user per upload. Twenty invoices is the ideal optimization threshold for parallel processing. | 2026-02-07 |
 | Export scope boundary | OAISIS translates invoice data into client Excel fields only. We do NOT build or manage pivot tables, P&L reports, or complex spreadsheet protocols. The client owns their spreadsheet structure. | 2026-02-07 |

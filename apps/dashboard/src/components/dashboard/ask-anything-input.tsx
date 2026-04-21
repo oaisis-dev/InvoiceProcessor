@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  MdArrowUpward,
-  MdBolt,
-  MdOutlineAdd,
-  MdOutlineAddLink,
-} from "react-icons/md";
+import { ArrowUp, Zap, Plus, Link } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface AskAnythingInputProps {
@@ -33,9 +28,9 @@ export function AskAnythingInput({ className }: AskAnythingInputProps) {
             aria-label="Add attachment"
             className="flex h-6 items-center cursor-not-allowed"
           >
-            <MdOutlineAdd
-              size={16}
-              className="text-text-secondary/60"
+            <Plus
+              className="size-4 text-text-secondary/60"
+              strokeWidth={2.75}
               aria-hidden="true"
             />
           </button>
@@ -46,9 +41,9 @@ export function AskAnythingInput({ className }: AskAnythingInputProps) {
             aria-label="Suggestions"
             className="flex h-6 items-center cursor-not-allowed"
           >
-            <MdBolt
-              size={16}
-              className="text-text-secondary/60"
+            <Zap
+              className="size-4 text-text-secondary/60"
+              strokeWidth={2.75}
               aria-hidden="true"
             />
           </button>
@@ -68,9 +63,9 @@ export function AskAnythingInput({ className }: AskAnythingInputProps) {
             aria-label="Connect"
             className="flex h-6 items-center cursor-not-allowed"
           >
-            <MdOutlineAddLink
-              size={16}
-              className="-rotate-45 text-text-secondary/60"
+            <Link
+              className="size-4 -rotate-45 text-text-secondary/60"
+              strokeWidth={2.75}
               aria-hidden="true"
             />
           </button>
@@ -82,7 +77,7 @@ export function AskAnythingInput({ className }: AskAnythingInputProps) {
           aria-label="Submit question"
           className="flex size-7 items-center justify-center bg-primary text-primary-foreground opacity-60 cursor-not-allowed dark:text-white"
         >
-          <MdArrowUpward className="size-3.5" aria-hidden="true" />
+          <ArrowUp className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileSpreadsheet, Upload, Pencil, ArrowRight } from "lucide-react";
+import { Sheet, Upload, Pencil, ArrowRight } from "lucide-react";
 import { TemplateImportDialog } from "@/components/settings/template-import-dialog";
 
 interface ExcelTemplateCardProps {
@@ -27,11 +27,11 @@ export function ExcelTemplateCard({
   return (
     <section
       aria-labelledby="excel-template-heading"
-      className="rounded-xl border border-border bg-gradient-to-br from-emerald-500/[0.04] to-transparent shadow-sm"
+      className="rounded-xl border border-border bg-card shadow-sm"
     >
       <div className="flex items-start gap-4 border-b border-border px-6 py-5">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
-          <FileSpreadsheet className="size-5" aria-hidden="true" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Sheet className="size-5" strokeWidth={2.75} aria-hidden="true" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2">
@@ -84,24 +84,6 @@ export function ExcelTemplateCard({
               </div>
             </div>
           </div>
-
-          {/* Coverage bar */}
-          <div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs text-muted-foreground">
-                {coverage}% of recent invoices auto-mapped to your categories
-              </span>
-              <span className="text-xs font-semibold tabular-nums text-foreground">
-                {coverage}%
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
-                style={{ width: `${coverage}%` }}
-              />
-            </div>
-          </div>
         </div>
       )}
 
@@ -111,7 +93,7 @@ export function ExcelTemplateCard({
           prefetch
           className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
         >
-          <Pencil className="size-3" aria-hidden="true" />
+          <Pencil className="size-3" strokeWidth={2.75} aria-hidden="true" />
           Edit template
         </Link>
         <button
@@ -119,7 +101,7 @@ export function ExcelTemplateCard({
           onClick={() => setImportOpen(true)}
           className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
         >
-          <Upload className="size-3" aria-hidden="true" />
+          <Upload className="size-3" strokeWidth={2.75} aria-hidden="true" />
           {hasTemplate ? "Re-upload" : "Upload template"}
         </button>
         {hasTemplate && (
@@ -129,7 +111,7 @@ export function ExcelTemplateCard({
             className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             View mappings
-            <ArrowRight className="size-3" aria-hidden="true" />
+            <ArrowRight className="size-3" strokeWidth={2.75} aria-hidden="true" />
           </Link>
         )}
       </div>

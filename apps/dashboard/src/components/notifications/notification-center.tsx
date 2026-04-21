@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { MdOutlineNotificationsNone, MdSettings, MdInbox } from "react-icons/md";
-import { HiOutlineArchiveBox } from "react-icons/hi2";
+import { Bell, Settings, Inbox, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -42,7 +41,7 @@ function EmptyState({ description }: { description: string }) {
   return (
     <div className="h-[460px] flex items-center justify-center flex-col space-y-4">
       <div className="w-12 h-12 rounded-full bg-accent flex items-center justify-center">
-        <MdInbox className="w-[18px] h-[18px]" />
+        <Inbox className="size-[18px]" />
       </div>
       <p className="text-[#606060] text-sm">{description}</p>
     </div>
@@ -76,7 +75,7 @@ function NotificationRow({
         className="flex items-center gap-3 flex-1 text-left"
       >
         <div className="h-9 w-9 shrink-0 flex items-center justify-center border rounded-full">
-          <MdOutlineNotificationsNone size={16} />
+          <Bell className="size-4" />
         </div>
         <div className="flex flex-col gap-0.5 min-w-0">
           <p
@@ -106,7 +105,7 @@ function NotificationRow({
             onClick={() => onArchive(notification.id)}
             title="Archive"
           >
-            <HiOutlineArchiveBox size={16} />
+            <Archive className="size-4" />
           </Button>
         </div>
       )}
@@ -200,7 +199,7 @@ export function NotificationCenter() {
               className="w-1.5 h-1.5 bg-[#FFD02B] rounded-full absolute top-0 right-0"
             />
           )}
-          <MdOutlineNotificationsNone size={16} />
+          <Bell className="size-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -234,7 +233,7 @@ export function NotificationCenter() {
                 size="icon"
                 className="items-center justify-center transition-colors h-8 w-8 rounded-full bg-transparent hover:bg-accent"
               >
-                <MdSettings size={16} />
+                <Settings className="size-4" />
               </Button>
             </Link>
           </TabsList>

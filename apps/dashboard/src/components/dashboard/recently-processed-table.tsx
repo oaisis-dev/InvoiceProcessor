@@ -55,9 +55,6 @@ export function RecentlyProcessedTable({
           >
             Recently uploaded
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Newest invoices from email intake and manual uploads
-          </p>
         </div>
         <Link
           href="/invoices"

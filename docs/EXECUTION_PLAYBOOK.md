@@ -52,8 +52,8 @@ An issue is done only when:
 ## 6. Supabase Schema Baseline
 
 - Canonical baseline SQL lives at:
-  - `db/migrations/0001_mvp_baseline.up.sql`
-  - `db/migrations/0001_mvp_baseline.down.sql`
+  - `db/migrations/0001_mvp_baseline/up.sql`
+  - `db/migrations/0001_mvp_baseline/down.sql`
 - This baseline is **full-fidelity**: tables, constraints, indexes, triggers, RLS policies, and helper functions.
 - Do not edit the baseline. Add new migrations for changes.
 - Use Supabase MCP to verify or reconcile current schema before new migrations.

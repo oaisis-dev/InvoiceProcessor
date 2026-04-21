@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Notification types — match activity journal + notification DB schema.
-// Source: db/migrations/0036_activity_journal_notifications.up.sql
+// Source: db/migrations/0036_activity_journal_notifications/up.sql
 // ---------------------------------------------------------------------------
 
 // ---- Enum unions -----------------------------------------------------------

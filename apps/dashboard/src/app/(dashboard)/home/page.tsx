@@ -12,7 +12,7 @@ import {
   getEmailAccountSummary,
   getLastEmailSync,
   getTemplateCoverage,
-  getLastExport,
+  getInvoiceValueThisMonth,
 } from "@/lib/queries/home-data";
 
 // Dashboard components
@@ -20,10 +20,10 @@ import { HomeGreeting } from "@/components/dashboard/home-greeting";
 import { AskAnythingInput } from "@/components/dashboard/ask-anything-input";
 import { NotificationTicker } from "@/components/dashboard/notification-ticker";
 import { NeedsYourAttention } from "@/components/dashboard/needs-your-attention";
-import { IngestionCards } from "@/components/dashboard/ingestion-cards";
+import { EmailIntakeCard, ManualUploadCard } from "@/components/dashboard/ingestion-cards";
 import { ExcelTemplateCard } from "@/components/dashboard/excel-template-card";
 import { RecentlyProcessedTable } from "@/components/dashboard/recently-processed-table";
-import { ExportCtaSection } from "@/components/dashboard/export-cta-section";
+import { InvoiceValueCard } from "@/components/dashboard/invoice-value-card";
 import { WeekAtAGlance } from "@/components/dashboard/week-at-a-glance";
 
 // ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@ async function DashboardContent() {
     stats,
     emailAccounts,
     lastEmailSyncAt,
-    lastExport,
+    invoiceValue,
   ] = await Promise.all([
     getUserFirstName(),
     getRecentNotifications(),
@@ -93,7 +93,7 @@ async function DashboardContent() {
     getDashboardStats(),
     getEmailAccountSummary(),
     getLastEmailSync(),
-    getLastExport(),
+    getInvoiceValueThisMonth(),
   ]);
 
   const startOfDay = new Date();
@@ -115,50 +115,64 @@ async function DashboardContent() {
         </div>
       </SectionReveal>
 
+      {/* Row: Needs Attention (left) + Ingestion cards (right) */}
       <SectionReveal delay={0.02}>
-        <NeedsYourAttention
-          invoices={priorityInvoices}
-          unmappedCount={template.fieldsUnmapped}
-        />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <NeedsYourAttention
+              invoices={priorityInvoices}
+              unmappedCount={template.fieldsUnmapped}
+              maxRows={4}
+              compact
+            />
+          </div>
+          <div className="flex flex-col gap-4 lg:col-span-2">
+            <EmailIntakeCard
+              accounts={emailAccounts}
+              weeklyCount={stats.email_invoices}
+              lastSyncAt={lastEmailSyncAt}
+            />
+            <ManualUploadCard
+              uploadedToday={manualUploadsToday.length}
+              recentUploads={manualUploads}
+            />
+          </div>
+        </div>
       </SectionReveal>
 
+      {/* Row: Invoices Processed (left) + Excel Template (right) */}
       <SectionReveal delay={0.04}>
-        <IngestionCards
-          emailAccounts={emailAccounts}
-          emailInvoicesThisWeek={stats.email_invoices}
-          lastSyncAt={lastEmailSyncAt}
-          uploadedToday={manualUploadsToday.length}
-          recentUploads={manualUploads}
-        />
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <InvoiceValueCard initialData={invoiceValue} />
+          </div>
+          <div className="lg:col-span-2">
+            <ExcelTemplateCard
+              filename={template.filename}
+              fieldsMapped={template.fieldsMapped}
+              fieldsUnmapped={template.fieldsUnmapped}
+              coveragePercent={template.coveragePercent}
+            />
+          </div>
+        </div>
       </SectionReveal>
 
+      {/* Row: Recently Processed (left) + Week at a Glance (right) */}
       <SectionReveal delay={0.06}>
-        <ExcelTemplateCard
-          filename={template.filename}
-          fieldsMapped={template.fieldsMapped}
-          fieldsUnmapped={template.fieldsUnmapped}
-          coveragePercent={template.coveragePercent}
-        />
-      </SectionReveal>
-
-      <SectionReveal delay={0.08}>
-        <WeekAtAGlance
-          processed={stats.processed_today}
-          approved={stats.approved}
-          failed={stats.failed}
-          pending={stats.pending}
-        />
-      </SectionReveal>
-
-      <SectionReveal delay={0.1}>
-        <RecentlyProcessedTable invoices={recentInvoices} />
-      </SectionReveal>
-
-      <SectionReveal delay={0.12}>
-        <ExportCtaSection
-          approvedReady={stats.approved}
-          lastExport={lastExport}
-        />
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-3">
+            <RecentlyProcessedTable invoices={recentInvoices} />
+          </div>
+          <div className="flex lg:col-span-2">
+            <WeekAtAGlance
+              processed={stats.processed_today}
+              approved={stats.approved}
+              failed={stats.failed}
+              pending={stats.pending}
+              vertical
+            />
+          </div>
+        </div>
       </SectionReveal>
     </>
   );
@@ -168,23 +182,10 @@ async function DashboardContent() {
 // Page — single Suspense boundary for all dashboard content
 // ---------------------------------------------------------------------------
 
-function DashboardSkeleton() {
-  return (
-    <>
-      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-40 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-32 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-24 rounded-xl bg-muted/30 animate-pulse" />
-      <div className="h-64 rounded-xl bg-muted/30 animate-pulse" />
-    </>
-  );
-}
-
 export default function DashboardPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <Suspense fallback={<DashboardSkeleton />}>
+      <Suspense fallback={null}>
         <DashboardContent />
       </Suspense>
     </div>

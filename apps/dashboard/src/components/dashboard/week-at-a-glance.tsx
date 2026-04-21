@@ -24,7 +24,7 @@ function StatCard({
     changeDirection === "down" ? TrendingDown : TrendingUp;
 
   return (
-    <article className="rounded-lg border border-border bg-card px-4 py-3.5 shadow-sm">
+    <article className="flex h-full flex-col rounded-lg border border-border bg-card px-4 py-3.5 shadow-sm">
       {/* Top row: label + trend badge */}
       <div className="flex items-start justify-between gap-2">
         <span className="text-[11px] text-muted-foreground">{label}</span>
@@ -37,7 +37,7 @@ function StatCard({
               changeDirection === "flat" && "text-muted-foreground",
             )}
           >
-            <TrendIcon className="size-2.5" aria-hidden="true" />
+            <TrendIcon className="size-2.5" strokeWidth={2.75} aria-hidden="true" />
             {change}
           </span>
         )}
@@ -52,7 +52,7 @@ function StatCard({
       <div className="mt-3 space-y-0.5">
         <div className="flex items-center gap-1 text-xs font-medium text-foreground">
           <span className="truncate">{headline}</span>
-          <TrendIcon className="size-3 shrink-0" aria-hidden="true" />
+          <TrendIcon className="size-3 shrink-0" strokeWidth={2.75} aria-hidden="true" />
         </div>
         <p className="truncate text-[11px] text-muted-foreground">{subtext}</p>
       </div>
@@ -65,6 +65,8 @@ interface WeekAtAGlanceProps {
   approved: number;
   failed: number;
   pending: number;
+  /** Render as a vertical stack (for sidebar placement) instead of a horizontal grid. */
+  vertical?: boolean;
 }
 
 export function WeekAtAGlance({
@@ -72,6 +74,7 @@ export function WeekAtAGlance({
   approved,
   failed,
   pending,
+  vertical = false,
 }: WeekAtAGlanceProps) {
   // Derive approval rate for a richer "Approved" headline.
   const totalDecisioned = approved + failed;
@@ -80,84 +83,99 @@ export function WeekAtAGlance({
       ? Math.round((approved / totalDecisioned) * 100)
       : null;
 
+  const cards = (
+    <>
+      <StatCard
+        label="Processed today"
+        value={processed}
+        change={processed > 0 ? `${processed}` : null}
+        changeDirection={processed > 0 ? "up" : "flat"}
+        headline={processed > 0 ? "Pipeline active" : "No invoices today yet"}
+        subtext={
+          processed > 0
+            ? "Invoices cleared OCR and extraction"
+            : "Upload or wait for email intake"
+        }
+      />
+      <StatCard
+        label="Approved"
+        value={approved}
+        change={approvalRate != null ? `${approvalRate}%` : null}
+        changeDirection={
+          approvalRate == null
+            ? "flat"
+            : approvalRate >= 80
+              ? "up"
+              : approvalRate >= 50
+                ? "flat"
+                : "down"
+        }
+        headline={
+          approvalRate == null
+            ? "Awaiting decisions"
+            : approvalRate >= 80
+              ? "High approval rate"
+              : approvalRate >= 50
+                ? "Moderate approval rate"
+                : "Review quality extraction"
+        }
+        subtext={
+          approvalRate == null
+            ? "No invoices decisioned yet"
+            : `${approvalRate}% of decisioned invoices approved`
+        }
+      />
+      <StatCard
+        label="Failed"
+        value={failed}
+        change={failed > 0 ? `${failed}` : null}
+        changeDirection={failed > 0 ? "down" : "flat"}
+        headline={failed > 0 ? "Needs attention" : "No failures"}
+        subtext={
+          failed > 0
+            ? "Extraction or validation errors to review"
+            : "Pipeline is healthy"
+        }
+      />
+      <StatCard
+        label="Pending review"
+        value={pending}
+        change={pending > 0 ? `${pending}` : null}
+        changeDirection={pending > 0 ? "up" : "flat"}
+        headline={
+          pending > 0 ? "Waiting for your review" : "Queue empty"
+        }
+        subtext={
+          pending > 0
+            ? "Invoices ready to approve or reject"
+            : "Nothing pending right now"
+        }
+      />
+    </>
+  );
+
   return (
     <section
       aria-labelledby="week-glance-heading"
-      className="flex flex-col gap-3"
+      className={cn(
+        "flex w-full flex-col gap-3",
+        vertical && "h-full",
+      )}
     >
       <h2
         id="week-glance-heading"
-        className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+        className="text-base font-semibold text-foreground"
       >
         This week at a glance
       </h2>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          label="Processed today"
-          value={processed}
-          change={processed > 0 ? `${processed}` : null}
-          changeDirection={processed > 0 ? "up" : "flat"}
-          headline={processed > 0 ? "Pipeline active" : "No invoices today yet"}
-          subtext={
-            processed > 0
-              ? "Invoices cleared OCR and extraction"
-              : "Upload or wait for email intake"
-          }
-        />
-        <StatCard
-          label="Approved"
-          value={approved}
-          change={approvalRate != null ? `${approvalRate}%` : null}
-          changeDirection={
-            approvalRate == null
-              ? "flat"
-              : approvalRate >= 80
-                ? "up"
-                : approvalRate >= 50
-                  ? "flat"
-                  : "down"
-          }
-          headline={
-            approvalRate == null
-              ? "Awaiting decisions"
-              : approvalRate >= 80
-                ? "High approval rate"
-                : approvalRate >= 50
-                  ? "Moderate approval rate"
-                  : "Review quality extraction"
-          }
-          subtext={
-            approvalRate == null
-              ? "No invoices decisioned yet"
-              : `${approvalRate}% of decisioned invoices approved`
-          }
-        />
-        <StatCard
-          label="Failed"
-          value={failed}
-          change={failed > 0 ? `${failed}` : null}
-          changeDirection={failed > 0 ? "down" : "flat"}
-          headline={failed > 0 ? "Needs attention" : "No failures"}
-          subtext={
-            failed > 0
-              ? "Extraction or validation errors to review"
-              : "Pipeline is healthy"
-          }
-        />
-        <StatCard
-          label="Pending review"
-          value={pending}
-          change={pending > 0 ? `${pending}` : null}
-          changeDirection={pending > 0 ? "up" : "flat"}
-          headline={
-            pending > 0 ? "Waiting for your review" : "Queue empty"
-          }
-          subtext={
-            pending > 0
-              ? "Invoices ready to approve or reject"
-              : "Nothing pending right now"
-          }
-        />
+      <div
+        className={
+          vertical
+            ? "grid flex-1 grid-cols-2 gap-3"
+            : "grid grid-cols-2 gap-3 lg:grid-cols-4"
+        }
+      >
+        {cards}
       </div>
     </section>
   );

@@ -34,20 +34,17 @@ export default function EmailInboxPage() {
   const hasAccounts = !!accountsData?.currentAccount;
 
   // Auto-promote unlinked email attachments to invoice records
-  // so they appear in the Invoices tab
+  // so they appear in the Invoices tab. Fire-and-forget — don't block render.
   useEffect(() => {
+    const controller = new AbortController();
     fetch("/api/inbox/process", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.created > 0) {
-          console.log(`[inbox] promoted ${data.created} attachments to invoices`);
-        }
-      })
-      .catch((err) => console.error("[inbox] process failed:", err));
+      signal: controller.signal,
+      keepalive: true,
+    }).catch(() => {});
+    return () => controller.abort();
   }, []);
 
   return (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, FileQuestion, Inbox, ArrowRight } from "lucide-react";
+import { TriangleAlert, FileQuestion, FileSearch, FileCheck, ArrowRight, InboxIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatRelativeTime } from "@/lib/format";
@@ -27,26 +27,26 @@ const TYPE_META: Record<
 > = {
   review: {
     label: "Review queue",
-    icon: Inbox,
-    accentClass: "text-blue-600 bg-blue-500/10 border-blue-500/20",
+    icon: FileSearch,
+    accentClass: "text-primary bg-primary/10 border-primary/20",
     ctaLabel: "Review",
   },
   unmapped: {
     label: "Unmapped fields",
     icon: FileQuestion,
-    accentClass: "text-violet-600 bg-violet-500/10 border-violet-500/20",
+    accentClass: "text-primary bg-primary/10 border-primary/20",
     ctaLabel: "Map now",
   },
   flagged: {
     label: "Flagged",
-    icon: AlertTriangle,
-    accentClass: "text-amber-600 bg-amber-500/10 border-amber-500/20",
+    icon: TriangleAlert,
+    accentClass: "text-primary bg-primary/10 border-primary/20",
     ctaLabel: "Resolve",
   },
   ready_to_export: {
     label: "Ready to export",
-    icon: ArrowRight,
-    accentClass: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
+    icon: FileCheck,
+    accentClass: "text-primary bg-primary/10 border-primary/20",
     ctaLabel: "Export",
   },
 };
@@ -129,41 +129,46 @@ interface NeedsYourAttentionProps {
   invoices: Invoice[];
   unmappedCount?: number;
   maxRows?: number;
+  compact?: boolean;
 }
 
 export function NeedsYourAttention({
   invoices,
   unmappedCount = 0,
-  maxRows = 8,
+  maxRows = 4,
+  compact = false,
 }: NeedsYourAttentionProps) {
   const items = buildAttentionItems(invoices, unmappedCount).slice(0, maxRows);
 
   return (
     <section
       aria-labelledby="needs-attention-heading"
-      className="rounded-xl border border-border bg-card shadow-sm"
+      className="flex h-full flex-col rounded-xl border border-border bg-card shadow-sm"
     >
-      <header className="flex items-end justify-between gap-4 border-b border-border px-6 py-5">
+      <header className="flex items-end justify-between gap-4 border-b border-border px-5 py-4">
         <div>
           <h2
             id="needs-attention-heading"
-            className="text-lg font-semibold text-foreground"
+            className={cn(
+              "font-semibold text-foreground",
+              compact ? "text-[15px]" : "text-lg",
+            )}
           >
             Needs your attention
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {items.length === 0
-              ? "You're all caught up. Nothing needs your review right now."
+              ? "You're all caught up."
               : `${items.length} ${items.length === 1 ? "item" : "items"} waiting for you`}
           </p>
         </div>
         {items.length > 0 && (
           <Link
             href="/invoices?status=ready_for_review"
-            className="shrink-0 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             View all
-            <ArrowRight className="size-3.5" aria-hidden="true" />
+            <ArrowRight className="size-3" strokeWidth={2.75} aria-hidden="true" />
           </Link>
         )}
       </header>
@@ -171,9 +176,9 @@ export function NeedsYourAttention({
       {items.length === 0 ? (
         <EmptyState />
       ) : (
-        <ul className="divide-y divide-border">
-          {items.map((item) => (
-            <AttentionRow key={item.id} item={item} />
+        <ul className="flex flex-1 flex-col divide-y divide-border">
+          {items.map((item, i) => (
+            <AttentionRow key={item.id} item={item} compact={compact} isLast={i === items.length - 1} />
           ))}
         </ul>
       )}
@@ -181,37 +186,32 @@ export function NeedsYourAttention({
   );
 }
 
-function AttentionRow({ item }: { item: AttentionItem }) {
+function AttentionRow({ item, compact, isLast }: { item: AttentionItem; compact?: boolean; isLast?: boolean }) {
   const meta = TYPE_META[item.type];
   const Icon = meta.icon;
 
   return (
-    <li>
+    <li className={isLast ? "flex-1" : undefined}>
       <Link
         href={item.href}
-        className="group flex items-center gap-4 px-6 py-4 hover:bg-muted/40 transition-colors"
+        className={cn(
+          "group flex items-center gap-3 hover:bg-muted/40 transition-colors",
+          compact ? "px-5 py-3" : "px-5 py-3.5",
+        )}
       >
         <div
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-lg border",
+            "flex shrink-0 items-center justify-center rounded-lg border",
+            compact ? "size-8" : "size-9",
             meta.accentClass,
           )}
         >
-          <Icon className="size-4" aria-hidden="true" />
+          <Icon className={compact ? "size-3.5" : "size-4"} strokeWidth={2.75} aria-hidden="true" />
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {meta.label}
-            </span>
-            <span className="text-xs text-muted-foreground/60">·</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {item.meta}
-            </span>
-          </div>
           <div className="flex items-baseline gap-2">
-            <span className="truncate text-[14px] font-medium text-foreground">
+            <span className="truncate text-[13px] font-medium text-foreground">
               {item.title}
             </span>
           </div>
@@ -222,12 +222,12 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 
         <div
           className={cn(
-            "shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground",
+            "shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground",
             "transition-all group-hover:border-foreground/30 group-hover:bg-foreground group-hover:text-background",
           )}
         >
           {meta.ctaLabel}
-          <ArrowRight className="size-3" aria-hidden="true" />
+          <ArrowRight className="size-3" strokeWidth={2.75} aria-hidden="true" />
         </div>
       </Link>
     </li>
@@ -238,7 +238,7 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
       <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-muted">
-        <Inbox className="size-5 text-muted-foreground" aria-hidden="true" />
+        <InboxIcon className="size-5 text-muted-foreground" strokeWidth={2.75} aria-hidden="true" />
       </div>
       <p className="text-sm font-medium text-foreground">All clear</p>
       <p className="mt-1 text-sm text-muted-foreground">

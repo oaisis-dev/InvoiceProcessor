@@ -270,9 +270,9 @@ Workers:
 
 Database:
 
-- `db/migrations/0001_mvp_baseline.up.sql`
-- `db/migrations/0009_location_inbox_and_guardrails.up.sql`
-- `db/migrations/0010_clerk_multi_env_identity.up.sql`
+- `db/migrations/0001_mvp_baseline/up.sql`
+- `db/migrations/0009_location_inbox_and_guardrails/up.sql`
+- `db/migrations/0010_clerk_multi_env_identity/up.sql`
 - `db/README.md`
 
 ### 5.3 Local setup commands
