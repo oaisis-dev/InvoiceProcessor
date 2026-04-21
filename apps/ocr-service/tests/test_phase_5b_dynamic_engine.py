@@ -30,7 +30,7 @@ from src.extraction.models import (
     RawExtraction,
     build_canonical_extraction_model,
 )
-from src.parsing.unstructured_parser import ParseResult
+from src.parsing.models import ParseResult
 
 
 def _spec(field_key: str, section_type: str, data_type: str, aliases=None) -> CanonicalFieldSpec:

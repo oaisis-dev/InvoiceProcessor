@@ -8,10 +8,8 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
-    # Parsing
+    # Parsing (Phase 4 retired unstructured[pdf] + llama-parse)
     "pymupdf>=1.24.0",
-    "unstructured[pdf]>=0.16.0",
-    "llama-parse>=0.5.0",
     # OCR fallback when multimodal Gemini is unavailable (Phase 3)
     "pytesseract>=0.3.10",
     "Pillow>=10.0.0",

@@ -33,7 +33,6 @@ from src.extraction.models import (
     RawExtraction,
 )
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
-from src.parsing.llamaparse_parser import LlamaParseParser
 from src.parsing.pymupdf_parser import PyMuPdfParser
 
 logger = logging.getLogger(__name__)
@@ -61,11 +60,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         key=settings.supabase_service_key,
         bucket=settings.supabase_bucket_name,
     )
+    # Phase 4 — Unstructured + LlamaParse retired. PyMuPDF is the only
+    # parser; image-only PDFs flow to the engine's multimodal path.
     application.state.fast_parser = PyMuPdfParser(timeout=settings.timeout_parsing)
-    application.state.ai_parser = LlamaParseParser(
-        api_key=settings.llama_cloud_api_key,
-        timeout=settings.timeout_parsing,
-    )
     application.state.engine = ExtractionEngine(
         model=get_model("pro"),
         timeout_llm=settings.timeout_llm,
@@ -167,18 +164,15 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         logger.error("Failed to download %s: %s", body.file_path, exc)
         raise HTTPException(status_code=400, detail=f"Failed to download PDF: {exc}")
 
-    # 2. Parse — fast uses PyMuPDF (Phase 1), hi_res/ocr_only use LlamaParse.
-    #
-    # Phase 2 — the engine's multimodal path handles image-only PDFs
-    # natively by sending the raw bytes to Gemini, so a zero-element parse
-    # is no longer fatal. The `is_text_based` flag PyMuPdfParser sets on
-    # ParseResult drives the engine's text-vs-multimodal routing.
-    if body.strategy == "fast":
-        parse_result = request.app.state.fast_parser.parse(pdf_bytes, strategy="fast")
-    else:
-        parse_result = await request.app.state.ai_parser.parse(
-            pdf_bytes, strategy=body.strategy,
-        )
+    # 2. Parse — PyMuPDF for every strategy (Phase 4). The `strategy`
+    # request field is accepted for backward compatibility but no longer
+    # routes to different parsers; image-only PDFs flow through the
+    # engine's multimodal Gemini path (Phase 2). `hi_res` and `ocr_only`
+    # were LlamaParse paths that were retired — Unstructured and
+    # LlamaParse are no longer dependencies.
+    parse_result = request.app.state.fast_parser.parse(
+        pdf_bytes, strategy=body.strategy
+    )
 
     RequestContext.bind(
         page_count=parse_result.page_count,

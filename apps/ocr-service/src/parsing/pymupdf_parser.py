@@ -24,7 +24,7 @@ from typing import Any
 
 import fitz  # PyMuPDF
 
-from src.parsing.unstructured_parser import ParseResult, Table
+from src.parsing.models import ParseResult, Table
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +44,7 @@ class PyMuPdfParser:
 
     Args:
         timeout: currently unused — PyMuPDF is synchronous and fast; the
-            argument is kept for interface parity with UnstructuredParser /
-            LlamaParseParser.
+            argument is kept for interface parity with previous parsers.
     """
 
     def __init__(self, timeout: float = 120.0) -> None:
@@ -54,9 +53,11 @@ class PyMuPdfParser:
     def parse(self, pdf_bytes: bytes, strategy: str = "fast") -> ParseResult:
         """Parse PDF bytes into a `ParseResult`.
 
-        `strategy` is accepted for interface parity but ignored — PyMuPDF
-        always runs its single local-text-layer path. The `hi_res` /
-        `ocr_only` strategies route through LlamaParseParser elsewhere.
+        `strategy` is accepted for backward-compatibility with callers
+        that still pass `hi_res` / `ocr_only` from the retired LlamaParse
+        era — it's ignored. PyMuPDF always runs the same local-text-layer
+        path; image-only PDFs are handled downstream by the engine's
+        multimodal Gemini path.
         """
         del strategy  # reserved for interface parity; see class docstring.
         try:

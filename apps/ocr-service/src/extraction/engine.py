@@ -27,7 +27,7 @@ from src.extraction.models import (
     QualityScore,
     build_canonical_extraction_model,
 )
-from src.parsing.unstructured_parser import ParseResult
+from src.parsing.models import ParseResult
 from src.preprocessing.ocr_tesseract import (
     TesseractNotAvailableError,
     TesseractOcrProvider,
