@@ -106,32 +106,26 @@ export function CreateSectionInline({
     );
   }
 
+  // Slug is computed from the display name and used as the POST body's
+  // `key`. Reviewers don't see it — the sheet is a per-invoice surface
+  // used by ops, not admins. Admins who want to hand-author the key use
+  // the Sections admin page at /settings/data-model/sections.
   const slug = slugifyLabel(displayName, existingKeys);
   const canSubmit = displayName.trim().length > 0 && !mutation.isPending;
 
   return (
     <div className="mt-2 rounded border border-dashed border-border px-3 py-3">
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <Label className="text-xs" htmlFor="cf-section-name">Display name</Label>
-          <Input
-            id="cf-section-name"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Delivery"
-            className="h-8"
-            autoFocus
-          />
-        </div>
-        <div>
-          <Label className="text-xs">Key</Label>
-          <Input
-            value={slug}
-            readOnly
-            className="h-8 font-mono text-xs bg-muted/30"
-          />
-        </div>
-      </div>
+      <Label className="text-xs" htmlFor="cf-section-name">
+        Section name
+      </Label>
+      <Input
+        id="cf-section-name"
+        value={displayName}
+        onChange={(e) => setDisplayName(e.target.value)}
+        placeholder="Delivery"
+        className="h-8 mt-1"
+        autoFocus
+      />
 
       <div className="mt-3 flex items-center justify-end gap-2">
         <Button
