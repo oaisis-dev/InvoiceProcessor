@@ -25,3 +25,6 @@ class PromptComponents:
     classifier: str = ""
     # Phase 5a addition: alias block for dynamic canonical_fields requests.
     field_aliases: str = ""
+    # Phase 6 — Pass 2 retry additions: CoT reasoning + detected-format hints.
+    chain_of_thought: str = ""
+    format_hints: str = ""

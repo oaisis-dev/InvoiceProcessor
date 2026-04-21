@@ -1,15 +1,18 @@
 """Prompt factory — assembles composable components into final prompt strings.
 
-Phase 5b: chain-of-thought / format-detection helpers were only used by the
-old multi-pass engine (Pass 2 retries). Now the engine runs one dynamic-schema
-pass per invoice; the prompt carries a canonical-field alias block derived
-from the worker-supplied `field_specs`.
+Phase 5b: the primary path is one dynamic-schema pass per invoice with a
+canonical-field alias block derived from the worker-supplied `field_specs`.
+
+Phase 6: restores the Pass 2 CoT retry hooks (`use_cot`, `detected_format`).
+Callers that want Pass 1 behavior leave them defaulted; the engine sets them
+on the Pass 2 retry call when Pass 1 falls below the quality threshold.
 """
 
 from __future__ import annotations
 
 from src.extraction.models import CanonicalFieldSpec
 from src.prompts.base import (
+    CHAIN_OF_THOUGHT_INSTRUCTIONS,
     CLASSIFIER_INSTRUCTIONS,
     EXTRA_FIELDS_INSTRUCTIONS,
     INVOICE_BASE_PROMPT,
@@ -21,11 +24,14 @@ from src.prompts.base import (
     SELF_CHECK_INSTRUCTIONS,
 )
 from src.prompts.components import PromptComponents
+from src.prompts.format_detection import DocumentFormat, format_hints_for
 
 
 def create_invoice_prompt(
     company_name: str | None = None,
     field_specs: list[CanonicalFieldSpec] | None = None,
+    use_cot: bool = False,
+    detected_format: DocumentFormat | None = None,
 ) -> str:
     """Build an invoice extraction prompt from composable components.
 
@@ -34,6 +40,13 @@ def create_invoice_prompt(
     `field_specs` (optional) — when provided, the prompt appends a section
     listing each canonical field with its aliases. Helps the LLM absorb the
     alias registry at extraction time (Shift A). No effect when absent.
+
+    `use_cot` (Phase 6) — when True, appends the chain-of-thought reasoning
+    instructions. Pass 2 retry fires with this on.
+
+    `detected_format` (Phase 6) — when supplied, appends a locale hint block
+    (European number format, VAT vs sales tax, etc.) derived from Pass 1's
+    currency. Helps the Pass 2 retry disambiguate formats.
     """
     components = PromptComponents(
         base=INVOICE_BASE_PROMPT,
@@ -47,6 +60,8 @@ def create_invoice_prompt(
         extra_fields_handling=EXTRA_FIELDS_INSTRUCTIONS,
         classifier=CLASSIFIER_INSTRUCTIONS,
         field_aliases=_build_field_aliases(field_specs),
+        chain_of_thought=CHAIN_OF_THOUGHT_INSTRUCTIONS if use_cot else "",
+        format_hints=format_hints_for(detected_format) if detected_format else "",
     )
     return _compose(components)
 
@@ -125,6 +140,12 @@ def _compose(c: PromptComponents) -> str:
     # Phase 5a — field aliases (only emitted when canonical_fields supplied).
     if c.field_aliases:
         sections.append(c.field_aliases)
+
+    # Phase 6 — Pass 2 retry additions (CoT + detected-format hints).
+    if c.chain_of_thought:
+        sections.append(c.chain_of_thought)
+    if c.format_hints:
+        sections.append(c.format_hints)
 
     sections.append(c.validation)
     sections.append("Document text:\n{text}")

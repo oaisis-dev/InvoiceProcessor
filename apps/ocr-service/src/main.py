@@ -63,9 +63,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     # Phase 4 — Unstructured + LlamaParse retired. PyMuPDF is the only
     # parser; image-only PDFs flow to the engine's multimodal path.
     application.state.fast_parser = PyMuPdfParser(timeout=settings.timeout_parsing)
+    # Phase 6 — Pro primary, Flash as Pass 2 retry model. Flash is cheaper/
+    # faster and gives an independent reasoning path when Pass 1 scores low.
     application.state.engine = ExtractionEngine(
         model=get_model("pro"),
         timeout_llm=settings.timeout_llm,
+        pass2_model=get_model("flash"),
     )
     application.state.segmenter = InvoiceSegmenter(
         model=get_model("pro"),

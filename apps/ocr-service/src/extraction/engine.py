@@ -2,11 +2,23 @@
 
 Phase 5b: the engine receives a `canonical_fields` spec list from the worker
 on every call (system ∪ org canonical fields + aggregated aliases) and builds
-a Pydantic response_schema per request. Single pass against Gemini — the LLM
-is trusted to canonicalise values using full-PDF context (Shift D). No more
-hardcoded InvoiceExtraction multi-pass flow, quality-driven retries, or
-confidence-weighted merging; that machinery was deleted along with the
-hardcoded schema.
+a Pydantic response_schema per request.
+
+Phase 6: restores the Pass 2 CoT retry on the dynamic path. When Pass 1's
+quality score is below `quality_threshold`, runs a second call with CoT
+instructions + format hints derived from Pass 1's detected currency, using
+an optional secondary model (`pass2_model`) for independent reasoning. The
+two dynamic dicts are combined via `confidence_weighted_merge` before
+scoring/returning.
+
+Phase 7: Pass 3 field-specific re-extraction. After Pass 1 (and optional
+Pass 2 merge), the engine checks a hardcoded list of critical canonical
+fields (`CRITICAL_FIELD_KEYS`). For any field still missing or invalid, it
+fires a narrow Gemini call asking for just that value with a `{value: T}`
+schema, all in parallel via `asyncio.gather`. Recovered values patch back
+into the merged dict without overwriting already-present values. Pass 1 on
+its own is still the common path — Passes 2 and 3 only fire when quality
+or completeness is off.
 """
 
 from __future__ import annotations
@@ -27,6 +39,7 @@ from src.extraction.models import (
     QualityScore,
     build_canonical_extraction_model,
 )
+from src.extraction.quality import confidence_weighted_merge, score_quality
 from src.parsing.models import ParseResult
 from src.preprocessing.ocr_tesseract import (
     TesseractNotAvailableError,
@@ -34,6 +47,12 @@ from src.preprocessing.ocr_tesseract import (
 )
 from src.preprocessing.pdf_utils import pdf_to_images
 from src.prompts.factory import create_invoice_prompt
+from src.prompts.field_specific import (
+    CRITICAL_FIELD_KEYS,
+    FIELD_PROMPTS,
+    FIELD_SCHEMAS,
+)
+from src.prompts.format_detection import detect_format
 
 logger = logging.getLogger(__name__)
 
@@ -78,15 +97,24 @@ def _clean_schema_for_gemini(schema: dict) -> dict:
 
 class ExtractionEngine:
     """Runs dynamic-schema extraction: build Pydantic model from canonical
-    fields, call Gemini once, return the populated instance."""
+    fields, call Gemini once (Pass 1). When Pass 1 quality falls below the
+    threshold, runs a Pass 2 CoT retry with format hints and merges results.
+    """
 
     def __init__(
         self,
         model: genai.GenerativeModel,
         timeout_llm: float = 60.0,
+        pass2_model: genai.GenerativeModel | None = None,
+        quality_threshold: int = 70,
     ) -> None:
         self._model = model
         self._timeout = timeout_llm
+        # Phase 6 — secondary model for Pass 2 CoT retry. Falls back to the
+        # primary model when None (still useful: CoT + format hints alone
+        # often unblock a weak Pass 1).
+        self._pass2_model = pass2_model or model
+        self._quality_threshold = quality_threshold
         # Phase 3 — Tesseract OCR fallback when Gemini is unavailable
         # (timeout, rate-limit, quota). Lazy-initialized; the Tesseract
         # binary itself is resolved at first call, so the service starts
@@ -100,20 +128,28 @@ class ExtractionEngine:
         pdf_bytes: bytes | None = None,
         org_context: OrgContext | None = None,
     ) -> ExtractionResult:
-        """Run one Gemini call with a dynamic Pydantic schema built from
-        `field_specs`. `dynamic_result` holds the dumped instance (already in
-        `PerInvoiceResult` body shape minus quality/pages). Before returning,
-        we apply a cheap deterministic math-consistency fix and compute a real
-        quality score — the two safety nets kept from the old multi-pass
-        engine. Gemini failure → `dynamic_result=None` + `quality.score=0` so
-        worker telemetry flags the degraded run.
+        """Run Gemini with a dynamic Pydantic schema built from `field_specs`.
 
-        Phase 2 — when `pdf_bytes` is supplied AND `parse_result.is_text_based`
-        is False, route to the multimodal Gemini path so the model reads the
-        PDF visually (image-only scans, flattened text-layer PDFs, etc.).
-        Otherwise the text-only path is fine and cheaper. Callers that don't
-        have the PDF bytes handy (tests, segmentation re-entry) get the
-        text-only path unconditionally.
+        Pass 1 always runs; Pass 2 fires conditionally (see below). Before
+        returning, applies a deterministic math-consistency fix and computes
+        a quality score — the safety nets kept from the old multi-pass engine.
+        Gemini failure → `dynamic_result=None` + `quality.score=0` so worker
+        telemetry flags the degraded run.
+
+        Phase 2 routing — when `pdf_bytes` is supplied AND
+        `parse_result.is_text_based` is False, Pass 1 goes through the
+        multimodal Gemini path (PDF read visually). Otherwise Pass 1 uses the
+        text-only path. Callers without `pdf_bytes` (tests, segmentation
+        re-entry) always get text-only.
+
+        Phase 6 Pass 2 retry — when Pass 1 succeeded, its quality score is
+        below `self._quality_threshold`, and `text` is non-empty, a second
+        Gemini call runs with chain-of-thought instructions and locale hints
+        derived from Pass 1's currency (`detect_format`). Pass 2 uses
+        `self._pass2_model` (Flash by default) for an independent reasoning
+        path and is merged with Pass 1 via `confidence_weighted_merge`. Pass 2
+        is text-only: multimodal-only runs (empty text layer) skip it by the
+        `and text` guard — multimodal already had the best view of the PDF.
         """
         ctx = org_context or OrgContext()
         text = self._prepare_text(parse_result)
@@ -168,17 +204,186 @@ class ExtractionEngine:
         else:
             dynamic_result = dynamic_instance.model_dump()
             _apply_math_consistency_fix(dynamic_result)
-            quality = _score_dynamic_result(dynamic_result)
+            # Phase 5 — use the shared score_quality() from extraction/quality.py
+            # rather than the inline scorer. Adapted to the dynamic-schema shape.
+            quality = score_quality(dynamic_result, passes_used=1)
 
         logger.info(
-            "Dynamic extraction: %d fields, success=%s, quality=%d, issues=%s",
+            "Dynamic extraction Pass 1: %d fields, success=%s, quality=%d, issues=%s",
             len(field_specs),
             dynamic_instance is not None,
             quality.score,
             quality.issues,
         )
 
+        # Phase 6 — Pass 2 retry. Fires when Pass 1 succeeded but the quality
+        # score is below the threshold. Uses CoT + format hints derived from
+        # Pass 1's currency, and the secondary model (if configured). The two
+        # dynamic dicts are merged via confidence_weighted_merge and re-scored.
+        # Pass 2 is skipped when text is absent and multimodal already ran
+        # (that branch already had the PDF as ground truth — a second text
+        # pass over Tesseract output would be noisier).
+        if (
+            dynamic_result is not None
+            and quality.score < self._quality_threshold
+            and text  # CoT retry needs a text payload
+        ):
+            retry_result = await self._run_pass2(
+                dynamic_result, field_specs, ctx, text, dynamic_model, quality
+            )
+            if retry_result is not None:
+                dynamic_result = retry_result
+                quality = score_quality(dynamic_result, passes_used=2)
+                logger.info(
+                    "Dynamic extraction Pass 2 merged: quality=%d, issues=%s",
+                    quality.score,
+                    quality.issues,
+                )
+
+        # Phase 7 — Pass 3 field-specific re-extraction. Looks for critical
+        # canonical fields that are still missing (option-2 design decision:
+        # compute the retry list at decision time rather than maintaining a
+        # hidden `missing_critical` accumulator on QualityScore). Each failing
+        # field gets its own narrow Gemini call with a `{value: T}` schema,
+        # all run in parallel. Text-only — same rationale as Pass 2.
+        if dynamic_result is not None and text:
+            failing_fields = _pass3_targets(dynamic_result, quality, field_specs)
+            if failing_fields:
+                passes_so_far = quality.passes_used
+                patched = await self._run_pass3(
+                    dynamic_result, failing_fields, text
+                )
+                if patched is not None:
+                    dynamic_result = patched
+                    quality = score_quality(
+                        dynamic_result, passes_used=passes_so_far + 1
+                    )
+                    logger.info(
+                        "Dynamic extraction Pass 3 patched: fields=%s, "
+                        "quality=%d, issues=%s",
+                        failing_fields,
+                        quality.score,
+                        quality.issues,
+                    )
+
         return ExtractionResult(quality=quality, dynamic_result=dynamic_result)
+
+    async def _run_pass2(
+        self,
+        pass1_result: dict[str, Any],
+        field_specs: list[CanonicalFieldSpec],
+        ctx: OrgContext,
+        text: str,
+        dynamic_model: type[BaseModel],
+        pass1_quality: QualityScore,
+    ) -> dict[str, Any] | None:
+        """Run the Pass 2 CoT retry and merge with Pass 1 by confidence.
+
+        Returns the merged dict, or None when the retry call failed (caller
+        keeps the Pass 1 result). Runs on the secondary model with CoT +
+        detected-format hints derived from Pass 1's currency.
+        """
+        detected = detect_format(pass1_result)
+        RequestContext.bind(
+            pass2_triggered=True,
+            detected_currency=detected.currency,
+            detected_number_format=detected.number_format,
+            detected_tax_term=detected.tax_term,
+        )
+
+        cot_prompt = create_invoice_prompt(
+            company_name=ctx.company_name,
+            field_specs=field_specs,
+            use_cot=True,
+            detected_format=detected,
+        )
+        instance = await self._call_gemini_dynamic(
+            cot_prompt, text, dynamic_model, model=self._pass2_model,
+        )
+        if instance is None:
+            logger.info("Dynamic extraction Pass 2: retry call returned None; keeping Pass 1")
+            return None
+
+        pass2_dict = instance.model_dump()
+        _apply_math_consistency_fix(pass2_dict)
+        pass2_quality = score_quality(pass2_dict, passes_used=2)
+        logger.info(
+            "Dynamic extraction Pass 2 raw: quality=%d, issues=%s",
+            pass2_quality.score,
+            pass2_quality.issues,
+        )
+
+        return confidence_weighted_merge(
+            pass1_result, pass1_quality, pass2_dict, pass2_quality
+        )
+
+    async def _run_pass3(
+        self,
+        current_result: dict[str, Any],
+        failing_fields: list[str],
+        text: str,
+    ) -> dict[str, Any] | None:
+        """Fire one focused Gemini call per failing field (in parallel) and
+        patch returned values back into `current_result`.
+
+        Each call uses the secondary (pass2) model — Flash is plenty for a
+        single-value extraction and keeps Pass 3 cheap. Returns the patched
+        dict (same object, mutated) or None when every retry returned None
+        (no patches → caller keeps the prior result to avoid a redundant
+        re-score pass).
+        """
+        RequestContext.bind(
+            pass3_triggered=True,
+            pass3_fields=list(failing_fields),
+        )
+
+        tasks = [
+            self._extract_single_field(field_name, text)
+            for field_name in failing_fields
+        ]
+        results = await asyncio.gather(*tasks)
+
+        details = _details_mut(current_result)
+        patched_any = False
+        for field_name, value in results:
+            if value is None or value == "":
+                continue
+            # `_pass3_targets` already decided this field needs recovery —
+            # either it was missing, or it was in `quality.invalid_fields`
+            # (negative amount). Either way, if the narrow retry returns a
+            # value, use it. We don't preserve the broken value just because
+            # it's "present".
+            details[field_name] = value
+            patched_any = True
+            logger.info(
+                "Pass 3: patched %s = %r via single-field retry",
+                field_name,
+                value,
+            )
+
+        return current_result if patched_any else None
+
+    async def _extract_single_field(
+        self,
+        field_name: str,
+        text: str,
+    ) -> tuple[str, Any]:
+        """Run one narrow Gemini call asking for a single field's value.
+
+        Returns (field_name, value_or_None). None on unknown field, timeout,
+        parse failure, or when Gemini returns `{value: null}`.
+        """
+        prompt_template = FIELD_PROMPTS.get(field_name)
+        schema = FIELD_SCHEMAS.get(field_name)
+        if not prompt_template or not schema:
+            return (field_name, None)
+
+        instance = await self._call_gemini_dynamic(
+            prompt_template, text, schema, model=self._pass2_model
+        )
+        if instance is None:
+            return (field_name, None)
+        return (field_name, getattr(instance, "value", None))
 
     def _prepare_text(self, parse_result: ParseResult) -> str:
         """Combine raw text with table HTML for richer LLM context."""
@@ -192,18 +397,24 @@ class ExtractionEngine:
         prompt_template: str,
         text: str,
         schema: type[BaseModel],
+        model: genai.GenerativeModel | None = None,
     ) -> BaseModel | None:
         """Call Gemini with a dynamic Pydantic schema as response_schema.
-        On timeout / failure returns None (caller surfaces degraded quality)."""
+        On timeout / failure returns None (caller surfaces degraded quality).
+
+        `model` (Phase 6) — overrides the primary model for this call; used
+        by the Pass 2 CoT retry. Defaults to the engine's primary model.
+        """
         # Use str.replace rather than .format(): the prompt template contains
         # literal JSON examples like {"Invoice No.": "INV-001"} that .format
         # would parse as placeholders and crash on. The only real placeholder
         # we need to fill is {text}, so a targeted replace is safer.
         prompt = prompt_template.replace("{text}", text)
+        active_model = model or self._model
         try:
             response = await asyncio.wait_for(
                 asyncio.to_thread(
-                    self._model.generate_content,
+                    active_model.generate_content,
                     prompt,
                     generation_config=genai.GenerationConfig(
                         response_mime_type="application/json",
@@ -445,43 +656,66 @@ def _apply_math_consistency_fix(dyn: dict[str, Any]) -> None:
         )
 
 
-def _score_dynamic_result(dyn: dict[str, Any]) -> QualityScore:
-    """Real quality score on the dynamic output — math-consistency + invalid-
-    amount checks only. Missing-field completeness checks moved to the worker's
-    Normalize step (it surfaces them as user-facing recommendations)."""
-    score = 100
-    issues: list[str] = []
-    invalid_fields: list[str] = []
+# Phase 5 — the inline _score_dynamic_result() that used to live here was
+# replaced by the richer extraction.quality.score_quality(), which adds
+# critical-field completeness checks + tax-rate sanity alongside the
+# negative-amount and math-consistency checks the old inline version did.
 
-    details = dyn.get("canonical_extraction", {}).get("details") or {}
-    total = _as_number(details.get("total_amount"))
-    subtotal = _as_number(details.get("subtotal_amount"))
-    tax = _as_number(details.get("tax_amount"))
 
-    # Invalid amounts (negative).
-    if total is not None and total < 0:
-        score -= 5
-        issues.append("negative total_amount")
-        invalid_fields.append("total_amount")
-    if subtotal is not None and subtotal < 0:
-        score -= 5
-        issues.append("negative subtotal_amount")
-        invalid_fields.append("subtotal_amount")
+def _details_mut(dyn: dict[str, Any]) -> dict[str, Any]:
+    """Return a mutable reference to `canonical_extraction.details`, creating
+    the sub-dicts if absent. Used by Pass 3 to patch recovered values in
+    place without the caller worrying about shape."""
+    ce = dyn.setdefault("canonical_extraction", {})
+    if not isinstance(ce, dict):
+        ce = {}
+        dyn["canonical_extraction"] = ce
+    details = ce.setdefault("details", {})
+    if not isinstance(details, dict):
+        details = {}
+        ce["details"] = details
+    return details
 
-    # Cross-field math consistency.
-    if total is not None and subtotal is not None and tax is not None:
-        expected = subtotal + tax
-        if abs(expected - total) > 0.01:
-            score -= 10
-            issues.append(
-                f"amount inconsistency: subtotal({subtotal}) + tax({tax}) "
-                f"!= total({total})"
-            )
 
-    return QualityScore(
-        score=max(0, score),
-        issues=issues,
-        missing_critical=[],
-        invalid_fields=invalid_fields,
-        passes_used=1,
-    )
+def _pass3_targets(
+    dyn: dict[str, Any],
+    quality: QualityScore,
+    field_specs: list[CanonicalFieldSpec],
+) -> list[str]:
+    """Build the Pass 3 retry list from the current state of the extraction.
+
+    Option-2 design: rather than relying on a `missing_critical` list maintained
+    by the scorer (which Phase 5 intentionally stripped — completeness moved
+    to the worker), we scan the current details dict for critical canonical
+    fields that are still missing, combine that with the scorer's
+    `invalid_fields` (negative amounts), and return the union.
+
+    A field is eligible for Pass 3 only when:
+      - It's in our `CRITICAL_FIELD_KEYS` constant (or in `quality.invalid_fields`), AND
+      - It has an entry in FIELD_PROMPTS (Pass 3 needs a prompt+schema), AND
+      - The worker asked for it in `field_specs` (no point re-extracting a
+        field the org doesn't track — narrow retry on unused keys wastes
+        Gemini calls).
+    """
+    spec_keys = {s.field_key for s in field_specs}
+    details = dyn.get("canonical_extraction", {}).get("details")
+    details = details if isinstance(details, dict) else {}
+
+    targets: list[str] = []
+    for key in CRITICAL_FIELD_KEYS:
+        if key not in FIELD_PROMPTS or key not in spec_keys:
+            continue
+        value = details.get(key)
+        if value is None or value == "":
+            targets.append(key)
+
+    # Invalid fields (e.g. negative total) — try to recover via focused retry.
+    for key in quality.invalid_fields:
+        if (
+            key in FIELD_PROMPTS
+            and key in spec_keys
+            and key not in targets
+        ):
+            targets.append(key)
+
+    return targets

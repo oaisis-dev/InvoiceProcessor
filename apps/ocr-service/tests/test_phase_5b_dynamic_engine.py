@@ -19,7 +19,6 @@ import pytest
 from src.extraction.engine import (
     ExtractionEngine,
     _apply_math_consistency_fix,
-    _score_dynamic_result,
 )
 from src.extraction.models import (
     CanonicalExtraction,
@@ -30,6 +29,7 @@ from src.extraction.models import (
     RawExtraction,
     build_canonical_extraction_model,
 )
+from src.extraction.quality import score_quality
 from src.parsing.models import ParseResult
 
 
@@ -274,7 +274,7 @@ class TestDynamicQualityScoring:
                 },
             },
         }
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         assert q.score == 100
         assert q.issues == []
         assert q.invalid_fields == []
@@ -289,7 +289,7 @@ class TestDynamicQualityScoring:
                 },
             },
         }
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         assert q.score == 90
         assert any("amount inconsistency" in issue for issue in q.issues)
 
@@ -301,7 +301,7 @@ class TestDynamicQualityScoring:
                 },
             },
         }
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         assert q.score == 95
         assert "total_amount" in q.invalid_fields
 
@@ -313,7 +313,7 @@ class TestDynamicQualityScoring:
                 },
             },
         }
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         assert q.score == 95
         assert "subtotal_amount" in q.invalid_fields
 
@@ -321,7 +321,7 @@ class TestDynamicQualityScoring:
         """Completeness is the worker's job. Empty canonical extraction =
         quality 100 as far as OCR is concerned; worker emits recommendations."""
         dyn = {"canonical_extraction": {"details": {}}}
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         assert q.score == 100
 
     def test_multiple_issues_stack(self):
@@ -334,7 +334,7 @@ class TestDynamicQualityScoring:
                 },
             },
         }
-        q = _score_dynamic_result(dyn)
+        q = score_quality(dyn)
         # -5 (negative subtotal) -10 (math mismatch) = 85
         assert q.score == 85
         assert "subtotal_amount" in q.invalid_fields

@@ -100,6 +100,19 @@ Before returning your answer, verify:
 # moved to the worker's Normalize step in Phase 0b / Shift E. The worker
 # reports these as user-facing recommendations on canonical values post-cast.
 
+CHAIN_OF_THOUGHT_INSTRUCTIONS = """\
+Before extracting, reason through these steps:
+1. Identify the document type (invoice, credit memo, receipt, quote)
+2. Locate the vendor information (usually top / letterhead area)
+3. Locate the customer / bill-to information
+4. Find all date fields and determine their meaning
+5. Identify the invoice number vs other reference numbers (PO #, order #, account #)
+6. Locate the amounts section and identify subtotal, tax, and total
+7. Parse each line item carefully
+8. Verify: does subtotal + tax ≈ total?
+9. Verify: vendor ≠ customer
+Then produce the structured output."""
+
 RAW_LABELS_INSTRUCTIONS = """\
 Raw-label capture:
 - For every field you extract (header, summary, line items), record the PDF's
