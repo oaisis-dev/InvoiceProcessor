@@ -1,24 +1,22 @@
 "use client";
 
 /**
- * Data-model cleanup Phase 2 — Mappings page de-clutter.
+ * Data-model cleanup, Mappings page.
  *
- * Today the pipeline's OCR-alias path (Phase 5b of the main refactor) uses
- * only `match_value` + `canonical_field_id` + `section_type` from each row.
- * The other columns (`match_mode`, `priority`, `is_ignored`, `cast_options`,
- * `vendor_name_pattern`) exist in the table but don't run in v1 — they're
- * legacy FieldMapper knobs from before the LLM-owned canonicalisation model.
- * Showing them in the admin grid misleads users into thinking they can tune
- * extraction via those knobs.
+ * Phase 2 stripped the FieldMapper columns (match_mode, priority, is_ignored,
+ * cast_options, vendor_name_pattern) — none of them run in v1. Phase 5 made
+ * the page writable: Add / Edit / Delete on org term mappings.
  *
- * This page therefore shows just three columns: PDF label, Canonical field
- * (resolved to its human display name + section), and actions (placeholder —
- * Phase 5 wires Add/Edit/Delete). The old "Category Rules" section is gone
- * because classification is deferred entirely.
+ * A term mapping is just: "when the LLM sees this PDF label, populate this
+ * canonical field in this section". That's all the v1 pipeline needs; the
+ * deferred FieldMapper knobs stay schema-only.
  */
 
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
+import { Button } from "@/components/ui/button";
+import { Plus, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Table,
   TableBody,
@@ -27,6 +25,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  MappingEditorDialog,
+  type EditableMapping,
+} from "@/components/settings/data-model/mapping-editor-dialog";
 
 type Mapping = {
   id: string;
@@ -47,6 +49,8 @@ export default function MappingsPage() {
   const [fields, setFields] = useState<CanonicalField[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<EditableMapping | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -72,15 +76,48 @@ export default function MappingsPage() {
     fetchData();
   }, [fetchData]);
 
-  // Resolve canonical_field_id → {display_name, section_type, field_key}.
-  // Admin-grade UX: show "Route (route)" not the UUID; show the field's own
-  // section rather than the mapping's section_type when they agree (they
-  // always should — Phase 9 enforces this on create).
   const fieldById = useMemo(() => {
     const map = new Map<string, CanonicalField>();
     for (const f of fields) map.set(f.id, f);
     return map;
   }, [fields]);
+
+  function openAdd() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+
+  function openEdit(m: Mapping) {
+    setEditing({
+      id: m.id,
+      match_value: m.match_value,
+      canonical_field_id: m.canonical_field_id,
+    });
+    setDialogOpen(true);
+  }
+
+  async function handleDelete(m: Mapping) {
+    const field = fieldById.get(m.canonical_field_id);
+    const fieldLabel = field?.display_name ?? "(orphaned)";
+    const confirmed = window.confirm(
+      `Delete mapping "${m.match_value}" → ${fieldLabel}?\n\n` +
+        "The LLM will stop treating this PDF label as a hint for that field on future uploads.",
+    );
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/settings/data-model/mappings/${m.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error ?? `Delete failed (${res.status})`);
+      }
+      toast.success(`Deleted mapping for "${m.match_value}"`);
+      fetchData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
 
   if (loading) {
     return (
@@ -98,17 +135,34 @@ export default function MappingsPage() {
     <div className="space-y-6">
       <GlassCard>
         <GlassCardHeader>
-          <h3 className="text-base font-medium">Term Mappings</h3>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Aliases the LLM matches to your canonical fields during
-            extraction. Changes take effect on the next upload.
-          </p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-medium">Term Mappings</h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                Aliases the LLM matches to your canonical fields during
+                extraction. Changes take effect on the next upload.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openAdd}
+              disabled={fields.length === 0}
+              title={
+                fields.length === 0
+                  ? "Add a canonical field first on the Fields tab"
+                  : "Add mapping"
+              }
+            >
+              <Plus className="size-4 mr-1" /> Add Mapping
+            </Button>
+          </div>
         </GlassCardHeader>
         <GlassCardContent>
           {mappings.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
-              No term mappings yet. Reviewers can create them from the
-              Configure Fields sheet on the review page.
+              No term mappings yet. Add one above, or create them while
+              reviewing an invoice via the Configure Fields sheet.
             </p>
           ) : (
             <Table>
@@ -117,6 +171,7 @@ export default function MappingsPage() {
                   <TableHead>PDF label</TableHead>
                   <TableHead>Canonical field</TableHead>
                   <TableHead>Section</TableHead>
+                  <TableHead className="w-20 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -136,11 +191,6 @@ export default function MappingsPage() {
                             </span>
                           </span>
                         ) : (
-                          // Orphan mapping — the canonical field was deleted
-                          // but the mapping row still points at its UUID.
-                          // Surface as a warning so admins can notice + clean
-                          // up (the row isn't doing anything in the pipeline
-                          // anyway — OCR alias list ignores unresolved IDs).
                           <span className="text-amber-600 text-xs">
                             (orphaned — field deleted)
                           </span>
@@ -148,6 +198,28 @@ export default function MappingsPage() {
                       </TableCell>
                       <TableCell className="text-xs">
                         {m.section_type}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => openEdit(m)}
+                            title="Edit"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 hover:text-destructive"
+                            onClick={() => handleDelete(m)}
+                            title="Delete"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -157,6 +229,13 @@ export default function MappingsPage() {
           )}
         </GlassCardContent>
       </GlassCard>
+
+      <MappingEditorDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        editing={editing}
+        onSaved={fetchData}
+      />
     </div>
   );
 }
