@@ -233,6 +233,11 @@ class ExtractionEngine:
             )
             if retry_result is not None:
                 dynamic_result = retry_result
+                # Phase 8 — per-key merge can pick values from different passes
+                # (e.g. Pass 1's subtotal but Pass 2's total), creating a fresh
+                # inconsistency even though each input was self-consistent.
+                # Re-apply the math fix before scoring.
+                _apply_math_consistency_fix(dynamic_result)
                 quality = score_quality(dynamic_result, passes_used=2)
                 logger.info(
                     "Dynamic extraction Pass 2 merged: quality=%d, issues=%s",
@@ -255,6 +260,10 @@ class ExtractionEngine:
                 )
                 if patched is not None:
                     dynamic_result = patched
+                    # Phase 8 — Pass 4 math fix runs again after Pass 3 so a
+                    # freshly-recovered subtotal (or tax) can unlock the other
+                    # derived amount fields without another LLM call.
+                    _apply_math_consistency_fix(dynamic_result)
                     quality = score_quality(
                         dynamic_result, passes_used=passes_so_far + 1
                     )
@@ -623,12 +632,25 @@ def _as_number(value: Any) -> float | None:
 
 
 def _apply_math_consistency_fix(dyn: dict[str, Any]) -> None:
-    """Deterministic Pass-4 recovery, carried over from the old multi-pass engine.
+    """Phase 8 — deterministic Pass-4 recovery over the canonical amount fields.
 
-    If the LLM emitted subtotal_amount + tax_amount but missed total_amount
-    (or vice-versa), fill the missing one in-place. Cheap, no extra LLM call.
-    Only runs when values are already canonical floats — we do NOT try to
-    coerce strings here (the prompt's canonicalisation is trusted).
+    Only fills missing fields — never overwrites a value the LLM already
+    emitted (that's Pass 3's job, and it's gated differently). Cheap, no
+    extra LLM calls. Uses canonical float values; strings are ignored (the
+    prompt's canonicalisation is trusted — see Shift D).
+
+    Derivations (first match wins for each output field):
+      1. tax_amount   = round(subtotal * tax_rate / 100, 2)  [rate + subtotal]
+      2. total_amount = round(subtotal + tax, 2)             [subtotal + tax]
+      3. subtotal_amount = round(total - tax, 2)             [total + tax]
+      4. tax_amount   = round(total - subtotal, 2)           [total + subtotal]
+      5. tax_rate     = round(100 * tax / subtotal, 2)       [tax + subtotal]
+         (guard: only when 0 < rate <= 100, to filter garbage)
+
+    Additionally: if line_items carry extended_price, warn when the sum
+    diverges from subtotal by more than $0.50 — observational only, we do
+    NOT mutate subtotal from line items since a mismatch often means the
+    line-item extraction is incomplete, not that the subtotal is wrong.
     """
     details = (
         dyn.get("canonical_extraction", {}).get("details")
@@ -641,18 +663,98 @@ def _apply_math_consistency_fix(dyn: dict[str, Any]) -> None:
     subtotal = _as_number(details.get("subtotal_amount"))
     tax = _as_number(details.get("tax_amount"))
     total = _as_number(details.get("total_amount"))
+    tax_rate = _as_number(details.get("tax_rate"))
 
+    # 1. tax from rate + subtotal.
+    if tax is None and tax_rate is not None and subtotal is not None and subtotal > 0:
+        tax = round(subtotal * (tax_rate / 100.0), 2)
+        details["tax_amount"] = tax
+        logger.info(
+            "Math fix: derived tax_amount=%.2f from rate=%.2f%% * subtotal=%.2f",
+            tax, tax_rate, subtotal,
+        )
+
+    # 2. total from subtotal + tax.
     if total is None and subtotal is not None and tax is not None:
-        details["total_amount"] = round(subtotal + tax, 2)
+        total = round(subtotal + tax, 2)
+        details["total_amount"] = total
         logger.info(
             "Math fix: derived total_amount=%.2f from subtotal+tax",
-            details["total_amount"],
+            total,
         )
-    elif subtotal is None and total is not None and tax is not None:
-        details["subtotal_amount"] = round(total - tax, 2)
+
+    # 3. subtotal from total - tax.
+    if subtotal is None and total is not None and tax is not None:
+        subtotal = round(total - tax, 2)
+        details["subtotal_amount"] = subtotal
         logger.info(
             "Math fix: derived subtotal_amount=%.2f from total-tax",
-            details["subtotal_amount"],
+            subtotal,
+        )
+
+    # 4. tax from total - subtotal.
+    if tax is None and total is not None and subtotal is not None:
+        tax = round(total - subtotal, 2)
+        details["tax_amount"] = tax
+        logger.info(
+            "Math fix: derived tax_amount=%.2f from total-subtotal",
+            tax,
+        )
+
+    # 5. tax_rate from tax / subtotal — guard against garbage rates.
+    if (
+        tax_rate is None
+        and tax is not None
+        and subtotal is not None
+        and subtotal > 0
+    ):
+        candidate = round((tax / subtotal) * 100.0, 2)
+        if 0 < candidate <= 100:
+            details["tax_rate"] = candidate
+            logger.info("Math fix: derived tax_rate=%.2f%%", candidate)
+
+    _warn_line_items_vs_subtotal(dyn, subtotal)
+
+
+def _warn_line_items_vs_subtotal(
+    dyn: dict[str, Any], subtotal: float | None
+) -> None:
+    """Log a warning when line_items.extended_price sum diverges from subtotal.
+
+    Observational only — we don't mutate either side. Line-item extraction
+    can miss rows (partial sum), or a vendor may have fees outside line
+    items that land in the subtotal. Logging surfaces the divergence so
+    operators can spot systematic drift per vendor.
+    """
+    if subtotal is None or subtotal <= 0:
+        return
+    line_items = dyn.get("line_items")
+    if not isinstance(line_items, list) or not line_items:
+        return
+
+    items_sum = 0.0
+    found_any = False
+    for li in line_items:
+        if not isinstance(li, dict):
+            continue
+        canonical = li.get("canonical_extraction")
+        if not isinstance(canonical, dict):
+            continue
+        ext = _as_number(canonical.get("extended_price"))
+        if ext is None:
+            continue
+        items_sum += ext
+        found_any = True
+
+    if not found_any:
+        return
+
+    delta = abs(items_sum - subtotal)
+    if delta > 0.50:
+        logger.warning(
+            "Math fix: line_items extended_price sum (%.2f) diverges from "
+            "subtotal_amount (%.2f) by %.2f — possible missing row",
+            items_sum, subtotal, delta,
         )
 
 
