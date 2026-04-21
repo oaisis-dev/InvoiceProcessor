@@ -1,18 +1,18 @@
 "use client";
 
 /**
- * ConfigureFieldsSheet — Phase 6 (read-only shell).
+ * ConfigureFieldsSheet — Phase 6 read-only shell; Phase 7 editor layer.
  *
- * Slides in from the right on the review page. Fetches the BFF's
- * /api/invoices/[id]/field-mapping aggregate (org_sections + org_fields +
- * org_mappings + system_fields) and groups the org's canonical fields by
- * their section. At the bottom, shows literal PDF labels the extractor
- * couldn't bind to any canonical field ("Unbound in extraction" strip),
- * sourced from the invoice's `normalized_document.details.extra_fields`.
- *
- * Phase 7 adds editing (expand row, add field, bind to unbound label, create
- * section); Phase 8 replaces the form's hardcoded DEFAULT_SECTIONS with the
- * same section-derived grouping used here.
+ * Phase 7 adds (inside the same Sheet):
+ *   - per-row expand-to-edit for PENDING fields (PersistedFieldRow stays
+ *     read-only; persisted edits still route to /settings/data-model/fields)
+ *   - per-section "+ Add field to X" inline form with Bind/New toggle
+ *   - "+ Create new section" inline form (hits POST /api/org/sections
+ *     immediately; sections aren't staged)
+ *   - scope toggle (Save to organization / this invoice only) + Apply button
+ *     in the footer. Apply commits the staged drafts to the parent
+ *     (ReviewPageClient.pendingConfig) and closes the sheet. No DB writes
+ *     until Phase 9's atomic Approve.
  */
 
 import { useMemo } from "react";
@@ -27,7 +27,24 @@ import {
 } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { InvoiceWithLineItems } from "@/types/database";
+
+import {
+  PendingFieldRow,
+  PersistedFieldRow,
+} from "./configure-fields-row";
+import { AddFieldInline } from "./configure-fields-add-field";
+import { CreateSectionInline } from "./configure-fields-create-section";
+import {
+  type PendingConfig,
+  type PendingField,
+} from "./configure-fields-types";
+import {
+  computeBoundLabels,
+  computeUnboundForSection,
+} from "./configure-fields-utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -72,10 +89,12 @@ interface ConfigureFieldsSheetProps {
   invoiceId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  pending: PendingConfig;
+  onPendingChange: (next: PendingConfig) => void;
 }
 
 // ---------------------------------------------------------------------------
-// Unbound-label derivation
+// Public helpers (used by the review-page-client to compute unbound count)
 // ---------------------------------------------------------------------------
 
 /**
@@ -105,10 +124,6 @@ export function extractUnboundLabels(
       value: typeof v === "string" ? v : JSON.stringify(v),
     }));
 }
-
-// ---------------------------------------------------------------------------
-// Section grouping
-// ---------------------------------------------------------------------------
 
 interface SectionWithFields {
   section: OrgSection;
@@ -148,13 +163,13 @@ export function ConfigureFieldsSheet({
   invoiceId,
   open,
   onOpenChange,
+  pending,
+  onPendingChange,
 }: ConfigureFieldsSheetProps) {
   const { data, isLoading, isError } = useQuery<FieldMappingResponse>({
     queryKey: ["field-mapping", invoiceId],
     queryFn: async () => {
-      if (!invoiceId) {
-        throw new Error("No invoice selected");
-      }
+      if (!invoiceId) throw new Error("No invoice selected");
       const res = await fetch(`/api/invoices/${invoiceId}/field-mapping`);
       if (!res.ok) throw new Error("Failed to load field mapping");
       return res.json();
@@ -171,7 +186,77 @@ export function ConfigureFieldsSheet({
     [data],
   );
 
-  const unbound = useMemo(() => extractUnboundLabels(invoice), [invoice]);
+  const extras = useMemo(() => {
+    const nd = invoice?.normalized_document as Record<string, unknown> | null;
+    const d = nd?.details as Record<string, unknown> | undefined;
+    return (d?.extra_fields as Record<string, unknown>) ?? null;
+  }, [invoice]);
+
+  const sectionOptions = useMemo(
+    () =>
+      grouped.map(({ section }) => ({
+        key: section.key,
+        display_name: section.display_name,
+      })),
+    [grouped],
+  );
+
+  const existingSectionKeys = useMemo(
+    () => new Set(sectionOptions.map((s) => s.key.toLowerCase())),
+    [sectionOptions],
+  );
+
+  const boundLabelsLower = useMemo(
+    () =>
+      computeBoundLabels({
+        orgMappings: data?.org_mappings ?? [],
+        orgFields: data?.org_fields ?? [],
+        pendingFields: pending.fields,
+      }),
+    [data, pending.fields],
+  );
+
+  const unboundLabels = useMemo(
+    () => computeUnboundForSection({ extraFields: extras, boundLabelsLower }),
+    [extras, boundLabelsLower],
+  );
+
+  const takenFieldKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of data?.org_fields ?? []) set.add(f.field_key.toLowerCase());
+    for (const f of pending.fields) set.add(f.field_key.toLowerCase());
+    return set;
+  }, [data, pending.fields]);
+
+  const addPendingField = (draft: PendingField) => {
+    onPendingChange({ ...pending, fields: [...pending.fields, draft] });
+  };
+
+  const editPendingField = (updated: PendingField) => {
+    onPendingChange({
+      ...pending,
+      fields: pending.fields.map((f) =>
+        f.tempId === updated.tempId ? updated : f,
+      ),
+    });
+  };
+
+  const removePendingField = (tempId: string) => {
+    onPendingChange({
+      ...pending,
+      fields: pending.fields.filter((f) => f.tempId !== tempId),
+    });
+  };
+
+  const pendingFieldsBySection = useMemo(() => {
+    const map = new Map<string, PendingField[]>();
+    for (const f of pending.fields) {
+      const k = f.section_key.toLowerCase();
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(f);
+    }
+    return map;
+  }, [pending.fields]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -182,8 +267,8 @@ export function ConfigureFieldsSheet({
         <SheetHeader className="border-b px-6 py-4">
           <SheetTitle>Configure fields</SheetTitle>
           <SheetDescription>
-            Canonical fields for this organisation, grouped by section.
-            Read-only in this release — editing arrives in Phase 7.
+            Add canonical fields, bind extracted labels, and create new
+            sections. Changes stage locally and persist when you approve.
           </SheetDescription>
         </SheetHeader>
 
@@ -196,56 +281,80 @@ export function ConfigureFieldsSheet({
             Couldn&apos;t load the field list. Try reopening the panel.
           </div>
         ) : (
-          <ScrollArea className="flex-1">
-            <div className="px-6 py-4 space-y-6">
-              {grouped.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No sections configured yet.
-                </p>
-              ) : (
-                grouped.map(({ section, fields }) => (
-                  <SectionBlock
-                    key={section.id}
-                    section={section}
-                    fields={fields}
-                  />
-                ))
-              )}
-            </div>
+          <>
+            <ScrollArea className="flex-1">
+              <div className="px-6 py-4 space-y-6">
+                {grouped.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No sections configured yet.
+                  </p>
+                ) : (
+                  grouped.map(({ section, fields }) => (
+                    <SectionBlock
+                      key={section.id}
+                      section={section}
+                      fields={fields}
+                      pendingFields={
+                        pendingFieldsBySection.get(section.key.toLowerCase()) ?? []
+                      }
+                      sectionOptions={sectionOptions}
+                      unboundLabels={unboundLabels}
+                      takenFieldKeys={takenFieldKeys}
+                      onAddPending={addPendingField}
+                      onEditPending={editPendingField}
+                      onRemovePending={(tempId) => removePendingField(tempId)}
+                    />
+                  ))
+                )}
 
-            <div className="border-t px-6 py-4">
-              <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-sm font-medium text-foreground">
-                  Unbound in extraction
-                </h4>
-                <span className="text-xs text-muted-foreground">
-                  {unbound.length} label{unbound.length === 1 ? "" : "s"}
-                </span>
+                <CreateSectionInline
+                  existingKeys={existingSectionKeys}
+                  invoiceId={invoiceId}
+                />
               </div>
-              {unbound.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No unbound labels on this invoice. Every extracted label
-                  matched a canonical field.
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {unbound.map(({ label, value }) => (
-                    <li
-                      key={label}
-                      className="flex items-start justify-between gap-3 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm"
-                    >
-                      <span className="font-medium text-foreground">
-                        {label}
-                      </span>
-                      <span className="truncate text-muted-foreground">
-                        {value}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </ScrollArea>
+
+              <div className="border-t px-6 py-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="text-sm font-medium text-foreground">
+                    Unbound in extraction
+                  </h4>
+                  <span className="text-xs text-muted-foreground">
+                    {unboundLabels.length} label
+                    {unboundLabels.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                {unboundLabels.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No unbound labels on this invoice. Every extracted label
+                    matched a canonical field.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {unboundLabels.map(({ label, value }) => (
+                      <li
+                        key={label}
+                        className="flex items-start justify-between gap-3 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm"
+                      >
+                        <span className="font-medium text-foreground">
+                          {label}
+                        </span>
+                        <span className="truncate text-muted-foreground">
+                          {value}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </ScrollArea>
+
+            <SheetFooter
+              pending={pending}
+              onPendingChange={onPendingChange}
+              onApply={() => onOpenChange(false)}
+              onCancel={() => onOpenChange(false)}
+            />
+          </>
         )}
       </SheetContent>
     </Sheet>
@@ -253,16 +362,32 @@ export function ConfigureFieldsSheet({
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Section block
 // ---------------------------------------------------------------------------
+
+interface SectionBlockProps {
+  section: OrgSection;
+  fields: OrgField[];
+  pendingFields: PendingField[];
+  sectionOptions: { key: string; display_name: string }[];
+  unboundLabels: { label: string; value: string }[];
+  takenFieldKeys: ReadonlySet<string>;
+  onAddPending: (draft: PendingField) => void;
+  onEditPending: (updated: PendingField) => void;
+  onRemovePending: (tempId: string) => void;
+}
 
 function SectionBlock({
   section,
   fields,
-}: {
-  section: OrgSection;
-  fields: OrgField[];
-}) {
+  pendingFields,
+  sectionOptions,
+  unboundLabels,
+  takenFieldKeys,
+  onAddPending,
+  onEditPending,
+  onRemovePending,
+}: SectionBlockProps) {
   return (
     <section>
       <div className="mb-2 flex items-center gap-2">
@@ -275,29 +400,97 @@ function SectionBlock({
           </Badge>
         ) : null}
       </div>
-      {fields.length === 0 ? (
+
+      {fields.length === 0 && pendingFields.length === 0 ? (
         <p className="pl-2 text-xs text-muted-foreground">
-          No fields in this section.
+          No fields in this section yet.
         </p>
       ) : (
         <ul className="space-y-1">
           {fields.map((f) => (
-            <li
+            <PersistedFieldRow
               key={f.id}
-              className="flex items-center justify-between rounded border border-border/60 bg-background px-3 py-2 text-sm"
-            >
-              <div className="min-w-0">
-                <span className="font-medium text-foreground">
-                  {f.display_name}
-                </span>
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {f.field_key}
-                </span>
-              </div>
-            </li>
+              display_name={f.display_name}
+              field_key={f.field_key}
+            />
+          ))}
+          {pendingFields.map((f) => (
+            <PendingFieldRow
+              key={f.tempId}
+              field={f}
+              sectionOptions={sectionOptions}
+              unboundLabels={unboundLabels}
+              takenFieldKeys={takenFieldKeys}
+              onEdit={onEditPending}
+              onRemove={() => onRemovePending(f.tempId)}
+            />
           ))}
         </ul>
       )}
+
+      <AddFieldInline
+        section={{ key: section.key, display_name: section.display_name }}
+        sectionOptions={sectionOptions}
+        unboundLabels={unboundLabels}
+        takenFieldKeys={takenFieldKeys}
+        onAdd={onAddPending}
+      />
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Footer (scope + Cancel + Apply)
+// ---------------------------------------------------------------------------
+
+interface SheetFooterProps {
+  pending: PendingConfig;
+  onPendingChange: (next: PendingConfig) => void;
+  onApply: () => void;
+  onCancel: () => void;
+}
+
+function SheetFooter({
+  pending,
+  onPendingChange,
+  onApply,
+  onCancel,
+}: SheetFooterProps) {
+  const saveToOrg = pending.scope === "org";
+
+  return (
+    <div className="border-t px-6 py-4 space-y-3 bg-background">
+      <label className="flex items-start gap-2 text-xs">
+        <Checkbox
+          checked={saveToOrg}
+          onCheckedChange={(v) =>
+            onPendingChange({
+              ...pending,
+              scope: v ? "org" : "invoice",
+            })
+          }
+        />
+        <span>
+          <span className="font-medium text-foreground">
+            Save to organization
+          </span>
+          <span className="block text-muted-foreground">
+            Value edits on existing fields always save to this invoice.
+            This controls whether the new fields you&apos;re adding become
+            available for future invoices.
+          </span>
+        </span>
+      </label>
+
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" onClick={onApply}>
+          Apply
+          {pending.fields.length > 0 ? ` (${pending.fields.length})` : ""}
+        </Button>
+      </div>
+    </div>
   );
 }

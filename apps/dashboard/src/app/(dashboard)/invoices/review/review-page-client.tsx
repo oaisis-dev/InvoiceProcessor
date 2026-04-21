@@ -13,6 +13,10 @@ import {
   ConfigureFieldsSheet,
   extractUnboundLabels,
 } from "@/components/invoice/configure-fields-sheet";
+import {
+  createEmptyPendingConfig,
+  type PendingConfig,
+} from "@/components/invoice/configure-fields-types";
 import type { Invoice, InvoiceWithLineItems } from "@/types/database";
 
 interface ReviewPageClientProps {
@@ -30,10 +34,15 @@ export function ReviewPageClient({
   const [invoices, setInvoices] = useState(initialInvoices);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [isDirty, setIsDirty] = useState(false);
-  // Phase 6: Configure Fields panel open/close. Staged form + staged sections
-  // state (Phase 7) will live here too so the sheet can close without losing
-  // pending edits.
+  // Phase 6: Configure Fields panel open/close.
   const [configureOpen, setConfigureOpen] = useState(false);
+  // Phase 7: staged pending config (fields + mappings + scope). Lives on the
+  // parent so closing the sheet doesn't drop the user's work; resets when
+  // they switch to a different invoice. Phase 9 will flush this to the API
+  // on Approve.
+  const [pendingConfig, setPendingConfig] = useState<PendingConfig>(() =>
+    createEmptyPendingConfig(),
+  );
 
   const selectedIndex = invoices.findIndex((inv) => inv.id === selectedId);
 
@@ -85,6 +94,7 @@ export function ReviewPageClient({
     setEditedMetadata({});
     setEditedLineItems(null);
     setIsDirty(false);
+    setPendingConfig(createEmptyPendingConfig());
   }, [selectedId]);
 
   const handleMetadataChange = useCallback((field: string, value: unknown) => {
@@ -336,12 +346,14 @@ export function ReviewPageClient({
         <div />
       </div>
 
-      {/* Phase 6: Configure Fields panel — read-only sheet */}
+      {/* Phase 6 shell + Phase 7 editor. */}
       <ConfigureFieldsSheet
         invoice={mergedInvoice}
         invoiceId={selectedId}
         open={configureOpen}
         onOpenChange={setConfigureOpen}
+        pending={pendingConfig}
+        onPendingChange={setPendingConfig}
       />
     </div>
   );

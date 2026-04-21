@@ -112,3 +112,66 @@ test("@smoke form no longer shows per-section '+ Add field' affordances", async 
   await expect(page.getByText(/^\+\s*Add field to/i)).toHaveCount(0);
   await expect(page.getByText(/^\+\s*Add new section/i)).toHaveCount(0);
 });
+
+// ---------------------------------------------------------------------------
+// Phase 7 — staged editor
+// ---------------------------------------------------------------------------
+
+test("@smoke phase 7: sheet exposes Add field / Create section / Apply affordances", async ({ page }) => {
+  await page.goto("/invoices/review");
+  const firstInvoiceLink = page.locator("a[href^='/invoices/']").first();
+  if ((await firstInvoiceLink.count()) === 0) {
+    test.skip(true, "Requires at least one ready_for_review invoice.");
+  }
+
+  await page.getByRole("button", { name: /configure fields/i }).click();
+
+  const sheet = page.getByRole("dialog", { name: /configure fields/i });
+  await expect(sheet).toBeVisible();
+
+  // Phase 7 description copy replaces the Phase 6 "read-only" notice.
+  await expect(sheet.getByText(/stage locally and persist when you approve/i)).toBeVisible();
+
+  // Add field / Create section / Apply affordances render.
+  await expect(sheet.getByRole("button", { name: /add field to/i }).first()).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /create new section/i })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^apply/i })).toBeVisible();
+
+  // Scope toggle present + checked by default (Save to organization).
+  const orgScope = sheet.getByLabel(/save to organization/i);
+  await expect(orgScope).toBeVisible();
+  await expect(orgScope).toBeChecked();
+});
+
+test("@smoke phase 7: clicking '+ Add field' expands the inline editor", async ({ page }) => {
+  await page.goto("/invoices/review");
+  const firstInvoiceLink = page.locator("a[href^='/invoices/']").first();
+  if ((await firstInvoiceLink.count()) === 0) {
+    test.skip(true, "Requires at least one ready_for_review invoice.");
+  }
+
+  await page.getByRole("button", { name: /configure fields/i }).click();
+  const sheet = page.getByRole("dialog", { name: /configure fields/i });
+  await sheet.getByRole("button", { name: /add field to/i }).first().click();
+
+  // Editor form surfaces label + key + type + section + binding controls.
+  await expect(sheet.getByTestId("pending-field-editor")).toBeVisible();
+  await expect(sheet.getByLabel(/label/i)).toBeVisible();
+  await expect(sheet.getByLabel(/^key/i)).toBeVisible();
+});
+
+test("@smoke phase 7: scope toggle flips to invoice-only when unchecked", async ({ page }) => {
+  await page.goto("/invoices/review");
+  const firstInvoiceLink = page.locator("a[href^='/invoices/']").first();
+  if ((await firstInvoiceLink.count()) === 0) {
+    test.skip(true, "Requires at least one ready_for_review invoice.");
+  }
+
+  await page.getByRole("button", { name: /configure fields/i }).click();
+  const sheet = page.getByRole("dialog", { name: /configure fields/i });
+
+  const orgScope = sheet.getByLabel(/save to organization/i);
+  await expect(orgScope).toBeChecked();
+  await orgScope.click();
+  await expect(orgScope).not.toBeChecked();
+});
