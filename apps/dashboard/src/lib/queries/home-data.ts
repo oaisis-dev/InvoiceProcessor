@@ -132,3 +132,89 @@ export const getLastExport = cache(
     }
   },
 );
+
+export interface InvoiceValueBreakdown {
+  totalValue: number;
+  totalCount: number;
+  approved: { value: number; count: number };
+  pending: { value: number; count: number };
+  processing: { value: number; count: number };
+}
+
+/**
+ * Fetch invoice value totals for the current month.
+ * Uses the `get_invoice_value_aggregate` RPC for a single-query aggregate,
+ * with a row-level fallback if the migration hasn't been applied yet.
+ */
+export const getInvoiceValueThisMonth = cache(
+  async (): Promise<InvoiceValueBreakdown> => {
+    const empty: InvoiceValueBreakdown = {
+      totalValue: 0,
+      totalCount: 0,
+      approved: { value: 0, count: 0 },
+      pending: { value: 0, count: 0 },
+      processing: { value: 0, count: 0 },
+    };
+
+    try {
+      const supabase = createAdminClient();
+
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+      const now = new Date();
+
+      // Try fast RPC path
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "get_invoice_value_aggregate",
+        { p_from: monthStart.toISOString(), p_to: now.toISOString() },
+      );
+
+      if (!rpcError && rpcData) {
+        return (typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData) as InvoiceValueBreakdown;
+      }
+
+      // Fallback: row-level aggregation
+      const { data } = await supabase
+        .from("invoices")
+        .select("total_amount, status")
+        .gte("uploaded_at", monthStart.toISOString())
+        .not("status", "in", "(failed,cancelled)");
+
+      if (!data || data.length === 0) return empty;
+
+      let totalValue = 0;
+      let approvedValue = 0;
+      let pendingValue = 0;
+      let processingValue = 0;
+      let approvedCount = 0;
+      let pendingCount = 0;
+      let processingCount = 0;
+
+      for (const row of data) {
+        const amt = Number(row.total_amount ?? 0);
+        totalValue += amt;
+        if (row.status === "approved" || row.status === "exported") {
+          approvedValue += amt;
+          approvedCount++;
+        } else if (row.status === "ready_for_review") {
+          pendingValue += amt;
+          pendingCount++;
+        } else {
+          processingValue += amt;
+          processingCount++;
+        }
+      }
+
+      return {
+        totalValue,
+        totalCount: data.length,
+        approved: { value: approvedValue, count: approvedCount },
+        pending: { value: pendingValue, count: pendingCount },
+        processing: { value: processingValue, count: processingCount },
+      };
+    } catch {
+      return empty;
+    }
+  },
+);

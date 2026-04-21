@@ -87,6 +87,7 @@ function TickerItem({ notification }: TickerItemProps) {
     >
       <Icon
         className={cn("size-3 shrink-0", color)}
+        strokeWidth={2.75}
         aria-hidden="true"
       />
       <span className="font-medium">
