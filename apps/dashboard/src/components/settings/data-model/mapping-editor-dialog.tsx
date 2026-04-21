@@ -49,6 +49,11 @@ interface CanonicalField {
   section_type: string;
 }
 
+interface Section {
+  key: string;
+  display_name: string;
+}
+
 export function MappingEditorDialog({
   open,
   onOpenChange,
@@ -67,22 +72,30 @@ export function MappingEditorDialog({
   const [canonicalFieldId, setCanonicalFieldId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fields, setFields] = useState<CanonicalField[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/settings/data-model/fields");
-        const rows = res.ok ? ((await res.json()) as CanonicalField[]) : [];
+        const [fieldRes, secRes] = await Promise.all([
+          fetch("/api/settings/data-model/fields"),
+          fetch("/api/settings/data-model/sections"),
+        ]);
+        const fieldRows = fieldRes.ok
+          ? ((await fieldRes.json()) as CanonicalField[])
+          : [];
+        const secRows = secRes.ok ? ((await secRes.json()) as Section[]) : [];
         if (cancelled) return;
-        setFields(rows);
+        setFields(fieldRows);
+        setSections(secRows);
         if (editing) {
           setMatchValue(editing.match_value);
           setCanonicalFieldId(editing.canonical_field_id);
         } else {
           setMatchValue("");
-          setCanonicalFieldId(rows[0]?.id ?? "");
+          setCanonicalFieldId(fieldRows[0]?.id ?? "");
         }
       } catch {
         // empty fields list — user sees validation error on submit
@@ -92,6 +105,19 @@ export function MappingEditorDialog({
       cancelled = true;
     };
   }, [open, editing]);
+
+  // Resolve raw section_type keys to their display_name for the field
+  // dropdown. Falls back to a title-cased version of the key if the section
+  // row isn't in the API response.
+  const sectionDisplayByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sections) map.set(s.key, s.display_name);
+    return map;
+  }, [sections]);
+
+  function sectionLabel(key: string): string {
+    return sectionDisplayByKey.get(key) ?? toTitleCase(key);
+  }
 
   // Section is computed from the selected field. No separate picker.
   const selectedField = useMemo(
@@ -195,7 +221,7 @@ export function MappingEditorDialog({
                   <SelectItem key={f.id} value={f.id}>
                     {f.display_name}{" "}
                     <span className="text-[var(--text-secondary)] text-xs">
-                      ({f.field_key} — {f.section_type})
+                      ({sectionLabel(f.section_type)})
                     </span>
                   </SelectItem>
                 ))}
@@ -220,4 +246,11 @@ export function MappingEditorDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function toTitleCase(s: string): string {
+  return s
+    .split(/[_\s]+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
 }

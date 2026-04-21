@@ -44,9 +44,15 @@ type CanonicalField = {
   section_type: string;
 };
 
+type Section = {
+  key: string;
+  display_name: string;
+};
+
 export default function MappingsPage() {
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [fields, setFields] = useState<CanonicalField[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -55,9 +61,10 @@ export default function MappingsPage() {
   const fetchData = useCallback(async () => {
     try {
       setError(null);
-      const [mapRes, fieldRes] = await Promise.all([
+      const [mapRes, fieldRes, secRes] = await Promise.all([
         fetch("/api/settings/data-model/mappings"),
         fetch("/api/settings/data-model/fields"),
+        fetch("/api/settings/data-model/sections"),
       ]);
       if (!mapRes.ok || !fieldRes.ok) {
         setError("Failed to load mappings. Please try again.");
@@ -65,6 +72,7 @@ export default function MappingsPage() {
       }
       setMappings(await mapRes.json());
       setFields(await fieldRes.json());
+      if (secRes.ok) setSections(await secRes.json());
     } catch {
       setError("Failed to connect to the server.");
     } finally {
@@ -81,6 +89,20 @@ export default function MappingsPage() {
     for (const f of fields) map.set(f.id, f);
     return map;
   }, [fields]);
+
+  // Resolve section_type (raw key) → display_name so the grid doesn't
+  // expose lowercased backend keys like "header" / "line_item" to end users.
+  // Falls back to a title-cased version of the key if the section row isn't
+  // in the response (orphaned mapping, stale data, etc.).
+  const sectionDisplayByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sections) map.set(s.key, s.display_name);
+    return map;
+  }, [sections]);
+
+  function renderSection(key: string): string {
+    return sectionDisplayByKey.get(key) ?? toTitleCase(key);
+  }
 
   function openAdd() {
     setEditing(null);
@@ -184,12 +206,7 @@ export default function MappingsPage() {
                       </TableCell>
                       <TableCell className="text-sm">
                         {field ? (
-                          <span>
-                            {field.display_name}{" "}
-                            <span className="text-[var(--text-secondary)] font-mono text-xs">
-                              ({field.field_key})
-                            </span>
-                          </span>
+                          field.display_name
                         ) : (
                           <span className="text-amber-600 text-xs">
                             (orphaned — field deleted)
@@ -197,7 +214,7 @@ export default function MappingsPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-xs">
-                        {m.section_type}
+                        {renderSection(m.section_type)}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
@@ -238,4 +255,11 @@ export default function MappingsPage() {
       />
     </div>
   );
+}
+
+function toTitleCase(s: string): string {
+  return s
+    .split(/[_\s]+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
 }

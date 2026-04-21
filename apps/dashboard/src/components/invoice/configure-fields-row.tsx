@@ -67,10 +67,17 @@ export function PersistedFieldRow({
   display_name,
   field_key,
 }: PersistedRowProps) {
-  // Phase 7 skips the data_type badge for persisted rows — value_type_id
-  // isn't resolved end-to-end yet, and rendering a hardcoded "TEXT" badge on
-  // every persisted field was misleading (a currency field would read as TEXT).
-  // Phase 8 resolves the type and brings the badge back.
+  // Phase 7 skipped the data_type badge for persisted rows (value_type_id
+  // wasn't resolved end-to-end yet, and a hardcoded "TEXT" badge on every
+  // row was misleading). Type resolution still lives on the admin Fields
+  // page, not in this sheet — the per-invoice view just needs the label.
+  //
+  // Data-model cleanup follow-up: field_key removed from the visible row.
+  // Ops reviewers shouldn't see the slug here; they can inspect it on the
+  // admin Fields page if needed. Kept in the component props so the sheet's
+  // key prop (`key={f.id}`) and future click-into-detail flows can reuse
+  // the same shape without a type churn.
+  void field_key;
   return (
     <li
       className="flex items-center justify-between rounded border border-border/60 bg-background px-3 py-2 text-sm"
@@ -78,7 +85,6 @@ export function PersistedFieldRow({
     >
       <div className="min-w-0">
         <span className="font-medium text-foreground">{display_name}</span>
-        <span className="ml-2 text-xs text-muted-foreground">{field_key}</span>
       </div>
     </li>
   );
