@@ -64,8 +64,8 @@ def _make_instance(
         if value is not None:
             details[key] = value
     return dynamic_model(
-        raw_extraction={"details": []},
-        canonical_extraction={
+        raw={"details": []},
+        canonical={
             "details": details,
             "document_type": "invoice",
             "is_invoice_confidence": 0.9,
@@ -90,7 +90,7 @@ _ALL_CRITICAL_SPECS = [
 
 class TestPass3Targets:
     def test_missing_critical_fields_become_targets(self):
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             "invoice_number": "INV-1",
             # vendor_name, total_amount, currency, invoice_date all missing
         }}}
@@ -102,7 +102,7 @@ class TestPass3Targets:
         assert "invoice_number" not in targets
 
     def test_all_criticals_present_returns_empty(self):
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             "invoice_number": "INV-1",
             "invoice_date": "2024-01-01",
             "vendor_name": "Acme",
@@ -112,7 +112,7 @@ class TestPass3Targets:
         assert _pass3_targets(dyn, QualityScore(score=100), _ALL_CRITICAL_SPECS) == []
 
     def test_invalid_fields_added_to_targets(self):
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             "invoice_number": "INV-1",
             "invoice_date": "2024-01-01",
             "vendor_name": "Acme",
@@ -129,7 +129,7 @@ class TestPass3Targets:
     def test_invalid_and_missing_union_and_dedup(self):
         """If a field is in invalid_fields AND also happens to match a missing
         critical key, it appears once, not twice."""
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             # total_amount missing
         }}}
         targets = _pass3_targets(
@@ -142,7 +142,7 @@ class TestPass3Targets:
     def test_invalid_field_without_prompt_is_filtered(self):
         """A custom org field with no FIELD_PROMPTS entry can't be re-extracted;
         skip it instead of crashing."""
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             "invoice_number": "INV-1",
             "invoice_date": "2024-01-01",
             "vendor_name": "Acme",
@@ -166,7 +166,7 @@ class TestPass3Targets:
 
     def test_missing_field_not_in_specs_is_skipped(self):
         """Critical key not in field_specs → no retry (org doesn't track it)."""
-        dyn = {"canonical_extraction": {"details": {
+        dyn = {"canonical": {"details": {
             "invoice_number": "INV-1",
             # vendor_name, currency, invoice_date, total_amount all missing
         }}}
@@ -237,7 +237,7 @@ class TestEnginePass3:
         pass1_call, pass3_call = calls
         assert pass1_call[1] == "DynamicPerInvoiceExtraction"
         assert pass3_call[1] == "SingleString"
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         assert details["vendor_name"] == "Acme Corp"
         assert result.quality.passes_used == 2  # Pass 1 then Pass 3 (no Pass 2)
 
@@ -285,7 +285,7 @@ class TestEnginePass3:
             org_context=OrgContext(),
         )
 
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         assert details["vendor_name"] == "Acme"
         assert details["invoice_date"] == "2024-06-15"
         assert details["currency"] == "USD"
@@ -415,7 +415,7 @@ class TestEnginePass3:
             org_context=OrgContext(),
         )
 
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         assert details.get("vendor_name") is None
         # No patch applied → passes_used stays at 1.
         assert result.quality.passes_used == 1
@@ -465,7 +465,7 @@ class TestEnginePass3:
             org_context=OrgContext(),
         )
 
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         # Pass 3 overwrote the negative value.
         assert details["total_amount"] == 110.0
 

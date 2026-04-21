@@ -29,13 +29,13 @@ function makeInvoice(orgId = "org-1") {
 
 function makePerInvoiceResult(): PerInvoiceResult {
   return {
-    raw_extraction: { details: {} },
-    canonical_extraction: {
+    raw: { details: {}, line_items: [] },
+    canonical: {
       details: { extra_fields: {} },
+      line_items: [],
       document_type: "invoice",
       is_invoice_confidence: 0.96,
     },
-    line_items: [],
     quality: {
       score: 90,
       issues: [],

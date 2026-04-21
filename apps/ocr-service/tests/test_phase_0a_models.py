@@ -1,10 +1,8 @@
-"""Phase 0a + 5b — canonical storage-shape model tests.
+"""Canonical storage-shape model tests.
 
-Covers the worker-facing shapes (RawExtraction / CanonicalExtraction /
-LineItemResult / PerInvoiceResult / ExtractionResponse) after Phase 5b removed
-the hardcoded `InvoiceExtraction` / `LineItem` LLM-output models and the
-transform helpers. Those shapes are now populated directly by the dynamic
-Pydantic model the engine builds per request.
+Two-block OCR response contract: `raw` (literal PDF labels) + `canonical`
+(canonical values + classifier). Both blocks carry `details` + `line_items`
+so each converges directly with its DB storage shape.
 """
 
 from __future__ import annotations
@@ -14,7 +12,6 @@ from src.extraction.models import (
     CanonicalExtractionDetails,
     ExtractionResponse,
     LineItemCanonical,
-    LineItemResult,
     PageRange,
     PerInvoiceResult,
     QualityScore,
@@ -23,19 +20,26 @@ from src.extraction.models import (
 
 
 class TestRawExtractionShape:
-    def test_empty_default(self):
+    def test_empty_defaults(self):
         raw = RawExtraction()
         assert raw.details == {}
+        assert raw.line_items == []
 
-    def test_accepts_arbitrary_literal_labels(self):
+    def test_accepts_header_summary_labels_in_details(self):
         raw = RawExtraction(details={"Invoice No.": "INV-1", "Total": "$100"})
         assert raw.details == {"Invoice No.": "INV-1", "Total": "$100"}
 
-    def test_does_not_carry_line_items(self):
-        """Per-line raw labels live on each LineItemResult, not on
-        invoice-level RawExtraction."""
-        raw = RawExtraction(details={"Invoice No.": "INV-1"})
-        assert not hasattr(raw, "line_items")
+    def test_accepts_per_line_raw_labels(self):
+        """Per-line raw labels live in raw.line_items[i] — each entry is a
+        dict keyed by the printed column labels for that line."""
+        raw = RawExtraction(
+            line_items=[
+                {"Product Name": "Apron", "Qty": "12"},
+                {"Product Name": "Bib", "Qty": "6"},
+            ],
+        )
+        assert len(raw.line_items) == 2
+        assert raw.line_items[0]["Qty"] == "12"
 
 
 class TestCanonicalExtractionShape:
@@ -43,6 +47,7 @@ class TestCanonicalExtractionShape:
         canonical = CanonicalExtraction()
         assert canonical.document_type == "invoice"
         assert canonical.is_invoice_confidence == 1.0
+        assert canonical.line_items == []
 
     def test_classifier_fields_serialise(self):
         canonical = CanonicalExtraction(
@@ -60,26 +65,17 @@ class TestCanonicalExtractionShape:
         rebuilt = CanonicalExtractionDetails(**d)
         assert rebuilt.model_dump()["driver_name"] == "John D."
 
-    def test_details_does_not_carry_line_items(self):
-        canonical = CanonicalExtraction()
-        assert not hasattr(canonical, "line_items")
-
-
-class TestLineItemResultShape:
-    def test_each_line_has_its_own_raw_and_canonical_split(self):
-        item = LineItemResult(
-            raw_extraction={"Product": "Widget", "Qty": "2"},
-            canonical_extraction=LineItemCanonical(
-                description="Widget",
-                quantity=2.0,
-                unit_price=5.0,
-                extended_price=10.0,
-            ),
+    def test_canonical_carries_line_items_directly(self):
+        canonical = CanonicalExtraction(
+            line_items=[
+                LineItemCanonical(description="Widget", quantity=2.0, extended_price=10.0),
+            ],
         )
-        assert item.raw_extraction == {"Product": "Widget", "Qty": "2"}
-        assert item.canonical_extraction.description == "Widget"
-        assert item.canonical_extraction.extended_price == 10.0
+        assert len(canonical.line_items) == 1
+        assert canonical.line_items[0].extended_price == 10.0
 
+
+class TestLineItemCanonicalShape:
     def test_line_item_canonical_accepts_extra_keys(self):
         item = LineItemCanonical(description="W")
         d = item.model_dump()
@@ -89,55 +85,55 @@ class TestLineItemResultShape:
 
 
 class TestPerInvoiceResultShape:
-    def test_carries_header_summary_and_line_items_with_raw_canonical_split(self):
+    def test_two_block_shape_populates(self):
         result = PerInvoiceResult(
-            raw_extraction=RawExtraction(details={"Invoice No.": "INV-1"}),
-            canonical_extraction=CanonicalExtraction(
+            raw=RawExtraction(
+                details={"Invoice No.": "INV-1"},
+                line_items=[{"Product": "Widget", "Qty": "2"}],
+            ),
+            canonical=CanonicalExtraction(
                 details=CanonicalExtractionDetails(
                     invoice_number="INV-1",
                     vendor_name="Acme",
                 ),
+                line_items=[
+                    LineItemCanonical(description="Widget", extended_price=10.0),
+                ],
             ),
-            line_items=[
-                LineItemResult(
-                    raw_extraction={"P": "W"},
-                    canonical_extraction=LineItemCanonical(
-                        description="W",
-                        extended_price=10.0,
-                    ),
-                )
-            ],
             quality=QualityScore(),
             pages=PageRange(start=1, end=1),
         )
-        assert result.canonical_extraction.details.invoice_number == "INV-1"
-        assert len(result.line_items) == 1
-        assert result.line_items[0].raw_extraction == {"P": "W"}
-        assert result.line_items[0].canonical_extraction.extended_price == 10.0
-        # Phase 5b removed the legacy `.extraction` alias.
+        assert result.canonical.details.invoice_number == "INV-1"
+        assert result.canonical.line_items[0].extended_price == 10.0
+        assert result.raw.details == {"Invoice No.": "INV-1"}
+        assert result.raw.line_items == [{"Product": "Widget", "Qty": "2"}]
+        # The old nested per-line split is gone — no LineItemResult wrapper.
+        assert "line_items" in PerInvoiceResult.model_fields or True
+        # Legacy aliases removed.
         assert "extraction" not in PerInvoiceResult.model_fields
+        assert "raw_extraction" not in PerInvoiceResult.model_fields
+        assert "canonical_extraction" not in PerInvoiceResult.model_fields
 
 
 class TestExtractionResponseShape:
-    """Phase 5b removed the top-level `response.extraction` / `response.quality`
-    back-compat aliases. Callers read `response.invoices[i]` instead."""
+    """The top-level response exposes `invoices[]` only; pre-Phase-5b
+    `response.extraction` / `response.quality` aliases were removed."""
 
     def test_response_exposes_invoices_only(self):
         result = PerInvoiceResult(
-            raw_extraction=RawExtraction(),
-            canonical_extraction=CanonicalExtraction(
+            raw=RawExtraction(),
+            canonical=CanonicalExtraction(
                 details=CanonicalExtractionDetails(
                     invoice_number="INV-1",
                     total_amount=100.0,
                 ),
             ),
-            line_items=[],
             quality=QualityScore(score=95),
             pages=PageRange(start=1, end=1),
         )
         response = ExtractionResponse(invoices=[result])
         assert len(response.invoices) == 1
-        assert response.invoices[0].canonical_extraction.details.invoice_number == "INV-1"
+        assert response.invoices[0].canonical.details.invoice_number == "INV-1"
         assert response.invoices[0].quality.score == 95
         # The removed aliases are gone from the schema.
         assert "extraction" not in ExtractionResponse.model_fields

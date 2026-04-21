@@ -5,9 +5,9 @@ Covers:
 - All forbidden keys stripped (title, default, additionalProperties, $defs, $ref)
 - Dynamic field_keys preserved with correct types
 - Literal DocumentType enum emitted as {enum: [...], type: string}
-- dict[str, Any] fields (raw_extraction.details, extra_fields) survive with
+- dict[str, Any] fields (raw.details, extra_fields) survive with
   type: object but WITHOUT additionalProperties
-- Nested line_items / canonical_extraction schemas resolved inline (no $ref leaks)
+- Nested line_items / canonical schemas resolved inline (no $ref leaks)
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ class TestForbiddenKeysStripped:
 class TestDynamicFieldsPresent:
     def test_header_summary_fields_land_in_canonical_details(self):
         schema = _cleaned_schema()
-        details = schema["properties"]["canonical_extraction"]["properties"]["details"]
+        details = schema["properties"]["canonical"]["properties"]["details"]
         assert "invoice_number" in details["properties"]
         assert "invoice_date" in details["properties"]
         assert "total_amount" in details["properties"]
@@ -92,9 +92,10 @@ class TestDynamicFieldsPresent:
 
     def test_line_item_specs_land_in_line_items_canonical(self):
         schema = _cleaned_schema()
+        # Line items live inside canonical.line_items[] (new two-block shape).
         line_item_props = (
-            schema["properties"]["line_items"]["items"]["properties"]
-            ["canonical_extraction"]["properties"]
+            schema["properties"]["canonical"]["properties"]
+            ["line_items"]["items"]["properties"]
         )
         assert "description" in line_item_props
         assert "quantity" in line_item_props
@@ -103,7 +104,7 @@ class TestDynamicFieldsPresent:
 
     def test_document_type_has_enum(self):
         schema = _cleaned_schema()
-        canonical = schema["properties"]["canonical_extraction"]["properties"]
+        canonical = schema["properties"]["canonical"]["properties"]
         dt = canonical["document_type"]
         assert "enum" in dt
         assert "invoice" in dt["enum"]
@@ -112,19 +113,19 @@ class TestDynamicFieldsPresent:
     def test_is_invoice_confidence_is_number(self):
         schema = _cleaned_schema()
         conf = (
-            schema["properties"]["canonical_extraction"]["properties"]
+            schema["properties"]["canonical"]["properties"]
             ["is_invoice_confidence"]
         )
         assert conf.get("type") == "number"
 
-    def test_raw_extraction_details_is_array_of_label_pairs(self):
-        """raw_extraction.details is a list[{label, value}] — concrete schema
+    def test_raw_details_is_array_of_label_pairs(self):
+        """raw.details is a list[{label, value}] — concrete schema
         Gemini can populate. A freeform dict (`additionalProperties: true`) was
         tried first but got stripped to `{type: object}` with no properties,
         causing Gemini to return `{}` every time."""
         schema = _cleaned_schema()
         raw_details = (
-            schema["properties"]["raw_extraction"]["properties"]["details"]
+            schema["properties"]["raw"]["properties"]["details"]
         )
         assert raw_details.get("type") == "array"
         item_schema = raw_details.get("items", {})
@@ -135,7 +136,7 @@ class TestDynamicFieldsPresent:
     def test_boolean_data_type_maps_to_boolean(self):
         schema = _cleaned_schema()
         is_paid = (
-            schema["properties"]["canonical_extraction"]["properties"]
+            schema["properties"]["canonical"]["properties"]
             ["details"]["properties"]["is_paid"]
         )
         assert is_paid.get("type") == "boolean"
@@ -143,12 +144,20 @@ class TestDynamicFieldsPresent:
     def test_number_and_currency_map_to_number(self):
         schema = _cleaned_schema()
         details_props = (
-            schema["properties"]["canonical_extraction"]["properties"]
+            schema["properties"]["canonical"]["properties"]
             ["details"]["properties"]
         )
         assert details_props["total_amount"].get("type") == "number"
 
-    def test_line_items_is_array(self):
+    def test_line_items_is_array_inside_canonical_block(self):
         schema = _cleaned_schema()
-        li = schema["properties"]["line_items"]
+        # New shape: line_items live inside the canonical block.
+        li = schema["properties"]["canonical"]["properties"]["line_items"]
         assert li.get("type") == "array"
+
+    def test_raw_line_items_is_array_of_label_pair_lists(self):
+        schema = _cleaned_schema()
+        raw_li = schema["properties"]["raw"]["properties"]["line_items"]
+        assert raw_li.get("type") == "array"
+        # Each entry is itself an array (one per line, containing label pairs).
+        assert raw_li.get("items", {}).get("type") == "array"

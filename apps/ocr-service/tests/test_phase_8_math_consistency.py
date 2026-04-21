@@ -41,7 +41,7 @@ def _spec(field_key: str, section_type: str, data_type: str) -> CanonicalFieldSp
 
 def _dyn(**details) -> dict:
     return {
-        "canonical_extraction": {"details": dict(details)},
+        "canonical": {"details": dict(details)},
         "line_items": [],
     }
 
@@ -55,42 +55,42 @@ class TestMathFixDerivations:
     def test_tax_from_rate_and_subtotal(self):
         dyn = _dyn(subtotal_amount=100.0, tax_rate=10.0)
         _apply_math_consistency_fix(dyn)
-        assert dyn["canonical_extraction"]["details"]["tax_amount"] == 10.0
+        assert dyn["canonical"]["details"]["tax_amount"] == 10.0
 
     def test_tax_from_total_minus_subtotal(self):
         dyn = _dyn(total_amount=110.0, subtotal_amount=100.0)
         _apply_math_consistency_fix(dyn)
-        assert dyn["canonical_extraction"]["details"]["tax_amount"] == 10.0
+        assert dyn["canonical"]["details"]["tax_amount"] == 10.0
 
     def test_rate_from_tax_and_subtotal(self):
         dyn = _dyn(subtotal_amount=200.0, tax_amount=17.0)
         _apply_math_consistency_fix(dyn)
         # 17/200 = 8.5%
-        assert dyn["canonical_extraction"]["details"]["tax_rate"] == 8.5
+        assert dyn["canonical"]["details"]["tax_rate"] == 8.5
 
     def test_rate_derivation_rejects_out_of_band_values(self):
         """tax / subtotal → 500% is likely garbage; skip the derivation."""
         dyn = _dyn(subtotal_amount=1.0, tax_amount=5.0)
         _apply_math_consistency_fix(dyn)
         # Not populated — 500% guard.
-        assert dyn["canonical_extraction"]["details"].get("tax_rate") is None
+        assert dyn["canonical"]["details"].get("tax_rate") is None
 
     def test_baseline_total_from_subtotal_and_tax_retained(self):
         """Regression — the Phase 5 case must still work after Phase 8 rewrite."""
         dyn = _dyn(subtotal_amount=100.0, tax_amount=10.0)
         _apply_math_consistency_fix(dyn)
-        assert dyn["canonical_extraction"]["details"]["total_amount"] == 110.0
+        assert dyn["canonical"]["details"]["total_amount"] == 110.0
 
     def test_baseline_subtotal_from_total_minus_tax_retained(self):
         dyn = _dyn(total_amount=110.0, tax_amount=10.0)
         _apply_math_consistency_fix(dyn)
-        assert dyn["canonical_extraction"]["details"]["subtotal_amount"] == 100.0
+        assert dyn["canonical"]["details"]["subtotal_amount"] == 100.0
 
     def test_chained_derivation_from_rate_and_subtotal(self):
         """rate + subtotal alone — derive tax, then total, in one fix pass."""
         dyn = _dyn(subtotal_amount=200.0, tax_rate=10.0)
         _apply_math_consistency_fix(dyn)
-        details = dyn["canonical_extraction"]["details"]
+        details = dyn["canonical"]["details"]
         assert details["tax_amount"] == 20.0
         assert details["total_amount"] == 220.0
 
@@ -103,14 +103,14 @@ class TestMathFixDerivations:
             total_amount=999.0,  # inconsistent but present — keep it
         )
         _apply_math_consistency_fix(dyn)
-        assert dyn["canonical_extraction"]["details"]["total_amount"] == 999.0
+        assert dyn["canonical"]["details"]["total_amount"] == 999.0
 
     def test_skips_when_subtotal_zero(self):
         """subtotal=0 is a valid but unhelpful value for rate-based derivation."""
         dyn = _dyn(subtotal_amount=0.0, tax_rate=10.0)
         _apply_math_consistency_fix(dyn)
         # No tax derived — would be 0.0 anyway.
-        assert dyn["canonical_extraction"]["details"].get("tax_amount") is None
+        assert dyn["canonical"]["details"].get("tax_amount") is None
 
 
 # ---------------------------------------------------------------------------
@@ -120,12 +120,16 @@ class TestMathFixDerivations:
 
 class TestLineItemsVsSubtotalWarning:
     def test_warns_when_sum_diverges(self, caplog):
+        # New shape: line_items live inside the canonical block directly —
+        # no per-line `canonical` wrapper.
         dyn = {
-            "canonical_extraction": {"details": {"subtotal_amount": 100.0}},
-            "line_items": [
-                {"canonical_extraction": {"extended_price": 50.0}},
-                # Missing second line — sum = 50 vs subtotal 100
-            ],
+            "canonical": {
+                "details": {"subtotal_amount": 100.0},
+                "line_items": [
+                    {"extended_price": 50.0},
+                    # Missing second line — sum = 50 vs subtotal 100
+                ],
+            },
         }
         with caplog.at_level(logging.WARNING, logger="src.extraction.engine"):
             _apply_math_consistency_fix(dyn)
@@ -136,11 +140,13 @@ class TestLineItemsVsSubtotalWarning:
 
     def test_no_warning_when_within_tolerance(self, caplog):
         dyn = {
-            "canonical_extraction": {"details": {"subtotal_amount": 100.0}},
-            "line_items": [
-                {"canonical_extraction": {"extended_price": 60.0}},
-                {"canonical_extraction": {"extended_price": 40.3}},
-            ],
+            "canonical": {
+                "details": {"subtotal_amount": 100.0},
+                "line_items": [
+                    {"extended_price": 60.0},
+                    {"extended_price": 40.3},
+                ],
+            },
         }
         with caplog.at_level(logging.WARNING, logger="src.extraction.engine"):
             _apply_math_consistency_fix(dyn)
@@ -153,10 +159,10 @@ class TestLineItemsVsSubtotalWarning:
         """Line items without extended_price (e.g. structural-only rows) →
         skip the warning rather than computing a meaningless zero sum."""
         dyn = {
-            "canonical_extraction": {"details": {"subtotal_amount": 100.0}},
-            "line_items": [
-                {"canonical_extraction": {"description": "foo"}},
-            ],
+            "canonical": {
+                "details": {"subtotal_amount": 100.0},
+                "line_items": [{"description": "foo"}],
+            },
         }
         with caplog.at_level(logging.WARNING, logger="src.extraction.engine"):
             _apply_math_consistency_fix(dyn)
@@ -204,8 +210,8 @@ def _make_instance(
         if value is not None:
             details[key] = value
     return dynamic_model(
-        raw_extraction={"details": []},
-        canonical_extraction={
+        raw={"details": []},
+        canonical={
             "details": details,
             "document_type": "invoice",
             "is_invoice_confidence": 0.9,
@@ -263,7 +269,7 @@ class TestMathFixAfterPass3:
             org_context=OrgContext(),
         )
 
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         # Pass 3 patched total_amount; Phase 8 re-ran the math fix and
         # derived subtotal from total - tax without another LLM call.
         assert details["total_amount"] == 110.0

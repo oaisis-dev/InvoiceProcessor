@@ -117,47 +117,45 @@ class TestDynamicModelFactory:
     def test_text_field_becomes_optional_str(self):
         Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
         instance = Model(
-            canonical_extraction={"details": {"vendor_name": "Acme"}},
+            canonical={"details": {"vendor_name": "Acme"}},
         )
-        assert instance.canonical_extraction.details.vendor_name == "Acme"
+        assert instance.canonical.details.vendor_name == "Acme"
         # Null default works.
-        instance2 = Model(canonical_extraction={"details": {}})
-        assert instance2.canonical_extraction.details.vendor_name is None
+        instance2 = Model(canonical={"details": {}})
+        assert instance2.canonical.details.vendor_name is None
 
     def test_date_field_becomes_iso_string(self):
         Model = build_canonical_extraction_model([_spec("invoice_date", "header", "date")])
         instance = Model(
-            canonical_extraction={"details": {"invoice_date": "2026-06-15"}},
+            canonical={"details": {"invoice_date": "2026-06-15"}},
         )
-        assert instance.canonical_extraction.details.invoice_date == "2026-06-15"
+        assert instance.canonical.details.invoice_date == "2026-06-15"
 
     def test_currency_amount_becomes_float(self):
         Model = build_canonical_extraction_model(
             [_spec("total_amount", "summary", "currency_amount")]
         )
         instance = Model(
-            canonical_extraction={"details": {"total_amount": 1247.50}},
+            canonical={"details": {"total_amount": 1247.50}},
         )
-        assert instance.canonical_extraction.details.total_amount == 1247.50
-        assert isinstance(instance.canonical_extraction.details.total_amount, float)
+        assert instance.canonical.details.total_amount == 1247.50
+        assert isinstance(instance.canonical.details.total_amount, float)
 
     def test_number_becomes_float(self):
         Model = build_canonical_extraction_model([_spec("quantity", "line_item", "number")])
-        # quantity is a line-item field → lives under line_items[i].canonical_extraction
+        # quantity is a line-item field → lives inside canonical.line_items[i].
         instance = Model(
-            line_items=[
-                {"raw_extraction": [], "canonical_extraction": {"quantity": 12}},
-            ]
+            canonical={"line_items": [{"quantity": 12}]},
         )
-        assert len(instance.line_items) == 1
-        assert instance.line_items[0].canonical_extraction.quantity == 12.0
+        assert len(instance.canonical.line_items) == 1
+        assert instance.canonical.line_items[0].quantity == 12.0
 
     def test_boolean_becomes_bool(self):
         Model = build_canonical_extraction_model(
             [_spec("is_paid", "summary", "boolean")]
         )
-        instance = Model(canonical_extraction={"details": {"is_paid": True}})
-        assert instance.canonical_extraction.details.is_paid is True
+        instance = Model(canonical={"details": {"is_paid": True}})
+        assert instance.canonical.details.is_paid is True
 
     def test_unknown_data_type_rejected_at_spec_time(self):
         """Pydantic's Literal validator on CanonicalFieldSpec.data_type catches
@@ -180,12 +178,12 @@ class TestDynamicModelFactory:
             _spec("total_amount", "summary", "currency_amount"),
         ])
         instance = Model(
-            canonical_extraction={
+            canonical={
                 "details": {"invoice_number": "INV-1", "total_amount": 100.0},
             },
         )
-        assert instance.canonical_extraction.details.invoice_number == "INV-1"
-        assert instance.canonical_extraction.details.total_amount == 100.0
+        assert instance.canonical.details.invoice_number == "INV-1"
+        assert instance.canonical.details.total_amount == 100.0
 
     def test_line_item_specs_go_to_line_items_model(self):
         Model = build_canonical_extraction_model([
@@ -194,68 +192,82 @@ class TestDynamicModelFactory:
             _spec("unit_price", "line_item", "currency_amount"),
         ])
         instance = Model(
-            canonical_extraction={"details": {"invoice_number": "INV-1"}},
-            line_items=[
-                {
-                    # Phase 0a: per-line raw labels are a list of {label, value}
-                    # pairs on the dynamic model — concrete schema Gemini can
-                    # populate reliably. main.py folds to dict before storage.
-                    "raw_extraction": [{"label": "Product", "value": "Widget"}],
-                    "canonical_extraction": {"description": "Widget", "unit_price": 5.00},
-                },
-            ],
-        )
-        li = instance.line_items[0]
-        assert li.raw_extraction[0].label == "Product"
-        assert li.raw_extraction[0].value == "Widget"
-        assert li.canonical_extraction.description == "Widget"
-        assert li.canonical_extraction.unit_price == 5.00
-
-    def test_extra_fields_allowed_on_details(self):
-        Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
-        instance = Model(
-            canonical_extraction={
-                "details": {"vendor_name": "Acme", "extra_fields": {"Driver Name": "John D."}},
+            raw={
+                "details": [],
+                # Per-line raw labels are a list of {label, value} pairs per
+                # line on the dynamic model — concrete schema Gemini can
+                # populate. main.py folds each list to dict for storage.
+                "line_items": [
+                    [{"label": "Product", "value": "Widget"}],
+                ],
+            },
+            canonical={
+                "details": {"invoice_number": "INV-1"},
+                "line_items": [{"description": "Widget", "unit_price": 5.00}],
             },
         )
-        assert instance.canonical_extraction.details.extra_fields == {"Driver Name": "John D."}
+        assert instance.raw.line_items[0][0].label == "Product"
+        assert instance.raw.line_items[0][0].value == "Widget"
+        canonical_line = instance.canonical.line_items[0]
+        assert canonical_line.description == "Widget"
+        assert canonical_line.unit_price == 5.00
+
+    def test_extra_fields_allowed_on_details(self):
+        """Dynamic model accepts extra_fields as a list of {label, value} pairs
+        — the Gemini-friendly shape. main.py folds to dict before the worker
+        sees it."""
+        Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
+        instance = Model(
+            canonical={
+                "details": {
+                    "vendor_name": "Acme",
+                    "extra_fields": [
+                        {"label": "Driver Name", "value": "John D."},
+                    ],
+                },
+            },
+        )
+        extras = instance.canonical.details.extra_fields
+        assert len(extras) == 1
+        assert extras[0].label == "Driver Name"
+        assert extras[0].value == "John D."
 
     def test_document_type_defaults_to_invoice(self):
         Model = build_canonical_extraction_model([])
         instance = Model()
-        assert instance.canonical_extraction.document_type == "invoice"
-        assert instance.canonical_extraction.is_invoice_confidence == 1.0
+        assert instance.canonical.document_type == "invoice"
+        assert instance.canonical.is_invoice_confidence == 1.0
 
     def test_model_config_allows_extras_on_details(self):
         """Org-added canonical fields not in the spec list should still slot in
         via Pydantic's extra='allow'."""
         Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
         instance = Model(
-            canonical_extraction={
+            canonical={
                 "details": {"vendor_name": "Acme", "surprise_field": "value"},
             },
         )
-        dumped = instance.canonical_extraction.details.model_dump()
+        dumped = instance.canonical.details.model_dump()
         assert dumped["surprise_field"] == "value"
 
-    def test_raw_extraction_captures_literal_header_labels(self):
-        """Top-level raw_extraction.details holds literal PDF labels for the
+    def test_raw_captures_literal_header_labels(self):
+        """Top-level raw.details holds literal PDF labels for the
         header+summary region, as a list of {label, value} pairs on the
         dynamic model (per Phase 0a contract — list shape avoids Gemini's
         freeform-object structured-output limitation)."""
         Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
         instance = Model(
-            raw_extraction={"details": [
+            raw={"details": [
                 {"label": "Vendor", "value": "Acme Restaurant"},
                 {"label": "Invoice #", "value": "INV-1"},
             ]},
-            canonical_extraction={"details": {"vendor_name": "Acme Restaurant"}},
+            canonical={"details": {"vendor_name": "Acme Restaurant"}},
         )
-        labels = {entry.label: entry.value for entry in instance.raw_extraction.details}
+        labels = {entry.label: entry.value for entry in instance.raw.details}
         assert labels == {"Vendor": "Acme Restaurant", "Invoice #": "INV-1"}
 
     def test_full_per_invoice_result_shape_ingests(self):
-        """One combined parse: raw_extraction + canonical_extraction + line_items
+        """One combined parse: raw + canonical + line_items
         all populated at once, matching what the LLM will emit in one response."""
         Model = build_canonical_extraction_model([
             _spec("invoice_number", "header", "text"),
@@ -263,27 +275,27 @@ class TestDynamicModelFactory:
             _spec("description", "line_item", "text"),
         ])
         instance = Model(
-            raw_extraction={"details": [
-                {"label": "Invoice #", "value": "INV-1"},
-                {"label": "Total", "value": "$100.00"},
-            ]},
-            canonical_extraction={
+            raw={
+                "details": [
+                    {"label": "Invoice #", "value": "INV-1"},
+                    {"label": "Total", "value": "$100.00"},
+                ],
+                "line_items": [
+                    [{"label": "Product", "value": "Widget"}],
+                ],
+            },
+            canonical={
                 "details": {"invoice_number": "INV-1", "total_amount": 100.0},
+                "line_items": [{"description": "Widget"}],
                 "document_type": "invoice",
                 "is_invoice_confidence": 0.95,
             },
-            line_items=[
-                {
-                    "raw_extraction": [{"label": "Product", "value": "Widget"}],
-                    "canonical_extraction": {"description": "Widget"},
-                },
-            ],
         )
-        header_labels = {e.label: e.value for e in instance.raw_extraction.details}
+        header_labels = {e.label: e.value for e in instance.raw.details}
         assert header_labels["Invoice #"] == "INV-1"
-        assert instance.canonical_extraction.details.invoice_number == "INV-1"
-        assert instance.canonical_extraction.document_type == "invoice"
-        assert instance.line_items[0].canonical_extraction.description == "Widget"
+        assert instance.canonical.details.invoice_number == "INV-1"
+        assert instance.canonical.document_type == "invoice"
+        assert instance.canonical.line_items[0].description == "Widget"
 
 
 # ---------------------------------------------------------------------------
@@ -338,4 +350,4 @@ class TestPromptAliasBlock:
         assert "Joe's Pizza" in prompt
         assert "{text}" in prompt
         # Raw-label block present — points at the real schema path.
-        assert "raw_extraction.details" in prompt
+        assert "raw.details" in prompt

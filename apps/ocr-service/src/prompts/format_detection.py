@@ -1,7 +1,7 @@
 """Phase 6 — detect document format from Pass 1 extraction results.
 
-Operates on the dynamic extraction dict (`dyn["canonical_extraction"]["details"]`)
-rather than any hardcoded InvoiceExtraction model.
+Operates on the dynamic extraction dict (`dyn["canonical"]["details"]`)
+— the two-block shape the OCR engine emits.
 
 Pass 2 uses the detected format to seed locale hints in the retry prompt — tells
 Gemini "this looks European, expect 1.234,56 and DD/MM/YYYY" so the CoT pass
@@ -29,15 +29,17 @@ class DocumentFormat:
 def detect_format(dyn: dict[str, Any] | None) -> DocumentFormat:
     """Infer document format from the Pass 1 dynamic extraction dict.
 
-    Looks up `canonical_extraction.details.currency`. When absent or the dict
-    is malformed, falls back to a US-format default. Safe to call on a partial
+    Looks up `canonical.details.currency`. When absent or the dict is
+    malformed, falls back to a US-format default. Safe to call on a partial
     Pass 1 result (which is exactly when Pass 2 fires).
     """
     currency = ""
     if isinstance(dyn, dict):
-        details = dyn.get("canonical_extraction", {})
-        if isinstance(details, dict):
-            details = details.get("details", {})
+        canonical = dyn.get("canonical", {})
+        if isinstance(canonical, dict):
+            details = canonical.get("details", {})
+        else:
+            details = {}
         if isinstance(details, dict):
             currency_raw = details.get("currency")
             if isinstance(currency_raw, str):

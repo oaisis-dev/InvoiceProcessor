@@ -58,7 +58,7 @@ def _parse_result() -> ParseResult:
 
 class TestDetectFormat:
     def test_european_currency_sets_european_number_and_date_format(self):
-        dyn = {"canonical_extraction": {"details": {"currency": "EUR"}}}
+        dyn = {"canonical": {"details": {"currency": "EUR"}}}
         fmt = detect_format(dyn)
         assert fmt.number_format == "european"
         assert fmt.date_format == "european"
@@ -66,7 +66,7 @@ class TestDetectFormat:
         assert fmt.currency == "EUR"
 
     def test_us_currency_defaults_us_format_and_sales_tax(self):
-        dyn = {"canonical_extraction": {"details": {"currency": "USD"}}}
+        dyn = {"canonical": {"details": {"currency": "USD"}}}
         fmt = detect_format(dyn)
         assert fmt.number_format == "us"
         assert fmt.date_format == "us"
@@ -74,20 +74,20 @@ class TestDetectFormat:
         assert fmt.currency == "USD"
 
     def test_gst_currencies_map_to_gst_tax_term(self):
-        dyn = {"canonical_extraction": {"details": {"currency": "AUD"}}}
+        dyn = {"canonical": {"details": {"currency": "AUD"}}}
         fmt = detect_format(dyn)
         assert fmt.tax_term == "gst"
 
     def test_missing_currency_returns_us_default(self):
         """Pass 1 may have missed currency; Pass 2 still needs a format guess."""
-        fmt = detect_format({"canonical_extraction": {"details": {}}})
+        fmt = detect_format({"canonical": {"details": {}}})
         assert fmt.number_format == "us"
         assert fmt.currency is None
 
     def test_malformed_dict_returns_safe_default(self):
         assert detect_format(None).currency is None
         assert detect_format({}).currency is None
-        assert detect_format({"canonical_extraction": None}).currency is None
+        assert detect_format({"canonical": None}).currency is None
 
 
 class TestFormatHints:
@@ -121,29 +121,29 @@ class TestExtraFieldsMerge:
     one pass get silently dropped from the audit trail."""
 
     def test_extra_fields_are_unioned_across_passes(self):
-        r1 = {"canonical_extraction": {"details": {
+        r1 = {"canonical": {"details": {
             "extra_fields": {"P.O. #": "PO-1"},
         }}}
-        r2 = {"canonical_extraction": {"details": {
+        r2 = {"canonical": {"details": {
             "extra_fields": {"Driver Name": "John"},
         }}}
         merged = confidence_weighted_merge(
             r1, QualityScore(score=85), r2, QualityScore(score=100),
         )
-        extras = merged["canonical_extraction"]["details"]["extra_fields"]
+        extras = merged["canonical"]["details"]["extra_fields"]
         assert extras == {"P.O. #": "PO-1", "Driver Name": "John"}
 
     def test_extra_fields_collision_prefers_higher_confidence(self):
-        r1 = {"canonical_extraction": {"details": {
+        r1 = {"canonical": {"details": {
             "extra_fields": {"P.O. #": "PO-OLD"},
         }}}
-        r2 = {"canonical_extraction": {"details": {
+        r2 = {"canonical": {"details": {
             "extra_fields": {"P.O. #": "PO-NEW"},
         }}}
         merged = confidence_weighted_merge(
             r1, QualityScore(score=85), r2, QualityScore(score=100),
         )
-        assert merged["canonical_extraction"]["details"]["extra_fields"] == {
+        assert merged["canonical"]["details"]["extra_fields"] == {
             "P.O. #": "PO-NEW",
         }
 
@@ -200,8 +200,8 @@ def _make_instance(
     if currency is not None:
         canonical_details["currency"] = currency
     return dynamic_model(
-        raw_extraction={"details": raw_details or []},
-        canonical_extraction={
+        raw={"details": raw_details or []},
+        canonical={
             "details": canonical_details,
             "document_type": "invoice",
             "is_invoice_confidence": 0.9,
@@ -298,7 +298,7 @@ class TestEnginePass2:
 
         assert mock_call.await_count == 2
         # Pass 2 wins per-field on wider confidence delta.
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         assert details["total_amount"] == 110.0
         assert details["subtotal_amount"] == 100.0
         assert result.quality.passes_used == 2
@@ -386,7 +386,7 @@ class TestEnginePass2:
 
         assert mock_call.await_count == 2
         # Pass 1 preserved; passes_used stays at 1.
-        details = result.dynamic_result["canonical_extraction"]["details"]
+        details = result.dynamic_result["canonical"]["details"]
         assert details["total_amount"] == 200.0
         assert result.quality.passes_used == 1
 

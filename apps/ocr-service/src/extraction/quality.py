@@ -34,10 +34,10 @@ def _as_number(value: Any) -> float | None:
 
 
 def _details(dyn: dict[str, Any]) -> dict[str, Any]:
-    """Pull the `canonical_extraction.details` sub-dict out of the dynamic
-    extraction. Returns an empty dict when the structure is malformed so
-    callers don't need to guard every access."""
-    ce = dyn.get("canonical_extraction") if isinstance(dyn, dict) else None
+    """Pull the `canonical.details` sub-dict out of the dynamic extraction.
+    Returns an empty dict when the structure is malformed so callers don't
+    need to guard every access."""
+    ce = dyn.get("canonical") if isinstance(dyn, dict) else None
     if not isinstance(ce, dict):
         return {}
     details = ce.get("details")
@@ -143,10 +143,9 @@ def confidence_weighted_merge(
     """Merge two dynamic extraction dicts into one, field-by-field, biased
     toward whichever pass scored higher.
 
-    Operates on the full extraction shape (`canonical_extraction.details` +
-    `line_items` + `raw_extraction`). Keys missing from one side are
-    carried over from the other; keys present in both are resolved by
-    confidence delta and per-field heuristics.
+    Operates on the two-block shape (`raw` + `canonical`). Keys missing
+    from one side are carried over from the other; keys present in both
+    are resolved by confidence delta and per-field heuristics.
 
     Called by Phase 6 after Pass 1 + Pass 2 both complete.
     """
@@ -155,30 +154,24 @@ def confidence_weighted_merge(
 
     merged: dict[str, Any] = {}
 
-    # Top-level keys we know about: canonical_extraction, line_items,
-    # raw_extraction. Merge each with its own strategy.
+    # Top-level keys we know about: raw, canonical. Each has its own merge
+    # strategy — raw blocks prefer the richer side, canonical does a nested
+    # details + line_items per-field merge.
     keys = set(r1.keys()) | set(r2.keys())
 
     for key in keys:
         v1 = r1.get(key)
         v2 = r2.get(key)
 
-        if key == "line_items":
-            # Prefer whichever pass found MORE line items. A pass that
-            # missed rows is strictly worse than one that kept them.
-            li1 = v1 if isinstance(v1, list) else []
-            li2 = v2 if isinstance(v2, list) else []
-            merged[key] = li1 if len(li1) >= len(li2) else li2
+        if key == "canonical":
+            merged[key] = _merge_canonical(v1, v2, c1, c2)
             continue
 
-        if key == "canonical_extraction":
-            merged[key] = _merge_canonical_extraction(v1, v2, c1, c2)
-            continue
-
-        if key == "raw_extraction":
-            # Raw labels are literal PDF text — prefer the pass with more
-            # captured labels (richer audit trail). No heuristics needed.
-            merged[key] = _merge_by_richness(v1, v2)
+        if key == "raw":
+            # Raw labels are literal PDF text — prefer the pass that captured
+            # more (richer audit trail). Applied block-by-block so raw.details
+            # and raw.line_items are independently richness-picked.
+            merged[key] = _merge_raw_block(v1, v2)
             continue
 
         # Anything else (future shape additions) — defer to confidence.
@@ -187,11 +180,11 @@ def confidence_weighted_merge(
     return merged
 
 
-def _merge_canonical_extraction(
+def _merge_canonical(
     v1: Any, v2: Any, c1: float, c2: float
 ) -> dict[str, Any]:
-    """Merge the canonical_extraction sub-object. Non-dict entries fall
-    back to confidence picking."""
+    """Merge the `canonical` block (details + line_items + classifier).
+    Non-dict entries fall back to confidence picking."""
     if not isinstance(v1, dict) or not isinstance(v2, dict):
         return _pick_by_confidence(v1, v2, c1, c2) or {}
 
@@ -201,9 +194,30 @@ def _merge_canonical_extraction(
         a, b = v1.get(key), v2.get(key)
         if key == "details":
             out[key] = _merge_details(a, b, c1, c2)
+        elif key == "line_items":
+            # Prefer whichever pass found MORE line items. A pass that
+            # missed rows is strictly worse than one that kept them.
+            li1 = a if isinstance(a, list) else []
+            li2 = b if isinstance(b, list) else []
+            out[key] = li1 if len(li1) >= len(li2) else li2
         else:
             out[key] = _pick_by_confidence(a, b, c1, c2)
     return out
+
+
+def _merge_raw_block(v1: Any, v2: Any) -> dict[str, Any]:
+    """Merge the `raw` block (details + line_items). Both are richness-picked
+    independently — the pass with more captured labels wins per sub-block."""
+    d1 = v1 if isinstance(v1, dict) else {}
+    d2 = v2 if isinstance(v2, dict) else {}
+    details_a = d1.get("details") if isinstance(d1.get("details"), dict) else {}
+    details_b = d2.get("details") if isinstance(d2.get("details"), dict) else {}
+    lines_a = d1.get("line_items") if isinstance(d1.get("line_items"), list) else []
+    lines_b = d2.get("line_items") if isinstance(d2.get("line_items"), list) else []
+    return {
+        "details": details_a if len(details_a) >= len(details_b) else details_b,
+        "line_items": lines_a if len(lines_a) >= len(lines_b) else lines_b,
+    }
 
 
 def _merge_details(

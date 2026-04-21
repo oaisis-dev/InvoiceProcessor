@@ -26,7 +26,6 @@ from src.extraction.models import (
     CanonicalExtraction,
     ExtractionRequest,
     ExtractionResponse,
-    LineItemResult,
     OrgContext,
     PageRange,
     PerInvoiceResult,
@@ -62,6 +61,28 @@ def _fold_label_pairs(value: object) -> dict[str, object]:
             continue
         folded[label] = item.get("value")
     return folded
+
+
+def _fold_extra_fields_in_canonical(canonical_block: object) -> None:
+    """Mutate the canonical block in place: convert every `extra_fields`
+    from Gemini's list[{label, value}] shape back to a dict.
+
+    Applies to `canonical.details.extra_fields` and every
+    `canonical.line_items[i].extra_fields`. Safe to call on malformed
+    input — does nothing when paths are missing or already dicts.
+    """
+    if not isinstance(canonical_block, dict):
+        return
+
+    details = canonical_block.get("details")
+    if isinstance(details, dict) and "extra_fields" in details:
+        details["extra_fields"] = _fold_label_pairs(details["extra_fields"])
+
+    line_items = canonical_block.get("line_items")
+    if isinstance(line_items, list):
+        for li in line_items:
+            if isinstance(li, dict) and "extra_fields" in li:
+                li["extra_fields"] = _fold_label_pairs(li["extra_fields"])
 
 
 @asynccontextmanager
@@ -243,35 +264,37 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
     per_invoice: list[PerInvoiceResult] = []
     for seg, res in zip(segments, extraction_results, strict=True):
         pages = PageRange(start=seg.start_page, end=seg.end_page)
-        # Dynamic model is already shaped as the PerInvoiceResult body
-        # (extra='allow' on CanonicalExtractionDetails + LineItemCanonical
-        # accepts any caller-driven field_keys). When Gemini fails,
-        # dynamic_result is None and we emit empty shapes with quality.score=0.
-        #
-        # Raw-label collection comes back as a list[{label, value}] (see
-        # `RawLabelEntry` — concrete schema Gemini can populate reliably).
-        # We fold it into a dict before validating into RawExtraction so
-        # the worker-facing contract (`details: dict`) stays unchanged.
+        # Dynamic model emits two top-level blocks: `raw` and `canonical`.
+        # - `raw.details` + each `raw.line_items[i]` come back as
+        #   list[{label, value}] (Gemini can't populate freeform-object
+        #   schemas reliably — see RawLabelEntry). We fold each to a dict
+        #   here so the worker contract is `dict` / `list[dict]`.
+        # - `canonical` is already the right shape; model_validate passes it
+        #   through (extra='allow' preserves org-custom field_keys).
+        # On Gemini failure dynamic_result is None → emit empty blocks with
+        # quality.score=0 so worker telemetry flags the degraded run.
         dyn = res.dynamic_result or {}
+        raw_block = dyn.get("raw", {}) if isinstance(dyn, dict) else {}
+        canonical_block = dyn.get("canonical", {}) if isinstance(dyn, dict) else {}
+
+        raw_line_items = [
+            _fold_label_pairs(li)
+            for li in (raw_block.get("line_items") or [])
+        ]
+
+        # `extra_fields` in the dynamic model is a list[{label, value}] for the
+        # same reason raw labels are (see RawLabelEntry docstring). Fold the
+        # lists back into dicts before handing to the static CanonicalExtraction
+        # shape the worker consumes — `extra_fields: dict[str, Any]` there.
+        _fold_extra_fields_in_canonical(canonical_block)
+
         per_invoice.append(
             PerInvoiceResult(
-                raw_extraction=RawExtraction.model_validate({
-                    "details": _fold_label_pairs(
-                        dyn.get("raw_extraction", {}).get("details")
-                    ),
-                }),
-                canonical_extraction=CanonicalExtraction.model_validate(
-                    dyn.get("canonical_extraction", {})
+                raw=RawExtraction(
+                    details=_fold_label_pairs(raw_block.get("details")),
+                    line_items=raw_line_items,
                 ),
-                line_items=[
-                    LineItemResult.model_validate({
-                        "raw_extraction": _fold_label_pairs(
-                            li.get("raw_extraction")
-                        ),
-                        "canonical_extraction": li.get("canonical_extraction", {}),
-                    })
-                    for li in dyn.get("line_items", [])
-                ],
+                canonical=CanonicalExtraction.model_validate(canonical_block),
                 quality=res.quality,
                 pages=pages,
             )

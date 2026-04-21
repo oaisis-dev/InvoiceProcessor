@@ -33,14 +33,17 @@ DocumentType = Literal[
 
 
 class RawExtraction(BaseModel):
-    """Literal PDF labels → values for header + summary regions only.
+    """All literal PDF labels in one block.
 
-    Line-item raw labels live per-line on LineItemResult (see below) to mirror the
-    top-level raw/canonical split at each line. This keeps the "literal vs canonical"
-    symmetry consistent at every level of the response.
+    - `details` — header + summary labels keyed by the literal label string.
+    - `line_items` — per-line raw labels; one dict per detected line, keyed
+      by that line's printed column labels (e.g. "Qty", "Unit Price").
+
+    Converges with the `invoices.raw_extraction` JSONB storage shape.
     """
 
     details: dict[str, Any] = Field(default_factory=dict)
+    line_items: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CanonicalExtractionDetails(BaseModel):
@@ -88,28 +91,22 @@ class LineItemCanonical(BaseModel):
 
 
 class CanonicalExtraction(BaseModel):
-    """Canonical, platform-ready extraction for header + summary regions only.
+    """All canonical values in one block.
 
-    Line-item canonical values live per-line on LineItemResult (see below).
-    `document_type` + `is_invoice_confidence` stay here because they describe
-    the whole document, not any one line.
+    - `details` — header + summary canonical values (invoice_number, vendor_name,
+      total_amount, …). Unmatched labels go into `details.extra_fields`.
+    - `line_items` — per-line canonical values (description, quantity, …).
+      Per-line unmatched labels go into each line's own `extra_fields`.
+    - `document_type` + `is_invoice_confidence` — classifier signal for the
+      whole invoice.
+
+    Converges with the `normalized_document` JSONB storage shape.
     """
 
     details: CanonicalExtractionDetails = Field(default_factory=CanonicalExtractionDetails)
-
+    line_items: list[LineItemCanonical] = Field(default_factory=list)
     document_type: DocumentType = "invoice"
     is_invoice_confidence: float = 1.0
-
-
-class LineItemResult(BaseModel):
-    """One line item with its own raw/canonical split — mirrors the top-level shape.
-
-    - raw_extraction: literal PDF labels as printed (audit trail per line).
-    - canonical_extraction: canonical values keyed by invoice_line_items DB columns.
-    """
-
-    raw_extraction: dict[str, Any] = Field(default_factory=dict)
-    canonical_extraction: LineItemCanonical = Field(default_factory=LineItemCanonical)
 
 
 # ---------------------------------------------------------------------------
@@ -195,22 +192,22 @@ class PageRange(BaseModel):
 
 
 class PerInvoiceResult(BaseModel):
-    """One detected invoice's output. Worker-facing shape (Phase 0a contract).
+    """One detected invoice's output — flat two-block shape.
 
-    Structure mirrors at every level:
-      PerInvoiceResult:
-        - raw_extraction (header+summary literal labels)
-        - canonical_extraction (header+summary canonical values + classifier)
-        - line_items[]: each item carries its OWN raw_extraction + canonical_extraction
+        PerInvoiceResult:
+          - raw:       { details, line_items }   (literal PDF labels)
+          - canonical: { details, line_items,     (canonical values)
+                         document_type, is_invoice_confidence }
+          - quality
+          - pages
+
+    Each block converges with the DB storage shape it feeds
+    (raw → invoices.raw_extraction JSONB, canonical → normalized_document
+    JSONB + invoice_line_items rows via bulk upsert).
     """
 
-    # Header + summary regions — raw + canonical split.
-    raw_extraction: RawExtraction = Field(default_factory=RawExtraction)
-    canonical_extraction: CanonicalExtraction = Field(default_factory=CanonicalExtraction)
-
-    # Per-line raw + canonical. Each element mirrors the top-level shape.
-    line_items: list[LineItemResult] = Field(default_factory=list)
-
+    raw: RawExtraction = Field(default_factory=RawExtraction)
+    canonical: CanonicalExtraction = Field(default_factory=CanonicalExtraction)
     quality: QualityScore = Field(default_factory=QualityScore)
     pages: PageRange
 
@@ -260,25 +257,6 @@ def _python_type_for(data_type: str) -> type:
     return py
 
 
-def _build_dynamic_section(
-    model_name: str,
-    specs: list[CanonicalFieldSpec],
-) -> type[BaseModel]:
-    """Build a Pydantic model with one Optional[T] field per spec, plus extra_fields."""
-    field_defs: dict[str, tuple[Any, Any]] = {}
-    for spec in specs:
-        py_type = _python_type_for(spec.data_type)
-        # Optional[py_type] with default None.
-        field_defs[spec.field_key] = (py_type | None, None)
-    field_defs["extra_fields"] = (dict[str, Any], Field(default_factory=dict))
-    # extra='allow' matches the static CanonicalExtractionDetails behaviour.
-    return create_model(  # type: ignore[call-overload,no-any-return]
-        model_name,
-        __config__=ConfigDict(extra="allow"),
-        **field_defs,
-    )
-
-
 class RawLabelEntry(BaseModel):
     """One literal PDF label → value pair.
 
@@ -287,15 +265,47 @@ class RawLabelEntry(BaseModel):
     `additionalProperties: true` gets stripped by `_clean_schema_for_gemini`,
     leaving `{type: object}` with no declared properties — Gemini then has
     no way to write keys and returns `{}`. A list-of-pairs is a fully
-    concrete schema the model populates reliably.
+    concrete schema the model populates reliably. Used for both raw label
+    capture AND `extra_fields` on the dynamic model.
 
     `main.py` folds the list back into a `{label: value}` dict before
-    storing so the worker contract (`RawExtraction.details: dict`) is
-    unchanged.
+    storing so the worker contract (`dict[str, Any]`) is unchanged.
     """
 
     label: str
     value: str | None = None
+
+
+def _build_dynamic_section(
+    model_name: str,
+    specs: list[CanonicalFieldSpec],
+) -> type[BaseModel]:
+    """Build a Pydantic model with one Optional[T] field per spec, plus extra_fields.
+
+    `extra_fields` uses the same list-of-pairs pattern as raw labels: a
+    freeform `dict[str, Any]` gets stripped by `_clean_schema_for_gemini`
+    (additionalProperties removed) into an object with no declared
+    properties, which Gemini consistently returns as `{}`. Modeling as
+    `list[RawLabelEntry]` gives Gemini a concrete schema it can populate
+    for unmatched PDF labels. main.py folds the list back into a dict
+    before passing to the worker so the static worker-facing shape
+    (`extra_fields: dict[str, Any]`) is unchanged.
+    """
+    field_defs: dict[str, tuple[Any, Any]] = {}
+    for spec in specs:
+        py_type = _python_type_for(spec.data_type)
+        # Optional[py_type] with default None.
+        field_defs[spec.field_key] = (py_type | None, None)
+    field_defs["extra_fields"] = (
+        list[RawLabelEntry],
+        Field(default_factory=list),
+    )
+    # extra='allow' matches the static CanonicalExtractionDetails behaviour.
+    return create_model(  # type: ignore[call-overload,no-any-return]
+        model_name,
+        __config__=ConfigDict(extra="allow"),
+        **field_defs,
+    )
 
 
 def build_canonical_extraction_model(
@@ -303,18 +313,24 @@ def build_canonical_extraction_model(
 ) -> type[BaseModel]:
     """Build a dynamic Pydantic model from a spec list for Gemini's response_schema.
 
-    Shape mirrors PerInvoiceResult (Phase 0a contract) minus quality/pages:
+    Shape mirrors PerInvoiceResult minus quality/pages — two top-level blocks:
         {
-          raw_extraction:       { details: {...literal labels} },
-          canonical_extraction: { details: {...canonical values + extra_fields},
-                                  document_type, is_invoice_confidence },
-          line_items:           [{ raw_extraction: {...}, canonical_extraction: {...} }]
+          raw: {
+            details:    [...RawLabelEntry],       # list-of-pairs; main.py folds to dict
+            line_items: [[...RawLabelEntry], ...] # one list-of-pairs per line
+          },
+          canonical: {
+            details:    { ...canonical field_keys + extra_fields },
+            line_items: [{ ...canonical field_keys + extra_fields }, ...],
+            document_type,
+            is_invoice_confidence
+          }
         }
 
-    The LLM receives this as its response schema and emits the whole structure
-    in one pass. `main.py` then lifts the fields directly into PerInvoiceResult
-    without needing any transform (unlike the hardcoded-InvoiceExtraction path
-    which still uses to_raw_extraction / to_canonical_extraction helpers).
+    Raw lists-of-pairs work around Gemini's structured-output limitation on
+    freeform-object schemas (see RawLabelEntry docstring). `main.py` folds
+    them back into `{label: value}` dicts before the worker hand-off so the
+    worker contract is `raw.details: dict` / `raw.line_items: list[dict]`.
     """
     header_summary = [
         s for s in specs if s.section_type in ("header", "summary")
@@ -330,48 +346,39 @@ def build_canonical_extraction_model(
         line_item_specs,
     )
 
-    # Per-line wrapper: literal labels (list of pairs) + canonical values.
-    # See RawLabelEntry for why we use a list instead of dict[str, Any].
-    dynamic_line_item_result = create_model(
-        "DynamicLineItemResult",
-        raw_extraction=(list[RawLabelEntry], Field(default_factory=list)),
-        canonical_extraction=(line_item_model, Field(default_factory=line_item_model)),
-    )
-
-    # Header+summary literal-label wrapper. `details` is a list of pairs —
-    # main.py converts it to dict before the worker hand-off.
-    dynamic_raw_extraction = create_model(
-        "DynamicRawExtraction",
+    # Raw block: all literal PDF labels.
+    # `details`    = header+summary labels (one list of pairs)
+    # `line_items` = per-line labels (one list of pairs per line)
+    dynamic_raw = create_model(
+        "DynamicRaw",
         details=(list[RawLabelEntry], Field(default_factory=list)),
+        line_items=(
+            list[list[RawLabelEntry]],
+            Field(default_factory=list),
+        ),
     )
 
-    # Canonical wrapper (header+summary) — matches the static CanonicalExtraction shape.
-    dynamic_canonical_extraction = create_model(  # type: ignore[call-overload]
-        "DynamicCanonicalExtractionInner",
+    # Canonical block: all typed values + classifier signal.
+    dynamic_canonical = create_model(  # type: ignore[call-overload]
+        "DynamicCanonical",
         __config__=ConfigDict(extra="allow"),
         details=(details_model, Field(default_factory=details_model)),
+        line_items=(list[line_item_model], Field(default_factory=list)),  # type: ignore[valid-type]
         document_type=(DocumentType, "invoice"),
         is_invoice_confidence=(float, 1.0),
     )
 
-    # Top-level model: full PerInvoiceResult shape (minus quality/pages which
-    # the engine adds separately from Gemini's response).
     raw_field: tuple[Any, Any] = (
-        dynamic_raw_extraction,
-        Field(default_factory=dynamic_raw_extraction),
+        dynamic_raw,
+        Field(default_factory=dynamic_raw),
     )
     canonical_field: tuple[Any, Any] = (
-        dynamic_canonical_extraction,
-        Field(default_factory=dynamic_canonical_extraction),
-    )
-    line_items_field: tuple[Any, Any] = (
-        list[dynamic_line_item_result],  # type: ignore[valid-type]
-        Field(default_factory=list),
+        dynamic_canonical,
+        Field(default_factory=dynamic_canonical),
     )
     return create_model(  # type: ignore[call-overload,no-any-return]
         "DynamicPerInvoiceExtraction",
         __config__=ConfigDict(extra="allow"),
-        raw_extraction=raw_field,
-        canonical_extraction=canonical_field,
-        line_items=line_items_field,
+        raw=raw_field,
+        canonical=canonical_field,
     )

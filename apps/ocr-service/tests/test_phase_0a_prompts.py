@@ -1,7 +1,7 @@
 """Phase 0a — tests for prompt composition with new instructions.
 
 Covers:
-- Raw-labels instruction (points LLM at raw_extraction.details — the
+- Raw-labels instruction (points LLM at raw.details — the
   actual schema path, not the stale `raw_labels` key)
 - Extra-fields instruction (non-matching labels → extra_fields)
 - Classifier instruction (document_type + is_invoice_confidence)
@@ -19,7 +19,7 @@ class TestNewInstructionsPresent:
         prompt = create_invoice_prompt()
         # Must reference the real schema path — old prompt said `raw_labels`
         # (not in the schema), causing Gemini to silently drop literal labels.
-        assert "raw_extraction.details" in prompt
+        assert "raw.details" in prompt
         assert "LITERAL label" in prompt
 
     def test_extra_fields_instruction_in_prompt(self):

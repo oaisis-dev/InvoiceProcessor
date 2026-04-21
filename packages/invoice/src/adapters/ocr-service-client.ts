@@ -3,16 +3,16 @@
  *
  * Calls the real OCR service's POST /parse-and-extract endpoint.
  *
- * Phase 0a contract: each invoice segment returns raw_extraction +
- * canonical_extraction (header+summary) + line_items[] where each element
- * has its own raw/canonical split. Phase 5b removed the legacy top-level /
- * per-segment `extraction` aliases.
+ * Contract: each invoice returns two top-level blocks — `raw` (literal PDF
+ * labels in details + line_items) and `canonical` (canonical values +
+ * classifier). This is the flat shape; per-line raw/canonical symmetry
+ * lives inside each block's `line_items[i]` indices (raw.line_items[i]
+ * describes the same line as canonical.line_items[i]).
  */
 
 import type {
   CanonicalExtraction,
   ClassificationResult,
-  LineItemCanonical,
   LineItemInput,
   OcrQualityScore,
   OcrServicePort,
@@ -34,15 +34,9 @@ interface RawQuality {
   passes_used: number;
 }
 
-interface RawLineItemResult {
-  raw_extraction: Record<string, unknown>;
-  canonical_extraction: LineItemCanonical; // snake_case aligns with TS type
-}
-
 interface RawPerInvoice {
-  raw_extraction: RawExtraction;
-  canonical_extraction: CanonicalExtraction;
-  line_items: RawLineItemResult[];
+  raw: RawExtraction;
+  canonical: CanonicalExtraction;
   quality: RawQuality;
   pages: { start: number; end: number };
 }
@@ -122,9 +116,8 @@ export class OcrServiceClient implements OcrServicePort {
     const data = (await res.json()) as RawResponse;
 
     const invoices: PerInvoiceResult[] = (data.invoices ?? []).map((inv) => ({
-      raw_extraction: inv.raw_extraction ?? { details: {} },
-      canonical_extraction: inv.canonical_extraction,
-      line_items: inv.line_items ?? [],
+      raw: inv.raw ?? { details: {}, line_items: [] },
+      canonical: inv.canonical,
       quality: mapQuality(inv.quality),
       pages: { start: inv.pages.start, end: inv.pages.end },
     }));

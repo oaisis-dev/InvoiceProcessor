@@ -147,41 +147,32 @@ export interface LineItemCanonical {
 }
 
 /**
- * Header + summary canonical extraction + document classifier signal.
- * Line items live outside this struct on PerInvoiceResult.line_items[].
+ * All literal PDF labels in one block.
+ * - `details`    — header + summary labels keyed by printed label.
+ * - `line_items` — one dict per detected line, keyed by that line's column
+ *                  labels (e.g. {"Qty": "12", "Unit Price": "$3.34"}).
+ */
+export interface RawExtraction {
+  details: Record<string, unknown>;
+  line_items: Record<string, unknown>[];
+}
+
+/**
+ * All canonical values in one block, plus classifier signal.
+ * - `details` / `details.extra_fields` — header+summary canonical values
+ *   and unmatched labels.
+ * - `line_items[].extra_fields` — per-line unmatched labels.
  */
 export interface CanonicalExtraction {
   details: CanonicalExtractionDetails;
+  line_items: LineItemCanonical[];
   document_type: OcrDocumentType;
   is_invoice_confidence: number;
 }
 
-/**
- * Header + summary literal PDF labels. Audit-only. Per-line raw labels live on
- * each LineItemResult.raw_extraction.
- */
-export interface RawExtraction {
-  details: Record<string, unknown>;
-}
-
-/**
- * One line item. Mirrors the top-level shape: each line has its own raw +
- * canonical split. raw_extraction is the literal PDF labels for THIS line;
- * canonical_extraction is the DB-column-keyed values for THIS line.
- */
-export interface LineItemResult {
-  raw_extraction: Record<string, unknown>;
-  canonical_extraction: LineItemCanonical;
-}
-
 export interface PerInvoiceResult {
-  // Phase 0a primary shape — raw/canonical split at invoice level.
-  raw_extraction: RawExtraction;
-  canonical_extraction: CanonicalExtraction;
-
-  // Per-line raw/canonical split (each line_items[i] mirrors the top-level shape).
-  line_items: LineItemResult[];
-
+  raw: RawExtraction;
+  canonical: CanonicalExtraction;
   quality: OcrQualityScore;
   pages: OcrPageRange;
 }

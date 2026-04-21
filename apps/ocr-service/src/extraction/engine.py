@@ -661,7 +661,7 @@ def _apply_math_consistency_fix(dyn: dict[str, Any]) -> None:
     line-item extraction is incomplete, not that the subtotal is wrong.
     """
     details = (
-        dyn.get("canonical_extraction", {}).get("details")
+        dyn.get("canonical", {}).get("details")
         if isinstance(dyn, dict)
         else None
     )
@@ -736,7 +736,10 @@ def _warn_line_items_vs_subtotal(
     """
     if subtotal is None or subtotal <= 0:
         return
-    line_items = dyn.get("line_items")
+    canonical = dyn.get("canonical") if isinstance(dyn, dict) else None
+    line_items = (
+        canonical.get("line_items") if isinstance(canonical, dict) else None
+    )
     if not isinstance(line_items, list) or not line_items:
         return
 
@@ -745,10 +748,7 @@ def _warn_line_items_vs_subtotal(
     for li in line_items:
         if not isinstance(li, dict):
             continue
-        canonical = li.get("canonical_extraction")
-        if not isinstance(canonical, dict):
-            continue
-        ext = _as_number(canonical.get("extended_price"))
+        ext = _as_number(li.get("extended_price"))
         if ext is None:
             continue
         items_sum += ext
@@ -773,13 +773,13 @@ def _warn_line_items_vs_subtotal(
 
 
 def _details_mut(dyn: dict[str, Any]) -> dict[str, Any]:
-    """Return a mutable reference to `canonical_extraction.details`, creating
-    the sub-dicts if absent. Used by Pass 3 to patch recovered values in
-    place without the caller worrying about shape."""
-    ce = dyn.setdefault("canonical_extraction", {})
+    """Return a mutable reference to `canonical.details`, creating the
+    sub-dicts if absent. Used by Pass 3 to patch recovered values in place
+    without the caller worrying about shape."""
+    ce = dyn.setdefault("canonical", {})
     if not isinstance(ce, dict):
         ce = {}
-        dyn["canonical_extraction"] = ce
+        dyn["canonical"] = ce
     details = ce.setdefault("details", {})
     if not isinstance(details, dict):
         details = {}
@@ -808,7 +808,7 @@ def _pass3_targets(
         Gemini calls).
     """
     spec_keys = {s.field_key for s in field_specs}
-    details = dyn.get("canonical_extraction", {}).get("details")
+    details = dyn.get("canonical", {}).get("details")
     details = details if isinstance(details, dict) else {}
 
     targets: list[str] = []

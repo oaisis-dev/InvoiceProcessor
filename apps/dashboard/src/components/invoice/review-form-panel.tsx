@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Checkbox } from "@/components/ui/checkbox";
 import type { InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
 import type { DataType, PendingField } from "./configure-fields-types";
 import type { FieldMappingResponse } from "./configure-fields-sheet";
@@ -90,13 +89,17 @@ type LineItemColumn = {
   width: string;
 };
 
+// Line-item columns rendered in the review form. `Category` was a holdover
+// from the classification/category-rules era; v1 explicitly deferred that
+// feature (see "Deferred" in the configurable-extraction plan) so the
+// hardcoded input never populated and confused reviewers. Removed from
+// both the header row and the per-row detail grid.
 const LINE_ITEM_COLUMNS: LineItemColumn[] = [
   { field: "description", ocrKey: "description", label: "Description", type: "text", width: "min-w-[180px]" },
   { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "w-20" },
   { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "w-24" },
-  { field: "extended_price", ocrKey: "total", label: "Total", type: "currency", width: "w-24" },
-  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "w-20" },
-  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "w-28" },
+  { field: "extended_price", ocrKey: "extended_price", label: "Total", type: "currency", width: "w-24" },
+  { field: "unit", ocrKey: "unit", label: "Unit", type: "text", width: "w-20" },
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "w-24" },
 ];
 
@@ -104,8 +107,7 @@ const LINE_ITEM_COLUMNS: LineItemColumn[] = [
 const LINE_ITEM_DETAIL_FIELDS: LineItemColumn[] = [
   { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "" },
   { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "" },
-  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "" },
-  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "" },
+  { field: "unit", ocrKey: "unit", label: "Unit", type: "text", width: "" },
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "" },
 ];
 
@@ -190,7 +192,6 @@ function getDisplayLineItems(
       unit_price: src.unit_price ?? null,
       extended_price: src.extended_price ?? null,
       unit: src.unit ?? null,
-      category: src.category ?? null,
       item_code: src.item_code ?? null,
     };
   });
@@ -797,7 +798,6 @@ export function ReviewFormPanel({
     { label: string; type: "text" | "number" | "currency" }[]
   >([]);
   const [hiddenLineItemFields, setHiddenLineItemFields] = useState<Set<string>>(new Set());
-  const [defaultCodingRows, setDefaultCodingRows] = useState<Set<number>>(new Set());
 
   const visibleDetailFields = useMemo(() => {
     const base = LINE_ITEM_DETAIL_FIELDS.filter(
@@ -824,18 +824,6 @@ export function ReviewFormPanel({
 
   const handleDeleteLineItemField = useCallback((fieldKey: string) => {
     setHiddenLineItemFields((prev) => new Set(prev).add(fieldKey));
-  }, []);
-
-  const toggleDefaultCoding = useCallback((rowIdx: number) => {
-    setDefaultCodingRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowIdx)) {
-        next.delete(rowIdx);
-      } else {
-        next.add(rowIdx);
-      }
-      return next;
-    });
   }, []);
 
   // ------ Displayed line items (DB rows, or OCR fallback) ------------------
@@ -906,41 +894,19 @@ export function ReviewFormPanel({
 
   // ------ Render -----------------------------------------------------------
 
-  // Only render fields that actually have extracted / edited / pending values.
-  // The "configure fields" panel is the path for surfacing missing fields;
-  // the review form is for verifying what the LLM extracted, not for eyeballing
-  // 20 blank inputs per section.
-  const visibleFieldsBySection = useMemo(() => {
-    const isEmpty = (v: unknown): boolean =>
-      v === null
-      || v === undefined
-      || v === ""
-      // Literal "null"/"undefined" strings slip through when an older
-      // persistence path stringified a null JS value (e.g. via String(null)
-      // in a non-idempotent ValueCaster). Treat them as empty here rather
-      // than display garbage to the user.
-      || v === "null"
-      || v === "undefined";
-
-    return sections.map((section) =>
-      section.fields.filter((fieldKey) => {
-        const value = resolveValue(invoice, fieldKey);
-        if (!isEmpty(value)) return true;
-        const pending = pendingFieldByKey.get(fieldKey);
-        return !!pending;
-      }),
-    );
-  }, [sections, invoice, pendingFieldByKey]);
-
+  // Render every field declared in the section's config — `sections` already
+  // derives from `system_fields ∪ org_fields` per `org_sections`, so each
+  // key here is an expected slot. Empty inputs are fine; the reviewer can
+  // fill them in (manual entry for fields the LLM couldn't bind). Only
+  // fields NOT in config stay hidden, and those never make it into
+  // `sections.fields` in the first place. Empty sections still hide, but
+  // that's rare since config typically has at least one field per section.
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-6 p-4">
         {sections.map((section, sIdx) => {
           const counts = sectionCounts[sIdx]!;
-          const visibleFields = visibleFieldsBySection[sIdx]!;
-          // Hide sections that end up with zero visible fields after the
-          // extracted-only filter. Users add missing fields via the
-          // Configure Fields panel, not by looking at a sea of blanks.
+          const visibleFields = section.fields;
           if (visibleFields.length === 0) return null;
           return (
             <div key={section.title}>
@@ -1169,16 +1135,9 @@ export function ReviewFormPanel({
                           Line-item custom columns are deferred post-v1
                           (invoice_line_items.extra stays reserved). */}
 
-                      {/* Save as default checkbox — left untouched per plan. */}
-                      <label className="mt-4 flex items-center gap-2.5 cursor-pointer">
-                        <Checkbox
-                          checked={defaultCodingRows.has(rowIdx)}
-                          onCheckedChange={() => toggleDefaultCoding(rowIdx)}
-                        />
-                        <span className="text-sm text-muted-foreground">
-                          Save as default coding for future invoices
-                        </span>
-                      </label>
+                      {/* "Save as default coding" checkbox removed —
+                          classification feature deferred out of v1 and the
+                          checkbox was never wired to a real save path. */}
                     </div>
                   </div>
                 );

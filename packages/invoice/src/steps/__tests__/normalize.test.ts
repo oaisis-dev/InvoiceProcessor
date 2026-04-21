@@ -90,6 +90,7 @@ describe("NormalizeStep — shouldRun legacy-skip (Phase 0b)", () => {
     ctx.set("inv-1", {
       canonicalExtraction: {
         details: { extra_fields: {} },
+        line_items: [],
         document_type: "invoice",
         is_invoice_confidence: 1,
       },
@@ -118,6 +119,7 @@ describe("NormalizeStep — math invariants + completeness (folded validate)", (
           total_amount: 999, // BROKEN: 100 + 10 should equal 110, not 999
           extra_fields: {},
         },
+        line_items: [],
         document_type: "invoice",
         is_invoice_confidence: 0.9,
       },
@@ -172,6 +174,7 @@ describe("NormalizeStep — math invariants + completeness (folded validate)", (
           total_amount: 500, // header says $500
           extra_fields: {},
         },
+        line_items: [],
         document_type: "invoice",
         is_invoice_confidence: 0.9,
       },
@@ -226,6 +229,7 @@ describe("NormalizeStep — math invariants + completeness (folded validate)", (
           // Missing invoice_number, invoice_date, vendor_name, total_amount.
           extra_fields: {},
         },
+        line_items: [],
         document_type: "invoice",
         is_invoice_confidence: 0.5,
       },

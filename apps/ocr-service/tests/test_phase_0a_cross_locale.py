@@ -13,7 +13,6 @@ from pathlib import Path
 
 from src.extraction.models import (
     CanonicalExtraction,
-    LineItemResult,
     RawExtraction,
     build_canonical_extraction_model,
 )
@@ -42,8 +41,8 @@ class TestFixtureCommitted:
 class TestUKInvoiceDynamicShape:
     """What Gemini emits for the UK fixture under a dynamic canonical-fields
     schema, after the prompt's date/amount canonicalisation rules. The shape
-    is then validated straight into RawExtraction / CanonicalExtraction /
-    LineItemResult (the same path main.py takes on the happy branch)."""
+    is then validated straight into RawExtraction / CanonicalExtraction
+    (the same path main.py takes on the happy branch)."""
 
     def _specs(self):
         from src.extraction.models import CanonicalFieldSpec
@@ -80,9 +79,10 @@ class TestUKInvoiceDynamicShape:
     def _mocked_gemini_dict(self) -> dict:
         """Shape the dynamic model would accept for the UK fixture — dates in
         ISO, amounts as floats, currency code preserved, literal PDF labels
-        retained under raw_extraction for audit."""
+        retained under raw for audit. Two top-level blocks (raw, canonical);
+        line items live inside each block at raw.line_items / canonical.line_items."""
         return {
-            "raw_extraction": {
+            "raw": {
                 "details": [
                     {"label": "Invoice No.", "value": "INV-2026-0042"},
                     {"label": "Date", "value": "15/06/2026"},
@@ -94,8 +94,16 @@ class TestUKInvoiceDynamicShape:
                     {"label": "Subtotal", "value": "£168,98"},
                     {"label": "VAT 20%", "value": "£33,80"},
                 ],
+                "line_items": [
+                    [
+                        {"label": "Product Name", "value": "APRON BIB NO PKT SPUN"},
+                        {"label": "Qty", "value": "12"},
+                        {"label": "Unit Price", "value": "£3,34"},
+                        {"label": "Amount", "value": "£40,08"},
+                    ],
+                ],
             },
-            "canonical_extraction": {
+            "canonical": {
                 "details": {
                     "invoice_number": "INV-2026-0042",
                     "invoice_date": "2026-06-15",
@@ -110,51 +118,41 @@ class TestUKInvoiceDynamicShape:
                     "total_amount": 202.78,
                     "delivery_date": "2026-06-15",
                     "driver_name": "John D.",
-                    "extra_fields": {},
+                    "extra_fields": [],
                 },
-                "document_type": "invoice",
-                "is_invoice_confidence": 0.97,
-            },
-            "line_items": [
-                {
-                    "raw_extraction": [
-                        {"label": "Product Name", "value": "APRON BIB NO PKT SPUN"},
-                        {"label": "Qty", "value": "12"},
-                        {"label": "Unit Price", "value": "£3,34"},
-                        {"label": "Amount", "value": "£40,08"},
-                    ],
-                    "canonical_extraction": {
+                "line_items": [
+                    {
                         "description": "APRON BIB NO PKT SPUN",
                         "quantity": 12.0,
                         "unit_price": 3.34,
                         "extended_price": 40.08,
-                        "extra_fields": {},
+                        "extra_fields": [],
                     },
-                },
-            ],
+                ],
+                "document_type": "invoice",
+                "is_invoice_confidence": 0.97,
+            },
         }
 
     def test_dynamic_model_accepts_uk_shape(self):
-        from src.main import _fold_label_pairs
+        from src.main import _fold_extra_fields_in_canonical, _fold_label_pairs
 
         Model = build_canonical_extraction_model(self._specs())
         instance = Model(**self._mocked_gemini_dict())
         dyn = instance.model_dump()
 
-        # What main.py does after Gemini returns: fold list-of-pairs into dict
-        # before model_validate, so the static worker-facing RawExtraction
-        # contract (details: dict) stays unchanged.
-        raw = RawExtraction.model_validate(
-            {"details": _fold_label_pairs(dyn["raw_extraction"].get("details"))},
-        )
-        canonical = CanonicalExtraction.model_validate(dyn["canonical_extraction"])
-        line_items = [
-            LineItemResult.model_validate({
-                "raw_extraction": _fold_label_pairs(li.get("raw_extraction")),
-                "canonical_extraction": li.get("canonical_extraction", {}),
-            })
-            for li in dyn["line_items"]
-        ]
+        # What main.py does after Gemini returns: fold each list-of-pairs
+        # block (raw labels + canonical extra_fields) to a dict, then
+        # validate into the static RawExtraction/CanonicalExtraction shapes
+        # the worker consumes.
+        raw = RawExtraction.model_validate({
+            "details": _fold_label_pairs(dyn["raw"].get("details")),
+            "line_items": [
+                _fold_label_pairs(li) for li in (dyn["raw"].get("line_items") or [])
+            ],
+        })
+        _fold_extra_fields_in_canonical(dyn["canonical"])
+        canonical = CanonicalExtraction.model_validate(dyn["canonical"])
 
         # Dates canonicalised to ISO.
         assert canonical.details.model_dump()["invoice_date"] == "2026-06-15"
@@ -177,15 +175,18 @@ class TestUKInvoiceDynamicShape:
         assert raw.details["Date"] == "15/06/2026"
         assert raw.details["Total"] == "£202,78"
 
+        # Line items: raw block has per-line literal labels, canonical block
+        # has per-line canonical values.
+        assert len(raw.line_items) == 1
+        assert raw.line_items[0]["Product Name"] == "APRON BIB NO PKT SPUN"
+        assert raw.line_items[0]["Unit Price"] == "£3,34"
+
+        assert len(canonical.line_items) == 1
+        line = canonical.line_items[0]
+        assert line.description == "APRON BIB NO PKT SPUN"
+        assert line.extended_price == 40.08
+        assert line.quantity == 12.0
+
         # Classifier populated.
         assert canonical.document_type == "invoice"
         assert canonical.is_invoice_confidence >= 0.9
-
-        # Per-line split.
-        assert len(line_items) == 1
-        line = line_items[0]
-        assert line.raw_extraction["Product Name"] == "APRON BIB NO PKT SPUN"
-        assert line.raw_extraction["Unit Price"] == "£3,34"
-        assert line.canonical_extraction.description == "APRON BIB NO PKT SPUN"
-        assert line.canonical_extraction.extended_price == 40.08
-        assert line.canonical_extraction.quantity == 12.0

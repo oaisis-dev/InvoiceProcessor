@@ -1,16 +1,19 @@
 /**
  * SmartExtractStep — calls the OCR service and persists results.
  *
- * Phase 0b rewrite:
- *  - Thin persist over the Phase 0a OCR response (no reshape helpers).
- *  - Reassembles `invoices.raw_extraction` from per-segment + per-line raw labels.
- *  - Writes `metadata.ocr` + `metadata.parsing` telemetry only (no Invoice
- *    Information / Vendor Information / Customer Information blobs).
- *  - Emits step-context for NormalizeStep (canonical extraction + per-line canonicals).
+ * OCR response is two flat blocks per invoice:
+ *   raw       = { details, line_items }    (literal PDF labels)
+ *   canonical = { details, line_items, document_type, is_invoice_confidence }
+ *
+ * Persistence:
+ *  - `raw` maps 1:1 to `invoices.raw_extraction` JSONB.
+ *  - `canonical.line_items` bulk-upserts into `invoice_line_items`.
+ *  - Classifier + quality telemetry land in `metadata.ocr` via the narrow
+ *    storeMetadataOcr setter (other metadata keys preserved).
+ *  - StepContext carries `canonical` forward to NormalizeStep.
  *
  * Multi-invoice PDFs still fan out: invoices[0] reuses the root row, [1..N]
- * get new sibling rows linked via parent_invoice_id. Siblings' downstream
- * normalize pass lands in Phase 3 (engine signature change).
+ * get new sibling rows linked via parent_invoice_id.
  */
 
 import type {
@@ -23,14 +26,12 @@ import type {
 import type { StepContext } from "../pipeline/step-context.js";
 import type { PipelineStep } from "../pipeline/step.js";
 import type {
-  LineItemResult,
+  LineItemCanonical,
   OcrCanonicalFieldSpec,
-  OcrPageRange,
   OcrQualityScore,
   OcrServicePort,
   ParseAndExtractResponse,
   PerInvoiceResult,
-  RawExtraction,
 } from "../ports/ocr-service.js";
 
 export class SmartExtractStep implements PipelineStep {
@@ -95,8 +96,8 @@ export class SmartExtractStep implements PipelineStep {
       // header+summary canonical values + per-line canonicals (matching
       // invoice_line_items DB columns).
       this.stepContext.set(targetId, {
-        canonicalExtraction: segment.canonical_extraction,
-        lineItems: segment.line_items.map((li) => li.canonical_extraction),
+        canonicalExtraction: segment.canonical,
+        lineItems: segment.canonical.line_items,
       });
     }
 
@@ -104,10 +105,10 @@ export class SmartExtractStep implements PipelineStep {
     // downstream steps that haven't been rewritten yet keep working.
     const root = response.invoices[0];
     if (root) {
-      invoice.raw_extraction = reassembleRawExtraction(
-        root.raw_extraction,
-        root.line_items,
-      );
+      invoice.raw_extraction = {
+        details: root.raw.details,
+        line_items: root.raw.line_items,
+      };
       invoice.metadata = {
         ...(invoice.metadata as Record<string, unknown>),
         ocr: buildOcrMeta(root, response.processingTimeMs, response.parsing),
@@ -124,12 +125,11 @@ export class SmartExtractStep implements PipelineStep {
     segment: PerInvoiceResult,
     response: ParseAndExtractResponse,
   ): Promise<void> {
-    // 1. Raw extraction — stitch header+summary literal labels with per-line.
-    const rawForStorage = reassembleRawExtraction(
-      segment.raw_extraction,
-      segment.line_items,
-    );
-    await this.invoiceRepo.storeRawExtraction(targetId, rawForStorage);
+    // 1. Raw extraction — OCR `raw` block maps 1:1 to the JSONB column.
+    await this.invoiceRepo.storeRawExtraction(targetId, {
+      details: segment.raw.details,
+      line_items: segment.raw.line_items,
+    });
 
     // 2. OCR + parsing telemetry into metadata (narrow setter, preserves other keys).
     await this.invoiceRepo.storeMetadataOcr(targetId, {
@@ -138,18 +138,17 @@ export class SmartExtractStep implements PipelineStep {
     });
 
     // 3. Line items: bulk upsert canonical values (already keyed to DB columns).
-    await this.persistLineItems(targetId, segment.line_items);
+    await this.persistLineItems(targetId, segment.canonical.line_items);
   }
 
   private async persistLineItems(
     invoiceId: string,
-    lineItems: LineItemResult[],
+    lineItems: LineItemCanonical[],
   ): Promise<void> {
     if (lineItems.length === 0) return;
 
     const rows: Record<string, unknown>[] = [];
-    for (const li of lineItems) {
-      const canon = li.canonical_extraction;
+    for (const canon of lineItems) {
       if (!canon.description?.toString().trim()) continue;
       // Coalesce extended_price ← amount when the former is null. The
       // system seed historically carried both `amount` and `extended_price`
@@ -184,24 +183,8 @@ export class SmartExtractStep implements PipelineStep {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers — storage shape assembly (no OCR reshape; just stitching + telemetry)
+// Helpers — telemetry assembly (storage shape stays as-is from OCR)
 // ---------------------------------------------------------------------------
-
-/**
- * Stitch the OCR response's split raw labels back into the flat
- * `{details, line_items}` shape the `invoices.raw_extraction` column holds.
- * OCR response keeps header+summary raw labels on segment.raw_extraction
- * and per-line raw labels on each line_items[i].raw_extraction.
- */
-function reassembleRawExtraction(
-  headerSummary: RawExtraction,
-  lineItems: LineItemResult[],
-): Record<string, unknown> {
-  return {
-    details: headerSummary.details,
-    line_items: lineItems.map((li) => li.raw_extraction),
-  };
-}
 
 function buildOcrMeta(
   segment: PerInvoiceResult,
@@ -217,14 +200,14 @@ function buildOcrMeta(
     invalid_fields: q.invalidFields,
     passes_used: q.passesUsed,
     processing_time_ms: processingTimeMs,
-    document_type: segment.canonical_extraction.document_type,
-    is_invoice_confidence: segment.canonical_extraction.is_invoice_confidence,
+    document_type: segment.canonical.document_type,
+    is_invoice_confidence: segment.canonical.is_invoice_confidence,
   };
 }
 
 function buildParsingMeta(
   parsing: ParseAndExtractResponse["parsing"],
-  pages: OcrPageRange,
+  pages: { start: number; end: number },
 ): Record<string, unknown> {
   return {
     method: "smart_extract",

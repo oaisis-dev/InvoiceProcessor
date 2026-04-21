@@ -114,40 +114,57 @@ Before extracting, reason through these steps:
 Then produce the structured output."""
 
 RAW_LABELS_INSTRUCTIONS = """\
-Raw-label capture:
-- For every field you extract (header, summary, line items), also record the
-  PDF's LITERAL label as printed (including punctuation, casing, spaces) —
-  NOT the canonical field_key. This is an audit trail that runs in parallel
-  to the canonical values.
-- Header + summary labels go into `raw_extraction.details` at the invoice
-  level, as a LIST of {label, value} objects. Example:
-    raw_extraction.details = [
-      {"label": "Invoice No.", "value": "INV-001"},
-      {"label": "Bill To", "value": "Acme Restaurant"}
-    ]
-- Per-line labels go into that line item's own `raw_extraction` list.
-  Example:
-    line_items[0].raw_extraction = [
-      {"label": "Product Name", "value": "Apron"},
-      {"label": "Qty", "value": "12"}
-    ]
-- Always emit entries for every field you populate in canonical_extraction —
-  if you filled in `total_amount`, there should be a corresponding
-  {"label": "Total", "value": "$207.84"} (or whichever phrasing the PDF
-  actually uses) in raw_extraction.details.
-- The canonical fields you return (invoice_number, vendor_name, etc.) still
-  use canonical keys inside `canonical_extraction.details` and
-  `line_items[i].canonical_extraction` — raw_extraction is the audit list
-  keyed by the literal PDF labels."""
+Raw-label capture — two top-level blocks in your response:
+
+1. `raw` — every LITERAL label from the PDF (no canonical keys, no renaming).
+   - `raw.details`: header + summary labels as a LIST of {label, value}
+     objects. Example:
+       raw.details = [
+         {"label": "Invoice No.", "value": "INV-001"},
+         {"label": "Bill To", "value": "Acme Restaurant"}
+       ]
+   - `raw.line_items`: one list per detected line item, each a list of
+     {label, value} objects capturing that line's column values. Example
+     for a 2-line invoice:
+       raw.line_items = [
+         [ {"label": "Product Name", "value": "Apron"}, {"label": "Qty", "value": "12"} ],
+         [ {"label": "Product Name", "value": "Bib"},   {"label": "Qty", "value": "6"}  ]
+       ]
+
+2. `canonical` — the same information keyed by canonical field_keys
+   (invoice_number, vendor_name, quantity, …). Unmatched labels go into
+   `canonical.details.extra_fields` (header/summary) or each
+   `canonical.line_items[i].extra_fields` (per line).
+
+Always emit a raw entry for every field you populate in canonical — if you
+filled `canonical.details.total_amount`, record the matching printed label
+(e.g. {"label": "Total", "value": "$207.84"}) in raw.details."""
 
 EXTRA_FIELDS_INSTRUCTIONS = """\
-Labels outside the known schema:
-- If a label clearly matches one of the fields above, extract it normally.
-- If a label is something the schema does NOT cover (e.g. "Driver Name",
-  "Route Code", "P.O. #"), drop it into extra_fields keyed by the literal
-  label. Same per line item — line-specific unknown labels go into that
-  line's extra_fields.
-- extra_fields values stay AS PRINTED (no canonicalisation)."""
+Labels outside the known schema (extra_fields):
+
+- If a label clearly matches one of the canonical fields above, extract it
+  into the canonical field_key as usual.
+- If a label is something the canonical schema does NOT cover (e.g.
+  "Driver Name", "Route Code", "Terms", "Order Date", "Pack",
+  "Quantity Shipped"), drop it into `extra_fields` as a {label, value}
+  object. Header/summary unknown labels go into
+  `canonical.details.extra_fields`; per-line unknown labels go into that
+  line's own `canonical.line_items[i].extra_fields`.
+- Example for header:
+    canonical.details.extra_fields = [
+      {"label": "Order Date", "value": "01/29/2025"},
+      {"label": "Customer I.D.", "value": "T400"}
+    ]
+- Example for a line item:
+    canonical.line_items[0].extra_fields = [
+      {"label": "Pack", "value": "CASE"},
+      {"label": "Quantity Shipped", "value": "1.00"}
+    ]
+- extra_fields values stay AS PRINTED (no canonicalisation).
+- NEVER leave extra_fields as an empty list when the PDF contains labels
+  that didn't match a canonical field — drop them all into extra_fields
+  rather than ignoring them."""
 
 CLASSIFIER_INSTRUCTIONS = """\
 Document classification:

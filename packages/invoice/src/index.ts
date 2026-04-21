@@ -27,7 +27,6 @@ export type {
   CanonicalExtraction,
   CanonicalExtractionDetails,
   LineItemCanonical,
-  LineItemResult,
   LineItemInput,
   ClassificationResult,
 } from "./ports/ocr-service.js";
