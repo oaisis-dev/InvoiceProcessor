@@ -44,6 +44,7 @@ export async function GET(
   const [
     orgFields,
     orgMappings,
+    orgSections,
     normalizationSettings,
     termRecommendations,
     systemDefaults,
@@ -51,6 +52,7 @@ export async function GET(
   ] = await Promise.all([
     fetchBackend("/api/org/fields"),
     fetchBackend("/api/org/mappings"),
+    fetchBackend("/api/org/sections"),
     fetchBackend("/api/org/normalization-settings"),
     fetchBackend("/api/org/recommendations/terms"),
     fetchBackend("/api/org/normalization-settings/system-defaults"),
@@ -60,6 +62,7 @@ export async function GET(
   return NextResponse.json({
     org_fields: orgFields,
     org_mappings: orgMappings,
+    org_sections: orgSections,
     normalization_settings: normalizationSettings,
     system_defaults: systemDefaults,
     format_options: formatOptions,

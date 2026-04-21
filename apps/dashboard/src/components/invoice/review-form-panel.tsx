@@ -771,20 +771,18 @@ export function ReviewFormPanel({
                 })}
               </div>
 
-              {/* Add field to this section */}
-              <AddFieldInline
-                sectionTitle={section.title}
-                onAdd={(label, type) =>
-                  handleAddField(section.title, label, type)
-                }
-              />
+              {/* Phase 6: inline "+ Add field to X" affordance hidden.
+                  Users manage canonical fields via the Configure fields panel
+                  (opened from the footer). Editor arrives in Phase 7. */}
             </div>
           );
         })}
 
-        {/* Add new section */}
+        {/* Phase 6: inline "+ Add new section" affordance hidden.
+            Custom sections will be created via the Configure fields panel
+            (Phase 7). Seeded system sections (Vendor/Customer/Bill Details/
+            Summary) stay rendered above. */}
         <Separator className="mb-0" />
-        <AddSectionInline onAdd={handleAddSection} />
 
         {/* ---- Line Items Section ---- */}
         <Separator className="mb-0" />
@@ -904,10 +902,11 @@ export function ReviewFormPanel({
                         })}
                       </div>
 
-                      {/* Add field to line item */}
-                      <AddLineItemFieldInline onAdd={handleAddLineItemField} />
+                      {/* Phase 6: inline per-line "+ Add field" hidden.
+                          Line-item custom columns are deferred post-v1
+                          (invoice_line_items.extra stays reserved). */}
 
-                      {/* Save as default checkbox */}
+                      {/* Save as default checkbox — left untouched per plan. */}
                       <label className="mt-4 flex items-center gap-2.5 cursor-pointer">
                         <Checkbox
                           checked={defaultCodingRows.has(rowIdx)}

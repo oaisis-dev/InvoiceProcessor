@@ -9,6 +9,10 @@ import { PdfViewer } from "@/components/viewers/pdf-viewer";
 import { ReviewSidebar } from "@/components/invoice/review-sidebar";
 import { ReviewFormPanel } from "@/components/invoice/review-form-panel";
 import { ReviewBottomBar } from "@/components/invoice/review-bottom-bar";
+import {
+  ConfigureFieldsSheet,
+  extractUnboundLabels,
+} from "@/components/invoice/configure-fields-sheet";
 import type { Invoice, InvoiceWithLineItems } from "@/types/database";
 
 interface ReviewPageClientProps {
@@ -26,6 +30,10 @@ export function ReviewPageClient({
   const [invoices, setInvoices] = useState(initialInvoices);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [isDirty, setIsDirty] = useState(false);
+  // Phase 6: Configure Fields panel open/close. Staged form + staged sections
+  // state (Phase 7) will live here too so the sheet can close without losing
+  // pending edits.
+  const [configureOpen, setConfigureOpen] = useState(false);
 
   const selectedIndex = invoices.findIndex((inv) => inv.id === selectedId);
 
@@ -201,6 +209,10 @@ export function ReviewPageClient({
   }, [invoices, selectedIndex]);
 
   const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
+  const unboundCount = useMemo(
+    () => extractUnboundLabels(mergedInvoice).length,
+    [mergedInvoice],
+  );
 
   // Keyboard shortcuts: p/n for prev/next, Cmd+S save, Cmd+Enter create bill
   useEffect(() => {
@@ -313,14 +325,24 @@ export function ReviewPageClient({
             isDirty={isDirty}
             isSaving={saveMutation.isPending}
             canApprove={canApprove}
+            unboundCount={unboundCount}
             onSave={() => saveMutation.mutate()}
             onApprove={() => approveMutation.mutate()}
+            onConfigureFields={() => setConfigureOpen(true)}
           />
         </div>
 
         {/* PDF footer: empty spacer */}
         <div />
       </div>
+
+      {/* Phase 6: Configure Fields panel — read-only sheet */}
+      <ConfigureFieldsSheet
+        invoice={mergedInvoice}
+        invoiceId={selectedId}
+        open={configureOpen}
+        onOpenChange={setConfigureOpen}
+      />
     </div>
   );
 }
