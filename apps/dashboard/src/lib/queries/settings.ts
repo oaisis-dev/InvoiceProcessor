@@ -1,6 +1,5 @@
 import { cache } from "react";
 import { auth } from "@clerk/nextjs/server";
-import { createServerClient } from "@/lib/supabase/server";
 import { parseOrgSettings } from "@/lib/settings/export-routing";
 import type {
   Location,
@@ -32,7 +31,11 @@ export const getCurrentAppUser = cache(
     const { userId } = await auth();
     if (!userId) return null;
 
-    const supabase = await createServerClient();
+    // Use admin client to bypass RLS — avoids "user_id is ambiguous" errors
+    // from RLS policies that join tables with user_id columns, and also
+    // avoids the slow Clerk getToken() round-trip.
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("users")
       .select("id, org_id, role, is_active")
