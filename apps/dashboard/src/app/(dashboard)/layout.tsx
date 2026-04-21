@@ -11,6 +11,11 @@ import { SubscriptionProvider } from "@/components/subscription/subscription-pro
 import { UnreadCountProvider } from "@/components/notifications/unread-count-provider";
 import { UploadModalProvider } from "@/components/upload/upload-modal-context";
 import { LazyUploadModal } from "@/components/upload/lazy-upload-modal";
+import { OrgFormatProvider } from "@/components/providers/org-format-provider";
+import {
+  DEFAULT_FORMAT_SETTINGS,
+  getOrgFormatSettings,
+} from "@/lib/settings/format-settings";
 
 /**
  * Cached per-request: avoids re-querying the users table and Clerk API
@@ -46,7 +51,7 @@ const getDashboardAccessState = cache(async () => {
 
   if (activeOrgId !== appUser.org_id) return { authorized: false as const };
 
-  return { authorized: true as const };
+  return { authorized: true as const, orgId: appUser.org_id as string, supabase };
 });
 
 export default async function DashboardLayout({
@@ -61,7 +66,15 @@ export default async function DashboardLayout({
     redirect(userId ? "/getting-started" : "/sign-in");
   }
 
+  // Phase 10 — seed the OrgFormatProvider once per request. Per-page renders
+  // consume `useOrgFormat()` without paying a repeated DB read.
+  const formatSettings = await getOrgFormatSettings(
+    access.supabase,
+    access.orgId,
+  ).catch(() => DEFAULT_FORMAT_SETTINGS);
+
   return (
+    <OrgFormatProvider value={formatSettings}>
     <SubscriptionProvider>
       <UnreadCountProvider>
         <SearchProvider>
@@ -97,5 +110,6 @@ export default async function DashboardLayout({
         </SearchProvider>
       </UnreadCountProvider>
     </SubscriptionProvider>
+    </OrgFormatProvider>
   );
 }

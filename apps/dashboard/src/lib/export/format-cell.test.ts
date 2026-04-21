@@ -155,3 +155,43 @@ describe("formatCell — formula-injection guard", () => {
     expect(formatCell("=trickery", "date")).toEqual({ value: "'=trickery" });
   });
 });
+
+describe("formatCell — Phase 10 settings-aware numFmt", () => {
+  const US = {
+    date_display_format: "MM/DD/YYYY",
+    decimal_separator: ".",
+    thousands_separator: ",",
+  };
+
+  const EU = {
+    date_display_format: "DD.MM.YYYY",
+    decimal_separator: ",",
+    thousands_separator: ".",
+  };
+
+  it("applies the US settings to currency and dates", () => {
+    const currency = formatCell(1234.5, "currency_amount", {}, US);
+    expect(currency.numFmt).toBe('"$"#","##0"."00');
+
+    const date = formatCell("2026-06-15", "date", {}, US);
+    expect(date.numFmt).toBe("mm/dd/yyyy");
+    expect(date.value).toBeInstanceOf(Date);
+  });
+
+  it("applies EU settings to currency and dates", () => {
+    const currency = formatCell(1234.5, "currency_amount", {}, EU);
+    expect(currency.numFmt).toBe('"$"#"."##0","00');
+
+    const number = formatCell(1234.5, "number", {}, EU);
+    expect(number.numFmt).toBe('#"."##0","##');
+
+    const date = formatCell("2026-06-15", "date", {}, EU);
+    expect(date.numFmt).toBe("dd.mm.yyyy");
+  });
+
+  it("falls back to legacy US numFmts when settings is omitted", () => {
+    // Matches the baseline behaviour callers that don't thread settings expect.
+    expect(formatCell(1234.5, "currency_amount").numFmt).toBe("$#,##0.00");
+    expect(formatCell("2026-06-15", "date").numFmt).toBe("yyyy-mm-dd");
+  });
+});
