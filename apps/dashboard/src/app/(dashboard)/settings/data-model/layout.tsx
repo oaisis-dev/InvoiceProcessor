@@ -5,11 +5,18 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { SectionReveal } from "@/components/ui/section-reveal";
 
+// Data-model cleanup (plan: data-model-cleanup.md, Phase 1) — Categories and
+// Suggestions are hidden from the nav. Backend routes + pages stay on disk so
+// direct links keep rendering, but the tabs are gone until:
+//   - Categories: the classification pipeline returns (deferred — main plan).
+//   - Suggestions: a corrections-capture loop is built (deferred — separate
+//     plan). Phase 3 of the main refactor removed the pipeline writer, so the
+//     page is always empty today.
+// Sections will be added back (Phase 4 of the cleanup) as a first-class admin
+// surface for org_sections (Phase 5c).
 const TABS = [
   { label: "Fields", href: "/settings/data-model/fields" },
-  { label: "Categories", href: "/settings/data-model/categories" },
   { label: "Mappings", href: "/settings/data-model/mappings" },
-  { label: "Suggestions", href: "/settings/data-model/suggestions" },
   { label: "Settings", href: "/settings/data-model/normalization-settings" },
 ];
 
