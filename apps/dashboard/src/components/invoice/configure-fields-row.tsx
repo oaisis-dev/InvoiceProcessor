@@ -216,7 +216,6 @@ export function PendingFieldEditor({
 }: PendingFieldEditorProps) {
   const [label, setLabel] = useState(initial.display_name);
   const [fieldKey, setFieldKey] = useState(initial.field_key);
-  const [keyTouched, setKeyTouched] = useState(initial.field_key !== "");
   const [dataType, setDataType] = useState<DataType>(initial.data_type);
   const [sectionKey, setSectionKey] = useState(initial.section_key);
   const [binding, setBinding] = useState(initial.binding);
@@ -226,15 +225,20 @@ export function PendingFieldEditor({
   // pairs through a shared id.
   const reactId = useId();
   const labelInputId = `${reactId}-label`;
-  const keyInputId = `${reactId}-key`;
 
-  // Keep slug in sync with label while the user hasn't manually edited the key.
+  // Auto-slug the field_key from the label. Reviewers never see or edit the
+  // slug directly — the Configure Fields sheet is a per-invoice surface for
+  // ops, not admins. Admins who want to hand-author keys use the Fields
+  // admin page at /settings/data-model/fields (editing the key is locked
+  // there in v1 but create-mode accepts an override).
+  //
+  // Re-entering the editor on an already-staged pending field keeps the
+  // existing key intact (initial.field_key is non-empty → the slug is
+  // already set, onLabelBlur regenerates it if the user tweaks the label).
   const onLabelBlur = () => {
-    if (!keyTouched) {
-      const takenExcludingSelf = new Set(takenFieldKeys);
-      if (initial.field_key) takenExcludingSelf.delete(initial.field_key);
-      setFieldKey(slugifyLabel(label, takenExcludingSelf));
-    }
+    const takenExcludingSelf = new Set(takenFieldKeys);
+    if (initial.field_key) takenExcludingSelf.delete(initial.field_key);
+    setFieldKey(slugifyLabel(label, takenExcludingSelf));
   };
 
   // Validation: non-empty label + key. Custom bindings must also carry a
@@ -249,31 +253,16 @@ export function PendingFieldEditor({
 
   return (
     <div className="space-y-3" data-testid="pending-field-editor">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Label className="text-xs" htmlFor={labelInputId}>Label</Label>
-          <Input
-            id={labelInputId}
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            onBlur={onLabelBlur}
-            placeholder="Driver Name"
-            className="h-8"
-          />
-        </div>
-        <div>
-          <Label className="text-xs" htmlFor={keyInputId}>Key</Label>
-          <Input
-            id={keyInputId}
-            value={fieldKey}
-            onChange={(e) => {
-              setKeyTouched(true);
-              setFieldKey(e.target.value);
-            }}
-            placeholder="driver_name"
-            className="h-8 font-mono text-xs"
-          />
-        </div>
+      <div>
+        <Label className="text-xs" htmlFor={labelInputId}>Label</Label>
+        <Input
+          id={labelInputId}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onBlur={onLabelBlur}
+          placeholder="Driver Name"
+          className="h-8"
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
