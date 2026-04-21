@@ -28,6 +28,11 @@ from src.extraction.models import (
     build_canonical_extraction_model,
 )
 from src.parsing.unstructured_parser import ParseResult
+from src.preprocessing.ocr_tesseract import (
+    TesseractNotAvailableError,
+    TesseractOcrProvider,
+)
+from src.preprocessing.pdf_utils import pdf_to_images
 from src.prompts.factory import create_invoice_prompt
 
 logger = logging.getLogger(__name__)
@@ -82,6 +87,11 @@ class ExtractionEngine:
     ) -> None:
         self._model = model
         self._timeout = timeout_llm
+        # Phase 3 — Tesseract OCR fallback when Gemini is unavailable
+        # (timeout, rate-limit, quota). Lazy-initialized; the Tesseract
+        # binary itself is resolved at first call, so the service starts
+        # fine even when the binary is missing.
+        self._tesseract = TesseractOcrProvider()
 
     async def extract(
         self,
@@ -133,6 +143,20 @@ class ExtractionEngine:
             dynamic_instance = await self._call_gemini_dynamic(
                 prompt, text, dynamic_model,
             )
+
+        # Phase 3 — on-error Tesseract fallback. Fires only when the
+        # primary Gemini call above returned None (timeout, rate-limit, or
+        # 5xx), AND we have the PDF bytes to rasterize, AND the Tesseract
+        # binary is available. Raster → OCR text → text-path retry. Keeps
+        # the service online during Gemini outages; doesn't touch the
+        # happy path.
+        if dynamic_instance is None and pdf_bytes is not None:
+            dynamic_instance = await self._tesseract_fallback(
+                prompt, pdf_bytes, dynamic_model,
+            )
+            if dynamic_instance is not None:
+                strategy_used = f"{strategy_used}+tesseract_fallback"
+                RequestContext.bind(extraction_strategy=strategy_used)
 
         if dynamic_instance is None:
             quality = QualityScore(
@@ -307,6 +331,69 @@ class ExtractionEngine:
                 "code": "LLM_MULTIMODAL_FAILED",
             })
             return None
+
+    async def _tesseract_fallback(
+        self,
+        prompt_template: str,
+        pdf_bytes: bytes,
+        schema: type[BaseModel],
+    ) -> BaseModel | None:
+        """Rasterize the PDF, OCR it with Tesseract, then retry the
+        text-only Gemini path. Fires only when the primary multimodal /
+        text call returned None. Returns None if Tesseract is unavailable
+        or yields insufficient text — the engine surfaces the original
+        failure in that case.
+        """
+        try:
+            page_images = await asyncio.to_thread(pdf_to_images, pdf_bytes)
+        except Exception:
+            logger.exception("Tesseract fallback: rasterization failed")
+            return None
+
+        if not page_images:
+            logger.warning(
+                "Tesseract fallback: no pages rasterized; skipping OCR"
+            )
+            return None
+
+        try:
+            ocr_result = await asyncio.to_thread(
+                self._tesseract.extract_text, page_images
+            )
+        except TesseractNotAvailableError as exc:
+            logger.warning(
+                "Tesseract fallback unavailable: %s. Install tesseract-ocr "
+                "locally for on-error OCR; service continues without it.",
+                exc,
+            )
+            RequestContext.bind(error={
+                "type": "TesseractNotAvailableError",
+                "message": str(exc)[:200],
+                "code": "TESSERACT_UNAVAILABLE",
+            })
+            return None
+        except Exception:
+            logger.exception("Tesseract fallback: OCR failed")
+            return None
+
+        ocr_text = ocr_result.raw_text
+        if len(ocr_text.strip()) < 50:
+            logger.warning(
+                "Tesseract fallback: yielded %d chars (below 50-char floor); "
+                "skipping text-path retry",
+                len(ocr_text.strip()),
+            )
+            return None
+
+        logger.info(
+            "Tesseract fallback: OCR yielded %d chars, retrying text path",
+            len(ocr_text.strip()),
+        )
+        RequestContext.bind(tesseract_confidence=ocr_result.confidence)
+
+        return await self._call_gemini_dynamic(
+            prompt_template, ocr_text, schema
+        )
 
 
 # ---------------------------------------------------------------------------

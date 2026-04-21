@@ -29,6 +29,28 @@ POST /parse-and-extract
 - **Structured logging** with tail sampling — keep 100% of errors, sample 5% of happy paths
 - **Synchronous HTTP** — called by the Invoice Processor, no Pub/Sub needed
 
+## Host dependencies
+
+### Tesseract (optional on-error OCR fallback)
+
+The engine falls back to Tesseract-rasterize-and-OCR when the primary Gemini
+call fails (timeout, rate-limit, quota exhausted). This keeps the service
+functional during Gemini outages. Without Tesseract installed locally the
+fallback simply logs a warning and surfaces the original Gemini failure —
+the happy path is unaffected.
+
+Install the binary if you want the fallback:
+
+| OS | Command |
+|---|---|
+| Windows | `choco install tesseract` (Chocolatey) OR installer from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki) |
+| macOS | `brew install tesseract` |
+| Linux (Debian/Ubuntu) | `sudo apt install tesseract-ocr` |
+| Linux (RHEL/Fedora) | `sudo dnf install tesseract` |
+
+Verify: `tesseract --version` should print the installed version. The
+`pytesseract` Python wrapper is a direct dep and installs with the service.
+
 ## Tech Stack
 
 | Component | Technology |
