@@ -210,7 +210,7 @@ export default function FieldsPage() {
             <GlassCardHeader>
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-medium">
-                  {section.display_name} Fields
+                  {toTitleCase(section.display_name)} Fields
                 </h3>
                 <Button
                   variant="outline"
@@ -351,5 +351,19 @@ function formatValueTypeCode(code: string): string {
   return code
     .split("_")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/**
+ * Section keys land as "header", "line_item" etc. Their display_name is
+ * authored by org admins (via Sections tab) so we use whatever they typed.
+ * But when the display_name hasn't been set (system fields that slipped in
+ * via the orphan fallback above, or a freshly-seeded org), fall back to a
+ * Title-Case rendering of the key.
+ */
+function toTitleCase(s: string): string {
+  return s
+    .split(/[_\s]+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
     .join(" ");
 }

@@ -232,6 +232,19 @@ export default function NormalizationSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="rounded border border-[var(--dashboard-hairline)]/60 bg-[var(--dashboard-panel)]/50 px-4 py-3 text-xs text-[var(--text-secondary)]">
+        For how dates and amounts render across the dashboard and Excel
+        exports, use{" "}
+        <a
+          href="/settings"
+          className="underline underline-offset-2 hover:text-[var(--text-primary)]"
+        >
+          Settings › General › Display &amp; export formatting
+        </a>
+        . This page is the deeper parsing-time tier (per-vendor overrides,
+        ValueCaster fallbacks) — most orgs won&apos;t need to touch it.
+      </div>
+
       {/* Org Defaults (Tier 2) */}
       <GlassCard>
         <GlassCardHeader>
