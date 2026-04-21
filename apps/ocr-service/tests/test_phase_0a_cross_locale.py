@@ -83,17 +83,17 @@ class TestUKInvoiceDynamicShape:
         retained under raw_extraction for audit."""
         return {
             "raw_extraction": {
-                "details": {
-                    "Invoice No.": "INV-2026-0042",
-                    "Date": "15/06/2026",
-                    "Due": "15/07/2026",
-                    "Delivery Date": "15/06/2026",
-                    "Driver Name": "John D.",
-                    "P.O. #": "PO-2026-892",
-                    "Total": "£202,78",
-                    "Subtotal": "£168,98",
-                    "VAT 20%": "£33,80",
-                },
+                "details": [
+                    {"label": "Invoice No.", "value": "INV-2026-0042"},
+                    {"label": "Date", "value": "15/06/2026"},
+                    {"label": "Due", "value": "15/07/2026"},
+                    {"label": "Delivery Date", "value": "15/06/2026"},
+                    {"label": "Driver Name", "value": "John D."},
+                    {"label": "P.O. #", "value": "PO-2026-892"},
+                    {"label": "Total", "value": "£202,78"},
+                    {"label": "Subtotal", "value": "£168,98"},
+                    {"label": "VAT 20%", "value": "£33,80"},
+                ],
             },
             "canonical_extraction": {
                 "details": {
@@ -117,12 +117,12 @@ class TestUKInvoiceDynamicShape:
             },
             "line_items": [
                 {
-                    "raw_extraction": {
-                        "Product Name": "APRON BIB NO PKT SPUN",
-                        "Qty": "12",
-                        "Unit Price": "£3,34",
-                        "Amount": "£40,08",
-                    },
+                    "raw_extraction": [
+                        {"label": "Product Name", "value": "APRON BIB NO PKT SPUN"},
+                        {"label": "Qty", "value": "12"},
+                        {"label": "Unit Price", "value": "£3,34"},
+                        {"label": "Amount", "value": "£40,08"},
+                    ],
                     "canonical_extraction": {
                         "description": "APRON BIB NO PKT SPUN",
                         "quantity": 12.0,
@@ -135,14 +135,26 @@ class TestUKInvoiceDynamicShape:
         }
 
     def test_dynamic_model_accepts_uk_shape(self):
+        from src.main import _fold_label_pairs
+
         Model = build_canonical_extraction_model(self._specs())
         instance = Model(**self._mocked_gemini_dict())
         dyn = instance.model_dump()
 
-        # What main.py does after Gemini returns.
-        raw = RawExtraction.model_validate(dyn["raw_extraction"])
+        # What main.py does after Gemini returns: fold list-of-pairs into dict
+        # before model_validate, so the static worker-facing RawExtraction
+        # contract (details: dict) stays unchanged.
+        raw = RawExtraction.model_validate(
+            {"details": _fold_label_pairs(dyn["raw_extraction"].get("details"))},
+        )
         canonical = CanonicalExtraction.model_validate(dyn["canonical_extraction"])
-        line_items = [LineItemResult.model_validate(li) for li in dyn["line_items"]]
+        line_items = [
+            LineItemResult.model_validate({
+                "raw_extraction": _fold_label_pairs(li.get("raw_extraction")),
+                "canonical_extraction": li.get("canonical_extraction", {}),
+            })
+            for li in dyn["line_items"]
+        ]
 
         # Dates canonicalised to ISO.
         assert canonical.details.model_dump()["invoice_date"] == "2026-06-15"

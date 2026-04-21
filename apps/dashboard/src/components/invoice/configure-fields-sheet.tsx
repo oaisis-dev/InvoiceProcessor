@@ -69,6 +69,21 @@ interface OrgField {
   is_active: boolean;
 }
 
+/**
+ * System-seeded canonical field — shared catalog; rows have no org_id and
+ * are read-only from the dashboard. We merge these alongside org_fields so
+ * operators see "Header: vendor_name, invoice_number, …" and not just the
+ * handful of custom additions their org has made.
+ */
+interface SystemField {
+  id: string;
+  section_type: string;
+  field_key: string;
+  display_name: string;
+  value_type_id: string;
+  is_active: boolean;
+}
+
 interface OrgMapping {
   id: string;
   org_id: string;
@@ -78,8 +93,14 @@ interface OrgMapping {
   is_ignored: boolean;
 }
 
-interface FieldMappingResponse {
+/**
+ * Shape returned by `/api/invoices/[id]/field-mapping`. Exported so the
+ * review-page-client can share the same fetch keyspace (TanStack dedupes)
+ * and pass system + org fields into the dynamic form sections.
+ */
+export interface FieldMappingResponse {
   org_fields: OrgField[];
+  system_fields: SystemField[];
   org_mappings: OrgMapping[];
   org_sections: OrgSection[];
 }
@@ -125,25 +146,79 @@ export function extractUnboundLabels(
     }));
 }
 
-interface SectionWithFields {
-  section: OrgSection;
-  fields: OrgField[];
+/**
+ * One row rendered inside the Configure Fields panel for a given section.
+ * `origin` distinguishes the immutable system catalog rows from org rows
+ * (which are editable / removable) — UI uses this to gate the × button.
+ */
+export interface DisplayField {
+  id: string;
+  field_key: string;
+  display_name: string;
+  value_type_id: string;
+  origin: "system" | "org";
 }
 
+interface SectionWithFields {
+  section: OrgSection;
+  fields: DisplayField[];
+}
+
+/**
+ * Merge system + org canonical fields under each active section.
+ *
+ * Deduplication: if an org field shares a `field_key` with a system field
+ * in the same section, the org row wins (it's the override). Applies
+ * case-insensitively to mirror the DB partial unique index on
+ * (org_id, LOWER(field_key)).
+ */
 export function groupFieldsBySection(
   sections: OrgSection[],
-  fields: OrgField[],
+  orgFields: OrgField[],
+  systemFields: SystemField[] = [],
 ): SectionWithFields[] {
   const activeSections = sections
     .filter((s) => s.is_active)
     .sort((a, b) => a.sort_order - b.sort_order);
 
-  const byKey = new Map<string, OrgField[]>();
-  for (const f of fields) {
+  // Org fields keyed by `section:field_key` so we can skip the matching
+  // system row during the merge.
+  const orgKeyIndex = new Set<string>();
+  for (const f of orgFields) {
     if (!f.is_active) continue;
-    const key = f.section_type.toLowerCase();
+    orgKeyIndex.add(
+      `${f.section_type.toLowerCase()}:${f.field_key.toLowerCase()}`,
+    );
+  }
+
+  const byKey = new Map<string, DisplayField[]>();
+  const push = (sectionType: string, row: DisplayField) => {
+    const key = sectionType.toLowerCase();
     if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key)!.push(f);
+    byKey.get(key)!.push(row);
+  };
+
+  for (const f of systemFields) {
+    if (!f.is_active) continue;
+    const slot = `${f.section_type.toLowerCase()}:${f.field_key.toLowerCase()}`;
+    if (orgKeyIndex.has(slot)) continue; // org override wins
+    push(f.section_type, {
+      id: f.id,
+      field_key: f.field_key,
+      display_name: f.display_name,
+      value_type_id: f.value_type_id,
+      origin: "system",
+    });
+  }
+  for (const f of orgFields) {
+    if (!f.is_active) continue;
+    push(f.section_type, {
+      id: f.id,
+      field_key: f.field_key,
+      display_name: f.display_name,
+      value_type_id: f.value_type_id,
+      origin: "org",
+    });
   }
 
   return activeSections.map((section) => ({
@@ -181,7 +256,11 @@ export function ConfigureFieldsSheet({
   const grouped = useMemo(
     () =>
       data
-        ? groupFieldsBySection(data.org_sections ?? [], data.org_fields ?? [])
+        ? groupFieldsBySection(
+            data.org_sections ?? [],
+            data.org_fields ?? [],
+            data.system_fields ?? [],
+          )
         : [],
     [data],
   );
@@ -367,7 +446,7 @@ export function ConfigureFieldsSheet({
 
 interface SectionBlockProps {
   section: OrgSection;
-  fields: OrgField[];
+  fields: DisplayField[];
   pendingFields: PendingField[];
   sectionOptions: { key: string; display_name: string }[];
   unboundLabels: { label: string; value: string }[];

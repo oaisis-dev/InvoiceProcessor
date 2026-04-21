@@ -117,12 +117,20 @@ class TestDynamicFieldsPresent:
         )
         assert conf.get("type") == "number"
 
-    def test_raw_extraction_details_is_object(self):
+    def test_raw_extraction_details_is_array_of_label_pairs(self):
+        """raw_extraction.details is a list[{label, value}] — concrete schema
+        Gemini can populate. A freeform dict (`additionalProperties: true`) was
+        tried first but got stripped to `{type: object}` with no properties,
+        causing Gemini to return `{}` every time."""
         schema = _cleaned_schema()
         raw_details = (
             schema["properties"]["raw_extraction"]["properties"]["details"]
         )
-        assert raw_details.get("type") == "object"
+        assert raw_details.get("type") == "array"
+        item_schema = raw_details.get("items", {})
+        item_props = item_schema.get("properties", {})
+        assert "label" in item_props
+        assert "value" in item_props
 
     def test_boolean_data_type_maps_to_boolean(self):
         schema = _cleaned_schema()

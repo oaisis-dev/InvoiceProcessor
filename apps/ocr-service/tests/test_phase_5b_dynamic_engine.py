@@ -68,7 +68,10 @@ class TestEngineDynamicBranch:
 
         fake_dynamic_instance = dynamic_model(
             raw_extraction={
-                "details": {"Invoice #": "INV-2024-0042", "Total": "$100.00"}
+                "details": [
+                    {"label": "Invoice #", "value": "INV-2024-0042"},
+                    {"label": "Total", "value": "$100.00"},
+                ],
             },
             canonical_extraction={
                 "details": {"invoice_number": "INV-2024-0042", "total_amount": 100.0},
@@ -98,7 +101,13 @@ class TestEngineDynamicBranch:
         dyn = result.dynamic_result
         assert dyn["canonical_extraction"]["details"]["invoice_number"] == "INV-2024-0042"
         assert dyn["canonical_extraction"]["details"]["total_amount"] == 100.0
-        assert dyn["raw_extraction"]["details"] == {
+        # raw_extraction.details is a list of {label, value} on the dynamic
+        # model; adapter in main.py folds it into dict for storage.
+        header_labels = {
+            entry["label"]: entry["value"]
+            for entry in dyn["raw_extraction"]["details"]
+        }
+        assert header_labels == {
             "Invoice #": "INV-2024-0042",
             "Total": "$100.00",
         }
@@ -131,7 +140,10 @@ class TestDynamicResultRoundTrip:
     def test_dynamic_dict_validates_into_raw_canonical_line_items(self):
         """main.py takes ExtractionResult.dynamic_result (a dict dumped from the
         dynamic model) and calls model_validate on each sub-shape. This test
-        exercises that exact adapter path without spinning up the engine."""
+        exercises that exact adapter path — including the list→dict fold main.py
+        does for raw_extraction before model_validate."""
+        from src.main import _fold_label_pairs
+
         specs = [
             _spec("invoice_number", "header", "text"),
             _spec("total_amount", "summary", "currency_amount"),
@@ -141,7 +153,10 @@ class TestDynamicResultRoundTrip:
         dynamic_model = build_canonical_extraction_model(specs)
         instance = dynamic_model(
             raw_extraction={
-                "details": {"Invoice #": "INV-1", "Total": "$40.00"}
+                "details": [
+                    {"label": "Invoice #", "value": "INV-1"},
+                    {"label": "Total", "value": "$40.00"},
+                ],
             },
             canonical_extraction={
                 "details": {"invoice_number": "INV-1", "total_amount": 40.0},
@@ -150,17 +165,25 @@ class TestDynamicResultRoundTrip:
             },
             line_items=[
                 {
-                    "raw_extraction": {"Product": "Widget"},
+                    "raw_extraction": [{"label": "Product", "value": "Widget"}],
                     "canonical_extraction": {"description": "Widget", "quantity": 2.0},
                 }
             ],
         )
         dyn: dict[str, Any] = instance.model_dump()
 
-        # The three lines main.py runs on the dynamic branch.
-        raw = RawExtraction.model_validate(dyn["raw_extraction"])
+        # Matches main.py's adapter: list → dict fold, then model_validate.
+        raw = RawExtraction.model_validate(
+            {"details": _fold_label_pairs(dyn["raw_extraction"].get("details"))},
+        )
         canonical = CanonicalExtraction.model_validate(dyn["canonical_extraction"])
-        line_items = [LineItemResult.model_validate(li) for li in dyn["line_items"]]
+        line_items = [
+            LineItemResult.model_validate({
+                "raw_extraction": _fold_label_pairs(li.get("raw_extraction")),
+                "canonical_extraction": li.get("canonical_extraction", {}),
+            })
+            for li in dyn["line_items"]
+        ]
 
         assert raw.details == {"Invoice #": "INV-1", "Total": "$40.00"}
         # extra='allow' lets user-driven keys survive into the static model.
@@ -358,7 +381,7 @@ class TestEngineAppliesMathFixAndRealScore:
         dynamic_model = build_canonical_extraction_model(specs)
         # Simulate Gemini missing total_amount but emitting subtotal + tax.
         fake_instance = dynamic_model(
-            raw_extraction={"details": {}},
+            raw_extraction={"details": []},
             canonical_extraction={
                 "details": {
                     "subtotal_amount": 200.0,

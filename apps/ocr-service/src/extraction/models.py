@@ -279,6 +279,25 @@ def _build_dynamic_section(
     )
 
 
+class RawLabelEntry(BaseModel):
+    """One literal PDF label → value pair.
+
+    Modeling raw labels as a list of typed pairs (rather than a freeform
+    `dict[str, Any]`) works around a Gemini structured-output limitation:
+    `additionalProperties: true` gets stripped by `_clean_schema_for_gemini`,
+    leaving `{type: object}` with no declared properties — Gemini then has
+    no way to write keys and returns `{}`. A list-of-pairs is a fully
+    concrete schema the model populates reliably.
+
+    `main.py` folds the list back into a `{label: value}` dict before
+    storing so the worker contract (`RawExtraction.details: dict`) is
+    unchanged.
+    """
+
+    label: str
+    value: str | None = None
+
+
 def build_canonical_extraction_model(
     specs: list[CanonicalFieldSpec],
 ) -> type[BaseModel]:
@@ -311,17 +330,19 @@ def build_canonical_extraction_model(
         line_item_specs,
     )
 
-    # Per-line wrapper: literal labels + canonical values.
+    # Per-line wrapper: literal labels (list of pairs) + canonical values.
+    # See RawLabelEntry for why we use a list instead of dict[str, Any].
     dynamic_line_item_result = create_model(
         "DynamicLineItemResult",
-        raw_extraction=(dict[str, Any], Field(default_factory=dict)),
+        raw_extraction=(list[RawLabelEntry], Field(default_factory=list)),
         canonical_extraction=(line_item_model, Field(default_factory=line_item_model)),
     )
 
-    # Header+summary literal-label wrapper.
+    # Header+summary literal-label wrapper. `details` is a list of pairs —
+    # main.py converts it to dict before the worker hand-off.
     dynamic_raw_extraction = create_model(
         "DynamicRawExtraction",
-        details=(dict[str, Any], Field(default_factory=dict)),
+        details=(list[RawLabelEntry], Field(default_factory=list)),
     )
 
     # Canonical wrapper (header+summary) — matches the static CanonicalExtraction shape.

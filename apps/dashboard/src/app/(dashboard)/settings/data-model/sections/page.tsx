@@ -170,7 +170,6 @@ export default function SectionsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Key</TableHead>
                   <TableHead>Display name</TableHead>
                   <TableHead className="text-center">Fields</TableHead>
                   <TableHead>Scope</TableHead>
@@ -184,9 +183,6 @@ export default function SectionsPage() {
                     key={s.id}
                     className={s.is_active ? "" : "opacity-50"}
                   >
-                    <TableCell className="font-mono text-xs">
-                      {s.key}
-                    </TableCell>
                     <TableCell>{s.display_name}</TableCell>
                     <TableCell className="text-center tabular-nums">
                       {fieldCountByKey.get(s.key) ?? 0}

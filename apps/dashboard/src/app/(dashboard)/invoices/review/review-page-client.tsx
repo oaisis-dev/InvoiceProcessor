@@ -23,6 +23,7 @@ import {
   type PersistStep,
 } from "@/lib/invoice/persist-all";
 import type { Invoice, InvoiceWithLineItems } from "@/types/database";
+import type { FieldMappingResponse } from "@/components/invoice/configure-fields-sheet";
 
 interface ReviewPageClientProps {
   initialInvoices: Invoice[];
@@ -66,15 +67,37 @@ export function ReviewPageClient({
     initialData: selectedId === initialSelectedId ? initialInvoice : undefined,
     staleTime: 30_000,
     refetchInterval: (query) => {
+      // Stop polling once canonical extraction has landed. Pre-Phase-0b this
+      // probed `raw_extraction.extraction / .header` — those shapes no longer
+      // exist. `normalized_document.details` is the post-Phase-0b source;
+      // presence signals the normalize step completed.
       const inv = query.state.data as InvoiceWithLineItems | null | undefined;
       if (!inv) return false;
-      const raw = inv.raw_extraction as Record<string, unknown> | null;
+      const normalized = inv.normalized_document as
+        | Record<string, unknown>
+        | null
+        | undefined;
       const hasExtraction =
-        raw &&
-        ((raw.extraction && typeof raw.extraction === "object") ||
-          (raw.header && typeof raw.header === "object"));
+        normalized &&
+        typeof normalized.details === "object" &&
+        normalized.details !== null;
       return hasExtraction ? false : 3000;
     },
+  });
+
+  // Fetch field-mapping alongside the invoice so the form can render
+  // sections dynamically from `org_sections` + canonical fields. TanStack
+  // dedupes with the ConfigureFieldsSheet's own fetch (same queryKey).
+  const { data: fieldMapping } = useQuery<FieldMappingResponse>({
+    queryKey: ["field-mapping", selectedId],
+    queryFn: async () => {
+      if (!selectedId) throw new Error("No invoice selected");
+      const res = await fetch(`/api/invoices/${selectedId}/field-mapping`);
+      if (!res.ok) throw new Error("Failed to load field mapping");
+      return res.json();
+    },
+    enabled: !!selectedId,
+    staleTime: 30_000,
   });
 
   // Track metadata + line item edits locally
@@ -300,6 +323,7 @@ export function ReviewPageClient({
             onMetadataChange={handleMetadataChange}
             onLineItemChange={handleLineItemChange}
             pendingFields={pendingConfig.fields}
+            fieldMapping={fieldMapping ?? null}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground text-sm">

@@ -204,7 +204,7 @@ def _make_instance(
         if value is not None:
             details[key] = value
     return dynamic_model(
-        raw_extraction={"details": {}},
+        raw_extraction={"details": []},
         canonical_extraction={
             "details": details,
             "document_type": "invoice",

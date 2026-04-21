@@ -224,7 +224,6 @@ export default function FieldsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Field Key</TableHead>
                     <TableHead>Display Name</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead className="text-center">Review</TableHead>
@@ -239,9 +238,6 @@ export default function FieldsPage() {
                       key={f.id}
                       className="text-[var(--text-secondary)]"
                     >
-                      <TableCell className="font-mono text-xs">
-                        {f.field_key}
-                      </TableCell>
                       <TableCell>{f.display_name}</TableCell>
                       <TableCell className="text-xs">
                         {valueTypeLabel.get(f.value_type_id) ?? "—"}
@@ -262,9 +258,6 @@ export default function FieldsPage() {
                   ))}
                   {sectionOrgFields.map((f) => (
                     <TableRow key={f.id}>
-                      <TableCell className="font-mono text-xs">
-                        {f.field_key}
-                      </TableCell>
                       <TableCell>{f.display_name}</TableCell>
                       <TableCell className="text-xs">
                         {valueTypeLabel.get(f.value_type_id) ?? "—"}

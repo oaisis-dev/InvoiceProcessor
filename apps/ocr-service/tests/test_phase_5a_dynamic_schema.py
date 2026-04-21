@@ -146,7 +146,7 @@ class TestDynamicModelFactory:
         # quantity is a line-item field → lives under line_items[i].canonical_extraction
         instance = Model(
             line_items=[
-                {"raw_extraction": {}, "canonical_extraction": {"quantity": 12}},
+                {"raw_extraction": [], "canonical_extraction": {"quantity": 12}},
             ]
         )
         assert len(instance.line_items) == 1
@@ -197,13 +197,17 @@ class TestDynamicModelFactory:
             canonical_extraction={"details": {"invoice_number": "INV-1"}},
             line_items=[
                 {
-                    "raw_extraction": {"Product": "Widget"},
+                    # Phase 0a: per-line raw labels are a list of {label, value}
+                    # pairs on the dynamic model — concrete schema Gemini can
+                    # populate reliably. main.py folds to dict before storage.
+                    "raw_extraction": [{"label": "Product", "value": "Widget"}],
                     "canonical_extraction": {"description": "Widget", "unit_price": 5.00},
                 },
             ],
         )
         li = instance.line_items[0]
-        assert li.raw_extraction == {"Product": "Widget"}
+        assert li.raw_extraction[0].label == "Product"
+        assert li.raw_extraction[0].value == "Widget"
         assert li.canonical_extraction.description == "Widget"
         assert li.canonical_extraction.unit_price == 5.00
 
@@ -236,16 +240,19 @@ class TestDynamicModelFactory:
 
     def test_raw_extraction_captures_literal_header_labels(self):
         """Top-level raw_extraction.details holds literal PDF labels for the
-        header+summary region (per Phase 0a contract)."""
+        header+summary region, as a list of {label, value} pairs on the
+        dynamic model (per Phase 0a contract — list shape avoids Gemini's
+        freeform-object structured-output limitation)."""
         Model = build_canonical_extraction_model([_spec("vendor_name", "header", "text")])
         instance = Model(
-            raw_extraction={"details": {"Vendor": "Acme Restaurant", "Invoice #": "INV-1"}},
+            raw_extraction={"details": [
+                {"label": "Vendor", "value": "Acme Restaurant"},
+                {"label": "Invoice #", "value": "INV-1"},
+            ]},
             canonical_extraction={"details": {"vendor_name": "Acme Restaurant"}},
         )
-        assert instance.raw_extraction.details == {
-            "Vendor": "Acme Restaurant",
-            "Invoice #": "INV-1",
-        }
+        labels = {entry.label: entry.value for entry in instance.raw_extraction.details}
+        assert labels == {"Vendor": "Acme Restaurant", "Invoice #": "INV-1"}
 
     def test_full_per_invoice_result_shape_ingests(self):
         """One combined parse: raw_extraction + canonical_extraction + line_items
@@ -256,7 +263,10 @@ class TestDynamicModelFactory:
             _spec("description", "line_item", "text"),
         ])
         instance = Model(
-            raw_extraction={"details": {"Invoice #": "INV-1", "Total": "$100.00"}},
+            raw_extraction={"details": [
+                {"label": "Invoice #", "value": "INV-1"},
+                {"label": "Total", "value": "$100.00"},
+            ]},
             canonical_extraction={
                 "details": {"invoice_number": "INV-1", "total_amount": 100.0},
                 "document_type": "invoice",
@@ -264,12 +274,13 @@ class TestDynamicModelFactory:
             },
             line_items=[
                 {
-                    "raw_extraction": {"Product": "Widget"},
+                    "raw_extraction": [{"label": "Product", "value": "Widget"}],
                     "canonical_extraction": {"description": "Widget"},
                 },
             ],
         )
-        assert instance.raw_extraction.details["Invoice #"] == "INV-1"
+        header_labels = {e.label: e.value for e in instance.raw_extraction.details}
+        assert header_labels["Invoice #"] == "INV-1"
         assert instance.canonical_extraction.details.invoice_number == "INV-1"
         assert instance.canonical_extraction.document_type == "invoice"
         assert instance.line_items[0].canonical_extraction.description == "Widget"
@@ -326,4 +337,5 @@ class TestPromptAliasBlock:
         )
         assert "Joe's Pizza" in prompt
         assert "{text}" in prompt
-        assert "raw_labels" in prompt  # existing instruction section preserved
+        # Raw-label block present — points at the real schema path.
+        assert "raw_extraction.details" in prompt

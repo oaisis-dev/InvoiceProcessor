@@ -23,7 +23,11 @@ class Settings(BaseSettings):
 
     # Timeouts (seconds)
     timeout_parsing: float = 120.0
-    timeout_llm: float = 60.0
+    # Gemini call timeout — 60s was tight for complex PDFs (5+ pages, many
+    # line items): the 24-field dynamic schema + raw-label list can push
+    # output to the 32K token cap and take ~90s to stream. 180s leaves
+    # headroom; override via OCR_TIMEOUT_LLM if the worker wraps it tighter.
+    timeout_llm: float = 180.0
 
     # Logging / observability
     service_name: str = "ocr-service"

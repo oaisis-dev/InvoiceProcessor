@@ -20,6 +20,7 @@ import google.generativeai as genai
 from pydantic import BaseModel, Field
 
 from src.core.request_context import RequestContext
+from src.extraction.engine import _clean_schema_for_gemini
 from src.parsing.models import ParseResult
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,13 @@ class InvoiceSegmenter:
                     prompt,
                     generation_config=genai.GenerationConfig(
                         response_mime_type="application/json",
-                        response_schema=SegmentationResult.model_json_schema(),
+                        # Pydantic v2 emits $defs for nested models (e.g.
+                        # segments: list[InvoiceSegment]), which Gemini
+                        # rejects with "Unknown field for Schema: $defs".
+                        # Same cleaner used by the main extraction path.
+                        response_schema=_clean_schema_for_gemini(
+                            SegmentationResult.model_json_schema()
+                        ),
                         max_output_tokens=1024,
                     ),
                 ),
@@ -229,7 +236,15 @@ def filter_parse_result(
     parse_result: ParseResult,
     segment: InvoiceSegment,
 ) -> ParseResult:
-    """Return a ParseResult containing only the pages in the given segment."""
+    """Return a ParseResult containing only the pages in the given segment.
+
+    Preserves `is_text_based` and per-page texts from the source — without
+    this, the new ParseResult defaults `is_text_based=False` and every
+    segmented extraction routes to the multimodal Gemini path, even when a
+    digital text layer is available. That regression caused multi-page text
+    PDFs to time out on multimodal where text-only would have finished
+    quickly.
+    """
     start, end = segment.start_page, segment.end_page
 
     def in_range(page: int) -> bool:
@@ -243,9 +258,20 @@ def filter_parse_result(
         el.get("text", "") for el in filtered_elements if el.get("text")
     )
 
+    # Per-page text slice: page_texts is 0-indexed on the original PDF;
+    # segment.start_page / end_page are 1-indexed.
+    source_page_texts = parse_result.page_texts or []
+    filtered_page_texts = (
+        source_page_texts[start - 1 : end]
+        if source_page_texts
+        else []
+    )
+
     return ParseResult(
         raw_text=filtered_text,
         tables=filtered_tables,
         page_count=end - start + 1,
         elements=filtered_elements,
+        is_text_based=parse_result.is_text_based,
+        page_texts=filtered_page_texts,
     )

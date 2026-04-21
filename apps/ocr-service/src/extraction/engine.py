@@ -430,7 +430,11 @@ class ExtractionEngine:
                         response_schema=_clean_schema_for_gemini(
                             schema.model_json_schema()
                         ),
-                        max_output_tokens=8192,
+                        # 32K accommodates complex PDFs (5+ pages, many
+                        # line items). 8K was hitting mid-JSON truncation on
+                        # multi-page tables, surfacing as "Expecting property
+                        # name enclosed in double quotes" parse errors.
+                        max_output_tokens=32768,
                     ),
                 ),
                 timeout=self._timeout,
@@ -520,7 +524,11 @@ class ExtractionEngine:
                         response_schema=_clean_schema_for_gemini(
                             schema.model_json_schema()
                         ),
-                        max_output_tokens=8192,
+                        # 32K accommodates complex PDFs (5+ pages, many
+                        # line items). 8K was hitting mid-JSON truncation on
+                        # multi-page tables, surfacing as "Expecting property
+                        # name enclosed in double quotes" parse errors.
+                        max_output_tokens=32768,
                     ),
                 ),
                 timeout=self._timeout,

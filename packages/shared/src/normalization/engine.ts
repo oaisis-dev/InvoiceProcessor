@@ -162,6 +162,23 @@ export class NormalizationEngine {
       };
     }
 
+    // Preserve native numeric/boolean values when we don't have a canonical
+    // spec for this field (baseKind defaulted to "text") — the LLM emitted a
+    // typed value via `extra='allow'` on the dynamic model, and stringifying
+    // it via castText would regress a `tax_rate: 8.25` number to "8.25".
+    // Happens for fields the dynamic model accepts but the system seed
+    // doesn't define (tax_rate today, any future org-specific addition).
+    if (
+      !typeInfo
+      && (typeof value === "number" || typeof value === "boolean")
+    ) {
+      return {
+        success: true,
+        raw_value: String(value),
+        parsed_value: value,
+      };
+    }
+
     const rawStr = String(value);
     return this.caster.cast(rawStr, baseKind, parseHint, settings);
   }

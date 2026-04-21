@@ -115,15 +115,30 @@ Then produce the structured output."""
 
 RAW_LABELS_INSTRUCTIONS = """\
 Raw-label capture:
-- For every field you extract (header, summary, line items), record the PDF's
-  LITERAL label as printed (including punctuation, casing, spaces) in the
-  raw_labels dict — not the canonical field_key.
-- Header + summary labels go into the top-level raw_labels dict. Example:
-    raw_labels = {"Invoice No.": "INV-001", "Bill To": "Acme Restaurant", ...}
-- Per-line labels go into that line item's raw_labels dict. Example:
-    line_items[0].raw_labels = {"Product Name": "Apron", "Qty": "12", ...}
-- The canonical fields you return (invoice_number, vendor_name, etc.) still use
-  canonical keys; raw_labels is an audit trail in parallel."""
+- For every field you extract (header, summary, line items), also record the
+  PDF's LITERAL label as printed (including punctuation, casing, spaces) —
+  NOT the canonical field_key. This is an audit trail that runs in parallel
+  to the canonical values.
+- Header + summary labels go into `raw_extraction.details` at the invoice
+  level, as a LIST of {label, value} objects. Example:
+    raw_extraction.details = [
+      {"label": "Invoice No.", "value": "INV-001"},
+      {"label": "Bill To", "value": "Acme Restaurant"}
+    ]
+- Per-line labels go into that line item's own `raw_extraction` list.
+  Example:
+    line_items[0].raw_extraction = [
+      {"label": "Product Name", "value": "Apron"},
+      {"label": "Qty", "value": "12"}
+    ]
+- Always emit entries for every field you populate in canonical_extraction —
+  if you filled in `total_amount`, there should be a corresponding
+  {"label": "Total", "value": "$207.84"} (or whichever phrasing the PDF
+  actually uses) in raw_extraction.details.
+- The canonical fields you return (invoice_number, vendor_name, etc.) still
+  use canonical keys inside `canonical_extraction.details` and
+  `line_items[i].canonical_extraction` — raw_extraction is the audit list
+  keyed by the literal PDF labels."""
 
 EXTRA_FIELDS_INSTRUCTIONS = """\
 Labels outside the known schema:

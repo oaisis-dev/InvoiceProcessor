@@ -38,6 +38,32 @@ from src.parsing.pymupdf_parser import PyMuPdfParser
 logger = logging.getLogger(__name__)
 
 
+def _fold_label_pairs(value: object) -> dict[str, object]:
+    """Fold the dynamic-schema raw-label list-of-pairs back into a dict.
+
+    Gemini emits raw labels as `[{label: str, value: str|null}, ...]` (see
+    `RawLabelEntry` — concrete schema that Gemini can populate). The stored
+    shape is `{label: value}`, so we collapse the list here. Later pairs
+    with the same label win (rare).
+
+    Accepts either a list (the new shape) or a dict (back-compat) or None
+    (no raw labels emitted).
+    """
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, list):
+        return {}
+    folded: dict[str, object] = {}
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("label")
+        if not isinstance(label, str) or not label:
+            continue
+        folded[label] = item.get("value")
+    return folded
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -221,17 +247,29 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
         # (extra='allow' on CanonicalExtractionDetails + LineItemCanonical
         # accepts any caller-driven field_keys). When Gemini fails,
         # dynamic_result is None and we emit empty shapes with quality.score=0.
+        #
+        # Raw-label collection comes back as a list[{label, value}] (see
+        # `RawLabelEntry` — concrete schema Gemini can populate reliably).
+        # We fold it into a dict before validating into RawExtraction so
+        # the worker-facing contract (`details: dict`) stays unchanged.
         dyn = res.dynamic_result or {}
         per_invoice.append(
             PerInvoiceResult(
-                raw_extraction=RawExtraction.model_validate(
-                    dyn.get("raw_extraction", {})
-                ),
+                raw_extraction=RawExtraction.model_validate({
+                    "details": _fold_label_pairs(
+                        dyn.get("raw_extraction", {}).get("details")
+                    ),
+                }),
                 canonical_extraction=CanonicalExtraction.model_validate(
                     dyn.get("canonical_extraction", {})
                 ),
                 line_items=[
-                    LineItemResult.model_validate(li)
+                    LineItemResult.model_validate({
+                        "raw_extraction": _fold_label_pairs(
+                            li.get("raw_extraction")
+                        ),
+                        "canonical_extraction": li.get("canonical_extraction", {}),
+                    })
                     for li in dyn.get("line_items", [])
                 ],
                 quality=res.quality,

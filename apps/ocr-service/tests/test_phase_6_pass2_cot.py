@@ -200,7 +200,7 @@ def _make_instance(
     if currency is not None:
         canonical_details["currency"] = currency
     return dynamic_model(
-        raw_extraction={"details": raw_details or {}},
+        raw_extraction={"details": raw_details or []},
         canonical_extraction={
             "details": canonical_details,
             "document_type": "invoice",
