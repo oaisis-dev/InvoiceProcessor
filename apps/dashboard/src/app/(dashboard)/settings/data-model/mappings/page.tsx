@@ -1,9 +1,24 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+/**
+ * Data-model cleanup Phase 2 — Mappings page de-clutter.
+ *
+ * Today the pipeline's OCR-alias path (Phase 5b of the main refactor) uses
+ * only `match_value` + `canonical_field_id` + `section_type` from each row.
+ * The other columns (`match_mode`, `priority`, `is_ignored`, `cast_options`,
+ * `vendor_name_pattern`) exist in the table but don't run in v1 — they're
+ * legacy FieldMapper knobs from before the LLM-owned canonicalisation model.
+ * Showing them in the admin grid misleads users into thinking they can tune
+ * extraction via those knobs.
+ *
+ * This page therefore shows just three columns: PDF label, Canonical field
+ * (resolved to its human display name + section), and actions (placeholder —
+ * Phase 5 wires Add/Edit/Delete). The old "Category Rules" section is gone
+ * because classification is deferred entirely.
+ */
+
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { GlassCard, GlassCardContent, GlassCardHeader } from "@/components/ui/glass-card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -12,55 +27,40 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Plus } from "lucide-react";
 
 type Mapping = {
   id: string;
-  org_id: string;
   canonical_field_id: string;
   section_type: string;
-  match_mode: string;
   match_value: string;
-  vendor_name_pattern?: string | null;
-  priority: number;
-  is_active: boolean;
-  is_ignored: boolean;
-  cast_options?: Record<string, unknown>;
-  source: string;
 };
 
-type CategoryRule = {
+type CanonicalField = {
   id: string;
-  org_id: string;
-  category_id: string;
-  match_mode: string;
-  match_source: string;
-  match_value: string;
-  vendor_name_pattern?: string | null;
-  priority: number;
-  is_active: boolean;
-  source: string;
+  field_key: string;
+  display_name: string;
+  section_type: string;
 };
 
 export default function MappingsPage() {
   const [mappings, setMappings] = useState<Mapping[]>([]);
-  const [rules, setRules] = useState<CategoryRule[]>([]);
+  const [fields, setFields] = useState<CanonicalField[]>([]);
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
       setError(null);
-      const [mapRes, ruleRes] = await Promise.all([
+      const [mapRes, fieldRes] = await Promise.all([
         fetch("/api/settings/data-model/mappings"),
-        fetch("/api/settings/data-model/category-rules"),
+        fetch("/api/settings/data-model/fields"),
       ]);
-      if (mapRes.ok) setMappings(await mapRes.json());
-      if (ruleRes.ok) setRules(await ruleRes.json());
-      if (!mapRes.ok && !ruleRes.ok) {
+      if (!mapRes.ok || !fieldRes.ok) {
         setError("Failed to load mappings. Please try again.");
+        return;
       }
+      setMappings(await mapRes.json());
+      setFields(await fieldRes.json());
     } catch {
       setError("Failed to connect to the server.");
     } finally {
@@ -72,8 +72,22 @@ export default function MappingsPage() {
     fetchData();
   }, [fetchData]);
 
+  // Resolve canonical_field_id → {display_name, section_type, field_key}.
+  // Admin-grade UX: show "Route (route)" not the UUID; show the field's own
+  // section rather than the mapping's section_type when they agree (they
+  // always should — Phase 9 enforces this on create).
+  const fieldById = useMemo(() => {
+    const map = new Map<string, CanonicalField>();
+    for (const f of fields) map.set(f.id, f);
+    return map;
+  }, [fields]);
+
   if (loading) {
-    return <div className="text-sm text-[var(--text-secondary)]">Loading mappings...</div>;
+    return (
+      <div className="text-sm text-[var(--text-secondary)]">
+        Loading mappings...
+      </div>
+    );
   }
 
   if (error) {
@@ -84,116 +98,60 @@ export default function MappingsPage() {
     <div className="space-y-6">
       <GlassCard>
         <GlassCardHeader>
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-medium">Term Mappings</h3>
-            <Button variant="outline" size="sm">
-              <Plus className="size-4 mr-1" /> Add Mapping
-            </Button>
-          </div>
+          <h3 className="text-base font-medium">Term Mappings</h3>
           <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Map raw invoice labels to canonical fields.
+            Aliases the LLM matches to your canonical fields during
+            extraction. Changes take effect on the next upload.
           </p>
         </GlassCardHeader>
         <GlassCardContent>
           {mappings.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
-              No term mappings configured. System defaults are active.
+              No term mappings yet. Reviewers can create them from the
+              Configure Fields sheet on the review page.
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Match Value</TableHead>
-                  <TableHead>Mode</TableHead>
+                  <TableHead>PDF label</TableHead>
+                  <TableHead>Canonical field</TableHead>
                   <TableHead>Section</TableHead>
-                  <TableHead>Target Field</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mappings.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-mono text-xs">{m.match_value}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{m.match_mode}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">{m.section_type}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {m.canonical_field_id}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {m.vendor_name_pattern || "All"}
-                    </TableCell>
-                    <TableCell>{m.priority}</TableCell>
-                    <TableCell>
-                      {m.is_ignored ? (
-                        <Badge variant="destructive">Ignored</Badge>
-                      ) : (
-                        <Badge variant={m.is_active ? "outline" : "destructive"}>
-                          {m.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </GlassCardContent>
-      </GlassCard>
-
-      <GlassCard>
-        <GlassCardHeader>
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-medium">Category Rules</h3>
-            <Button variant="outline" size="sm">
-              <Plus className="size-4 mr-1" /> Add Rule
-            </Button>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Assign categories to line items based on matching rules.
-          </p>
-        </GlassCardHeader>
-        <GlassCardContent>
-          {rules.length === 0 ? (
-            <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
-              No category rules configured. LLM classification is used as default.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Match Value</TableHead>
-                  <TableHead>Mode</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rules.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.match_value}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{r.match_mode}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">{r.match_source}</TableCell>
-                    <TableCell className="font-mono text-xs">{r.category_id}</TableCell>
-                    <TableCell className="text-xs">
-                      {r.vendor_name_pattern || "All"}
-                    </TableCell>
-                    <TableCell>{r.priority}</TableCell>
-                    <TableCell>
-                      <Badge variant={r.is_active ? "outline" : "destructive"}>
-                        {r.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {mappings.map((m) => {
+                  const field = fieldById.get(m.canonical_field_id);
+                  return (
+                    <TableRow key={m.id}>
+                      <TableCell className="font-mono text-xs">
+                        {m.match_value}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {field ? (
+                          <span>
+                            {field.display_name}{" "}
+                            <span className="text-[var(--text-secondary)] font-mono text-xs">
+                              ({field.field_key})
+                            </span>
+                          </span>
+                        ) : (
+                          // Orphan mapping — the canonical field was deleted
+                          // but the mapping row still points at its UUID.
+                          // Surface as a warning so admins can notice + clean
+                          // up (the row isn't doing anything in the pipeline
+                          // anyway — OCR alias list ignores unresolved IDs).
+                          <span className="text-amber-600 text-xs">
+                            (orphaned — field deleted)
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {m.section_type}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
