@@ -114,9 +114,9 @@ Relevant references:
 - These are required before onboarding and members/email workflows can be implemented safely.
 
 Relevant references:
-- [db/migrations/0017_auto_provision_function.up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0017_auto_provision_function.up.sql)
-- [db/migrations/0016_email_accounts_oauth.up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0016_email_accounts_oauth.up.sql)
-- [db/migrations/0009_location_inbox_and_guardrails.up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0009_location_inbox_and_guardrails.up.sql)
+- [db/migrations/0017_auto_provision_function/up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0017_auto_provision_function/up.sql)
+- [db/migrations/0016_email_accounts_oauth/up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0016_email_accounts_oauth/up.sql)
+- [db/migrations/0009_location_inbox_and_guardrails/up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0009_location_inbox_and_guardrails/up.sql)
 
 ### 2) Scope
 - In scope:
@@ -399,7 +399,7 @@ Relevant references:
 
 Relevant references:
 - [frontend/src/lib/authz.ts](/D:/repos/invoice_intelligence/InvoiceProcessor/frontend/src/lib/authz.ts)
-- [db/migrations/0009_location_inbox_and_guardrails.up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0009_location_inbox_and_guardrails.up.sql)
+- [db/migrations/0009_location_inbox_and_guardrails/up.sql](/D:/repos/invoice_intelligence/InvoiceProcessor/db/migrations/0009_location_inbox_and_guardrails/up.sql)
 - [docs/permissions-matrix.md](/D:/repos/invoice_intelligence/InvoiceProcessor/docs/permissions-matrix.md)
 
 ### 2) Scope

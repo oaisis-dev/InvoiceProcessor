@@ -22,8 +22,8 @@ restaurants).
 
 | Path | Purpose |
 | --- | --- |
-| `db/migrations/0053_memberships_table.sql` | Creates table, backfills from users, adds RLS |
-| `db/migrations/0054_membership_rpcs.sql` | Updates `provision_new_account` + `claim_organization_invitation` to write memberships |
+| `db/migrations/0053_memberships_table/migration.sql` | Creates table, backfills from users, adds RLS |
+| `db/migrations/0054_membership_rpcs/migration.sql` | Updates `provision_new_account` + `claim_organization_invitation` to write memberships |
 | `apps/dashboard/src/lib/provisioning.ts` | `linkExistingUserIdentity` now upserts the membership row |
 | `apps/dashboard/src/lib/organization-members.ts` | Member list / invite / role / deactivate now operate on memberships table |
 | `apps/dashboard/src/app/api/auth/memberships/route.ts` | **NEW** — lists orgs the user belongs to |
@@ -39,8 +39,8 @@ restaurants).
 Apply in order:
 
 ```
-db/migrations/0053_memberships_table.sql
-db/migrations/0054_membership_rpcs.sql
+db/migrations/0053_memberships_table/migration.sql
+db/migrations/0054_membership_rpcs/migration.sql
 ```
 
 **Important:** `002` uses `create or replace function` to overwrite two
