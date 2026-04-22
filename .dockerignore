@@ -38,8 +38,10 @@ docs/
 **/sample_invoices/
 **/scripts/
 
-# Deploy CLI (dev tool, not a deployable service)
+# Deploy CLI (dev tool, not a deployable service) — keep package.json so bun
+# can satisfy the workspace graph under --frozen-lockfile.
 apps/deploy-cli/
+!apps/deploy-cli/package.json
 
 # Supabase local dev
 supabase/

@@ -6,5 +6,5 @@
 import { expect, test } from "bun:test";
 
 test("worker-invoice package smoke", () => {
-  expect(1 + 1).toBe(2);
+	expect(1 + 1).toBe(2);
 });
