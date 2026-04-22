@@ -16,7 +16,7 @@ on:
         required: false
         type: string
   push:
-    branches: [main]
+    branches: [feature/turbo_config]
     paths:
       - "apps/dashboard/**"
       - "packages/**"

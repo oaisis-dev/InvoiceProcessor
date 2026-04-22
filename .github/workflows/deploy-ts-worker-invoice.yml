@@ -2,7 +2,7 @@ name: Deploy TS Invoice Worker
 
 on:
   push:
-    branches: [feature/bun-hono-migration]
+    branches: [feature/turbo_config]
     paths:
       - "apps/worker-invoice/**"
       - "packages/invoice/**"
@@ -79,10 +79,12 @@ jobs:
             fi
             echo "SERVICE_NAME=invoice-worker-ts" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${SHA}" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-worker-ts-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=${{ env.ENVIRONMENT }}-" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}" >> $GITHUB_ENV
           fi
 
@@ -137,12 +139,10 @@ jobs:
           flags: "--service-account=invoice-worker${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --memory=2Gi --cpu=1 --timeout=900s --min-instances=0 --max-instances=10 --port=8080"
           env_vars: |-
             GCP_PROJECT_ID=${{ env.PROJECT_ID }}
-            GCS_BUCKET_NAME=invoice-intel-staging
-            PUBSUB_TOPIC=invoice-processing-staging
             LOG_LEVEL=INFO
             INVOICE_TEST_MODE=0
             OCR_SERVICE_URL=${{ env.OCR_SERVICE_URL }}
           secrets: |-
-            SUPABASE_URL=staging-supabase-url:latest
-            SUPABASE_SECRET_KEY=staging-supabase-secret-key:latest
-            GEMINI_API_KEY=staging-gemini-api-key:latest
+            SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
+            SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
+            GEMINI_API_KEY=${{ env.SECRET_PREFIX }}gemini-api-key:latest

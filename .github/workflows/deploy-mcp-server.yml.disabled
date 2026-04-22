@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "backend/shared/**"
-      - "backend/mcp-server/**"
+      - "apps/mcp-server/**"
+      - "packages/**"
       - ".dockerignore"
       - ".github/workflows/deploy-mcp-server.yml"
   workflow_dispatch:
@@ -37,25 +37,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          python-version: "3.12"
-          cache: pip
+          bun-version: "1.3.11"
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install ./backend/shared
-          pip install "./backend/mcp-server[dev]"
+        run: bun install --frozen-lockfile
 
-      - name: Lint with ruff
-        working-directory: backend/mcp-server
-        run: ruff check src/ tests/
+      - name: Type check apps/mcp-server
+        run: bunx tsc --noEmit -p apps/mcp-server/tsconfig.json
 
-      - name: Run tests
-        working-directory: backend/mcp-server
-        run: python -m pytest tests/ -v --tb=short
+      - name: Type check packages/shared
+        run: bunx tsc --noEmit -p packages/shared/tsconfig.json
 
   deploy:
     name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
@@ -104,7 +98,7 @@ jobs:
         if: env.ENVIRONMENT != 'production'
         run: |
           docker build \
-            -f backend/mcp-server/Dockerfile \
+            -f apps/mcp-server/Dockerfile \
             -t ${{ env.REGISTRY }}/invoice-mcp:staging-${{ github.sha }} \
             -t ${{ env.REGISTRY }}/invoice-mcp:staging-latest \
             .

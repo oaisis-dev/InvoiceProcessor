@@ -9,8 +9,11 @@
  * flat column, no metadata mirror (see Storage Model in the plan).
  */
 
-/** Indexed flat columns on the `invoices` table, keyed by the canonical field_key in details. */
-const PROMOTED_KEYS: Record<string, string> = {
+/**
+ * Indexed flat columns on the `invoices` table, keyed by the canonical field_key in details.
+ * Exported so downstream consumers (export pipeline, tests) can stay in sync.
+ */
+export const PROMOTED_KEYS: Record<string, string> = {
   // db column name : canonical field_key in normalized_document.details
   vendor_name: "vendor_name",
   invoice_number: "invoice_number",

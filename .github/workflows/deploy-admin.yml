@@ -16,9 +16,10 @@ on:
         required: false
         type: string
   push:
-    branches: [main]
+    branches: [feature/turbo_config]
     paths:
-      - "frontend/admin/**"
+      - "apps/admin/**"
+      - "packages/**"
       - ".github/workflows/deploy-admin.yml"
 
 env:
@@ -34,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend/admin
+        working-directory: apps/admin
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +49,7 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+        working-directory: .
 
       - name: Lint
         run: npm run lint
@@ -107,9 +109,9 @@ jobs:
       # Build and push — staging only
       - name: Build admin image
         if: env.ENVIRONMENT != 'production'
-        working-directory: frontend/admin
         run: |
           docker build \
+            -f apps/admin/Dockerfile \
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
             -t ${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }} \
             -t ${{ env.REGISTRY }}/invoice-admin:staging-latest \

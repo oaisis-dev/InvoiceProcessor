@@ -2,7 +2,7 @@ name: Deploy OCR Service
 
 on:
   push:
-    branches: [main]
+    branches: [feature/turbo_config]
     paths:
       - "apps/ocr-service/**"
       - ".github/workflows/deploy-ocr-service.yml"
