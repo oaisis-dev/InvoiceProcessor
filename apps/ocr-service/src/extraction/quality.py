@@ -210,10 +210,14 @@ def _merge_raw_block(v1: Any, v2: Any) -> dict[str, Any]:
     independently — the pass with more captured labels wins per sub-block."""
     d1 = v1 if isinstance(v1, dict) else {}
     d2 = v2 if isinstance(v2, dict) else {}
-    details_a = d1.get("details") if isinstance(d1.get("details"), dict) else {}
-    details_b = d2.get("details") if isinstance(d2.get("details"), dict) else {}
-    lines_a = d1.get("line_items") if isinstance(d1.get("line_items"), list) else []
-    lines_b = d2.get("line_items") if isinstance(d2.get("line_items"), list) else []
+    raw_details_a = d1.get("details")
+    raw_details_b = d2.get("details")
+    raw_lines_a = d1.get("line_items")
+    raw_lines_b = d2.get("line_items")
+    details_a: dict[str, Any] = raw_details_a if isinstance(raw_details_a, dict) else {}
+    details_b: dict[str, Any] = raw_details_b if isinstance(raw_details_b, dict) else {}
+    lines_a: list[Any] = raw_lines_a if isinstance(raw_lines_a, list) else []
+    lines_b: list[Any] = raw_lines_b if isinstance(raw_lines_b, list) else []
     return {
         "details": details_a if len(details_a) >= len(details_b) else details_b,
         "line_items": lines_a if len(lines_a) >= len(lines_b) else lines_b,

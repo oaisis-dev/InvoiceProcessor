@@ -147,7 +147,7 @@ async def structured_logging_middleware(request: Request, call_next) -> Response
     start = time.monotonic()
 
     try:
-        response = await call_next(request)
+        response: Response = await call_next(request)
         ctx.status_code = response.status_code
     except Exception:
         ctx.status_code = 500
