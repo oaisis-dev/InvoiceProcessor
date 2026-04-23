@@ -69,8 +69,8 @@ export async function POST(request: NextRequest) {
       context.supabase,
       context.orgId,
       plan.payment_price_id,
-      `${appUrl}/settings?checkout=success`,
-      `${appUrl}/settings?checkout=canceled`,
+      `${appUrl}/settings/billing?checkout=success`,
+      `${appUrl}/settings/billing?checkout=canceled`,
       { plan_id: plan.id }
     );
 
