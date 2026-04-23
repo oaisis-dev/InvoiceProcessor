@@ -36,7 +36,9 @@ docs/
 
 # Dev scripts & samples
 **/sample_invoices/
-**/scripts/
+# Exclude dev-tooling scripts but NOT Next.js public/scripts (runtime assets).
+/scripts/
+apps/*/scripts/
 
 # Deploy CLI (dev tool, not a deployable service) — keep package.json so bun
 # can satisfy the workspace graph under --frozen-lockfile.
