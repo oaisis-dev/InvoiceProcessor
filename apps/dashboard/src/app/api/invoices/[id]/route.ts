@@ -7,11 +7,10 @@ import {
   requireAuthContext,
 } from "@/lib/auth/authz";
 import { appendActivityEvent } from "@/lib/api/activity-events";
+import { deepMerge } from "@/lib/deep-merge";
 import { computeHasMismatch, parseInvoiceCharges } from "@/lib/invoice/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getInvoiceById } from "@/lib/queries/invoices";
-
-const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL;
 
 /** Statuses that allow manual field edits. */
 const EDITABLE_STATUSES = new Set(["ready_for_review", "exported"]);
@@ -102,8 +101,12 @@ async function saveLineItems(
 
 /**
  * GET /api/invoices/[id] — returns the invoice with line items.
- * If `raw_extraction` is missing and OCR_SERVICE_URL is set, calls the OCR
- * service on-demand to populate it so the review form has fresh field data.
+ *
+ * Phase 5b note: the old on-demand OCR re-enrichment that fired when
+ * raw_extraction was missing has been removed. The worker pipeline now calls
+ * OCR with canonical_fields on upload, and post-5b OCR requires that request
+ * body — a re-enrichment call without it would just 400. For invoices that
+ * somehow missed processing, use the explicit retry endpoint.
  */
 export async function GET(
   _request: NextRequest,
@@ -123,44 +126,6 @@ export async function GET(
     invoice.location_id ?? null
   );
   if (locationError) return locationError;
-
-  // On-demand OCR enrichment: fire-and-forget so the form loads instantly.
-  // The result is persisted to raw_extraction, so a subsequent fetch
-  // (via react-query refetch) will pick up the enriched data.
-  const rawExtraction = invoice.raw_extraction as Record<string, unknown> | null;
-  const hasExtraction =
-    rawExtraction &&
-    ((rawExtraction.extraction && typeof rawExtraction.extraction === "object") ||
-      (rawExtraction.header && typeof rawExtraction.header === "object"));
-
-  if (!hasExtraction && OCR_SERVICE_URL && invoice.stored_path) {
-    const storedPath = invoice.stored_path;
-    // Fire and forget — do not await
-    void (async () => {
-      try {
-        const res = await fetch(`${OCR_SERVICE_URL}/parse-and-extract`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            file_path: storedPath,
-            strategy: "fast",
-            max_passes: 2,
-          }),
-          signal: AbortSignal.timeout(90_000),
-        });
-        if (res.ok) {
-          const ocrJson = (await res.json()) as Record<string, unknown>;
-          const admin = createAdminClient();
-          await admin
-            .from("invoices")
-            .update({ raw_extraction: ocrJson })
-            .eq("id", id);
-        }
-      } catch (err) {
-        console.warn(`[invoices/${id}] background OCR enrichment failed:`, err);
-      }
-    })();
-  }
 
   return NextResponse.json(invoice);
 }
@@ -187,7 +152,7 @@ export async function PUT(
 
   const { data: existing, error: fetchError } = await supabase
     .from("invoices")
-    .select("id, status, location_id, vendor_name, metadata")
+    .select("id, status, location_id, vendor_name, metadata, normalized_document")
     .eq("id", id)
     .single();
 
@@ -269,16 +234,35 @@ export async function PUT(
     }
   }
 
-  // Persist metadata (contains OCR extraction overrides, subtotals, etc.)
+  // Persist metadata (telemetry owned by worker + recommendations). Phase 5b:
+  // deep-merge so review-page edits can't clobber worker-written subtrees
+  // (metadata.ocr / metadata.parsing).
   const metaBody = body.metadata as Record<string, unknown> | undefined;
-  if (metaBody && typeof metaBody === "object") {
+  if (metaBody && typeof metaBody === "object" && !Array.isArray(metaBody)) {
     const isNonInvoiceOverride = metaBody.non_invoice_override === true;
     if (isNonInvoiceOverride) {
       updates.is_non_invoice = false;
     }
-    // Merge caller-supplied metadata into what's already stored (fetched above)
-    const currentMeta = (existing.metadata as Record<string, unknown>) ?? {};
-    updates.metadata = { ...currentMeta, ...metaBody };
+    const currentMeta =
+      (existing.metadata as Record<string, unknown> | null) ?? {};
+    updates.metadata = deepMerge(currentMeta, metaBody);
+  }
+
+  // Phase 9 prerequisite — accept partial normalized_document updates from the
+  // review page. Deep-merge so canonical field edits don't clobber siblings
+  // (e.g. editing vendor_name leaves line_items + extra_fields intact; adding
+  // an extra_fields entry doesn't wipe existing unbound labels).
+  const normalizedBody = body.normalized_document as
+    | Record<string, unknown>
+    | undefined;
+  if (
+    normalizedBody &&
+    typeof normalizedBody === "object" &&
+    !Array.isArray(normalizedBody)
+  ) {
+    const currentNormalized =
+      (existing.normalized_document as Record<string, unknown> | null) ?? {};
+    updates.normalized_document = deepMerge(currentNormalized, normalizedBody);
   }
 
   const lineItemsProvided = "line_items" in body && Array.isArray(body.line_items);
@@ -336,7 +320,7 @@ export async function PUT(
     tax_amount: number | null;
   }[];
   const charges = parseInvoiceCharges(
-    updatedRecord.metadata as Record<string, unknown>
+    updatedRecord.normalized_document as Record<string, unknown>
   );
   const hasMismatch = computeHasMismatch(
     updatedRecord.total_amount as number | null,

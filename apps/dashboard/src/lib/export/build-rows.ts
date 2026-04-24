@@ -24,29 +24,33 @@ import type { ExportColumn } from "./load-columns";
 /**
  * The invoice shape consumed by the export pipeline.
  *
- * Native scalar columns are all promoted from `normalized_document` by
- * packages/shared/src/normalization/projector.ts (see PROMOTED_COLUMNS there),
- * so they should be in sync for any invoice processed after migration 0033.
- * For older invoices where `normalized_document` is empty, the promoted
- * columns are the only source of data.
+ * Post-migration 0057, the canonical source of truth is the flat
+ * `normalized_document.details` JSONB. Four of those values are also
+ * projected to indexed native columns on the `invoices` row (see
+ * packages/shared/src/normalization/projector.ts::PROMOTED_KEYS) so the list
+ * UI can query them without JSONB digs; the other native columns listed
+ * here are legacy from migration 0033 and are no longer written by the
+ * projector, but we still read them as a last-resort fallback for pre-0057
+ * rows whose `normalized_document` never got backfilled.
  *
  * Keep this in sync with:
  *   - INVOICE_SELECT_COLUMNS in prepare-export.ts
  *   - PROMOTED_COLUMN_MAP below
- *   - Projector.PROMOTED_COLUMNS (authoritative upstream)
+ *   - Projector.PROMOTED_KEYS (authoritative upstream, 4 indexed fields)
  */
 export interface SelectedExportInvoice {
   id: string;
   status: string | null;
   normalized_document: Record<string, unknown> | null;
   raw_extraction: Record<string, unknown> | null;
-  // Promoted native columns (header section)
+  // Indexed native columns still written by the projector post-0057.
   vendor_name: string | null;
   invoice_number: string | null;
   invoice_date: string | null;
-  currency: string | null;
-  // Promoted native columns (summary section)
   total_amount: number | null;
+  // Legacy native columns from migration 0033 — no longer projected, kept
+  // for backwards-compat reads on older invoices.
+  currency: string | null;
   subtotal_amount: number | null;
   tax_amount_total: number | null;
   freight_amount: number | null;
@@ -55,34 +59,30 @@ export interface SelectedExportInvoice {
 }
 
 /**
- * Canonical (section, field_key) → native column on `invoices`.
+ * Canonical field_key → native column on `invoices`.
  *
- * Mirrors Projector.PROMOTED_COLUMNS inverted: that table maps
- * native column → (section, field_key), we go the other direction.
+ * Used as a fallback when `normalized_document.details[field_key]` is
+ * missing — covers legacy rows that existed before migration 0057
+ * backfilled the flat details shape.
  *
- * Note the `tax_amount` → `tax_amount_total` rename: the canonical
- * field in org_canonical_fields is `tax_amount` but the promoted
+ * The `tax_amount` entry maps to `tax_amount_total` because the canonical
+ * field_key in `org_canonical_fields` is `tax_amount` but the legacy DB
  * column was named `tax_amount_total` to avoid colliding with the
  * line-item-level `tax_amount`.
  */
-export const PROMOTED_COLUMN_MAP: {
-  header: Record<string, keyof SelectedExportInvoice>;
-  summary: Record<string, keyof SelectedExportInvoice>;
-} = {
-  header: {
-    invoice_number: "invoice_number",
-    invoice_date: "invoice_date",
-    vendor_name: "vendor_name",
-    currency: "currency",
-  },
-  summary: {
-    total_amount: "total_amount",
-    subtotal_amount: "subtotal_amount",
-    tax_amount: "tax_amount_total",
-    freight_amount: "freight_amount",
-    shipping_amount: "shipping_amount",
-    discount_amount: "discount_amount",
-  },
+export const PROMOTED_COLUMN_MAP: Record<string, keyof SelectedExportInvoice> = {
+  // Indexed columns the projector still writes (must match PROMOTED_KEYS).
+  vendor_name: "vendor_name",
+  invoice_number: "invoice_number",
+  invoice_date: "invoice_date",
+  total_amount: "total_amount",
+  // Legacy non-indexed columns kept for backwards-compat reads.
+  currency: "currency",
+  subtotal_amount: "subtotal_amount",
+  tax_amount: "tax_amount_total",
+  freight_amount: "freight_amount",
+  shipping_amount: "shipping_amount",
+  discount_amount: "discount_amount",
 };
 
 /**
@@ -137,56 +137,66 @@ export interface ExportRow {
 /**
  * Resolve the raw value for one (invoice, column) pair.
  *
- * Preference order:
- *   1. Promoted native column on the invoices row (when the canonical
- *      field_key has an entry in PROMOTED_COLUMN_MAP). Uses the map rather
- *      than a blind `invoice[field_key]` lookup so that
- *        (a) the `tax_amount` → `tax_amount_total` rename is respected, and
- *        (b) an org-defined custom field can't accidentally collide with a
- *            non-field column on invoices (e.g. `status`, `id`).
- *   2. invoice.normalized_document[section_type][field_key] — the JSONB
- *      source of truth for any field not promoted to a native column.
- *   3. null.
+ * Preference order (post-migration 0057):
+ *   1. normalized_document.details[field_key] — flat canonical source of
+ *      truth for any field defined in org_canonical_fields.
+ *   2. normalized_document.details.extra_fields[field_key] — slot for
+ *      user-added canonical fields.
+ *   3. Promoted native column on the invoices row (PROMOTED_COLUMN_MAP).
+ *      Only kicks in for legacy rows whose `normalized_document` never got
+ *      populated. Uses the map rather than a blind `invoice[field_key]`
+ *      lookup so that (a) the `tax_amount` → `tax_amount_total` rename is
+ *      respected and (b) an org-defined custom field can't accidentally
+ *      collide with a non-field column on invoices (e.g. `status`, `id`).
+ *   4. raw_extraction.extraction[field_key] / raw_extraction[field_key] —
+ *      OCR fallback for rows that never finished normalization.
+ *   5. null.
  */
 function resolveFieldValue(
   invoice: SelectedExportInvoice,
   column: ExportColumn,
 ): unknown {
-  // 1. Native promoted column (only for header/summary sections)
-  const sectionMap = column.section_type === "header" || column.section_type === "summary"
-    ? PROMOTED_COLUMN_MAP[column.section_type]
-    : undefined;
-  const nativeKey = sectionMap?.[column.field_key];
-  if (nativeKey) {
-    const raw = invoice[nativeKey];
-    if (raw !== undefined && raw !== null && raw !== "") return raw;
-  }
-
-  // 2. normalized_document[section_type][field_key]
+  // 1 + 2. Flat normalized_document.details (+ extra_fields sub-slot).
   const doc = invoice.normalized_document;
   if (doc && typeof doc === "object") {
-    const section = (doc as Record<string, unknown>)[column.section_type];
-    if (section && typeof section === "object" && !Array.isArray(section)) {
-      const raw = (section as Record<string, unknown>)[column.field_key];
+    const details = (doc as Record<string, unknown>).details;
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      const detailsObj = details as Record<string, unknown>;
+      const raw = detailsObj[column.field_key];
+      if (raw !== undefined && raw !== null && raw !== "") return raw;
+
+      const extra = detailsObj.extra_fields;
+      if (extra && typeof extra === "object" && !Array.isArray(extra)) {
+        const extraRaw = (extra as Record<string, unknown>)[column.field_key];
+        if (extraRaw !== undefined && extraRaw !== null && extraRaw !== "") {
+          return extraRaw;
+        }
+      }
+    }
+  }
+
+  // 3. Native promoted column fallback (header/summary sections only).
+  if (column.section_type === "header" || column.section_type === "summary") {
+    const nativeKey = PROMOTED_COLUMN_MAP[column.field_key];
+    if (nativeKey) {
+      const raw = invoice[nativeKey];
       if (raw !== undefined && raw !== null && raw !== "") return raw;
     }
   }
 
-  // 3. raw_extraction[field_key] — flat OCR output fallback
+  // 4. raw_extraction fallback — flat OCR output for pre-normalize rows.
   const ext = invoice.raw_extraction;
   if (ext && typeof ext === "object") {
-    // Try the extraction sub-object first (OCR service nests under "extraction")
     const nested = (ext as Record<string, unknown>).extraction;
     if (nested && typeof nested === "object" && !Array.isArray(nested)) {
       const raw = (nested as Record<string, unknown>)[column.field_key];
       if (raw !== undefined && raw !== null && raw !== "") return raw;
     }
-    // Then try top-level
     const raw = (ext as Record<string, unknown>)[column.field_key];
     if (raw !== undefined && raw !== null && raw !== "") return raw;
   }
 
-  // 4. nothing
+  // 5. nothing
   return null;
 }
 

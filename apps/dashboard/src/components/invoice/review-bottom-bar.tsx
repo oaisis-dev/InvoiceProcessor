@@ -1,22 +1,32 @@
 "use client";
 
-import { Save, Loader2, Command, CornerDownLeft } from "lucide-react";
+import {
+  Save,
+  Loader2,
+  Command,
+  CornerDownLeft,
+  Settings2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface ReviewBottomBarProps {
   isDirty: boolean;
   isSaving: boolean;
   canApprove: boolean;
+  unboundCount: number;
   onSave: () => void;
   onApprove: () => void;
+  onConfigureFields: () => void;
 }
 
 export function ReviewBottomBar({
   isDirty,
   isSaving,
   canApprove,
+  unboundCount,
   onSave,
   onApprove,
+  onConfigureFields,
 }: ReviewBottomBarProps) {
   return (
     <div className="flex h-[49px] items-center bg-background shrink-0 px-4 gap-3">
@@ -34,6 +44,23 @@ export function ReviewBottomBar({
           <Save className="size-3.5" />
         )}
         Save draft
+      </Button>
+
+      {/* Configure fields — opens the read-only panel (Phase 6). Badge shows
+          unbound-label count from normalized_document.details.extra_fields. */}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onConfigureFields}
+        className="gap-1.5 text-muted-foreground cursor-pointer text-sm h-8"
+      >
+        <Settings2 className="size-3.5" />
+        Configure fields
+        {unboundCount > 0 ? (
+          <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-800">
+            {unboundCount}
+          </span>
+        ) : null}
       </Button>
 
       <div className="flex-1" />

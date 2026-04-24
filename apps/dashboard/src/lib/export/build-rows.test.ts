@@ -97,11 +97,11 @@ describe("buildExportRow — native promoted column lookup", () => {
   });
 });
 
-describe("buildExportRow — normalized_document fallback", () => {
-  it("reads from normalized_document.header for header sections", () => {
+describe("buildExportRow — normalized_document.details fallback", () => {
+  it("reads any canonical field from the flat details dict", () => {
     const invoice = makeInvoice({
       normalized_document: {
-        header: { vendor_address: "123 Main St" },
+        details: { vendor_address: "123 Main St" },
       },
     });
     const row = buildExportRow(invoice, [customHeaderColumn])[0]!;
@@ -109,8 +109,9 @@ describe("buildExportRow — normalized_document fallback", () => {
     expect(row.cells[0]!.display).toBe("123 Main St");
   });
 
-  it("reads from normalized_document.summary for summary sections", () => {
-    // Use a field NOT in the promoted map so we force the JSONB path.
+  it("reads summary-section fields from the same flat details dict", () => {
+    // Phase 0b collapsed header + summary into a single details dict, so
+    // section_type is a UI-grouping hint only — lookup is section-agnostic.
     const customSummary: ExportColumn = {
       field_key: "service_charge",
       display_name: "Service Charge",
@@ -120,33 +121,59 @@ describe("buildExportRow — normalized_document fallback", () => {
     };
     const invoice = makeInvoice({
       normalized_document: {
-        summary: { service_charge: 15.5 },
+        details: { service_charge: 15.5 },
       },
     });
     const row = buildExportRow(invoice, [customSummary])[0]!;
     expect(row.cells[0]!.raw).toBe(15.5);
   });
 
-  it("prefers native promoted column over normalized_document when both exist", () => {
+  it("reads user-added fields from details.extra_fields", () => {
+    const invoice = makeInvoice({
+      normalized_document: {
+        details: {
+          extra_fields: { vendor_address: "456 Side St" },
+        },
+      },
+    });
+    const row = buildExportRow(invoice, [customHeaderColumn])[0]!;
+    expect(row.cells[0]!.raw).toBe("456 Side St");
+  });
+
+  it("prefers normalized_document.details over the native promoted column", () => {
+    // Post-0057, details is the canonical source of truth — the projector
+    // rewrites native columns FROM details, so when they disagree the
+    // JSONB value is newer.
     const invoice = makeInvoice({
       vendor_name: "From Native",
       normalized_document: {
-        header: { vendor_name: "From JSONB" },
+        details: { vendor_name: "From JSONB" },
       },
+    });
+    const row = buildExportRow(invoice, [vendorColumn])[0]!;
+    expect(row.cells[0]!.raw).toBe("From JSONB");
+  });
+
+  it("falls back to the native promoted column when details is absent", () => {
+    // Legacy / pre-0057 rows whose normalized_document was never populated
+    // still have the 0033 native columns — the export must not blank them.
+    const invoice = makeInvoice({
+      vendor_name: "From Native",
+      normalized_document: null,
     });
     const row = buildExportRow(invoice, [vendorColumn])[0]!;
     expect(row.cells[0]!.raw).toBe("From Native");
   });
 
-  it("falls back to normalized_document when native column is null", () => {
+  it("falls back to the native promoted column when details lacks the field", () => {
     const invoice = makeInvoice({
-      vendor_name: null,
+      vendor_name: "From Native",
       normalized_document: {
-        header: { vendor_name: "From JSONB" },
+        details: { invoice_number: "INV-1" },
       },
     });
     const row = buildExportRow(invoice, [vendorColumn])[0]!;
-    expect(row.cells[0]!.raw).toBe("From JSONB");
+    expect(row.cells[0]!.raw).toBe("From Native");
   });
 });
 

@@ -43,14 +43,22 @@ export async function GET(
 
   const [
     orgFields,
+    systemFields,
     orgMappings,
+    orgSections,
     normalizationSettings,
     termRecommendations,
     systemDefaults,
     formatOptions,
   ] = await Promise.all([
     fetchBackend("/api/org/fields"),
+    // Phase 0b follow-up — Configure Fields panel needs the system-seeded
+    // canonical fields alongside org-created ones so sections render as
+    // "Header: vendor_name, invoice_number, …" not just the org's custom
+    // additions. Endpoint is a read-only catalog on the org router.
+    fetchBackend("/api/org/fields/system"),
     fetchBackend("/api/org/mappings"),
+    fetchBackend("/api/org/sections"),
     fetchBackend("/api/org/normalization-settings"),
     fetchBackend("/api/org/recommendations/terms"),
     fetchBackend("/api/org/normalization-settings/system-defaults"),
@@ -59,7 +67,9 @@ export async function GET(
 
   return NextResponse.json({
     org_fields: orgFields,
+    system_fields: systemFields,
     org_mappings: orgMappings,
+    org_sections: orgSections,
     normalization_settings: normalizationSettings,
     system_defaults: systemDefaults,
     format_options: formatOptions,

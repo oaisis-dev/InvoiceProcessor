@@ -167,7 +167,7 @@ export async function POST(
   const safeNumber = (invoice.invoice_number ?? id).replace(/[^a-zA-Z0-9._-]/g, "_");
   const filename = `invoice-${safeNumber}.xlsx`;
   const charges = parseInvoiceCharges(
-    (invoice.metadata ?? {}) as Record<string, unknown>,
+    (invoice.normalized_document ?? {}) as Record<string, unknown>,
   );
   const buffer = await generateInvoiceXlsx(
     {

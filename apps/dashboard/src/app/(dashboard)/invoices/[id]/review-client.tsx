@@ -280,8 +280,8 @@ export function InvoiceReviewClient({
   }, [invoice.error_message, invoice.invoice_number, invoice.invoice_date, invoice.total_amount, invoice.vendor_name, invoice.line_items]);
 
   const invoiceCharges = useMemo(
-    () => parseInvoiceCharges(invoice.metadata),
-    [invoice.metadata]
+    () => parseInvoiceCharges(invoice.normalized_document),
+    [invoice.normalized_document]
   );
 
   const totalMismatch = useMemo(

@@ -2,24 +2,21 @@
  * Sync guardrail for build-rows.ts::PROMOTED_COLUMN_MAP.
  *
  * The dashboard's export pipeline mirrors the Projector's PROMOTED_KEYS
- * table (packages/shared/src/normalization/projector.ts). If those two
- * drift apart on a shared entry, the export preview and the xlsx file
- * will silently show blank cells for the affected promoted field — the
- * exact bug the original commit a3c0c28 fixed.
+ * table (packages/shared/src/normalization/projector.ts) inverted from
+ * db-column → field_key into field_key → db-column. If the two drift apart,
+ * the export preview and the xlsx file will silently show blank cells for
+ * promoted fields whose mapping changed upstream — exactly the bug that
+ * motivated commit a3c0c28.
  *
- * Post-PR #74, the shapes diverged intentionally:
- *   - Upstream narrowed to 4 indexed columns (vendor_name, invoice_number,
- *     invoice_date, total_amount). User-added canonical fields stay in
- *     normalized_document.details only — no flat column upstream.
- *   - Upstream dropped the `{section, fieldKey}` tuple in favor of a flat
- *     `{nativeCol: fieldKey}` map; it no longer tracks section.
- *   - The dashboard still promotes more columns (subtotal_amount, tax_amount
- *     → tax_amount_total rename, freight/shipping/discount) because older
- *     invoices pre-normalization rely on the flat columns for exports.
+ * This test fails the moment either side changes without the other.
  *
- * That means the guardrail is now a ONE-way check: every upstream entry must
- * exist in the local map with a matching native column. The dashboard is
- * allowed to promote extras that upstream doesn't.
+ * Note: PROMOTED_COLUMN_MAP can legitimately include more entries than
+ * PROMOTED_KEYS — migration 0033 added six summary-level native columns
+ * (subtotal_amount, tax_amount_total, freight_amount, shipping_amount,
+ * discount_amount, currency) that the Phase 0b projector stopped writing
+ * but that the export pipeline still reads as a fallback for pre-0057
+ * rows. The guardrail therefore only asserts that every projector entry
+ * has a matching map entry, not strict equality.
  */
 
 import { describe, expect, it } from "vitest";
@@ -30,81 +27,28 @@ import { describe, expect, it } from "vitest";
 import { PROMOTED_KEYS } from "../../../../../packages/shared/src/normalization/projector";
 import { PROMOTED_COLUMN_MAP } from "./build-rows";
 
-/**
- * Flatten PROMOTED_COLUMN_MAP into `fieldKey → nativeCol`.
- *
- * Upstream no longer tracks section, so the comparison key is just
- * fieldKey. Header + summary don't share any field_keys today, so
- * flattening is lossless. If a future fieldKey starts appearing in two
- * sections (unlikely — canonical field_keys are globally unique by
- * system_canonical_fields.field_key), this flatten would collide and the
- * test would surface the drift anyway.
- */
-function flattenLocalMap(): Map<string, string> {
-  const flat = new Map<string, string>();
-  for (const [, fields] of Object.entries(PROMOTED_COLUMN_MAP)) {
-    for (const [fieldKey, nativeCol] of Object.entries(fields)) {
-      flat.set(fieldKey, nativeCol);
-    }
-  }
-  return flat;
-}
-
-/**
- * Flatten Projector.PROMOTED_KEYS into `fieldKey → nativeCol`.
- *
- * Upstream's shape is `Record<nativeCol, fieldKey>`, so we invert it.
- */
-function flattenUpstreamMap(): Map<string, string> {
-  const flat = new Map<string, string>();
-  for (const [nativeCol, fieldKey] of Object.entries(PROMOTED_KEYS)) {
-    flat.set(fieldKey, nativeCol);
-  }
-  return flat;
-}
-
 describe("PROMOTED_COLUMN_MAP sync guardrail", () => {
-  it("every upstream projector entry has a matching local map entry", () => {
-    const local = flattenLocalMap();
-    const upstream = flattenUpstreamMap();
-
+  it("every projector PROMOTED_KEYS entry has a matching local map entry", () => {
     const missing: string[] = [];
-    for (const [fieldKey, nativeCol] of upstream) {
-      if (!local.has(fieldKey)) {
-        missing.push(`${fieldKey} → ${nativeCol}`);
-      }
-    }
-    expect(
-      missing,
-      `Upstream entries missing from PROMOTED_COLUMN_MAP: ${missing.join(", ")}`,
-    ).toEqual([]);
-  });
-
-  it("native column names match on every shared field_key entry", () => {
-    const local = flattenLocalMap();
-    const upstream = flattenUpstreamMap();
-
-    const mismatches: string[] = [];
-    for (const [fieldKey, upstreamNative] of upstream) {
-      const localNative = local.get(fieldKey);
-      if (localNative != null && localNative !== upstreamNative) {
-        mismatches.push(
-          `${fieldKey}: local="${localNative}" upstream="${upstreamNative}"`,
+    for (const [dbColumn, fieldKey] of Object.entries(PROMOTED_KEYS)) {
+      const localNative = PROMOTED_COLUMN_MAP[fieldKey];
+      if (localNative !== dbColumn) {
+        missing.push(
+          `${fieldKey} → expected "${dbColumn}", got ${JSON.stringify(localNative)}`,
         );
       }
     }
     expect(
-      mismatches,
-      `Native column mismatches between projector and PROMOTED_COLUMN_MAP: ${mismatches.join("; ")}`,
+      missing,
+      `Projector PROMOTED_KEYS not reflected in PROMOTED_COLUMN_MAP: ${missing.join("; ")}`,
     ).toEqual([]);
   });
 
   it("covers the known tax_amount → tax_amount_total rename", () => {
-    // Dashboard-only regression anchor post-PR #74. Upstream no longer
-    // promotes tax_amount (stays in normalized_document.details). Keep
-    // the check on the local side so accidental rename attempts still
-    // fail the suite.
-    const local = flattenLocalMap();
-    expect(local.get("tax_amount")).toBe("tax_amount_total");
+    // Regression anchor: this specific rename is the reason we use an
+    // explicit map instead of a blind invoice[field_key] lookup. Migration
+    // 0057 stopped projecting tax_amount_total but the DB column stays, and
+    // pre-0057 rows still rely on the map to hit the right native column.
+    expect(PROMOTED_COLUMN_MAP.tax_amount).toBe("tax_amount_total");
   });
 });

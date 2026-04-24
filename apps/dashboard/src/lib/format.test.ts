@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   formatCurrency,
+  formatCurrencyWith,
   formatDate,
   formatDateTime,
+  formatDateWith,
+  formatNumberWith,
   formatRelativeTime,
 } from "./format";
+import { DEFAULT_FORMAT_SETTINGS } from "./settings/format-settings";
 
 const DASH = "\u2014"; // em-dash
 
@@ -196,5 +200,129 @@ describe("formatRelativeTime", () => {
 
   it("returns em-dash for an invalid date string", () => {
     expect(formatRelativeTime("invalid")).toBe(DASH);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 10 — settings-aware formatters
+// ---------------------------------------------------------------------------
+
+describe("formatDateWith", () => {
+  it("defaults to YYYY-MM-DD", () => {
+    expect(formatDateWith("2026-06-15", DEFAULT_FORMAT_SETTINGS)).toBe(
+      "2026-06-15",
+    );
+  });
+
+  it("renders MM/DD/YYYY", () => {
+    expect(
+      formatDateWith("2026-06-15", {
+        ...DEFAULT_FORMAT_SETTINGS,
+        date_display_format: "MM/DD/YYYY",
+      }),
+    ).toBe("06/15/2026");
+  });
+
+  it("renders DD/MM/YYYY", () => {
+    expect(
+      formatDateWith("2026-06-15", {
+        ...DEFAULT_FORMAT_SETTINGS,
+        date_display_format: "DD/MM/YYYY",
+      }),
+    ).toBe("15/06/2026");
+  });
+
+  it("renders DD.MM.YYYY", () => {
+    expect(
+      formatDateWith("2026-06-15", {
+        ...DEFAULT_FORMAT_SETTINGS,
+        date_display_format: "DD.MM.YYYY",
+      }),
+    ).toBe("15.06.2026");
+  });
+
+  it("unknown pattern falls back to YYYY-MM-DD", () => {
+    expect(
+      formatDateWith("2026-06-15", {
+        ...DEFAULT_FORMAT_SETTINGS,
+        date_display_format: "auto",
+      }),
+    ).toBe("2026-06-15");
+  });
+
+  it("returns em-dash for null / empty / invalid", () => {
+    expect(formatDateWith(null, DEFAULT_FORMAT_SETTINGS)).toBe(DASH);
+    expect(formatDateWith("", DEFAULT_FORMAT_SETTINGS)).toBe(DASH);
+    expect(formatDateWith("not-a-date", DEFAULT_FORMAT_SETTINGS)).toBe(DASH);
+  });
+});
+
+describe("formatNumberWith", () => {
+  it("uses US defaults (. decimal, , thousands)", () => {
+    expect(formatNumberWith(1234567.89, DEFAULT_FORMAT_SETTINGS)).toBe(
+      "1,234,567.89",
+    );
+  });
+
+  it("swaps separators for EU locale (, decimal, . thousands)", () => {
+    expect(
+      formatNumberWith(1234567.89, {
+        ...DEFAULT_FORMAT_SETTINGS,
+        decimal_separator: ",",
+        thousands_separator: ".",
+      }),
+    ).toBe("1.234.567,89");
+  });
+
+  it("supports space thousands separator", () => {
+    expect(
+      formatNumberWith(1234567.89, {
+        ...DEFAULT_FORMAT_SETTINGS,
+        thousands_separator: " ",
+      }),
+    ).toBe("1 234 567.89");
+  });
+
+  it("collapses 'auto' to US defaults", () => {
+    expect(
+      formatNumberWith(1234.5, {
+        ...DEFAULT_FORMAT_SETTINGS,
+        decimal_separator: "auto",
+        thousands_separator: "auto",
+      }),
+    ).toBe("1,234.50");
+  });
+
+  it("handles negatives", () => {
+    expect(formatNumberWith(-1234.5, DEFAULT_FORMAT_SETTINGS)).toBe("-1,234.50");
+  });
+
+  it("returns em-dash for null / NaN", () => {
+    expect(formatNumberWith(null, DEFAULT_FORMAT_SETTINGS)).toBe(DASH);
+    expect(formatNumberWith(Number.NaN, DEFAULT_FORMAT_SETTINGS)).toBe(DASH);
+  });
+});
+
+describe("formatCurrencyWith", () => {
+  it("defaults to $ for USD and US separators", () => {
+    expect(formatCurrencyWith(1234.5, DEFAULT_FORMAT_SETTINGS)).toBe(
+      "$1,234.50",
+    );
+  });
+
+  it("applies EU separators with $ symbol", () => {
+    expect(
+      formatCurrencyWith(1234.5, {
+        ...DEFAULT_FORMAT_SETTINGS,
+        decimal_separator: ",",
+        thousands_separator: ".",
+      }),
+    ).toBe("$1.234,50");
+  });
+
+  it("uses locale-derived symbol for a valid non-USD code", () => {
+    const out = formatCurrencyWith(1234.5, DEFAULT_FORMAT_SETTINGS, "EUR");
+    // Intl in Node emits "€" or "EUR" depending on ICU build; accept both.
+    expect(out).toMatch(/^(€|EUR)1,234\.50$/);
   });
 });
