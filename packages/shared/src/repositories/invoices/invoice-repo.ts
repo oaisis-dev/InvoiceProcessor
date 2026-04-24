@@ -100,6 +100,38 @@ export class InvoiceRepository {
     if (error) throw error;
   }
 
+  /**
+   * Phase 0b — narrow setter for OCR + parsing telemetry subtrees in metadata.
+   * Replaces the ad-hoc metadata builder that SmartExtract used to run.
+   *
+   * Writes only `metadata.ocr` and `metadata.parsing`. All other keys
+   * (`metadata.recommendations`, `.is_non_invoice`, `.document_verified`, etc.)
+   * survive untouched. Read-modify-write within a single UPDATE.
+   */
+  async storeMetadataOcr(
+    invoiceId: string,
+    data: {
+      ocr: Record<string, unknown>;
+      parsing: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    const { data: row, error: fetchError } = await this.db.client
+      .from(TABLE)
+      .select("metadata")
+      .eq("id", invoiceId)
+      .maybeSingle();
+    if (fetchError) throw fetchError;
+    const current: Record<string, unknown> =
+      (row?.metadata as Record<string, unknown>) ?? {};
+    current.ocr = data.ocr;
+    current.parsing = data.parsing;
+    const { error } = await this.db.client
+      .from(TABLE)
+      .update({ metadata: current })
+      .eq("id", invoiceId);
+    if (error) throw error;
+  }
+
   async updateProgress(invoiceId: string, progress: number): Promise<void> {
     const { error } = await this.db.client
       .from(TABLE)

@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "echo No tests yet",
+    "test": "bun test",
     "build": "tsc",
     "clean": "rm -rf dist"
   },
