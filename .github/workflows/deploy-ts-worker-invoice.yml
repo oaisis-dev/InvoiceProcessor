@@ -2,7 +2,7 @@ name: Deploy TS Invoice Worker
 
 on:
   push:
-    branches: [feature/bun-hono-migration]
+    branches: [main]
     paths:
       - "apps/worker-invoice/**"
       - "apps/ocr-service/**"
@@ -45,7 +45,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1"
+          bun-version: "1.3.11"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -147,7 +147,11 @@ jobs:
 
       - name: Ensure Pub/Sub invoker binding
         run: |
-          SA="invoice-worker-stg@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SA="invoice-worker@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          else
+            SA="invoice-worker-stg@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          fi
           gcloud run services add-iam-policy-binding ${{ env.SERVICE_NAME }} \
             --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
             --member="serviceAccount:${SA}" \
