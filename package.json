@@ -4,7 +4,7 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "build": "turbo build",
-    "dev": "turbo dev --parallel",
+    "dev": "turbo dev",
     "dev:api": "turbo dev --filter=@invoiceprocessor/api",
     "dev:dashboard": "turbo dev --filter=@invoiceprocessor/dashboard",
     "dev:admin": "turbo dev --filter=@invoiceprocessor/admin",
