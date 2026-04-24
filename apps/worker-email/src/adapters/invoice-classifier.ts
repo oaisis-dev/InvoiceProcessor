@@ -14,6 +14,18 @@ export interface ClassificationResult {
   currency: string | null;
   invoiceDate: string | null;
   invoiceNumber: string | null;
+  /**
+   * Non-null when the classifier couldn't reach / parse a response from
+   * any extraction backend (OCR service + Gemini fallback both failed,
+   * or fallback was skipped for a .docx file). The caller should mark
+   * the attachment with a distinct "deferred" / "classification_failed"
+   * status rather than rendering the null vendor/amount as if it were
+   * the genuine extraction output.
+   *
+   * null means classification ran to completion — the nulls on the
+   * other fields are real ("no vendor detected"), not infrastructural.
+   */
+  error: string | null;
 }
 
 // OCR service's default port moved 8080 → 8081 with the sidecar rework so
@@ -31,18 +43,32 @@ export async function classifyInvoice(
   filename: string,
   storagePath?: string,
 ): Promise<ClassificationResult> {
+  let ocrError: string | null = null;
+
   // Try OCR service first if storagePath is available
   if (storagePath) {
     try {
       const result = await callOcrService(storagePath);
       if (result) return result;
+      ocrError = "OCR service returned an empty extraction";
     } catch (err) {
+      ocrError = err instanceof Error ? err.message : String(err);
       console.warn(`[invoice-classifier] OCR service failed for ${filename}, falling back to Gemini:`, err);
     }
   }
 
-  // Fallback to Gemini Flash
-  return classifyWithGemini(pdfBuffer, filename);
+  // Fallback to Gemini Flash. If that also produces a provisional /
+  // error result, stitch the OCR-side error context onto it so the
+  // caller can see the underlying cause (e.g. "ConnectionRefused") in
+  // the attachment's stashed error message.
+  const fallback = await classifyWithGemini(pdfBuffer, filename);
+  if (fallback.error && ocrError) {
+    return { ...fallback, error: `${fallback.error}; ocr_error: ${ocrError}` };
+  }
+  if (!fallback.error && ocrError) {
+    return { ...fallback, error: ocrError };
+  }
+  return fallback;
 }
 
 async function callOcrService(storagePath: string): Promise<ClassificationResult | null> {
@@ -84,6 +110,7 @@ async function callOcrService(storagePath: string): Promise<ClassificationResult
     currency: extraction.currency ?? null,
     invoiceDate: extraction.invoice_date ?? null,
     invoiceNumber: extraction.invoice_number ?? null,
+    error: null,
   };
 }
 
@@ -107,6 +134,7 @@ async function classifyWithGemini(
       currency: null,
       invoiceDate: null,
       invoiceNumber: null,
+      error: "Gemini fallback skipped for .docx input",
     };
   }
 
@@ -120,6 +148,7 @@ async function classifyWithGemini(
       currency: null,
       invoiceDate: null,
       invoiceNumber: null,
+      error: "No Gemini API key configured",
     };
   }
 
@@ -161,6 +190,7 @@ Rules: is_invoice=true for invoices/receipts/bills. Extract vendor/seller name, 
       currency: parsed.currency ?? null,
       invoiceDate: parsed.invoice_date ?? null,
       invoiceNumber: parsed.invoice_number ?? null,
+      error: null,
     };
   } catch (err) {
     console.error("[invoice-classifier] Gemini classification failed:", err);
@@ -171,6 +201,7 @@ Rules: is_invoice=true for invoices/receipts/bills. Extract vendor/seller name, 
       currency: null,
       invoiceDate: null,
       invoiceNumber: null,
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }

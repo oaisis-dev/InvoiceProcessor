@@ -365,13 +365,31 @@ export async function processAccount(
             storagePath,
           );
 
-          logger.info(`Classified ${uploadFilename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
+          if (classification.error) {
+            logger.warn(
+              `Classification deferred for ${uploadFilename}: ${classification.error}`,
+            );
+          } else {
+            logger.info(
+              `Classified ${uploadFilename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`,
+            );
+          }
 
-          // Update attachment status to queued after successful classification
+          // Pending on classifier error (OCR unreachable etc.) so the UI can
+          // render "Extraction deferred — retry" instead of showing the
+          // null vendor/amount as if it were the real extraction result.
+          // Queued only when classification actually completed. Error
+          // message is stashed on email_attachments.error_message so the
+          // UI can surface a meaningful reason.
+          const attachmentStatus = classification.error
+            ? EmailAttachmentStatus.pending
+            : EmailAttachmentStatus.queued;
           await ingestionRepo.updateAttachmentStatus(
             attachmentId,
-            EmailAttachmentStatus.queued,
+            attachmentStatus,
             null,
+            null,
+            classification.error,
           );
 
           // Update the ingestion record with extracted data
