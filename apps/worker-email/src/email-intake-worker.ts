@@ -28,6 +28,7 @@ function createLoggerWithContext(ctx: string) {
   };
 }
 import { config } from "./core/config.js";
+import { shouldIngest } from "./core/email-discovery.js";
 import { classifyInvoice } from "./adapters/invoice-classifier.js";
 import {
   type AccountCredentials,
@@ -169,7 +170,6 @@ export async function processAccount(
       continue;
     }
 
-    stats.invoicesFound++;
     logger.info(`Processing email: "${email.subject}"`);
 
     let attachments: EmailAttachment[];
@@ -186,6 +186,22 @@ export async function processAccount(
     if (attachments.length === 0) {
       continue;
     }
+
+    // Keyword gate: ingest if the subject or any attachment filename
+    // contains an invoice-related keyword. Runs AFTER attachment fetch
+    // because the filename match is the stronger signal for vendor emails
+    // with terse / generic subjects ("March 2026", "Your statement").
+    const attachmentNames = attachments.map((a) => a.filename ?? "");
+    const gate = shouldIngest(email.subject, attachmentNames);
+    if (!gate.match) {
+      logger.info(
+        `Skipping email ${email.id} — no invoice keyword in subject or attachment names`,
+        { subject: email.subject, attachment_names: attachmentNames },
+      );
+      continue;
+    }
+    stats.invoicesFound++;
+    logger.info(`Matched invoice keywords: ${gate.matched.join(", ")}`);
 
     // Check if already ingested (dedup by message_id)
     const existingIngestion = await ingestionRepo.getIngestionByMessageId(
