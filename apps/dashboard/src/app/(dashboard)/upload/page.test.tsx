@@ -66,7 +66,7 @@ describe("UploadSection", () => {
         "input[type='file']"
       ) as HTMLInputElement;
       expect(fileInput).toBeTruthy();
-      expect(fileInput.accept).toBe(".pdf,.png,.jpg,.jpeg,.tiff,.tif");
+      expect(fileInput.accept).toBe(".pdf,.docx,.png,.jpg,.jpeg,.tiff,.tif");
     });
 
     it("renders an upload icon (Lucide Upload)", () => {

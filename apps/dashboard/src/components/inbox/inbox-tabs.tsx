@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
 
@@ -17,7 +17,9 @@ export function InboxTabs() {
   // real tabs mount a tick later.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
-    setMounted(true);
+    startTransition(() => {
+      setMounted(true);
+    });
   }, []);
 
   if (!mounted) {

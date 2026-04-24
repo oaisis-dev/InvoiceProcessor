@@ -95,9 +95,11 @@ export function InvoiceValueCard({ initialData }: InvoiceValueCardProps) {
   const abortRef = useRef<AbortController | null>(null);
 
   // Seed the cache with server data
-  if (initialData && !cacheRef.current.has("month")) {
-    cacheRef.current.set("month", initialData);
-  }
+  useEffect(() => {
+    if (initialData && !cacheRef.current.has("month")) {
+      cacheRef.current.set("month", initialData);
+    }
+  }, [initialData]);
 
   useEffect(() => {
     let cacheKey: string;

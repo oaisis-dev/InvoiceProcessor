@@ -101,7 +101,7 @@ export async function GET() {
 
   // Prefetch invoice details for all exports so the client doesn't need per-card fetches
   const allInvoiceIds = [...new Set(entries.flatMap((e) => e.invoice_ids))];
-  let invoiceMap: Record<string, unknown> = {};
+  const invoiceMap: Record<string, unknown> = {};
 
   if (allInvoiceIds.length > 0) {
     const { data: invoiceDetails } = await supabase
