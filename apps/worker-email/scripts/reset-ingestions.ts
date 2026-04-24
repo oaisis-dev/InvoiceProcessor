@@ -98,7 +98,7 @@ async function main(): Promise<void> {
   let ingestionQuery = db.client
     .from("email_ingestions")
     .select("id, subject, received_at")
-    .eq("team_id", opts.orgId);
+    .eq("org_id", opts.orgId);
   if (opts.since) {
     ingestionQuery = ingestionQuery.gte("received_at", opts.since.toISOString());
   }

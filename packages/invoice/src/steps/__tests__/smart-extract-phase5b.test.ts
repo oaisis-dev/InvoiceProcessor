@@ -128,7 +128,7 @@ describe("SmartExtractStep — Phase 5b canonical fields forwarding", () => {
     const requestArg = call[0];
     expect(requestArg.canonicalFields).toEqual(specs);
     expect(requestArg.filePath).toBe("invoices/inv-root.pdf");
-    expect(requestArg.strategy).toBe("fast");
+    expect(requestArg.strategy).toBe("hi_res");
   });
 
   it("omits canonicalFields when no repo is supplied (backward-compat)", async () => {

@@ -154,7 +154,23 @@ export class SmartExtractStep implements PipelineStep {
 
     const rows: Record<string, unknown>[] = [];
     for (const canon of lineItems) {
-      if (!canon.description?.toString().trim()) continue;
+      // Fall back to item_code when description is missing. The old
+      // strict "description required" filter silently dropped entire
+      // line items on invoices where OCR captured the SKU/item code but
+      // couldn't associate the description text on the next row (common
+      // for multi-row table layouts — e.g. the PAC invoice's
+      // `TP0560 / TP GIRL CUSTOM PLAID SOCKS` two-line format).
+      // A visible row with just the item code is recoverable at review;
+      // a dropped row is invisible to the user.
+      const rawDescription = canon.description?.toString().trim();
+      const fallbackCode = canon.item_code?.toString().trim();
+      const description = rawDescription || fallbackCode || null;
+      const hasAnyNumericSignal =
+        canon.quantity != null ||
+        canon.unit_price != null ||
+        canon.extended_price != null;
+      if (!description && !hasAnyNumericSignal) continue;
+
       // Coalesce extended_price ← amount when the former is null. The
       // system seed historically carried both `amount` and `extended_price`
       // as numeric line-item fields (semantically identical — the line
@@ -170,7 +186,7 @@ export class SmartExtractStep implements PipelineStep {
         canon.extended_price ??
         (typeof rawAmount === "number" ? rawAmount : null);
       rows.push({
-        description: canon.description,
+        description,
         quantity: canon.quantity,
         unit_price: canon.unit_price,
         extended_price: extendedPrice,

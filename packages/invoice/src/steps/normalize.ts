@@ -168,12 +168,53 @@ export class NormalizeStep implements PipelineStep {
       );
 
       const existingItems = await this.lineItemRepo.getByInvoiceId(invoice.id);
+
+      // If SmartExtract didn't persist line items (bug recovery) OR the
+      // invoice lost its row count somehow, seed the table from the raw
+      // canonical extraction in stepContext before applying normalization
+      // updates. Otherwise Normalize silently drops rows whose updates
+      // have no target (the classic slice(0, 0) = noop case).
+      if (existingItems.length < ctx.lineItems.length) {
+        const missingRows = ctx.lineItems
+          .slice(existingItems.length)
+          .map((canon, idx) => {
+            const rawCanon = canon as unknown as Record<string, unknown>;
+            const description =
+              (canon.description?.toString().trim() as string | undefined) ||
+              (canon.item_code?.toString().trim() as string | undefined) ||
+              null;
+            const rawAmount = rawCanon.amount;
+            const extendedPrice =
+              canon.extended_price ??
+              (typeof rawAmount === "number" ? rawAmount : null);
+            return {
+              description,
+              quantity: canon.quantity,
+              unit_price: canon.unit_price,
+              extended_price: extendedPrice,
+              unit: canon.unit,
+              item_code: canon.item_code,
+              tax_amount: canon.tax_amount,
+              sort_order: existingItems.length + idx + 1,
+            };
+          });
+        if (missingRows.length > 0) {
+          await this.lineItemRepo.bulkUpsert(invoice.id, missingRows);
+        }
+      }
+
+      // Re-read so the update pass sees newly-inserted rows too.
+      const allItems =
+        existingItems.length < ctx.lineItems.length
+          ? await this.lineItemRepo.getByInvoiceId(invoice.id)
+          : existingItems;
+
       await Promise.all(
         result.line_items
-          .slice(0, existingItems.length)
+          .slice(0, allItems.length)
           .map((normItem, idx) =>
             this.lineItemRepo.updateNormalization(
-              existingItems[idx]!.id,
+              allItems[idx]!.id,
               normItem.normalized_payload,
               normItem.unresolved_labels,
               normItem.excluded_labels,
