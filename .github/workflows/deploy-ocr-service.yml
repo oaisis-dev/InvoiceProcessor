@@ -119,7 +119,7 @@ jobs:
 
       # Deploy — both environments (production promotes the staging image)
       - name: Deploy OCR service to Cloud Run
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@v3
         with:
           service: ${{ env.SERVICE_NAME }}
           image: ${{ env.IMAGE_REF }}
