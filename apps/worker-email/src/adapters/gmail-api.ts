@@ -141,7 +141,12 @@ export class GmailApiClient implements EmailClient {
   async fetchEmails(options: FetchEmailsOptions): Promise<EmailMessage[]> {
     const maxResults = options.maxResults ?? config.maxEmailsPerPoll;
 
-    const parts: string[] = ["is:unread", "-from:me", "has:attachment", "filename:pdf"];
+    // Dropped `-from:me` (was silently filtering self-forwarded test + legit
+    // intra-org forwards). Broadened `filename:pdf` → accept .docx too;
+    // docx files convert to PDF in the OCR service preprocessing step.
+    // Subject / attachment-filename keyword matching happens in the worker
+    // after the fetch (see shouldIngest in core/email-discovery.ts).
+    const parts: string[] = ["is:unread", "has:attachment", "(filename:pdf OR filename:docx)"];
     const q = parts.join(" ");
 
     const messageIds: string[] = [];
