@@ -2,47 +2,29 @@
  * HTTP client implementing OcrServicePort.
  *
  * Calls the real OCR service's POST /parse-and-extract endpoint.
+ *
+ * Contract: each invoice returns two top-level blocks — `raw` (literal PDF
+ * labels in details + line_items) and `canonical` (canonical values +
+ * classifier). This is the flat shape; per-line raw/canonical symmetry
+ * lives inside each block's `line_items[i]` indices (raw.line_items[i]
+ * describes the same line as canonical.line_items[i]).
  */
 
 import type {
+  CanonicalExtraction,
   ClassificationResult,
   LineItemInput,
-  OcrInvoiceExtraction,
   OcrQualityScore,
   OcrServicePort,
   ParseAndExtractRequest,
   ParseAndExtractResponse,
   PerInvoiceResult,
+  RawExtraction,
 } from "../ports/ocr-service.js";
 
-// Raw snake_case shapes returned by the Python OCR service.
-interface RawExtraction {
-  invoice_number: string | null;
-  invoice_date: string | null;
-  due_date: string | null;
-  vendor_name: string | null;
-  vendor_address: string | null;
-  vendor_phone: string | null;
-  vendor_email: string | null;
-  customer_name: string | null;
-  customer_address: string | null;
-  subtotal: number | null;
-  tax_amount: number | null;
-  tax_rate: number | null;
-  total_amount: number | null;
-  currency: string | null;
-  payment_terms: string | null;
-  purchase_order_number: string | null;
-  line_items: Array<{
-    description: string;
-    quantity: number | null;
-    unit_price: number | null;
-    total: number | null;
-    unit_of_measure: string | null;
-    category: string | null;
-    item_code: string | null;
-  }>;
-}
+// ---------------------------------------------------------------------------
+// Raw shapes returned by the Python OCR service (snake_case throughout)
+// ---------------------------------------------------------------------------
 
 interface RawQuality {
   score: number;
@@ -53,15 +35,14 @@ interface RawQuality {
 }
 
 interface RawPerInvoice {
-  extraction: RawExtraction;
+  raw: RawExtraction;
+  canonical: CanonicalExtraction;
   quality: RawQuality;
   pages: { start: number; end: number };
 }
 
 interface RawResponse {
-  invoices?: RawPerInvoice[]; // new shape (multi-invoice)
-  extraction: RawExtraction; // legacy: mirrors invoices[0]
-  quality: RawQuality; // legacy: mirrors invoices[0]
+  invoices: RawPerInvoice[];
   parsing: {
     strategy_used: string;
     page_count: number;
@@ -71,35 +52,9 @@ interface RawResponse {
   processing_time_ms: number;
 }
 
-function mapExtraction(r: RawExtraction): OcrInvoiceExtraction {
-  return {
-    invoiceNumber: r.invoice_number,
-    invoiceDate: r.invoice_date,
-    dueDate: r.due_date,
-    vendorName: r.vendor_name,
-    vendorAddress: r.vendor_address,
-    vendorPhone: r.vendor_phone,
-    vendorEmail: r.vendor_email,
-    customerName: r.customer_name,
-    customerAddress: r.customer_address,
-    subtotal: r.subtotal,
-    taxAmount: r.tax_amount,
-    taxRate: r.tax_rate,
-    totalAmount: r.total_amount,
-    currency: r.currency,
-    paymentTerms: r.payment_terms,
-    purchaseOrderNumber: r.purchase_order_number,
-    lineItems: (r.line_items ?? []).map((li) => ({
-      description: li.description,
-      quantity: li.quantity,
-      unitPrice: li.unit_price,
-      total: li.total,
-      unitOfMeasure: li.unit_of_measure,
-      category: li.category,
-      itemCode: li.item_code,
-    })),
-  };
-}
+// ---------------------------------------------------------------------------
+// Mappers
+// ---------------------------------------------------------------------------
 
 function mapQuality(r: RawQuality): OcrQualityScore {
   return {
@@ -110,6 +65,10 @@ function mapQuality(r: RawQuality): OcrQualityScore {
     passesUsed: r.passes_used,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Client
+// ---------------------------------------------------------------------------
 
 export class OcrServiceClient implements OcrServicePort {
   private readonly baseUrl: string;
@@ -136,6 +95,9 @@ export class OcrServiceClient implements OcrServicePort {
     }
     if (request.maxPasses != null) body.max_passes = request.maxPasses;
     if (request.userId != null) body.user_id = request.userId;
+    if (request.canonicalFields != null) {
+      body.canonical_fields = request.canonicalFields;
+    }
 
     const res = await fetch(`${this.baseUrl}/parse-and-extract`, {
       method: "POST",
@@ -153,29 +115,15 @@ export class OcrServiceClient implements OcrServicePort {
 
     const data = (await res.json()) as RawResponse;
 
-    // Always populate invoices[]. If the OCR service is still on the old
-    // response shape (no invoices[] field), synthesize a 1-element array
-    // from the legacy extraction/quality fields.
-    const pageCount = data.parsing.page_count;
-    const invoices: PerInvoiceResult[] =
-      data.invoices && data.invoices.length > 0
-        ? data.invoices.map((inv) => ({
-            extraction: mapExtraction(inv.extraction),
-            quality: mapQuality(inv.quality),
-            pages: { start: inv.pages.start, end: inv.pages.end },
-          }))
-        : [
-            {
-              extraction: mapExtraction(data.extraction),
-              quality: mapQuality(data.quality),
-              pages: { start: 1, end: Math.max(pageCount, 1) },
-            },
-          ];
+    const invoices: PerInvoiceResult[] = (data.invoices ?? []).map((inv) => ({
+      raw: inv.raw ?? { details: {}, line_items: [] },
+      canonical: inv.canonical,
+      quality: mapQuality(inv.quality),
+      pages: { start: inv.pages.start, end: inv.pages.end },
+    }));
 
     return {
       invoices,
-      extraction: invoices[0]!.extraction,
-      quality: invoices[0]!.quality,
       parsing: {
         strategyUsed: data.parsing.strategy_used,
         pageCount: data.parsing.page_count,

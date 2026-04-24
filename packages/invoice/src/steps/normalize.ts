@@ -1,25 +1,35 @@
 /**
- * NormalizeStep -- deterministic normalization of extracted invoice data.
+ * NormalizeStep — canonicalise + promote + validate + emit recommendations.
  *
- * Translated from backend/worker-invoice-processor/src/pipeline/steps/normalize.py
+ * Phase 0b + 3 merged rewrite:
+ *  - Input: reads `canonicalExtraction` + `lineItems` from in-memory StepContext
+ *    (populated by SmartExtract). Falls back to legacy path for rows without
+ *    step context.
+ *  - Output: writes flat `normalized_document = {details, line_items}` via
+ *    NormalizationEngine (ValueCaster idempotent pass-through + Projector).
+ *  - No FieldMapper invocation on the hot path (class retained for post-v1 reuse).
+ *  - No writes to org_term_recommendations — unbound labels surface live via
+ *    the Configure Fields panel (Phase 6).
+ *  - Folds validate.ts: emits `metadata.recommendations` with:
+ *      * completeness warnings (soft-required fields missing)
+ *      * header consistency (`subtotal + tax ≈ total`)
+ *      * line-items-to-total (`Σ extended_price + tax + freight + shipping − discount ≈ total`)
+ *  - `shouldRun` skips legacy rows tagged with `raw_extraction._legacy_shape`.
  *
- * Reads raw_extraction and org config, runs NormalizationEngine, persists
- * normalized_document + promoted columns + line item normalization data.
  * Non-blocking: if normalization fails, invoice still reaches ready_for_review.
  */
 
 import type {
   InvoiceRecord,
   InvoiceRepository,
+  LineItem,
   LineItemRepository,
   NormalizationEngine,
-  NormalizationResult,
   OrgCanonicalFieldRepository,
   OrgCategoryRepository,
   OrgCategoryRuleRepository,
   OrgConfig,
   OrgNormalizationSettingsRepository,
-  OrgRecommendationService,
   OrgTermMappingRepository,
   SystemCanonicalFieldRepository,
   SystemCategoryRepository,
@@ -29,10 +39,20 @@ import type {
   SystemTermMappingRepository,
 } from "@invoiceprocessor/shared";
 
+import type { StepContext } from "../pipeline/step-context.js";
 import type { PipelineStep } from "../pipeline/step.js";
 
 /** System config TTL in milliseconds (5 minutes). */
 const SYSTEM_CONFIG_CACHE_TTL = 300_000;
+
+const SOFT_REQUIRED_HEADER_FIELDS = [
+  "invoice_number",
+  "invoice_date",
+  "vendor_name",
+  "total_amount",
+];
+
+const MATH_TOLERANCE = 0.01;
 
 export interface NormalizeStepDeps {
   invoiceRepo: InvoiceRepository;
@@ -42,7 +62,6 @@ export interface NormalizeStepDeps {
   categoryRepo: OrgCategoryRepository;
   ruleRepo: OrgCategoryRuleRepository;
   settingsRepo: OrgNormalizationSettingsRepository;
-  recommendationService?: OrgRecommendationService | null;
   sysFieldRepo?: SystemCanonicalFieldRepository | null;
   sysMappingRepo?: SystemTermMappingRepository | null;
   sysCategoryRepo?: SystemCategoryRepository | null;
@@ -61,18 +80,22 @@ export class NormalizeStep implements PipelineStep {
   private readonly categoryRepo: OrgCategoryRepository;
   private readonly ruleRepo: OrgCategoryRuleRepository;
   private readonly settingsRepo: OrgNormalizationSettingsRepository;
-  private readonly recommendationSvc: OrgRecommendationService | null;
   private readonly sysFieldRepo: SystemCanonicalFieldRepository | null;
   private readonly sysMappingRepo: SystemTermMappingRepository | null;
   private readonly sysCategoryRepo: SystemCategoryRepository | null;
   private readonly sysRuleRepo: SystemCategoryRuleRepository | null;
   private readonly sysSettingsRepo: SystemNormalizationSettingsRepository | null;
   private readonly engine: NormalizationEngine;
+  private readonly stepContext: StepContext;
 
   private systemConfigCache: SystemConfig | null = null;
   private systemConfigLoadedAt = 0;
 
-  constructor(deps: NormalizeStepDeps, engine: NormalizationEngine) {
+  constructor(
+    deps: NormalizeStepDeps,
+    engine: NormalizationEngine,
+    stepContext: StepContext,
+  ) {
     this.invoiceRepo = deps.invoiceRepo;
     this.lineItemRepo = deps.lineItemRepo;
     this.fieldRepo = deps.fieldRepo;
@@ -80,19 +103,24 @@ export class NormalizeStep implements PipelineStep {
     this.categoryRepo = deps.categoryRepo;
     this.ruleRepo = deps.ruleRepo;
     this.settingsRepo = deps.settingsRepo;
-    this.recommendationSvc = deps.recommendationService ?? null;
     this.sysFieldRepo = deps.sysFieldRepo ?? null;
     this.sysMappingRepo = deps.sysMappingRepo ?? null;
     this.sysCategoryRepo = deps.sysCategoryRepo ?? null;
     this.sysRuleRepo = deps.sysRuleRepo ?? null;
     this.sysSettingsRepo = deps.sysSettingsRepo ?? null;
     this.engine = engine;
+    this.stepContext = stepContext;
   }
 
   async shouldRun(invoice: InvoiceRecord): Promise<boolean> {
-    if (!invoice.raw_extraction || Object.keys(invoice.raw_extraction).length === 0) {
-      return false;
-    }
+    // Phase 0b: skip legacy rows tagged by migration 0057. Retroactive
+    // re-normalisation stays out of v1; users re-upload to pick up latest config.
+    const raw = invoice.raw_extraction as Record<string, unknown> | null;
+    if (raw && raw._legacy_shape === true) return false;
+
+    // Must have step context from SmartExtract (in-memory hand-off).
+    if (!this.stepContext.has(invoice.id)) return false;
+
     if (invoice.normalization_status === "completed") {
       const orgVersion = await this.settingsRepo.getOrgConfigVersion(
         invoice.org_id,
@@ -104,6 +132,15 @@ export class NormalizeStep implements PipelineStep {
   }
 
   async execute(invoice: InvoiceRecord): Promise<InvoiceRecord> {
+    const ctx = this.stepContext.get(invoice.id);
+    if (!ctx) {
+      // Defensive: shouldRun guards this, but don't blow up if missing.
+      invoice.normalization_status = "skipped";
+      return invoice;
+    }
+
+    // --- Core normalize (engine + persist): failure here is fatal, mark failed.
+    let normalizationCompleted = false;
     try {
       const orgConfig = await this.loadOrgConfig(invoice.org_id);
       const systemConfig = await this.loadSystemConfig();
@@ -112,12 +149,16 @@ export class NormalizeStep implements PipelineStep {
       );
 
       const result = this.engine.normalize(
-        invoice.raw_extraction,
+        {
+          details: ctx.canonicalExtraction.details as Record<string, unknown>,
+          document_type: ctx.canonicalExtraction.document_type,
+          is_invoice_confidence: ctx.canonicalExtraction.is_invoice_confidence,
+        },
+        ctx.lineItems as unknown as Record<string, unknown>[],
         orgConfig,
         systemConfig,
       );
 
-      // Persist invoice-level normalization results
       await this.invoiceRepo.storeNormalizationResults(
         invoice.id,
         result.normalized_document,
@@ -126,62 +167,78 @@ export class NormalizeStep implements PipelineStep {
         result.promoted_columns,
       );
 
-      // Persist per-line-item normalization data (parallel)
       const existingItems = await this.lineItemRepo.getByInvoiceId(invoice.id);
-      const updatePromises = result.line_items
-        .slice(0, existingItems.length)
-        .map((normItem, idx) => {
-          const account = normItem.category?.default_account ?? null;
-          const subAccount = normItem.category?.default_sub_account ?? null;
-          return this.lineItemRepo.updateNormalization(
-            existingItems[idx]!.id,
-            normItem.normalized_payload,
-            normItem.unresolved_labels,
-            normItem.excluded_labels,
-            normItem.matched_mapping_ids,
-            "completed",
-            account,
-            subAccount,
-          );
-        });
-      await Promise.all(updatePromises);
+      await Promise.all(
+        result.line_items
+          .slice(0, existingItems.length)
+          .map((normItem, idx) =>
+            this.lineItemRepo.updateNormalization(
+              existingItems[idx]!.id,
+              normItem.normalized_payload,
+              normItem.unresolved_labels,
+              normItem.excluded_labels,
+              normItem.matched_mapping_ids,
+              "completed",
+              normItem.category?.default_account ?? null,
+              normItem.category?.default_sub_account ?? null,
+            ),
+          ),
+      );
 
-      // Create recommendations for unresolved labels and categories
-      await this.createRecommendations(invoice, result);
-
-      // Update in-memory record
       invoice.normalized_document = result.normalized_document;
       invoice.normalization_status = "completed";
+      normalizationCompleted = true;
+
+      // --- Recommendations build (folded validate.ts): soft failure.
+      // If this throws, we keep the successfully-written normalized_document
+      // and just skip the recommendations write. Fixes the "catch wipes good
+      // data" bug we flagged during Phase 0b review.
+      try {
+        const recommendations = buildRecommendations(
+          result.normalized_document,
+          existingItems,
+        );
+        await this.invoiceRepo.updateMetadata(invoice.id, { recommendations });
+        (invoice.metadata as Record<string, unknown>).recommendations =
+          recommendations;
+      } catch (recErr) {
+        console.error(
+          `Recommendations generation failed for invoice ${invoice.id} — normalization is still completed; continuing pipeline`,
+          recErr,
+        );
+      }
+
+      // Phase 3: no writes to org_term_recommendations anymore. Unbound labels
+      // surface via the Configure Fields panel (Phase 6).
     } catch (err) {
       console.error(
         `Normalization failed for invoice ${invoice.id} -- continuing pipeline`,
         err,
       );
-      await this.invoiceRepo.storeNormalizationResults(
-        invoice.id,
-        {},
-        "failed",
-      );
-      invoice.normalization_status = "failed";
+      if (!normalizationCompleted) {
+        await this.invoiceRepo.storeNormalizationResults(
+          invoice.id,
+          {},
+          "failed",
+        );
+        invoice.normalization_status = "failed";
+      }
     }
 
     return invoice;
   }
 
   private async loadOrgConfig(orgId: string): Promise<OrgConfig> {
-    const [fields, mappings, categories, rules, settingsRows] =
-      await Promise.all([
-        this.fieldRepo.listActive(orgId),
-        this.mappingRepo.listActive(orgId),
-        this.categoryRepo.listActive(orgId),
-        this.ruleRepo.listActive(orgId),
-        this.settingsRepo.listOrgDefaults(orgId),
-      ]);
+    const [fields, mappings, categories, rules, settingsRows] = await Promise.all([
+      this.fieldRepo.listActive(orgId),
+      this.mappingRepo.listActive(orgId),
+      this.categoryRepo.listActive(orgId),
+      this.ruleRepo.listActive(orgId),
+      this.settingsRepo.listOrgDefaults(orgId),
+    ]);
 
     const orgSettings: Record<string, string> = {};
-    for (const r of settingsRows) {
-      orgSettings[r.setting_key] = r.value;
-    }
+    for (const r of settingsRows) orgSettings[r.setting_key] = r.value;
 
     return {
       fields,
@@ -214,9 +271,7 @@ export class NormalizeStep implements PipelineStep {
     const systemSettings: Record<string, string> = {};
     if (this.sysSettingsRepo) {
       const rows = await this.sysSettingsRepo.listActive();
-      for (const r of rows) {
-        systemSettings[r.setting_key] = r.value;
-      }
+      for (const r of rows) systemSettings[r.setting_key] = r.value;
     }
 
     const config: SystemConfig = {
@@ -230,63 +285,132 @@ export class NormalizeStep implements PipelineStep {
     this.systemConfigLoadedAt = now;
     return config;
   }
+}
 
-  private async createRecommendations(
-    invoice: InvoiceRecord,
-    result: NormalizationResult,
-  ): Promise<void> {
-    if (!this.recommendationSvc) return;
+// ---------------------------------------------------------------------------
+// Recommendations builder (folds validate.ts)
+// ---------------------------------------------------------------------------
 
-    const vendorName = invoice.vendor_name ?? "";
+interface Recommendation {
+  type: string;
+  message: string;
+  [key: string]: unknown;
+}
 
-    // Unresolved labels -> term recommendations
-    for (const label of result.unresolved_labels) {
-      try {
-        await this.recommendationSvc.createTermRecommendation(invoice.org_id, {
-          raw_label: label,
-          section_type: "line_item",
-          vendor_name_pattern: vendorName,
-          recommendation_type: "field_mapping",
-          source: "pipeline",
-          sample_invoice_id: invoice.id,
-        });
-      } catch {
-        // Non-blocking
-      }
+/**
+ * Build user-facing recommendations over the canonical normalized_document +
+ * per-line DB rows. Absorbed from validate.ts during Phase 0b; preserves BOTH
+ * math invariants (header self-consistency AND line-items-to-total).
+ */
+function buildRecommendations(
+  normalizedDocument: Record<string, unknown>,
+  lineItems: LineItem[],
+): Recommendation[] {
+  const out: Recommendation[] = [];
+  const details = (normalizedDocument.details as Record<string, unknown>) ?? {};
+
+  // --- Completeness: soft-required header fields ---
+  for (const key of SOFT_REQUIRED_HEADER_FIELDS) {
+    const v = details[key];
+    if (v == null || String(v).trim() === "") {
+      out.push({
+        type: "missing_field",
+        message: `Missing invoice field: ${key}`,
+        field_key: key,
+      });
     }
+  }
 
-    // Unresolved categories -> category recommendations
-    for (const desc of result.unresolved_categories) {
-      try {
-        await this.recommendationSvc.createCategoryRecommendation(
-          invoice.org_id,
-          {
-            raw_description: desc,
-            vendor_name_pattern: vendorName,
-            source: "pipeline",
-            sample_invoice_id: invoice.id,
-          },
-        );
-      } catch {
-        // Non-blocking
-      }
+  // --- Completeness: no line items at all ---
+  if (lineItems.length === 0) {
+    out.push({
+      type: "missing_field",
+      message: "No line items extracted",
+    });
+  }
+
+  // --- Completeness: unpriced line items ---
+  for (const item of lineItems) {
+    if (
+      item.description &&
+      item.unit_price == null &&
+      item.extended_price == null
+    ) {
+      out.push({
+        type: "unpriced_item",
+        message: `Line item #${item.sort_order} (${item.description}) has no unit_price or extended_price`,
+        sort_order: item.sort_order,
+      });
     }
+  }
 
-    // Parse failures -> term recommendations with type 'parse_failure'
-    for (const failure of result.cast_failures) {
-      try {
-        await this.recommendationSvc.createTermRecommendation(invoice.org_id, {
-          raw_label: failure.raw_value?.slice(0, 100) ?? "unknown",
-          section_type: "line_item",
-          vendor_name_pattern: vendorName,
-          recommendation_type: "parse_failure",
-          source: "pipeline",
-          sample_invoice_id: invoice.id,
-          suggested_field_key: failure.error ?? failure.attempted_format,
+  // --- Math invariant 1: header self-consistency (subtotal + tax ≈ total) ---
+  const headerTotal = asNumber(details.total_amount);
+  const headerSubtotal = asNumber(details.subtotal_amount);
+  const headerTax = asNumber(details.tax_amount);
+  if (headerTotal != null && headerSubtotal != null && headerTax != null) {
+    const expected = round2(headerSubtotal + headerTax);
+    if (Math.abs(expected - headerTotal) > MATH_TOLERANCE) {
+      out.push({
+        type: "header_math_mismatch",
+        message: `Header inconsistency: subtotal ${headerSubtotal.toFixed(2)} + tax ${headerTax.toFixed(2)} = ${expected.toFixed(2)}, but total is ${headerTotal.toFixed(2)}`,
+        expected,
+        actual: headerTotal,
+        difference: round2(headerTotal - expected),
+      });
+    }
+  }
+
+  // --- Math invariant 2: line-items-to-total consistency ---
+  if (headerTotal != null && lineItems.length > 0) {
+    const priced = lineItems.filter((i) => i.extended_price != null);
+    if (priced.length > 0) {
+      const lineTotal = priced.reduce(
+        (sum, i) => sum + (i.extended_price ?? 0),
+        0,
+      );
+      const lineTax = priced.some((i) => i.tax_amount != null)
+        ? priced.reduce((sum, i) => sum + (i.tax_amount ?? 0), 0)
+        : asNumber(details.tax_amount) ?? 0;
+      const freight = asNumber(details.freight_amount) ?? 0;
+      const shipping = asNumber(details.shipping_amount) ?? 0;
+      const discount = asNumber(details.discount_amount) ?? 0;
+
+      const computed = round2(
+        lineTotal + lineTax + freight + shipping - discount,
+      );
+      if (Math.abs(headerTotal - computed) > MATH_TOLERANCE) {
+        const parts = [`Line items: ${lineTotal.toFixed(2)}`];
+        if (lineTax) parts.push(`Tax: ${lineTax.toFixed(2)}`);
+        if (freight) parts.push(`Freight: ${freight.toFixed(2)}`);
+        if (shipping) parts.push(`Shipping: ${shipping.toFixed(2)}`);
+        if (discount) parts.push(`Discount: ${discount.toFixed(2)}`);
+        const breakdown = parts
+          .join(" + ")
+          .replace("+ Discount", "- Discount");
+        out.push({
+          type: "total_mismatch",
+          message: `Invoice total is ${headerTotal.toFixed(2)} but computed ${breakdown} = ${computed.toFixed(2)} (difference: ${round2(headerTotal - computed).toFixed(2)})`,
+          expected_total: headerTotal,
+          computed_total: computed,
+          difference: round2(headerTotal - computed),
         });
-      } catch {
-        // Non-blocking
       }
     }
   }
+
+  return out;
+}
+
+function asNumber(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = parseFloat(v.replace(/,/g, ""));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }

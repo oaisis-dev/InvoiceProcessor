@@ -1,11 +1,11 @@
 /**
- * VerifyDocumentStep -- determines whether the document is an invoice.
+ * VerifyDocumentStep — flags non-invoice PDFs for manual review.
  *
- * Translated from backend/worker-invoice-processor/src/pipeline/steps/verify_document.py
- *
- * Detection uses two layers:
- * 1. LLM document_type classification (set during extraction)
- * 2. Heuristic fallback: all key invoice fields missing
+ * Phase 0b rewrite:
+ *  - Reads `metadata.ocr.document_type` + `metadata.ocr.is_invoice_confidence`
+ *    (populated by SmartExtract from the Phase 0a OCR classifier).
+ *  - Legacy heuristic fallback over `metadata["Invoice Information"]` is gone
+ *    — Phase 0b deletes that blob from metadata.
  */
 
 import type {
@@ -32,44 +32,57 @@ export class VerifyDocumentStep implements PipelineStep {
   async execute(invoice: InvoiceRecord): Promise<InvoiceRecord> {
     const isNonInvoice = checkNonInvoice(invoice);
 
-    // Persist flag to DB
+    // Persist flag to DB.
     await this.invoiceRepo.updateNonInvoiceFlag(invoice.id, isNonInvoice);
     invoice.is_non_invoice = isNonInvoice;
 
     const metadataUpdates: Record<string, unknown> = {
       document_verified: true,
+      is_non_invoice: isNonInvoice,
     };
 
     if (isNonInvoice) {
-      const meta = invoice.metadata as Record<string, unknown>;
-      const docType = String(meta.document_type ?? "unknown").toLowerCase();
-      const confidence = Number(meta.is_invoice_confidence ?? 0);
+      const { documentType, confidence } = readOcrClassifier(invoice);
       const typeLabel =
-        docType === "other" || docType === "unknown"
+        documentType === "other" || documentType === "unknown"
           ? "a non-invoice document"
-          : `a ${docType.replace(/_/g, " ")}`;
+          : `a ${documentType.replace(/_/g, " ")}`;
 
-      const recommendation: Record<string, unknown> = {
+      metadataUpdates.non_invoice_recommendation = {
         type: "non_invoice_detected",
         message:
           `This document appears to be ${typeLabel}, ` +
           "not an invoice. " +
           "You can override this and manually enter the data.",
-        document_type: docType,
+        document_type: documentType,
         is_invoice_confidence: confidence,
       };
-
-      metadataUpdates.is_non_invoice = true;
-      metadataUpdates.non_invoice_recommendation = recommendation;
-    } else {
-      metadataUpdates.is_non_invoice = false;
     }
 
     await this.invoiceRepo.updateMetadata(invoice.id, metadataUpdates);
-    Object.assign(invoice.metadata, metadataUpdates);
+    Object.assign(invoice.metadata as Record<string, unknown>, metadataUpdates);
 
     return invoice;
   }
+}
+
+interface OcrClassifierSignal {
+  documentType: string;
+  confidence: number;
+}
+
+/**
+ * Read `metadata.ocr.document_type` + `metadata.ocr.is_invoice_confidence`.
+ * Returns sensible defaults if the OCR telemetry subtree is missing (pre-
+ * Phase-0b invoices or OCR never ran).
+ */
+function readOcrClassifier(invoice: InvoiceRecord): OcrClassifierSignal {
+  const meta = invoice.metadata as Record<string, unknown>;
+  const ocr = (meta.ocr as Record<string, unknown> | undefined) ?? {};
+  return {
+    documentType: String(ocr.document_type ?? "unknown").toLowerCase(),
+    confidence: Number(ocr.is_invoice_confidence ?? 1.0),
+  };
 }
 
 /**
@@ -77,30 +90,17 @@ export class VerifyDocumentStep implements PipelineStep {
  *
  * Signal 1: LLM classified document_type as a non-invoice type.
  * Signal 2: LLM says "invoice" but with very low confidence.
- * Signal 3: ALL key invoice fields are missing (heuristic fallback).
+ * (Phase 0b removed the old "all key fields missing" metadata heuristic —
+ *  it read metadata["Invoice Information"] which no longer exists.)
  */
 function checkNonInvoice(invoice: InvoiceRecord): boolean {
-  const meta = invoice.metadata as Record<string, unknown>;
-  const docType = String(meta.document_type ?? "invoice").toLowerCase();
-  const confidence = Number(meta.is_invoice_confidence ?? 1.0);
+  const { documentType, confidence } = readOcrClassifier(invoice);
 
-  // Signal 1: LLM explicitly classified as non-invoice
-  if (NON_INVOICE_TYPES.has(docType)) return true;
+  // Signal 1: LLM explicitly classified as non-invoice.
+  if (NON_INVOICE_TYPES.has(documentType)) return true;
 
-  // Signal 2: "invoice" but very low confidence
+  // Signal 2: "invoice" but very low confidence.
   if (confidence < LOW_CONFIDENCE_THRESHOLD) return true;
-
-  // Signal 3: Heuristic -- ALL key fields missing
-  const invoiceInfo =
-    (meta["Invoice Information"] as Record<string, unknown>) ?? {};
-  const vendorInfo =
-    (meta["Vendor Information"] as Record<string, unknown>) ?? {};
-  const hasNumber = Boolean(invoiceInfo.number);
-  const hasTotal = Boolean(invoiceInfo.total);
-  const hasVendor = Boolean(vendorInfo.name);
-  const hasDate = Boolean(invoiceInfo.date);
-
-  if (!hasNumber && !hasTotal && !hasVendor && !hasDate) return true;
 
   return false;
 }

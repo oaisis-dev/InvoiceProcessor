@@ -1,35 +1,38 @@
 /**
- * SmartExtractStep -- calls the OCR service's /parse-and-extract endpoint.
+ * SmartExtractStep — calls the OCR service and persists results.
  *
- * The OCR service parses the PDF, segments it into distinct invoices, and
- * runs multi-pass extraction + quality scoring per segment. This step:
- *   1. Persists invoices[0] to the existing invoice row (the root).
- *   2. Inserts sibling invoice rows for invoices[1..n-1], linked to the root
- *      via parent_invoice_id.
+ * OCR response is two flat blocks per invoice:
+ *   raw       = { details, line_items }    (literal PDF labels)
+ *   canonical = { details, line_items, document_type, is_invoice_confidence }
  *
- * Line items for each segment are persisted against their respective row.
+ * Persistence:
+ *  - `raw` maps 1:1 to `invoices.raw_extraction` JSONB.
+ *  - `canonical.line_items` bulk-upserts into `invoice_line_items`.
+ *  - Classifier + quality telemetry land in `metadata.ocr` via the narrow
+ *    storeMetadataOcr setter (other metadata keys preserved).
+ *  - StepContext carries `canonical` forward to NormalizeStep.
+ *
+ * Multi-invoice PDFs still fan out: invoices[0] reuses the root row, [1..N]
+ * get new sibling rows linked via parent_invoice_id.
  */
 
 import type {
+  CanonicalFieldsRepository,
   InvoiceRecord,
   InvoiceRepository,
   LineItemRepository,
 } from "@invoiceprocessor/shared";
 
+import type { StepContext } from "../pipeline/step-context.js";
 import type { PipelineStep } from "../pipeline/step.js";
 import type {
-  OcrInvoiceExtraction,
-  OcrPageRange,
+  LineItemCanonical,
+  OcrCanonicalFieldSpec,
   OcrQualityScore,
   OcrServicePort,
+  ParseAndExtractResponse,
   PerInvoiceResult,
 } from "../ports/ocr-service.js";
-
-interface ParsingMeta {
-  strategyUsed: string;
-  pageCount: number;
-  tablesFound: number;
-}
 
 export class SmartExtractStep implements PipelineStep {
   readonly stageName = "smart_extraction";
@@ -39,257 +42,177 @@ export class SmartExtractStep implements PipelineStep {
     private readonly ocrService: OcrServicePort,
     private readonly invoiceRepo: InvoiceRepository,
     private readonly lineItemRepo: LineItemRepository,
+    private readonly stepContext: StepContext,
+    private readonly canonicalFieldsRepo?: CanonicalFieldsRepository,
   ) {}
 
   async shouldRun(invoice: InvoiceRecord): Promise<boolean> {
-    return !("Invoice Information" in invoice.metadata);
+    // Re-run only if we haven't stored OCR telemetry yet for this invoice.
+    // (The legacy "Invoice Information" probe is gone in Phase 0b.)
+    const meta = invoice.metadata as Record<string, unknown>;
+    return !meta.ocr;
   }
 
   async execute(invoice: InvoiceRecord): Promise<InvoiceRecord> {
-    const result = await this.ocrService.parseAndExtract({
+    // Phase 5b — when a canonical-fields repo is wired in, fetch the merged
+    // system+org spec list (with aliases) so OCR can use its dynamic-schema
+    // path. Absent repo → old hardcoded-schema path.
+    const canonicalFields: OcrCanonicalFieldSpec[] | undefined =
+      this.canonicalFieldsRepo
+        ? await this.canonicalFieldsRepo.listForOrg(invoice.org_id)
+        : undefined;
+
+    const response = await this.ocrService.parseAndExtract({
       filePath: invoice.stored_path,
       strategy: "fast",
+      canonicalFields,
     });
 
-    const parsingMeta: ParsingMeta = {
-      strategyUsed: result.parsing.strategyUsed,
-      pageCount: result.parsing.pageCount,
-      tablesFound: result.parsing.tablesFound,
-    };
+    // Each segment corresponds to one invoice detected in the PDF.
+    // Root reuses invoice.id; siblings get new UUIDs.
+    for (let i = 0; i < response.invoices.length; i++) {
+      const segment = response.invoices[i]!;
+      const targetId = i === 0 ? invoice.id : crypto.randomUUID();
 
-    // Guard against empty invoices[] — synthesize a single entry from the
-    // legacy top-level extraction/quality fields (matches OcrServiceClient's
-    // fallback behavior for OCR services on the old response shape).
-    const segments: PerInvoiceResult[] =
-      result.invoices.length > 0
-        ? result.invoices
-        : [
-            {
-              extraction: result.extraction,
-              quality: result.quality,
-              pages: { start: 1, end: Math.max(result.parsing.pageCount, 1) },
-            },
-          ];
+      if (i > 0) {
+        await this.invoiceRepo.insert({
+          invoiceId: targetId,
+          orgId: invoice.org_id,
+          originalFilename: invoice.original_filename,
+          storedPath: invoice.stored_path,
+          source: invoice.source,
+          status: "queued",
+          locationId: invoice.location_id,
+          fileHash: invoice.file_hash,
+          uploadedBy: invoice.uploaded_by,
+          parentInvoiceId: invoice.id,
+          metadata: {}, // populated via storeMetadataOcr below
+        });
+      }
 
-    // 1. Persist the first (root) segment to the existing invoice row.
-    await this.persistSegmentToRoot(invoice, segments[0]!, parsingMeta, result.processingTimeMs);
+      await this.persistSegment(targetId, segment, response);
 
-    // 2. Fan out: create sibling invoice rows for remaining segments.
-    for (let i = 1; i < segments.length; i++) {
-      await this.createSibling(invoice, segments[i]!, parsingMeta, result.processingTimeMs);
+      // Hand off to NormalizeStep via in-memory step context. Contains
+      // header+summary canonical values + per-line canonicals (matching
+      // invoice_line_items DB columns).
+      this.stepContext.set(targetId, {
+        canonicalExtraction: segment.canonical,
+        lineItems: segment.canonical.line_items,
+      });
+    }
+
+    // Update root invoice's in-memory record with persisted state so
+    // downstream steps that haven't been rewritten yet keep working.
+    const root = response.invoices[0];
+    if (root) {
+      invoice.raw_extraction = {
+        details: root.raw.details,
+        line_items: root.raw.line_items,
+      };
+      invoice.metadata = {
+        ...(invoice.metadata as Record<string, unknown>),
+        ocr: buildOcrMeta(root, response.processingTimeMs, response.parsing),
+        parsing: buildParsingMeta(response.parsing, root.pages),
+      };
     }
 
     return invoice;
   }
 
-  /** Persist a segment's extraction/quality/line-items onto the given root invoice row. */
-  private async persistSegmentToRoot(
-    invoice: InvoiceRecord,
+  /** Persist one invoice segment's raw extraction + metadata + line items. */
+  private async persistSegment(
+    targetId: string,
     segment: PerInvoiceResult,
-    parsing: ParsingMeta,
-    processingTimeMs: number,
+    response: ParseAndExtractResponse,
   ): Promise<void> {
-    const { extraction, quality, pages } = segment;
-    const invoiceInfo = buildInvoiceInfo(extraction);
-    const vendorInfo = buildVendorInfo(extraction);
-    const customerInfo = buildCustomerInfo(extraction);
-    const rawExtraction = buildRawExtraction(extraction, invoiceInfo);
-
-    await this.invoiceRepo.storeRawExtraction(invoice.id, rawExtraction);
-    invoice.raw_extraction = rawExtraction;
-
-    const metadata = buildMetadata({
-      invoiceInfo,
-      vendorInfo,
-      customerInfo,
-      quality,
-      parsing,
-      pages,
-      processingTimeMs,
+    // 1. Raw extraction — OCR `raw` block maps 1:1 to the JSONB column.
+    await this.invoiceRepo.storeRawExtraction(targetId, {
+      details: segment.raw.details,
+      line_items: segment.raw.line_items,
     });
 
-    await this.invoiceRepo.storeExtractionResults(
-      invoice.id,
-      metadata,
-      extraction.vendorName,
-      extraction.invoiceNumber,
-      extraction.invoiceDate,
-      extraction.totalAmount,
-    );
-
-    await this.persistLineItems(invoice.id, extraction);
-
-    // Update in-memory record
-    invoice.metadata = metadata;
-    invoice.vendor_name = extraction.vendorName;
-    invoice.invoice_number = extraction.invoiceNumber;
-    invoice.total_amount = extraction.totalAmount;
-  }
-
-  /** Insert a new sibling invoice row for a non-root segment. */
-  private async createSibling(
-    root: InvoiceRecord,
-    segment: PerInvoiceResult,
-    parsing: ParsingMeta,
-    processingTimeMs: number,
-  ): Promise<void> {
-    const siblingId = crypto.randomUUID();
-    const { extraction, quality, pages } = segment;
-    const invoiceInfo = buildInvoiceInfo(extraction);
-    const vendorInfo = buildVendorInfo(extraction);
-    const customerInfo = buildCustomerInfo(extraction);
-    const rawExtraction = buildRawExtraction(extraction, invoiceInfo);
-    const metadata = buildMetadata({
-      invoiceInfo,
-      vendorInfo,
-      customerInfo,
-      quality,
-      parsing,
-      pages,
-      processingTimeMs,
+    // 2. OCR + parsing telemetry into metadata (narrow setter, preserves other keys).
+    await this.invoiceRepo.storeMetadataOcr(targetId, {
+      ocr: buildOcrMeta(segment, response.processingTimeMs, response.parsing),
+      parsing: buildParsingMeta(response.parsing, segment.pages),
     });
 
-    // Insert sibling row. parent_invoice_id links siblings to the root so
-    // the UI can group them and downstream steps know they came from the
-    // same uploaded PDF.
-    await this.invoiceRepo.insert({
-      invoiceId: siblingId,
-      orgId: root.org_id,
-      originalFilename: root.original_filename,
-      storedPath: root.stored_path,
-      source: root.source,
-      status: "queued",
-      locationId: root.location_id,
-      fileHash: root.file_hash,
-      uploadedBy: root.uploaded_by,
-      parentInvoiceId: root.id,
-      metadata,
-    });
-
-    // Write extraction results + raw extraction on the new row.
-    await this.invoiceRepo.storeRawExtraction(siblingId, rawExtraction);
-    await this.invoiceRepo.storeExtractionResults(
-      siblingId,
-      metadata,
-      extraction.vendorName,
-      extraction.invoiceNumber,
-      extraction.invoiceDate,
-      extraction.totalAmount,
-    );
-
-    await this.persistLineItems(siblingId, extraction);
+    // 3. Line items: bulk upsert canonical values (already keyed to DB columns).
+    await this.persistLineItems(targetId, segment.canonical.line_items);
   }
 
   private async persistLineItems(
     invoiceId: string,
-    extraction: OcrInvoiceExtraction,
+    lineItems: LineItemCanonical[],
   ): Promise<void> {
-    if (extraction.lineItems.length === 0) return;
+    if (lineItems.length === 0) return;
 
-    const items: Record<string, unknown>[] = [];
-    for (const li of extraction.lineItems) {
-      if (!li.description?.trim()) continue;
-      items.push({
-        description: li.description,
-        quantity: li.quantity,
-        unit_price: li.unitPrice,
-        extended_price: li.total,
-        unit: li.unitOfMeasure,
-        item_code: li.itemCode,
-        category: li.category,
-        sort_order: items.length + 1,
+    const rows: Record<string, unknown>[] = [];
+    for (const canon of lineItems) {
+      if (!canon.description?.toString().trim()) continue;
+      // Coalesce extended_price ← amount when the former is null. The
+      // system seed historically carried both `amount` and `extended_price`
+      // as numeric line-item fields (semantically identical — the line
+      // total), and Gemini reliably picked `amount`. Without this fallback,
+      // invoices processed before migration 0059 deactivated `amount`
+      // landed in invoice_line_items.extended_price = NULL despite the
+      // LLM returning the correct value under a different key.
+      //
+      // `amount` isn't declared on LineItemCanonical, but reaches us via
+      // the index signature / `extra='allow'` path on the dynamic model.
+      const rawAmount = (canon as Record<string, unknown>).amount;
+      const extendedPrice =
+        canon.extended_price ??
+        (typeof rawAmount === "number" ? rawAmount : null);
+      rows.push({
+        description: canon.description,
+        quantity: canon.quantity,
+        unit_price: canon.unit_price,
+        extended_price: extendedPrice,
+        unit: canon.unit,
+        item_code: canon.item_code,
+        tax_amount: canon.tax_amount,
+        sort_order: rows.length + 1,
       });
     }
-    if (items.length > 0) {
-      await this.lineItemRepo.bulkUpsert(invoiceId, items);
+
+    if (rows.length > 0) {
+      await this.lineItemRepo.bulkUpsert(invoiceId, rows);
     }
   }
 }
 
 // ---------------------------------------------------------------------------
-// Helpers — shared shape-builders for root and sibling rows
+// Helpers — telemetry assembly (storage shape stays as-is from OCR)
 // ---------------------------------------------------------------------------
 
-function buildInvoiceInfo(e: OcrInvoiceExtraction): Record<string, unknown> {
-  return {
-    number: e.invoiceNumber,
-    date: e.invoiceDate,
-    due_date: e.dueDate,
-    total: e.totalAmount,
-    subtotal: e.subtotal,
-    tax: e.taxAmount,
-    tax_rate: e.taxRate,
-    currency: e.currency,
-    payment_terms: e.paymentTerms,
-    purchase_order_number: e.purchaseOrderNumber,
-  };
-}
-
-function buildVendorInfo(e: OcrInvoiceExtraction): Record<string, unknown> {
-  return {
-    name: e.vendorName,
-    address: e.vendorAddress,
-    phone: e.vendorPhone,
-    email: e.vendorEmail,
-  };
-}
-
-function buildCustomerInfo(e: OcrInvoiceExtraction): Record<string, unknown> {
-  return {
-    name: e.customerName,
-    address: e.customerAddress,
-  };
-}
-
-function buildRawExtraction(
-  e: OcrInvoiceExtraction,
-  invoiceInfo: Record<string, unknown>,
+function buildOcrMeta(
+  segment: PerInvoiceResult,
+  processingTimeMs: number,
+  parsing: ParseAndExtractResponse["parsing"],
 ): Record<string, unknown> {
-  const summary: Record<string, unknown> = {};
-  for (const key of ["total", "subtotal", "tax"] as const) {
-    const val = invoiceInfo[key];
-    if (val != null) summary[key] = val;
-  }
-  const rawLineItems = e.lineItems.map((li) => ({
-    description: li.description,
-    quantity: li.quantity,
-    unit_price: li.unitPrice,
-    total: li.total,
-    unit_of_measure: li.unitOfMeasure,
-    category: li.category,
-    item_code: li.itemCode,
-  }));
+  const q: OcrQualityScore = segment.quality;
   return {
-    header: {
-      ...invoiceInfo,
-      ...(e.vendorName ? { vendor_name: e.vendorName } : {}),
-    },
-    line_items: rawLineItems,
-    summary,
+    strategy: parsing.strategyUsed,
+    quality_score: q.score,
+    quality_issues: q.issues,
+    missing_critical: q.missingCritical,
+    invalid_fields: q.invalidFields,
+    passes_used: q.passesUsed,
+    processing_time_ms: processingTimeMs,
+    document_type: segment.canonical.document_type,
+    is_invoice_confidence: segment.canonical.is_invoice_confidence,
   };
 }
 
-function buildMetadata(args: {
-  invoiceInfo: Record<string, unknown>;
-  vendorInfo: Record<string, unknown>;
-  customerInfo: Record<string, unknown>;
-  quality: OcrQualityScore;
-  parsing: ParsingMeta;
-  pages: OcrPageRange;
-  processingTimeMs: number;
-}): Record<string, unknown> {
+function buildParsingMeta(
+  parsing: ParseAndExtractResponse["parsing"],
+  pages: { start: number; end: number },
+): Record<string, unknown> {
   return {
-    "Invoice Information": args.invoiceInfo,
-    "Vendor Information": args.vendorInfo,
-    "Customer Information": args.customerInfo,
-    extraction_method: "smart_extract",
-    ocr_quality_score: args.quality.score,
-    ocr_quality_issues: args.quality.issues,
-    ocr_passes_used: args.quality.passesUsed,
-    ocr_strategy: args.parsing.strategyUsed,
-    page_count: args.parsing.pageCount,
-    tables_found: args.parsing.tablesFound,
-    ocr_processing_time_ms: args.processingTimeMs,
-    source_pages: { start: args.pages.start, end: args.pages.end },
+    method: "smart_extract",
+    page_count: parsing.pageCount,
+    tables_found: parsing.tablesFound,
+    source_pages: { start: pages.start, end: pages.end },
   };
 }

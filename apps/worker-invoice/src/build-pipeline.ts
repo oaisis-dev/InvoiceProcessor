@@ -1,9 +1,12 @@
 /**
  * Pipeline builder — wires repos, adapters, and the real pipeline steps.
  *
- * Uses the ported pipeline from @invoiceprocessor/invoice end-to-end:
- * RotatePdf → SmartExtract → VerifyDocument → DuplicateCheck → Validate →
- * Classify → Normalize. Replaces the previous stub-step scaffolding.
+ * Post-Phase-0b pipeline (5 steps):
+ *   SmartExtract → VerifyDocument → DuplicateCheck → Classify → Normalize
+ * (RotatePdf deleted: OCR handles rotation. Validate folded into Normalize.)
+ *
+ * Phase 5b wires `CanonicalFieldsRepository` into SmartExtractStep so OCR
+ * receives the merged (system ∪ org) canonical-field list with aliases.
  */
 
 import {
@@ -12,12 +15,12 @@ import {
 	InvoicePipeline,
 	NormalizeStep,
 	OcrServiceClient,
-	RotatePdfStep,
 	SmartExtractStep,
-	ValidateStep,
+	StepContext,
 	VerifyDocumentStep,
 } from "@invoiceprocessor/invoice";
 import {
+	CanonicalFieldsRepository,
 	InvoiceRepository,
 	LineItemRepository,
 	NormalizationEngine,
@@ -74,6 +77,10 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 	const sysRuleRepo = new SystemCategoryRuleRepository(supabase);
 	const sysSettingsRepo = new SystemNormalizationSettingsRepository(supabase);
 
+	// Phase 5b — merged (system ∪ org) canonical-fields + alias aggregation,
+	// sent to OCR on every invoice run so Gemini uses the dynamic schema.
+	const canonicalFieldsRepo = new CanonicalFieldsRepository(supabase);
+
 	// Adapters
 	const storage = new GcsFileStorage({
 		bucketName: config.gcsBucketName,
@@ -94,13 +101,23 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 	// Normalization engine (shared by NormalizeStep)
 	const normalizationEngine = new NormalizationEngine();
 
-	// Real pipeline steps
+	// Phase 0b — in-memory context passed from SmartExtract to NormalizeStep
+	// (carries canonical_extraction + per-line canonicals without DB round-trip).
+	const stepContext = new StepContext();
+
+	// Real pipeline steps — Phase 0b deletions:
+	//   RotatePdfStep (dead no-op; OCR handles rotation)
+	//   ValidateStep  (folded into NormalizeStep)
 	const steps = [
-		new RotatePdfStep(invoiceRepo),
-		new SmartExtractStep(ocrClient, invoiceRepo, lineItemRepo),
+		new SmartExtractStep(
+			ocrClient,
+			invoiceRepo,
+			lineItemRepo,
+			stepContext,
+			canonicalFieldsRepo,
+		),
 		new VerifyDocumentStep(invoiceRepo),
 		new DuplicateCheckStep(invoiceRepo),
-		new ValidateStep(invoiceRepo, lineItemRepo),
 		new ClassifyStep(ocrClient, lineItemRepo),
 		new NormalizeStep(
 			{
@@ -118,6 +135,7 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 				sysSettingsRepo,
 			},
 			normalizationEngine,
+			stepContext,
 		),
 	];
 

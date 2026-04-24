@@ -11,6 +11,31 @@
 // Request / Response types
 // ---------------------------------------------------------------------------
 
+export type OcrFieldSectionType = "header" | "summary" | "line_item";
+
+export type OcrFieldDataType =
+  | "text"
+  | "string"
+  | "number"
+  | "currency_amount"
+  | "date"
+  | "boolean"
+  | "enum";
+
+/**
+ * One canonical field description the worker sends to OCR per Phase 5b.
+ * Mirrors `CanonicalFieldSpec` in apps/ocr-service/src/extraction/models.py.
+ * OCR uses the list to build a dynamic Pydantic model (Gemini response_schema)
+ * and to render alias hints into the extraction prompt.
+ */
+export interface OcrCanonicalFieldSpec {
+  field_key: string;
+  display_name: string;
+  section_type: OcrFieldSectionType;
+  data_type: OcrFieldDataType;
+  aliases: string[];
+}
+
 export interface ParseAndExtractRequest {
   /** Path to PDF in Supabase Storage (e.g. "invoices/abc123.pdf"). */
   filePath: string;
@@ -25,37 +50,18 @@ export interface ParseAndExtractRequest {
   maxPasses?: number;
   /** User ID for logging/tail sampling. */
   userId?: string;
+  /**
+   * Phase 5b — when provided, OCR builds a dynamic Pydantic schema from these
+   * specs instead of using the hardcoded InvoiceExtraction shape. Each spec
+   * carries aliases (merged from system + org term mappings) so the LLM can
+   * bind vendor-specific labels to the canonical field_key.
+   */
+  canonicalFields?: OcrCanonicalFieldSpec[];
 }
 
-export interface OcrLineItem {
-  description: string;
-  quantity: number | null;
-  unitPrice: number | null;
-  total: number | null;
-  unitOfMeasure: string | null;
-  category: string | null;
-  itemCode: string | null;
-}
-
-export interface OcrInvoiceExtraction {
-  invoiceNumber: string | null;
-  invoiceDate: string | null;
-  dueDate: string | null;
-  vendorName: string | null;
-  vendorAddress: string | null;
-  vendorPhone: string | null;
-  vendorEmail: string | null;
-  customerName: string | null;
-  customerAddress: string | null;
-  subtotal: number | null;
-  taxAmount: number | null;
-  taxRate: number | null;
-  totalAmount: number | null;
-  currency: string | null;
-  paymentTerms: string | null;
-  purchaseOrderNumber: string | null;
-  lineItems: OcrLineItem[];
-}
+// ---------------------------------------------------------------------------
+// Response value types
+// ---------------------------------------------------------------------------
 
 export interface OcrQualityScore {
   score: number;
@@ -70,8 +76,103 @@ export interface OcrPageRange {
   end: number;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 0a shapes (raw / canonical split at invoice + per-line levels)
+//
+// Property names are snake_case here because they ARE the canonical field_keys
+// (matching system_canonical_fields.field_key + invoice_line_items columns).
+// The adapter maps from the OCR JSON's snake_case with near-zero transformation.
+// ---------------------------------------------------------------------------
+
+export type OcrDocumentType =
+  | "invoice"
+  | "receipt"
+  | "purchase_order"
+  | "quote"
+  | "statement"
+  | "credit_memo"
+  | "other";
+
+/**
+ * Header + summary canonical values, flat-merged by field_key. Section
+ * (header vs summary) is metadata on canonical_fields.section_type — not
+ * expressed in the storage shape.
+ */
+export interface CanonicalExtractionDetails {
+  // Header-section canonical fields (per system_canonical_fields seed + legacy fallback).
+  invoice_number?: string | null;
+  invoice_date?: string | null;
+  due_date?: string | null;
+  vendor_name?: string | null;
+  vendor_address?: string | null;
+  vendor_phone?: string | null;
+  vendor_email?: string | null;
+  customer_name?: string | null;
+  customer_address?: string | null;
+  currency?: string | null;
+  payment_terms?: string | null;
+  purchase_order_number?: string | null;
+
+  // Summary-section canonical fields.
+  subtotal_amount?: number | null;
+  tax_amount?: number | null;
+  tax_rate?: number | null;
+  total_amount?: number | null;
+  freight_amount?: number | null;
+  shipping_amount?: number | null;
+  discount_amount?: number | null;
+
+  // Labels from the PDF that didn't match any canonical field.
+  extra_fields: Record<string, unknown>;
+
+  // Org-added canonical fields surface here via the `extra='allow'` path on
+  // the Pydantic model. Index signature lets TS accept them.
+  [customFieldKey: string]: unknown;
+}
+
+/**
+ * Per-line canonical values. Keys match invoice_line_items DB columns.
+ */
+export interface LineItemCanonical {
+  description?: string | null;
+  quantity?: number | null;
+  unit_price?: number | null;
+  extended_price?: number | null;
+  unit?: string | null;
+  item_code?: string | null;
+  /** Per-line tax (distinct from summary `tax_amount` on CanonicalExtractionDetails). */
+  tax_amount?: number | null;
+  extra_fields: Record<string, unknown>;
+  [customFieldKey: string]: unknown;
+}
+
+/**
+ * All literal PDF labels in one block.
+ * - `details`    — header + summary labels keyed by printed label.
+ * - `line_items` — one dict per detected line, keyed by that line's column
+ *                  labels (e.g. {"Qty": "12", "Unit Price": "$3.34"}).
+ */
+export interface RawExtraction {
+  details: Record<string, unknown>;
+  line_items: Record<string, unknown>[];
+}
+
+/**
+ * All canonical values in one block, plus classifier signal.
+ * - `details` / `details.extra_fields` — header+summary canonical values
+ *   and unmatched labels.
+ * - `line_items[].extra_fields` — per-line unmatched labels.
+ */
+export interface CanonicalExtraction {
+  details: CanonicalExtractionDetails;
+  line_items: LineItemCanonical[];
+  document_type: OcrDocumentType;
+  is_invoice_confidence: number;
+}
+
 export interface PerInvoiceResult {
-  extraction: OcrInvoiceExtraction;
+  raw: RawExtraction;
+  canonical: CanonicalExtraction;
   quality: OcrQualityScore;
   pages: OcrPageRange;
 }
@@ -82,11 +183,6 @@ export interface ParseAndExtractResponse {
    * populated; single-invoice PDFs produce a 1-element array.
    */
   invoices: PerInvoiceResult[];
-
-  /** @deprecated Mirrors invoices[0] — will be removed once all callers read invoices[]. */
-  extraction: OcrInvoiceExtraction;
-  /** @deprecated Mirrors invoices[0] — will be removed once all callers read invoices[]. */
-  quality: OcrQualityScore;
 
   parsing: {
     strategyUsed: string;
