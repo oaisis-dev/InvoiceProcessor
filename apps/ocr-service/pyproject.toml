@@ -8,6 +8,8 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
+    # FastAPI UploadFile / multipart form parsing (used by /convert/docx-to-pdf)
+    "python-multipart>=0.0.9",
     # Parsing
     "unstructured[pdf]>=0.16.0",
     "llama-parse>=0.5.0",
