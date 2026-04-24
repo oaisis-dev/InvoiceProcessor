@@ -18,6 +18,9 @@ import {
   EmailAccountRepository,
   EmailIngestionStatus,
   EmailAttachmentStatus,
+  convertDocxToPdfViaOcr,
+  DocxConversionHttpError,
+  replaceDocxExtensionWithPdf,
 } from "@invoiceprocessor/shared";
 
 function createLoggerWithContext(ctx: string) {
@@ -28,6 +31,7 @@ function createLoggerWithContext(ctx: string) {
   };
 }
 import { config } from "./core/config.js";
+import { shouldIngest } from "./core/email-discovery.js";
 import { classifyInvoice } from "./adapters/invoice-classifier.js";
 import {
   type AccountCredentials,
@@ -169,7 +173,6 @@ export async function processAccount(
       continue;
     }
 
-    stats.invoicesFound++;
     logger.info(`Processing email: "${email.subject}"`);
 
     let attachments: EmailAttachment[];
@@ -186,6 +189,22 @@ export async function processAccount(
     if (attachments.length === 0) {
       continue;
     }
+
+    // Keyword gate: ingest if the subject or any attachment filename
+    // contains an invoice-related keyword. Runs AFTER attachment fetch
+    // because the filename match is the stronger signal for vendor emails
+    // with terse / generic subjects ("March 2026", "Your statement").
+    const attachmentNames = attachments.map((a) => a.filename ?? "");
+    const gate = shouldIngest(email.subject, attachmentNames);
+    if (!gate.match) {
+      logger.info(
+        `Skipping email ${email.id} — no invoice keyword in subject or attachment names`,
+        { subject: email.subject, attachment_names: attachmentNames },
+      );
+      continue;
+    }
+    stats.invoicesFound++;
+    logger.info(`Matched invoice keywords: ${gate.matched.join(", ")}`);
 
     // Check if already ingested (dedup by message_id)
     const existingIngestion = await ingestionRepo.getIngestionByMessageId(
@@ -271,12 +290,56 @@ export async function processAccount(
             EmailAttachmentStatus.pending,
           );
 
-          // Upload to Supabase Storage
-          const storagePath = `${account.teamId}/inbox/${ingestionId}/${att.filename}`;
+          // If this is a .docx attachment, convert it to PDF via the OCR
+          // service BEFORE storage upload so every downstream consumer
+          // (PDF viewer, OCR pipeline, exports) sees a canonical PDF.
+          // Keeping the original .docx around would break the dashboard
+          // viewer (FPDF_LoadMemDocument fails on docx).
+          const DOCX_MIME =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+          let uploadBytes: Uint8Array | Buffer = att.data;
+          let uploadFilename = att.filename;
+          let uploadMime = att.mimeType;
+          if (
+            att.mimeType === DOCX_MIME ||
+            att.filename.toLowerCase().endsWith(".docx")
+          ) {
+            try {
+              const ocrUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
+              uploadBytes = await convertDocxToPdfViaOcr(att.data, att.filename, {
+                ocrServiceUrl: ocrUrl,
+              });
+              uploadFilename = replaceDocxExtensionWithPdf(att.filename);
+              uploadMime = "application/pdf";
+              logger.info(
+                `Converted .docx → PDF via OCR service: ${att.filename} → ${uploadFilename}`,
+              );
+            } catch (err) {
+              const detail =
+                err instanceof DocxConversionHttpError
+                  ? `${err.status}: ${err.detail}`
+                  : err instanceof Error
+                    ? err.message
+                    : String(err);
+              logger.error(
+                `docx→pdf conversion failed for ${att.filename}, uploading original`,
+                { error: detail },
+              );
+              // Fall through: upload the raw .docx. The OCR service's
+              // parse-and-extract path still handles .docx internally,
+              // so extraction works — only the PDF viewer preview will
+              // be unavailable for this invoice.
+            }
+          }
+
+          // Upload to Supabase Storage with the (possibly converted) bytes
+          // and real mime. contentType drives the HTTP Content-Type Supabase
+          // serves on download, so the PDF viewer sees application/pdf.
+          const storagePath = `${account.teamId}/inbox/${ingestionId}/${uploadFilename}`;
           const { error: uploadError } = await db.client.storage
             .from("vault")
-            .upload(storagePath, att.data, {
-              contentType: "application/pdf",
+            .upload(storagePath, uploadBytes, {
+              contentType: uploadMime,
               upsert: true,
             });
 
@@ -293,22 +356,46 @@ export async function processAccount(
             storagePath,
           );
 
-          // Classify the PDF using OCR service (falls back to Gemini)
-          const classification = await classifyInvoice(att.data, att.filename, storagePath);
+          // Classify the stored file (PDF after any .docx conversion).
+          // Pass the POST-conversion bytes so the Gemini fallback path
+          // doesn't accidentally see raw .docx bytes.
+          const classification = await classifyInvoice(
+            Buffer.from(uploadBytes),
+            uploadFilename,
+            storagePath,
+          );
 
-          logger.info(`Classified ${att.filename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
+          if (classification.error) {
+            logger.warn(
+              `Classification deferred for ${uploadFilename}: ${classification.error}`,
+            );
+          } else {
+            logger.info(
+              `Classified ${uploadFilename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`,
+            );
+          }
 
-          // Update attachment status to queued after successful classification
+          // Pending on classifier error (OCR unreachable etc.) so the UI can
+          // render "Extraction deferred — retry" instead of showing the
+          // null vendor/amount as if it were the real extraction result.
+          // Queued only when classification actually completed. Error
+          // message is stashed on email_attachments.error_message so the
+          // UI can surface a meaningful reason.
+          const attachmentStatus = classification.error
+            ? EmailAttachmentStatus.pending
+            : EmailAttachmentStatus.queued;
           await ingestionRepo.updateAttachmentStatus(
             attachmentId,
-            EmailAttachmentStatus.queued,
+            attachmentStatus,
             null,
+            null,
+            classification.error,
           );
 
           // Update the ingestion record with extracted data
           const ingestionUpdate: Record<string, unknown> = {
             file_path: [storagePath],
-            content_type: "application/pdf",
+            content_type: uploadMime,
           };
           if (classification.vendorName) {
             ingestionUpdate.display_name = classification.vendorName;

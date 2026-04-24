@@ -36,6 +36,12 @@ export type {
 
 // Utils
 export { generateDeterministicId } from "./utils/generate-deterministic-id.js";
+export {
+  convertDocxToPdfViaOcr,
+  DocxConversionHttpError,
+  replaceDocxExtensionWithPdf,
+} from "./utils/docx-conversion-client.js";
+export type { ConvertDocxOptions } from "./utils/docx-conversion-client.js";
 
 // Repositories — invoices
 export { InvoiceRepository } from "./repositories/invoices/invoice-repo.js";
@@ -58,6 +64,13 @@ export { OrgCategoryRecommendationRepository } from "./repositories/org/org-cate
 export { OrgNormalizationSettingsRepository } from "./repositories/org/org-normalization-settings-repo.js";
 export { OrgTermMappingRepository } from "./repositories/org/org-term-mapping-repo.js";
 export { OrgTermRecommendationRepository } from "./repositories/org/org-term-recommendation-repo.js";
+export { OrgSectionRepository } from "./repositories/org/org-section-repo.js";
+export { CanonicalFieldsRepository } from "./repositories/org/canonical-fields-repo.js";
+export type {
+  CanonicalFieldSpec,
+  CanonicalFieldSectionType,
+  CanonicalFieldDataType,
+} from "./repositories/org/canonical-fields-repo.js";
 
 // Repositories — system data model
 export { SystemCanonicalFieldRepository } from "./repositories/system/system-canonical-field-repo.js";
@@ -87,7 +100,16 @@ export {
 export { CorrectionDetectionService } from "./services/correction-detection-service.js";
 export type { DetectedCorrection } from "./services/correction-detection-service.js";
 export { FormatOptionsService } from "./services/format-options-service.js";
-export { OrgCanonicalFieldService } from "./services/org-canonical-field-service.js";
+export {
+  OrgCanonicalFieldService,
+  FieldKeyConflictError,
+  UnknownSectionError,
+} from "./services/org-canonical-field-service.js";
+export {
+  OrgSectionService,
+  SystemSectionReadOnlyError,
+  SectionKeyConflictError,
+} from "./services/org-section-service.js";
 export { OrgCategoryService } from "./services/org-category-service.js";
 export { OrgNormalizationSettingsService } from "./services/org-normalization-settings-service.js";
 export { OrgRecommendationService } from "./services/org-recommendation-service.js";

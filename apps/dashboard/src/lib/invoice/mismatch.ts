@@ -1,4 +1,4 @@
-/** Header-level invoice charges parsed from metadata["Invoice Information"]. */
+/** Header-level invoice charges parsed from normalized_document.details. */
 export interface InvoiceCharges {
   tax: number;
   freight: number;
@@ -9,31 +9,32 @@ export interface InvoiceCharges {
 /**
  * Parse a currency string like "$7.99" or "7,999.00" into a number.
  * Returns 0 for null/undefined/unparseable values.
- * Mirrors ValidateStep._parse_currency in the Python backend.
  */
 function parseCurrency(value: unknown): number {
   if (value == null) return 0;
+  if (typeof value === "number") return value;
   const cleaned = String(value).replace(/[$€£¥₹₩₺₽₫₱₴₨,]/g, "");
   const parsed = parseFloat(cleaned);
   return isNaN(parsed) ? 0 : parsed;
 }
 
 /**
- * Extract header-level charges from invoice metadata.
- * Returns zeroed-out charges if metadata is missing or malformed.
+ * Extract header-level charges from normalized_document.details (Phase 0b+).
+ * Keys are now canonical snake_case (`tax_amount`, `freight_amount`, etc.).
+ * Returns zeroed-out charges if normalized_document is missing or malformed.
  */
 export function parseInvoiceCharges(
-  metadata: Record<string, unknown> | null | undefined
+  normalizedDocument: Record<string, unknown> | null | undefined
 ): InvoiceCharges {
-  const info = (metadata?.["Invoice Information"] ?? {}) as Record<
+  const details = (normalizedDocument?.details ?? {}) as Record<
     string,
     unknown
   >;
   return {
-    tax: parseCurrency(info.tax),
-    freight: parseCurrency(info.freight),
-    shipping: parseCurrency(info.shipping),
-    discount: parseCurrency(info.discount),
+    tax: parseCurrency(details.tax_amount),
+    freight: parseCurrency(details.freight_amount),
+    shipping: parseCurrency(details.shipping_amount),
+    discount: parseCurrency(details.discount_amount),
   };
 }
 

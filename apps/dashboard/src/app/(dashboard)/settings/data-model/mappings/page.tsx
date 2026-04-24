@@ -1,9 +1,25 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+/**
+ * Data-model cleanup, Mappings page.
+ *
+ * Phase 2 stripped the FieldMapper columns (match_mode, priority, is_ignored,
+ * cast_options, vendor_name_pattern) — none of them run in v1. Phase 5 made
+ * the page writable: Add / Edit / Delete on org term mappings.
+ *
+ * A term mapping is just: "when the LLM sees this PDF label, populate this
+ * canonical field in this section". That's all the v1 pipeline needs; the
+ * deferred FieldMapper knobs stay schema-only.
+ *
+ * Category Rules was dropped from this page per the cleanup plan —
+ * classification is deferred and Categories is hidden from the nav, so a
+ * non-functional Category Rules box would mislead admins.
+ */
 
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Plus, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Table,
   TableBody,
@@ -12,55 +28,54 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Plus } from "lucide-react";
+import {
+  MappingEditorDialog,
+  type EditableMapping,
+} from "@/components/settings/data-model/mapping-editor-dialog";
 
 type Mapping = {
   id: string;
-  org_id: string;
   canonical_field_id: string;
   section_type: string;
-  match_mode: string;
   match_value: string;
-  vendor_name_pattern?: string | null;
-  priority: number;
-  is_active: boolean;
-  is_ignored: boolean;
-  cast_options?: Record<string, unknown>;
-  source: string;
 };
 
-type CategoryRule = {
+type CanonicalField = {
   id: string;
-  org_id: string;
-  category_id: string;
-  match_mode: string;
-  match_source: string;
-  match_value: string;
-  vendor_name_pattern?: string | null;
-  priority: number;
-  is_active: boolean;
-  source: string;
+  field_key: string;
+  display_name: string;
+  section_type: string;
+};
+
+type Section = {
+  key: string;
+  display_name: string;
 };
 
 export default function MappingsPage() {
   const [mappings, setMappings] = useState<Mapping[]>([]);
-  const [rules, setRules] = useState<CategoryRule[]>([]);
+  const [fields, setFields] = useState<CanonicalField[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<EditableMapping | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
       setError(null);
-      const [mapRes, ruleRes] = await Promise.all([
+      const [mapRes, fieldRes, secRes] = await Promise.all([
         fetch("/api/settings/data-model/mappings"),
-        fetch("/api/settings/data-model/category-rules"),
+        fetch("/api/settings/data-model/fields"),
+        fetch("/api/settings/data-model/sections"),
       ]);
-      if (mapRes.ok) setMappings(await mapRes.json());
-      if (ruleRes.ok) setRules(await ruleRes.json());
-      if (!mapRes.ok && !ruleRes.ok) {
+      if (!mapRes.ok || !fieldRes.ok) {
         setError("Failed to load mappings. Please try again.");
+        return;
       }
+      setMappings(await mapRes.json());
+      setFields(await fieldRes.json());
+      if (secRes.ok) setSections(await secRes.json());
     } catch {
       setError("Failed to connect to the server.");
     } finally {
@@ -72,8 +87,71 @@ export default function MappingsPage() {
     fetchData();
   }, [fetchData]);
 
+  const fieldById = useMemo(() => {
+    const map = new Map<string, CanonicalField>();
+    for (const f of fields) map.set(f.id, f);
+    return map;
+  }, [fields]);
+
+  // Resolve section_type (raw key) → display_name so the grid doesn't
+  // expose lowercased backend keys like "header" / "line_item" to end users.
+  // Falls back to a title-cased version of the key if the section row isn't
+  // in the response (orphaned mapping, stale data, etc.).
+  const sectionDisplayByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sections) map.set(s.key, s.display_name);
+    return map;
+  }, [sections]);
+
+  function renderSection(key: string): string {
+    return sectionDisplayByKey.get(key) ?? toTitleCase(key);
+  }
+
+  function openAdd() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+
+  function openEdit(m: Mapping) {
+    setEditing({
+      id: m.id,
+      match_value: m.match_value,
+      canonical_field_id: m.canonical_field_id,
+    });
+    setDialogOpen(true);
+  }
+
+  async function handleDelete(m: Mapping) {
+    const field = fieldById.get(m.canonical_field_id);
+    const fieldLabel = field?.display_name ?? "(orphaned)";
+    const confirmed = window.confirm(
+      `Delete mapping "${m.match_value}" → ${fieldLabel}?\n\n` +
+        "The LLM will stop treating this PDF label as a hint for that field on future uploads.",
+    );
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/settings/data-model/mappings/${m.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error ?? `Delete failed (${res.status})`);
+      }
+      toast.success(`Deleted mapping for "${m.match_value}"`);
+      fetchData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
   if (loading) {
-    return (<div className="space-y-3">{[1,2,3,4,5].map((i)=>(<div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />))}</div>);
+    return (
+      <div className="space-y-3">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-10 rounded-md bg-muted/50 animate-pulse" />
+        ))}
+      </div>
+    );
   }
 
   if (error) {
@@ -85,120 +163,108 @@ export default function MappingsPage() {
       <div className="rounded-lg border border-border overflow-hidden">
         <div className="px-4 py-3 border-b border-border bg-muted/30">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-medium">Term Mappings</h3>
-            <Button variant="outline" size="sm">
+            <div>
+              <h3 className="text-base font-medium">Term Mappings</h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                Aliases the LLM matches to your canonical fields during
+                extraction. Changes take effect on the next upload.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openAdd}
+              disabled={fields.length === 0}
+              title={
+                fields.length === 0
+                  ? "Add a canonical field first on the Fields tab"
+                  : "Add mapping"
+              }
+            >
               <Plus className="size-4 mr-1" /> Add Mapping
             </Button>
           </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Map raw invoice labels to canonical fields.
-          </p>
         </div>
         <div className="p-0">
           {mappings.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
-              No term mappings configured. System defaults are active.
+              No term mappings yet. Add one above, or create them while
+              reviewing an invoice via the Configure Fields sheet.
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Match Value</TableHead>
-                  <TableHead>Mode</TableHead>
+                  <TableHead>PDF label</TableHead>
+                  <TableHead>Canonical field</TableHead>
                   <TableHead>Section</TableHead>
-                  <TableHead>Target Field</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="w-20 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mappings.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-mono text-xs">{m.match_value}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{m.match_mode}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">{m.section_type}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {m.canonical_field_id}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {m.vendor_name_pattern || "All"}
-                    </TableCell>
-                    <TableCell>{m.priority}</TableCell>
-                    <TableCell>
-                      {m.is_ignored ? (
-                        <Badge variant="destructive">Ignored</Badge>
-                      ) : (
-                        <Badge variant={m.is_active ? "outline" : "destructive"}>
-                          {m.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {mappings.map((m) => {
+                  const field = fieldById.get(m.canonical_field_id);
+                  return (
+                    <TableRow key={m.id}>
+                      <TableCell className="font-mono text-xs">
+                        {m.match_value}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {field ? (
+                          field.display_name
+                        ) : (
+                          <span className="text-amber-600 text-xs">
+                            (orphaned — field deleted)
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {renderSection(m.section_type)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => openEdit(m)}
+                            title="Edit"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 hover:text-destructive"
+                            onClick={() => handleDelete(m)}
+                            title="Delete"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
         </div>
       </div>
 
-      <div className="rounded-lg border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border bg-muted/30">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-medium">Category Rules</h3>
-            <Button variant="outline" size="sm">
-              <Plus className="size-4 mr-1" /> Add Rule
-            </Button>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Assign categories to line items based on matching rules.
-          </p>
-        </div>
-        <div className="p-0">
-          {rules.length === 0 ? (
-            <p className="text-sm text-[var(--text-secondary)] py-4 text-center">
-              No category rules configured. LLM classification is used as default.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Match Value</TableHead>
-                  <TableHead>Mode</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rules.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.match_value}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{r.match_mode}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">{r.match_source}</TableCell>
-                    <TableCell className="font-mono text-xs">{r.category_id}</TableCell>
-                    <TableCell className="text-xs">
-                      {r.vendor_name_pattern || "All"}
-                    </TableCell>
-                    <TableCell>{r.priority}</TableCell>
-                    <TableCell>
-                      <Badge variant={r.is_active ? "outline" : "destructive"}>
-                        {r.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-      </div>
+      <MappingEditorDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        editing={editing}
+        onSaved={fetchData}
+      />
     </div>
   );
+}
+
+function toTitleCase(s: string): string {
+  return s
+    .split(/[_\s]+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
 }

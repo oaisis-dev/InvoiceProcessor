@@ -16,6 +16,8 @@ import type {
 const GMAIL_API_BASE = "https://www.googleapis.com/gmail/v1/users/me";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
+const DOCX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 interface GmailApiOptions {
   accessToken: string;
@@ -141,7 +143,12 @@ export class GmailApiClient implements EmailClient {
   async fetchEmails(options: FetchEmailsOptions): Promise<EmailMessage[]> {
     const maxResults = options.maxResults ?? config.maxEmailsPerPoll;
 
-    const parts: string[] = ["is:unread", "-from:me", "has:attachment", "filename:pdf"];
+    // Dropped `-from:me` (was silently filtering self-forwarded test + legit
+    // intra-org forwards). Broadened `filename:pdf` → accept .docx too;
+    // docx files convert to PDF in the OCR service preprocessing step.
+    // Subject / attachment-filename keyword matching happens in the worker
+    // after the fetch (see shouldIngest in core/email-discovery.ts).
+    const parts: string[] = ["is:unread", "has:attachment", "(filename:pdf OR filename:docx)"];
     const q = parts.join(" ");
 
     const messageIds: string[] = [];
@@ -219,11 +226,18 @@ export class GmailApiClient implements EmailClient {
       if (results.length >= maxAtt) break;
 
       const mimeType = part.mimeType ?? "application/octet-stream";
+      const filenameLower = (part.filename ?? "").toLowerCase();
+      const isPdf =
+        mimeType === "application/pdf" || filenameLower.endsWith(".pdf");
+      const isDocx =
+        mimeType === DOCX_MIME_TYPE || filenameLower.endsWith(".docx");
+      // octet-stream is Gmail's fallback for unknown/miscategorized MIMEs —
+      // accept it and let the extension decide downstream handling.
+      const isOctetStream = mimeType === "application/octet-stream";
       if (
         part.filename &&
         part.body?.attachmentId &&
-        (mimeType === "application/pdf" ||
-          mimeType === "application/octet-stream")
+        (isPdf || isDocx || isOctetStream)
       ) {
         const attRes = await this.#authedFetch(
           `${GMAIL_API_BASE}/messages/${messageId}/attachments/${part.body.attachmentId}`,
@@ -234,12 +248,16 @@ export class GmailApiClient implements EmailClient {
           const standardBase64 = attBody.data
             .replace(/-/g, "+")
             .replace(/_/g, "/");
+          // Normalize octet-stream → the mime suggested by the extension
+          // so downstream (classifier / storage / OCR) sees a real type.
+          const resolvedMime = isOctetStream
+            ? filenameLower.endsWith(".docx")
+              ? DOCX_MIME_TYPE
+              : "application/pdf"
+            : mimeType;
           results.push({
             filename: part.filename,
-            mimeType:
-              mimeType === "application/octet-stream"
-                ? "application/pdf"
-                : mimeType,
+            mimeType: resolvedMime,
             size: attBody.size,
             data: Buffer.from(standardBase64, "base64"),
           });

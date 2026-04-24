@@ -20,6 +20,7 @@ on:
     paths:
       - "apps/dashboard/**"
       - "packages/**"
+      - ".dockerignore"
       - ".github/workflows/deploy-frontend.yml"
 
 env:

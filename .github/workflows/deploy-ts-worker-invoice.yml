@@ -5,8 +5,10 @@ on:
     branches: [feature/bun-hono-migration]
     paths:
       - "apps/worker-invoice/**"
+      - "apps/ocr-service/**"
       - "packages/invoice/**"
       - "packages/shared/**"
+      - "deploy/cloudrun/invoice-worker-ts-staging.yaml"
       - "package.json"
       - "bun.lock"
       - "turbo.json"
@@ -78,12 +80,14 @@ jobs:
               exit 1
             fi
             echo "SERVICE_NAME=invoice-worker-ts" >> $GITHUB_ENV
-            echo "SA_SUFFIX=" >> $GITHUB_ENV
-            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${SHA}" >> $GITHUB_ENV
+            echo "MANIFEST=deploy/cloudrun/invoice-worker-ts.yaml" >> $GITHUB_ENV
+            echo "WORKER_IMAGE=${{ env.REGISTRY }}/invoice-worker-ts:staging-${SHA}" >> $GITHUB_ENV
+            echo "OCR_IMAGE=${{ env.REGISTRY }}/ocr-service:staging-${SHA}" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-worker-ts-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
-            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
-            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "MANIFEST=deploy/cloudrun/invoice-worker-ts-staging.yaml" >> $GITHUB_ENV
+            echo "WORKER_IMAGE=${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "OCR_IMAGE=${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }}" >> $GITHUB_ENV
           fi
 
       - name: Authenticate to Google Cloud
@@ -99,7 +103,7 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      # Build and push — staging only
+      # Build and push — staging only. Production promotes existing images.
       - name: Build TS worker image
         if: env.ENVIRONMENT != 'production'
         run: |
@@ -113,36 +117,38 @@ jobs:
         if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/invoice-worker-ts --all-tags
 
-      # Resolve OCR service URL (required env var for the worker)
-      - name: Resolve OCR service URL
+      - name: Build OCR sidecar image
+        if: env.ENVIRONMENT != 'production'
         run: |
-          OCR_URL=$(gcloud run services describe ocr-service${{ env.SA_SUFFIX == '-stg' && '-staging' || '' }} \
-            --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
-            --format='value(status.url)' 2>/dev/null || echo "")
-          if [ -z "$OCR_URL" ]; then
-            # Fallback naming
-            OCR_URL=$(gcloud run services describe ocr-service-staging \
-              --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
-              --format='value(status.url)' 2>/dev/null || echo "")
-          fi
-          echo "OCR_SERVICE_URL=$OCR_URL" >> $GITHUB_ENV
+          docker build \
+            -f apps/ocr-service/Dockerfile \
+            -t ${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/ocr-service:staging-latest \
+            apps/ocr-service
 
-      # Deploy — both environments (production promotes the staging image)
-      - name: Deploy TS worker
-        uses: google-github-actions/deploy-cloudrun@v2
-        with:
-          service: ${{ env.SERVICE_NAME }}
-          image: ${{ env.IMAGE_REF }}
-          region: ${{ env.REGION }}
-          flags: "--service-account=invoice-worker${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --memory=2Gi --cpu=1 --timeout=900s --min-instances=0 --max-instances=10 --port=8080"
-          env_vars: |-
-            GCP_PROJECT_ID=${{ env.PROJECT_ID }}
-            GCS_BUCKET_NAME=invoice-intel-staging
-            PUBSUB_TOPIC=invoice-processing-staging
-            LOG_LEVEL=INFO
-            INVOICE_TEST_MODE=0
-            OCR_SERVICE_URL=${{ env.OCR_SERVICE_URL }}
-          secrets: |-
-            SUPABASE_URL=staging-supabase-url:latest
-            SUPABASE_SECRET_KEY=staging-supabase-secret-key:latest
-            GEMINI_API_KEY=staging-gemini-api-key:latest
+      - name: Push OCR sidecar image
+        if: env.ENVIRONMENT != 'production'
+        run: docker push ${{ env.REGISTRY }}/ocr-service --all-tags
+
+      # Template image refs into the Cloud Run YAML, then apply.
+      - name: Render Cloud Run manifest
+        run: |
+          cp "$MANIFEST" rendered-service.yaml
+          sed -i "s|__WORKER_IMAGE__|${WORKER_IMAGE}|g" rendered-service.yaml
+          sed -i "s|__OCR_IMAGE__|${OCR_IMAGE}|g" rendered-service.yaml
+          echo "--- rendered manifest ---"
+          cat rendered-service.yaml
+
+      - name: Deploy multi-container service
+        run: |
+          gcloud run services replace rendered-service.yaml \
+            --region=${{ env.REGION }} \
+            --project=${{ env.PROJECT_ID }}
+
+      - name: Ensure Pub/Sub invoker binding
+        run: |
+          SA="invoice-worker-stg@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          gcloud run services add-iam-policy-binding ${{ env.SERVICE_NAME }} \
+            --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
+            --member="serviceAccount:${SA}" \
+            --role="roles/run.invoker" || true

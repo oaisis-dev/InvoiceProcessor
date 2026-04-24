@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # Server
     log_level: str = "INFO"
-    port: int = 8080
+    port: int = 8081
 
     # Supabase
     supabase_url: str = ""
@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     # Timeouts (seconds)
     timeout_parsing: float = 120.0
     timeout_llm: float = 60.0
+
+    # Gemini model selection. Pro (default) gives better extraction accuracy
+    # but is painfully rate-limited on the free tier (2 RPM); Flash has 10 RPM
+    # and usually responds well under the 60s timeout. Production paid keys
+    # should stay on "pro"; local dev / free-tier setups should flip to "flash".
+    # Accepts "pro" or "flash" — see adapters/llm_providers.py::MODELS.
+    extraction_model: str = "pro"
+    segmentation_model: str = "pro"
+    pass2_model: str = "flash"
 
     # Logging / observability
     service_name: str = "ocr-service"

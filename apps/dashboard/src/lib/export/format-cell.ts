@@ -3,16 +3,67 @@
  *
  * Returns both the value (as the type ExcelJS should write) and an optional
  * numFmt so the caller can apply it without re-inspecting the type code.
+ *
+ * Phase 10 — accepts optional `OrgFormatSettings` so dates and numbers render
+ * in the org's chosen shape when the caller has them. Callers without the
+ * settings keep the legacy US-hardcoded numFmt strings (back-compat).
  */
+
+import type { OrgFormatSettings } from "@/lib/settings/format-settings";
 
 export interface FormattedCell {
   value: string | number | Date | null;
   numFmt?: string;
 }
 
-const CURRENCY_FORMAT = "$#,##0.00";
-const NUMBER_FORMAT = "#,##0.##";
-const DATE_FORMAT = "yyyy-mm-dd";
+const LEGACY_CURRENCY_FORMAT = "$#,##0.00";
+const LEGACY_NUMBER_FORMAT = "#,##0.##";
+const LEGACY_DATE_FORMAT = "yyyy-mm-dd";
+
+/**
+ * Build ExcelJS numFmt strings from the org's separator preferences. Excel
+ * uses `[$loc]` headers to control separators — the workaround is to emit
+ * format strings that use the literal separator characters directly.
+ *
+ * The legacy format "$#,##0.00" carries US separators hardcoded. When we
+ * have settings, we substitute the chosen separators in.
+ */
+function buildNumFmts(
+  settings: OrgFormatSettings | undefined,
+): { currency: string; number: string; date: string } {
+  if (!settings) {
+    return {
+      currency: LEGACY_CURRENCY_FORMAT,
+      number: LEGACY_NUMBER_FORMAT,
+      date: LEGACY_DATE_FORMAT,
+    };
+  }
+  // ExcelJS accepts format codes using single-quoted literal characters for
+  // separators. "\t" works for a literal comma/period/space in the digit
+  // grouping slot. ExcelJS honours locale settings at open-time too, but
+  // hardcoding the literal separator makes the export look the same when
+  // opened in Excel regardless of the reader's machine locale.
+  const t = settings.thousands_separator;
+  const d = settings.decimal_separator;
+  const q = (c: string) => (c === "" ? "" : `"${c}"`);
+  // number: #<thousands>##0<decimal>## (up to 2 frac digits)
+  const number = t ? `#${q(t)}##0${q(d)}##` : `#0${q(d)}##`;
+  const currency = t ? `"$"#${q(t)}##0${q(d)}00` : `"$"#0${q(d)}00`;
+  return {
+    currency,
+    number,
+    date: dateFormatToExcel(settings.date_display_format),
+  };
+}
+
+function dateFormatToExcel(pattern: string): string {
+  // ExcelJS formats use mm / dd / yyyy literally (case-insensitive in practice
+  // but lowercase is the convention).
+  return pattern
+    .replace(/YYYY/g, "yyyy")
+    .replace(/MM/g, "mm")
+    .replace(/DD/g, "dd");
+}
 
 /**
  * Parse a "YYYY-MM-DD" (or ISO) string into a JS Date using local time.
@@ -83,30 +134,33 @@ export function formatCell(
   value: unknown,
   valueTypeCode: string,
   _typeMetadata: Record<string, unknown> = {},
+  settings?: OrgFormatSettings,
 ): FormattedCell {
   if (value === null || value === undefined || value === "") {
     return { value: null };
   }
+
+  const numFmts = buildNumFmts(settings);
 
   switch (valueTypeCode) {
     case "currency_amount": {
       // Numeric cells are immune to formula injection — they ship as typed
       // numbers, not strings. No guard needed.
       const n = toNumber(value);
-      return { value: n, numFmt: CURRENCY_FORMAT };
+      return { value: n, numFmt: numFmts.currency };
     }
     case "number": {
       const n = toNumber(value);
-      return { value: n, numFmt: NUMBER_FORMAT };
+      return { value: n, numFmt: numFmts.number };
     }
     case "date": {
       if (value instanceof Date) {
-        return { value, numFmt: DATE_FORMAT };
+        return { value, numFmt: numFmts.date };
       }
       const parsed =
         typeof value === "string" ? parseDateString(value) : null;
       if (parsed) {
-        return { value: parsed, numFmt: DATE_FORMAT };
+        return { value: parsed, numFmt: numFmts.date };
       }
       // Unparseable date string falls back to a sanitized string cell.
       const raw = typeof value === "string" ? value : String(value);

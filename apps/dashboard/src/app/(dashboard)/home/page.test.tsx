@@ -115,7 +115,13 @@ vi.mock("@/lib/queries/home-data", () => ({
     fieldsUnmapped: 0,
     coveragePercent: 0,
   }),
-  getLastExport: vi.fn().mockResolvedValue(null),
+  getInvoiceValueThisMonth: vi.fn().mockResolvedValue({
+    totalValue: 0,
+    totalCount: 0,
+    approved: { value: 0, count: 0 },
+    pending: { value: 0, count: 0 },
+    processing: { value: 0, count: 0 },
+  }),
 }));
 
 // --- Supabase mocks (used by inline getRecentNotifications & getUserFirstName) ---
@@ -274,15 +280,10 @@ describe("DashboardPage", () => {
       ).toBeGreaterThanOrEqual(1);
     });
 
-    it("renders section heading and subtitle", async () => {
+    it("renders section heading", async () => {
       setupMocks();
       await renderPage();
       expect(screen.getByText("Recently uploaded")).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          "Newest invoices from email intake and manual uploads"
-        )
-      ).toBeInTheDocument();
     });
 
     it("renders invoice rows from query response", async () => {

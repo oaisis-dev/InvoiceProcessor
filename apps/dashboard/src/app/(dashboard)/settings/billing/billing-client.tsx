@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpRight, ExternalLink, FileText, Users } from "lucide-react";
 import { toast } from "sonner";
 
@@ -22,9 +23,33 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function BillingClient() {
   const { usage, plan, loading, refresh } = useSubscription();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [portalLoading, setPortalLoading] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
   const { startUpgrade, loading: upgradeLoading } = useUpgradeCheckout();
+
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    if (checkout !== "success" && checkout !== "canceled") return;
+
+    if (checkout === "success") {
+      toast.success(
+        "Payment complete — welcome aboard! Your plan is updating, this may take a few seconds.",
+      );
+      // Stripe webhook updates the plan/usage asynchronously; refresh now and
+      // again shortly so the card reflects the new plan once the webhook fires.
+      refresh();
+      const retry = setTimeout(() => {
+        refresh();
+      }, 3000);
+      router.replace("/settings/billing");
+      return () => clearTimeout(retry);
+    }
+
+    toast.info("Checkout canceled — no charge was made.");
+    router.replace("/settings/billing");
+  }, [searchParams, router, refresh]);
 
   async function openPortal() {
     setPortalLoading(true);

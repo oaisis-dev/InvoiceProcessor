@@ -14,11 +14,50 @@ import {
 import { uploadToGcs } from "@/lib/gcp/storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
+const DOCX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/**
+ * POST a .docx to the OCR service's conversion endpoint, return the
+ * converted PDF bytes. Inlined rather than pulled from @invoiceprocessor/
+ * shared to avoid adding a workspace dep to the dashboard just for this.
+ * Mirrors packages/shared/src/utils/docx-conversion-client.ts.
+ */
+async function convertDocxToPdf(
+  docxBytes: Buffer,
+  filename: string,
+  ocrServiceUrl: string,
+): Promise<Buffer> {
+  const baseUrl = ocrServiceUrl.replace(/\/$/, "");
+  const blob = new Blob([new Uint8Array(docxBytes).slice().buffer], {
+    type: DOCX_MIME_TYPE,
+  });
+  const form = new FormData();
+  form.append("file", blob, filename);
+  const res = await fetch(`${baseUrl}/convert/docx-to-pdf`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) {
+    let detail = `status ${res.status}`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // body wasn't JSON
+    }
+    throw new Error(`OCR /convert/docx-to-pdf failed: ${detail}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 const DEDUPE_WINDOW_HOURS = 72;
 const ACCEPTED_MIME_TYPES = new Set([
   "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/png",
   "image/jpeg",
   "image/tiff",
@@ -139,7 +178,39 @@ export async function POST(request: NextRequest) {
   for (const [index, file] of validFiles.entries()) {
     const clientFileId = fileIds[index];
 
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    let fileBuffer = Buffer.from(await file.arrayBuffer());
+    let uploadFilename = file.name;
+    let uploadMime = file.type || "application/octet-stream";
+
+    // If the user uploaded a .docx, convert to PDF via OCR service before
+    // hashing/storing. Keeping the stored object as PDF means the PDF
+    // viewer (and everything downstream) sees a single canonical format.
+    if (uploadMime === DOCX_MIME_TYPE || file.name.toLowerCase().endsWith(".docx")) {
+      try {
+        const ocrUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
+        const converted = await convertDocxToPdf(fileBuffer, file.name, ocrUrl);
+        // Re-allocate into a concrete ArrayBuffer-backed Buffer so the
+        // variable's type (Buffer<ArrayBuffer>) stays compatible with
+        // crypto.createHash / GCS upload signatures.
+        fileBuffer = Buffer.from(new Uint8Array(converted));
+        uploadFilename = file.name.replace(/\.docx$/i, ".pdf");
+        uploadMime = "application/pdf";
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        console.error("[upload] docx→pdf conversion failed", {
+          file: file.name,
+          error: detail,
+        });
+        results.push({
+          fileName: file.name,
+          fileId: clientFileId,
+          status: "failed",
+          error: `Failed to convert .docx to PDF: ${detail}`,
+        });
+        continue;
+      }
+    }
+
     const fileHash = createHash("sha256").update(fileBuffer).digest("hex");
 
     const { data: duplicateRows, error: duplicateLookupError } =
@@ -202,7 +273,7 @@ export async function POST(request: NextRequest) {
     // Supabase Storage disallows a number of characters in object keys (spaces,
     // colons, *, ?, etc.). Sanitize the filename for the stored path; the
     // original filename is preserved separately in `original_filename`.
-    const safeFileName = file.name
+    const safeFileName = uploadFilename
       .normalize("NFKD")
       .replace(/[^\w.-]+/g, "_")
       .replace(/_+/g, "_")
@@ -210,15 +281,15 @@ export async function POST(request: NextRequest) {
       || "file.pdf";
     const storedPath = `invoices/${invoiceId}/${safeFileName}`;
 
-    // 2. Upload PDF to GCS
+    // 2. Upload PDF to GCS (post-conversion for .docx inputs)
     try {
-      await uploadToGcs(storedPath, fileBuffer, file.type || "application/octet-stream");
+      await uploadToGcs(storedPath, fileBuffer, uploadMime);
     } catch (err) {
       console.error("[upload] GCS upload failed", {
         file: file.name,
         storedPath,
-        mime: file.type,
-        size: file.size,
+        mime: uploadMime,
+        size: fileBuffer.length,
         error: err,
       });
       results.push({

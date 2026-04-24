@@ -97,7 +97,10 @@ export function getConfig(): WorkerConfig {
 		adapterRetryMaxWait: envFloat("ADAPTER_RETRY_MAX_WAIT", 10.0),
 
 		timeoutGemini: envFloat("TIMEOUT_GEMINI", 90.0),
-		timeoutVisionOcr: envFloat("TIMEOUT_VISION_OCR", 120.0),
+		// OCR service HTTP timeout. Must exceed the OCR's own Gemini-call
+		// timeout (OCR_TIMEOUT_LLM, 180s default) plus parsing + Pass 2/3
+		// overhead. 240s covers complex PDFs where multi-pass retries fire.
+		timeoutVisionOcr: envFloat("TIMEOUT_VISION_OCR", 240.0),
 		timeoutGcs: envFloat("TIMEOUT_GCS", 30.0),
 		timeoutSupabase: envFloat("TIMEOUT_SUPABASE", 30.0),
 

@@ -9,7 +9,21 @@ import { PdfViewer } from "@/components/viewers/pdf-viewer";
 import { ReviewSidebar } from "@/components/invoice/review-sidebar";
 import { ReviewFormPanel } from "@/components/invoice/review-form-panel";
 import { ReviewBottomBar } from "@/components/invoice/review-bottom-bar";
+import {
+  ConfigureFieldsSheet,
+  extractUnboundLabels,
+} from "@/components/invoice/configure-fields-sheet";
+import {
+  createEmptyPendingConfig,
+  type PendingConfig,
+} from "@/components/invoice/configure-fields-types";
+import {
+  persistAll,
+  PersistError,
+  type PersistStep,
+} from "@/lib/invoice/persist-all";
 import type { Invoice, InvoiceWithLineItems } from "@/types/database";
+import type { FieldMappingResponse } from "@/components/invoice/configure-fields-sheet";
 
 interface ReviewPageClientProps {
   initialInvoices: Invoice[];
@@ -26,6 +40,15 @@ export function ReviewPageClient({
   const [invoices, setInvoices] = useState(initialInvoices);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [isDirty, setIsDirty] = useState(false);
+  // Phase 6: Configure Fields panel open/close.
+  const [configureOpen, setConfigureOpen] = useState(false);
+  // Phase 7: staged pending config (fields + mappings + scope). Lives on the
+  // parent so closing the sheet doesn't drop the user's work; resets when
+  // they switch to a different invoice. Phase 9 will flush this to the API
+  // on Approve.
+  const [pendingConfig, setPendingConfig] = useState<PendingConfig>(() =>
+    createEmptyPendingConfig(),
+  );
 
   const selectedIndex = invoices.findIndex((inv) => inv.id === selectedId);
 
@@ -44,15 +67,37 @@ export function ReviewPageClient({
     initialData: selectedId === initialSelectedId ? initialInvoice : undefined,
     staleTime: 30_000,
     refetchInterval: (query) => {
+      // Stop polling once canonical extraction has landed. Pre-Phase-0b this
+      // probed `raw_extraction.extraction / .header` — those shapes no longer
+      // exist. `normalized_document.details` is the post-Phase-0b source;
+      // presence signals the normalize step completed.
       const inv = query.state.data as InvoiceWithLineItems | null | undefined;
       if (!inv) return false;
-      const raw = inv.raw_extraction as Record<string, unknown> | null;
+      const normalized = inv.normalized_document as
+        | Record<string, unknown>
+        | null
+        | undefined;
       const hasExtraction =
-        raw &&
-        ((raw.extraction && typeof raw.extraction === "object") ||
-          (raw.header && typeof raw.header === "object"));
+        normalized &&
+        typeof normalized.details === "object" &&
+        normalized.details !== null;
       return hasExtraction ? false : 3000;
     },
+  });
+
+  // Fetch field-mapping alongside the invoice so the form can render
+  // sections dynamically from `org_sections` + canonical fields. TanStack
+  // dedupes with the ConfigureFieldsSheet's own fetch (same queryKey).
+  const { data: fieldMapping } = useQuery<FieldMappingResponse>({
+    queryKey: ["field-mapping", selectedId],
+    queryFn: async () => {
+      if (!selectedId) throw new Error("No invoice selected");
+      const res = await fetch(`/api/invoices/${selectedId}/field-mapping`);
+      if (!res.ok) throw new Error("Failed to load field mapping");
+      return res.json();
+    },
+    enabled: !!selectedId,
+    staleTime: 30_000,
   });
 
   // Track metadata + line item edits locally
@@ -77,6 +122,7 @@ export function ReviewPageClient({
     setEditedMetadata({});
     setEditedLineItems(null);
     setIsDirty(false);
+    setPendingConfig(createEmptyPendingConfig());
   }, [selectedId]);
 
   const handleMetadataChange = useCallback((field: string, value: unknown) => {
@@ -98,66 +144,84 @@ export function ReviewPageClient({
     [activeInvoice],
   );
 
-  // Save mutation — fully optimistic: toast + clear dirty state instantly,
-  // persist in background, roll back only on failure.
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedId || !activeInvoice) return;
-      const res = await fetch(`/api/invoices/${selectedId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          metadata: { ...activeInvoice.metadata, ...editedMetadata },
-          ...editedMetadata,
-          ...(editedLineItems && { line_items: editedLineItems }),
-        }),
+  // Phase 9 — unified persist. Replaces the old saveMutation + approveMutation.
+  //
+  //   approve: false → Save draft (POST /fields + /mappings if scope=org, PUT invoice, no /approve)
+  //   approve: true  → Confirm Invoice (same sequence then POST /approve)
+  //
+  // The orchestrator (lib/invoice/persist-all.ts) populates realId slots on
+  // each pending item as it goes. On partial failure we replace pendingConfig
+  // with the returned (partially-realId-populated) snapshot so a retry skips
+  // anything that already landed — keeps Approve-retry safe from duplicate
+  // field/mapping POSTs.
+  const persistAllMutation = useMutation({
+    mutationFn: async (vars: { approve: boolean }) => {
+      if (!selectedId) throw new Error("No invoice selected");
+      return persistAll({
+        invoiceId: selectedId,
+        pendingConfig,
+        editedMetadata,
+        editedLineItems,
+        approve: vars.approve,
       });
-      if (!res.ok) throw new Error("Failed to save");
-      return res.json() as Promise<InvoiceWithLineItems>;
     },
-    onMutate: () => {
-      // Optimistically mark as saved immediately
-      setIsDirty(false);
+    onSuccess: (result, vars) => {
+      // Clear local edits — they're persisted now.
       setEditedMetadata({});
       setEditedLineItems(null);
-      toast.success("Draft saved");
-    },
-    onSuccess: (data) => {
-      // Silently update cache with server response
-      if (data) {
-        queryClient.setQueryData(["invoice-review", selectedId], data);
+      setIsDirty(false);
+      // Drop pendingConfig entirely on success — the canonical state has
+      // advanced past staging. A fresh sheet open will refetch from the org.
+      setPendingConfig(createEmptyPendingConfig());
+
+      if (vars.approve) {
+        toast.success("Invoice approved");
+        // Remove from list and advance to next
+        setInvoices((prev) => prev.filter((inv) => inv.id !== selectedId));
+        const nextIndex = Math.min(selectedIndex, invoices.length - 2);
+        const remaining = invoices.filter((inv) => inv.id !== selectedId);
+        setSelectedId(remaining[nextIndex]?.id ?? null);
+        queryClient.invalidateQueries({ queryKey: ["invoice-review"] });
+      } else {
+        toast.success("Draft saved");
+        queryClient.invalidateQueries({
+          queryKey: ["invoice-review", selectedId],
+        });
       }
     },
-    onError: () => {
+    onError: (err, vars) => {
+      // Persist realIds for anything that did succeed so retry is idempotent.
+      if (err instanceof PersistError) {
+        // The orchestrator threw mid-flight; its internal working-config
+        // isn't accessible here, so we keep pendingConfig as-is. Any field
+        // already POST'd before the throw will 409 on retry and resolve
+        // to the same existing_id — equivalent to idempotent realId reuse.
+        const stepLabel: Record<PersistStep, string> = {
+          sections: "Couldn't create section",
+          fields: "Couldn't save field",
+          mappings: "Couldn't save mapping",
+          invoice: "Couldn't save invoice",
+          approve: "Couldn't approve invoice",
+        };
+        toast.error(
+          `${stepLabel[err.step]} — your changes are still here, try again`,
+        );
+      } else {
+        toast.error(
+          vars.approve
+            ? "Failed to approve — your changes are still here, try again"
+            : "Save failed — your changes are still here, try again",
+        );
+      }
       setIsDirty(true);
-      toast.error("Save failed — your changes are still here, try again");
     },
   });
 
-  // Approve mutation
-  const approveMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedId) return;
-      // Save first if dirty
-      if (isDirty) await saveMutation.mutateAsync();
-      const res = await fetch(`/api/invoices/${selectedId}/approve`, { method: "POST" });
-      if (!res.ok) throw new Error("Failed to approve");
-    },
-    onSuccess: () => {
-      toast.success("Invoice approved");
-      // Remove from list and advance to next
-      setInvoices((prev) => prev.filter((inv) => inv.id !== selectedId));
-      const nextIndex = Math.min(selectedIndex, invoices.length - 2);
-      const nextInvoice = invoices.filter((inv) => inv.id !== selectedId)[nextIndex];
-      if (nextInvoice) {
-        setSelectedId(nextInvoice.id);
-      } else {
-        setSelectedId(null);
-      }
-      queryClient.invalidateQueries({ queryKey: ["invoice-review"] });
-    },
-    onError: () => toast.error("Failed to approve"),
-  });
+  const isDirtyOrPending =
+    isDirty ||
+    pendingConfig.fields.length > 0 ||
+    pendingConfig.sections.length > 0 ||
+    pendingConfig.mappings.length > 0;
 
   const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
@@ -201,6 +265,10 @@ export function ReviewPageClient({
   }, [invoices, selectedIndex]);
 
   const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
+  const unboundCount = useMemo(
+    () => extractUnboundLabels(mergedInvoice).length,
+    [mergedInvoice],
+  );
 
   // Keyboard shortcuts: p/n for prev/next, Cmd+S save, Cmd+Enter create bill
   useEffect(() => {
@@ -211,14 +279,14 @@ export function ReviewPageClient({
       // Cmd+S — save draft (works even in inputs)
       if ((e.metaKey || e.ctrlKey) && e.key === "s") {
         e.preventDefault();
-        if (isDirty) saveMutation.mutate();
+        if (isDirtyOrPending) persistAllMutation.mutate({ approve: false });
         return;
       }
 
       // Cmd+Enter — create bill (works even in inputs)
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
-        if (canApprove) approveMutation.mutate();
+        if (canApprove) persistAllMutation.mutate({ approve: true });
         return;
       }
 
@@ -229,7 +297,7 @@ export function ReviewPageClient({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [goPrev, goNext, isDirty, saveMutation, canApprove, approveMutation]);
+  }, [goPrev, goNext, isDirtyOrPending, persistAllMutation, canApprove]);
 
   return (
     <div className="grid h-[calc(100svh-71px)] -m-4 md:-m-6 lg:-m-8 bg-background grid-cols-[260px_1fr_40%] grid-rows-[1fr_auto]">
@@ -254,6 +322,8 @@ export function ReviewPageClient({
             invoice={mergedInvoice}
             onMetadataChange={handleMetadataChange}
             onLineItemChange={handleLineItemChange}
+            pendingFields={pendingConfig.fields}
+            fieldMapping={fieldMapping ?? null}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
@@ -310,17 +380,29 @@ export function ReviewPageClient({
         {/* Form footer */}
         <div className="border-r border-[var(--sidebar-border)]">
           <ReviewBottomBar
-            isDirty={isDirty}
-            isSaving={saveMutation.isPending}
+            isDirty={isDirtyOrPending}
+            isSaving={persistAllMutation.isPending}
             canApprove={canApprove}
-            onSave={() => saveMutation.mutate()}
-            onApprove={() => approveMutation.mutate()}
+            unboundCount={unboundCount}
+            onSave={() => persistAllMutation.mutate({ approve: false })}
+            onApprove={() => persistAllMutation.mutate({ approve: true })}
+            onConfigureFields={() => setConfigureOpen(true)}
           />
         </div>
 
         {/* PDF footer: empty spacer */}
         <div />
       </div>
+
+      {/* Phase 6 shell + Phase 7 editor. */}
+      <ConfigureFieldsSheet
+        invoice={mergedInvoice}
+        invoiceId={selectedId}
+        open={configureOpen}
+        onOpenChange={setConfigureOpen}
+        pending={pendingConfig}
+        onPendingChange={setPendingConfig}
+      />
     </div>
   );
 }

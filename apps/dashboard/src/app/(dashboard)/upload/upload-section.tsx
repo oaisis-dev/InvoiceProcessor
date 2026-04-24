@@ -27,17 +27,23 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_FILE_SIZE_LABEL = "10 MB";
 const ACCEPTED_MIMES = new Set([
   "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/png",
   "image/jpeg",
   "image/tiff",
 ]);
-const ACCEPTED_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "tiff", "tif"]);
-const ACCEPTED_INPUT = ".pdf,.png,.jpg,.jpeg,.tiff,.tif";
+const ACCEPTED_EXTENSIONS = new Set(["pdf", "docx", "png", "jpg", "jpeg", "tiff", "tif"]);
+const ACCEPTED_INPUT = ".pdf,.docx,.png,.jpg,.jpeg,.tiff,.tif";
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_FAILURES = 1;
-const MAX_POLL_CYCLES = 90;
+// Complex PDFs (5+ pages, multi-pass retries, Tesseract fallback) can take
+// up to ~4 min end-to-end: OCR Gemini call (180s cap), worker HTTP timeout
+// (240s), plus parse + normalize overhead. 300 cycles × 2s = 600s (10 min)
+// gives comfortable headroom without looking like the upload hung forever.
+const MAX_POLL_CYCLES = 300;
 const POLL_FAILURE_MESSAGE = "Status updates unavailable. Open invoice for the latest state.";
-const POLL_TIMEOUT_MESSAGE = "Status updates timed out. Open invoice for the latest state.";
+const POLL_TIMEOUT_MESSAGE =
+  "Still processing — open the invoice to see the latest state.";
 
 // ---------------------------------------------------------------------------
 // Types

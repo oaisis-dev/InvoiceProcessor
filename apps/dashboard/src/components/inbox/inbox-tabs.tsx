@@ -1,11 +1,28 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useInboxFilterParams } from "@/hooks/use-inbox-filter-params";
 
 export function InboxTabs() {
   const { params, setParams } = useInboxFilterParams();
   const currentTab = params.tab ?? "all";
+
+  // Defer rendering until after hydration. The useQueryStates hook from
+  // nuqs returns defaults during SSR (no access to URL search params),
+  // then re-reads the actual URL post-hydration — that extra render
+  // desynchronizes React's useId counter, and Radix's auto-generated
+  // tab IDs come out different on server vs client. Render a sized
+  // placeholder on the first pass so layout doesn't shift when the
+  // real tabs mount a tick later.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return <div className="flex items-center p-0 h-[26px] min-w-[120px]" aria-hidden />;
+  }
 
   return (
     <Tabs.Root

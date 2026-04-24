@@ -6,7 +6,7 @@
 		"dev": "PORT=8083 bun run --hot src/index.ts",
 		"start": "bun run src/index.ts",
 		"typecheck": "tsc --noEmit",
-		"test": "echo No tests yet",
+		"test": "bun test",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write ."
 	},

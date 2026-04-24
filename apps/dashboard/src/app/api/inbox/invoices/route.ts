@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAuthContext } from "@/lib/auth/authz";
 import { getInboxAttachmentsCursor } from "@/lib/queries/email-inbox";
 import type { InboxCursorFilters, InboxSort, InboxOrder } from "@/types/database";
 
@@ -9,25 +8,10 @@ const VALID_ORDERS: InboxOrder[] = ["asc", "desc"];
 
 /**
  * GET /api/inbox/invoices — returns individual invoice PDFs as flat list items.
- * Uses lightweight auth (Clerk session + admin client) to avoid the slow
- * createServerClient() → Clerk getToken() round-trip.
  */
 export async function GET(request: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const supabase = createAdminClient();
-  const { data: user } = await supabase
-    .from("users")
-    .select("org_id")
-    .or(`external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`)
-    .maybeSingle();
-
-  if (!user?.org_id) {
-    return NextResponse.json({ error: "User not found" }, { status: 403 });
-  }
+  const authResult = await requireAuthContext();
+  if (authResult.error) return authResult.error;
 
   const { searchParams } = request.nextUrl;
 
@@ -47,7 +31,7 @@ export async function GET(request: NextRequest) {
     : "asc";
 
   const filters: InboxCursorFilters = {
-    orgId: user.org_id as string,
+    orgId: authResult.context.orgId,
     search,
     sort,
     order,

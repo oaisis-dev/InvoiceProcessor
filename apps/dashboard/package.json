@@ -11,7 +11,9 @@
     "test:watch": "vitest",
     "analyze:bundle": "next experimental-analyze --output",
     "perf:budget": "node ./scripts/check-performance-budget.mjs",
-    "test:e2e:smoke": "playwright test --config=playwright.config.ts --grep @smoke"
+    "test:e2e:smoke": "playwright test --config=playwright.config.ts --grep @smoke",
+    "e2e:auth:capture": "node ./scripts/playwright-capture-auth.mjs",
+    "e2e:authed": "playwright test --config=playwright.config.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.2.4",

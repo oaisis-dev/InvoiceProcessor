@@ -7,8 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Checkbox } from "@/components/ui/checkbox";
 import type { InvoiceWithLineItems, InvoiceLineItem } from "@/types/database";
+import type { DataType, PendingField } from "./configure-fields-types";
+import type { FieldMappingResponse } from "./configure-fields-sheet";
 
 // ---------------------------------------------------------------------------
 // Field configuration
@@ -26,7 +27,10 @@ const FIELD_MAP: Record<string, { label: string; type: FieldType }> = {
   due_date: { label: "Due Date", type: "date" },
   payment_terms: { label: "Payment Terms", type: "text" },
   purchase_order_number: { label: "PO Number", type: "text" },
-  subtotal: { label: "Subtotal", type: "currency" },
+  // Canonical key is subtotal_amount (matches system_canonical_fields seed
+  // and normalized_document.details). "subtotal" was a pre-Phase-0b alias
+  // that silently broke the form's Subtotal field lookup.
+  subtotal_amount: { label: "Subtotal", type: "currency" },
   tax_amount: { label: "Tax", type: "currency" },
   tax_rate: { label: "Tax Rate", type: "number" },
   total_amount: { label: "Total", type: "currency" },
@@ -62,7 +66,13 @@ const DEFAULT_SECTIONS: SectionDef[] = [
   },
   {
     title: "Summary",
-    fields: ["subtotal", "tax_amount", "tax_rate", "total_amount", "currency"],
+    fields: [
+      "subtotal_amount",
+      "tax_amount",
+      "tax_rate",
+      "total_amount",
+      "currency",
+    ],
   },
 ];
 
@@ -79,13 +89,17 @@ type LineItemColumn = {
   width: string;
 };
 
+// Line-item columns rendered in the review form. `Category` was a holdover
+// from the classification/category-rules era; v1 explicitly deferred that
+// feature (see "Deferred" in the configurable-extraction plan) so the
+// hardcoded input never populated and confused reviewers. Removed from
+// both the header row and the per-row detail grid.
 const LINE_ITEM_COLUMNS: LineItemColumn[] = [
   { field: "description", ocrKey: "description", label: "Description", type: "text", width: "min-w-[180px]" },
   { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "w-20" },
   { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "w-24" },
-  { field: "extended_price", ocrKey: "total", label: "Total", type: "currency", width: "w-24" },
-  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "w-20" },
-  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "w-28" },
+  { field: "extended_price", ocrKey: "extended_price", label: "Total", type: "currency", width: "w-24" },
+  { field: "unit", ocrKey: "unit", label: "Unit", type: "text", width: "w-20" },
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "w-24" },
 ];
 
@@ -93,8 +107,7 @@ const LINE_ITEM_COLUMNS: LineItemColumn[] = [
 const LINE_ITEM_DETAIL_FIELDS: LineItemColumn[] = [
   { field: "quantity", ocrKey: "quantity", label: "Qty", type: "number", width: "" },
   { field: "unit_price", ocrKey: "unit_price", label: "Unit Price", type: "currency", width: "" },
-  { field: "unit", ocrKey: "unit_of_measure", label: "Unit", type: "text", width: "" },
-  { field: "category", ocrKey: "category", label: "Category", type: "text", width: "" },
+  { field: "unit", ocrKey: "unit", label: "Unit", type: "text", width: "" },
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "" },
 ];
 
@@ -103,40 +116,34 @@ const LINE_ITEM_DETAIL_FIELDS: LineItemColumn[] = [
 // ---------------------------------------------------------------------------
 
 /**
- * Extract the OCR extraction object from raw_extraction.
+ * Canonical values source post-Phase-0b: `normalized_document.details`.
  *
- * Handles multiple shapes returned by the OCR service:
- *   1. New format: { extraction: {...}, invoices: [{extraction: {...}}] }
- *   2. Legacy format: { header: {...} }
- *
- * Prefers invoices[0].extraction, falls back to root-level extraction,
- * then to legacy header.
+ * Pre-Phase-0b fallbacks (raw_extraction.invoices[i].extraction /
+ * raw_extraction.extraction / raw_extraction.header) are all obsolete —
+ * the worker no longer writes those shapes. `raw_extraction.details` now
+ * holds LITERAL PDF labels (audit only), not canonical values.
  */
-function getOcrExtraction(
+function getNormalizedDetails(
   invoice: InvoiceWithLineItems,
 ): Record<string, unknown> | null {
-  const raw = invoice.raw_extraction as Record<string, unknown> | null;
-  if (!raw) return null;
-
-  const invoices = raw.invoices as Array<Record<string, unknown>> | undefined;
-  const firstInvoiceExtraction =
-    invoices?.[0]?.extraction && typeof invoices[0].extraction === "object"
-      ? (invoices[0].extraction as Record<string, unknown>)
-      : null;
-  if (firstInvoiceExtraction) return firstInvoiceExtraction;
-
-  const rootExtraction = raw.extraction as Record<string, unknown> | undefined;
-  if (rootExtraction && typeof rootExtraction === "object") return rootExtraction;
-
-  const header = raw.header as Record<string, unknown> | undefined;
-  if (header && typeof header === "object") return header;
-
-  return null;
+  const normalized = invoice.normalized_document as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  if (!normalized || typeof normalized !== "object") return null;
+  const details = normalized.details as Record<string, unknown> | undefined;
+  if (!details || typeof details !== "object") return null;
+  return details;
 }
 
 /**
  * Resolve a form field value.
- * Priority: top-level present non-null value > OCR extraction > null.
+ * Priority: top-level flat column > normalized_document.details > null.
+ *
+ * Flat columns (vendor_name, invoice_number, invoice_date, total_amount)
+ * are promoted from details by the projector and stay in sync. We prefer
+ * the top-level because user edits land there synchronously via
+ * `PUT /api/invoices/[id]` before the JSONB details refetch arrives.
  */
 function resolveValue(
   invoice: InvoiceWithLineItems,
@@ -146,14 +153,17 @@ function resolveValue(
   const topLevel = record[fieldKey];
   if (topLevel !== undefined && topLevel !== null) return topLevel;
 
-  const extraction = getOcrExtraction(invoice);
-  return extraction?.[fieldKey] ?? null;
+  const details = getNormalizedDetails(invoice);
+  return details?.[fieldKey] ?? null;
 }
 
 /**
  * Build the displayed line items list.
- * If persisted line_items exist, use them (with OCR values as fallback per row).
- * Otherwise, synthesize rows from the OCR extraction.line_items array.
+ *
+ * Persisted `invoice_line_items` rows are the source of truth; when
+ * absent (edge case — normalize step skipped or failed), fall back to
+ * `normalized_document.line_items[]` which carries the per-line canonical
+ * values the engine computed but didn't persist for some reason.
  */
 function getDisplayLineItems(
   invoice: InvoiceWithLineItems,
@@ -164,22 +174,24 @@ function getDisplayLineItems(
     >;
   }
 
-  const extraction = getOcrExtraction(invoice);
-  const ocrItems = extraction?.line_items;
-  if (!Array.isArray(ocrItems)) return [];
+  const normalized = invoice.normalized_document as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  const fallbackItems = normalized?.line_items;
+  if (!Array.isArray(fallbackItems)) return [];
 
-  return ocrItems.map((item, idx) => {
+  return fallbackItems.map((item, idx) => {
     const src = (item ?? {}) as Record<string, unknown>;
     return {
-      id: `ocr-${idx}`,
+      id: `normalized-${idx}`,
       invoice_id: invoice.id,
       sort_order: idx,
       description: src.description ?? null,
       quantity: src.quantity ?? null,
       unit_price: src.unit_price ?? null,
-      extended_price: src.total ?? null,
-      unit: src.unit_of_measure ?? null,
-      category: src.category ?? null,
+      extended_price: src.extended_price ?? null,
+      unit: src.unit ?? null,
       item_code: src.item_code ?? null,
     };
   });
@@ -187,6 +199,10 @@ function getDisplayLineItems(
 
 function formatForInput(value: unknown, type: FieldType): string {
   if (value == null) return "";
+  // Guard against stringified-null values that slip through from older
+  // persistence paths (e.g. String(null) → "null"). Rendering a textbox
+  // that literally reads "null" is noise — show blank instead.
+  if (value === "null" || value === "undefined") return "";
   if (type === "date" && typeof value === "string") {
     return value.split("T")[0] ?? "";
   }
@@ -233,6 +249,46 @@ function createEmptyLineItem(invoiceId: string, sortOrder: number): InvoiceLineI
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 — pending-field integration helpers
+// ---------------------------------------------------------------------------
+
+/** Stable default so consumers that don't pass pendingFields don't trigger
+ *  new memo dependencies on every render. */
+const EMPTY_PENDING: PendingField[] = [];
+
+/** Maps the canonical `data_type` from Phase 7 drafts to the form's
+ *  simpler FieldType used by the Input renderer. Everything unknown
+ *  falls back to text. */
+function pendingDataTypeToFieldType(t: DataType): FieldType {
+  if (t === "currency_amount") return "currency";
+  if (t === "number") return "number";
+  if (t === "date") return "date";
+  return "text";
+}
+
+/** Map org_sections.key → DEFAULT_SECTIONS title so pending fields appended
+ *  via the sheet land under the right form section. Phase 8 keeps the four
+ *  hardcoded display sections; the full switch to dynamic section rendering
+ *  is a follow-up. */
+const SECTION_KEY_TO_TITLE: Record<string, string> = {
+  header: "Bill Details",
+  summary: "Summary",
+  line_item: "Line Items",
+  // Common custom keys we seeded in Local Test Org:
+  vendor: "Vendor",
+  customer: "Customer",
+};
+
+function resolveSectionTitle(sectionKey: string): string | null {
+  const k = sectionKey.toLowerCase();
+  if (SECTION_KEY_TO_TITLE[k]) return SECTION_KEY_TO_TITLE[k]!;
+  // Unknown section_key → Phase 8 can't render it (no section block exists).
+  // Phase 8-follow-up will swap DEFAULT_SECTIONS for dynamic sections, at
+  // which point this fallback goes away.
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +528,24 @@ export interface ReviewFormPanelProps {
   onLineItemChange: (index: number, field: string, value: unknown) => void;
   onAddLineItem?: () => void;
   onDeleteLineItem?: (index: number) => void;
+  /**
+   * Staged canonical fields added via the Configure Fields sheet. Each one
+   * is appended to the matching section (via section_key) and rendered
+   * alongside persisted fields with a Pending badge. Atomic Approve
+   * persists these to org_canonical_fields (scope=org) or
+   * normalized_document.details.extra_fields (scope=invoice) — neither
+   * happens inside this component.
+   */
+  pendingFields?: PendingField[];
+  /**
+   * When supplied, the form derives sections from `org_sections` and
+   * populates each section with its canonical fields (system ∪ org).
+   * When null, falls back to the hardcoded DEFAULT_SECTIONS — kept as a
+   * safety net for tests and for the brief window before the field-mapping
+   * fetch lands. The section_type=line_item slot is never rendered as a
+   * section: line items have their own dedicated surface below.
+   */
+  fieldMapping?: FieldMappingResponse | null;
 }
 
 export function ReviewFormPanel({
@@ -480,6 +554,8 @@ export function ReviewFormPanel({
   onLineItemChange,
   onAddLineItem,
   onDeleteLineItem,
+  pendingFields = EMPTY_PENDING,
+  fieldMapping = null,
 }: ReviewFormPanelProps) {
   // ------ Custom sections/fields state (local to this invoice session) ------
   const [customSections, setCustomSections] = useState<SectionDef[]>([]);
@@ -489,15 +565,97 @@ export function ReviewFormPanel({
   const [hiddenFields, setHiddenFields] = useState<Set<string>>(new Set());
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set());
 
+  // Group pending fields by the section title they target. When fieldMapping
+  // is present, `section_key` → title is a 1:1 lookup (display_name on the
+  // row). When absent (first render), fall back to the legacy alias table so
+  // the pre-Phase-5c UX stays stable during loading.
+  const pendingFieldsByTitle = useMemo(() => {
+    const map = new Map<string, PendingField[]>();
+
+    const resolveTitle = (sectionKey: string): string | null => {
+      if (fieldMapping) {
+        const section = fieldMapping.org_sections
+          .filter((s) => s.is_active)
+          .find((s) => s.key.toLowerCase() === sectionKey.toLowerCase());
+        return section?.display_name ?? null;
+      }
+      return resolveSectionTitle(sectionKey);
+    };
+
+    for (const f of pendingFields) {
+      const title = resolveTitle(f.section_key);
+      if (!title) continue;
+      if (!map.has(title)) map.set(title, []);
+      map.get(title)!.push(f);
+    }
+    return map;
+  }, [pendingFields, fieldMapping]);
+
   const sections = useMemo(() => {
+    // Dynamic path — derive sections from `org_sections`, populate from
+    // `system_fields ∪ org_fields` matched by section_type. Excludes
+    // section.key === "line_item" because line items render in their own
+    // dedicated surface below. Preserves hiddenSections / hiddenFields for
+    // the in-session hide affordance.
+    if (fieldMapping) {
+      const activeSections = fieldMapping.org_sections
+        .filter((s) => s.is_active && s.key.toLowerCase() !== "line_item")
+        .sort((a, b) => a.sort_order - b.sort_order);
+
+      const orgBySection = new Map<string, Set<string>>();
+      for (const f of fieldMapping.org_fields) {
+        if (!f.is_active) continue;
+        const k = f.section_type.toLowerCase();
+        if (!orgBySection.has(k)) orgBySection.set(k, new Set());
+        orgBySection.get(k)!.add(f.field_key.toLowerCase());
+      }
+
+      return activeSections
+        .map((section) => {
+          const sectionKey = section.key.toLowerCase();
+          const systemKeys = fieldMapping.system_fields
+            .filter(
+              (f) =>
+                f.is_active
+                && f.section_type.toLowerCase() === sectionKey
+                // Skip system field_keys the org has overridden — org_fields
+                // entry wins in the display.
+                && !orgBySection.get(sectionKey)?.has(f.field_key.toLowerCase()),
+            )
+            .map((f) => f.field_key);
+          const orgKeys = fieldMapping.org_fields
+            .filter(
+              (f) => f.is_active && f.section_type.toLowerCase() === sectionKey,
+            )
+            .map((f) => f.field_key);
+          const pending = pendingFieldsByTitle.get(section.display_name) ?? [];
+          const allFields = [
+            ...systemKeys,
+            ...orgKeys,
+            ...pending.map((p) => p.field_key),
+          ].filter(
+            (f) => !hiddenFields.has(`${section.display_name}::${f}`),
+          );
+          return {
+            title: section.display_name,
+            fields: allFields,
+            custom: !section.is_system,
+          };
+        })
+        .filter((s) => !hiddenSections.has(s.title));
+    }
+
+    // Fallback — field-mapping hasn't loaded yet. Render the hardcoded
+    // DEFAULT_SECTIONS so the form isn't blank during the first fetch.
     const merged = DEFAULT_SECTIONS.map((s) => {
       const extra = customFields[s.title] ?? [];
-      const allFields = extra.length === 0
-        ? s.fields
-        : [
-            ...s.fields,
-            ...extra.map((f) => `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`),
-          ];
+      const pending = pendingFieldsByTitle.get(s.title) ?? [];
+      const pendingKeys = pending.map((p) => p.field_key);
+      const allFields = [
+        ...s.fields,
+        ...extra.map((f) => `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`),
+        ...pendingKeys,
+      ];
       return {
         ...s,
         fields: allFields.filter((f) => !hiddenFields.has(`${s.title}::${f}`)),
@@ -511,11 +669,48 @@ export function ReviewFormPanel({
       })),
     ];
     return all.filter((s) => !hiddenSections.has(s.title));
-  }, [customFields, customSections, hiddenFields, hiddenSections]);
+  }, [
+    fieldMapping,
+    customFields,
+    customSections,
+    hiddenFields,
+    hiddenSections,
+    pendingFieldsByTitle,
+  ]);
 
-  // Build a merged field map that includes custom fields
+  // Build a merged field map that includes canonical fields from field-mapping
+  // + custom fields + pending drafts.
+  //
+  // Priority (later wins): hardcoded FIELD_MAP → system_fields → org_fields
+  // → custom session fields → pending drafts. The hardcoded map supplies
+  // types (currency/date/number) for seeded keys that the DB doesn't
+  // directly encode; system/org rows override the label with the DB's
+  // display_name. For keys only present in the DB (e.g. new org fields),
+  // we fall back to `text` type until a richer type mapping is threaded.
   const fieldMap = useMemo(() => {
-    const map = { ...FIELD_MAP };
+    const map: Record<string, { label: string; type: FieldType }> = {
+      ...FIELD_MAP,
+    };
+
+    if (fieldMapping) {
+      for (const f of fieldMapping.system_fields) {
+        if (!f.is_active) continue;
+        const existing = map[f.field_key];
+        map[f.field_key] = {
+          label: f.display_name,
+          type: existing?.type ?? "text",
+        };
+      }
+      for (const f of fieldMapping.org_fields) {
+        if (!f.is_active) continue;
+        const existing = map[f.field_key];
+        map[f.field_key] = {
+          label: f.display_name,
+          type: existing?.type ?? "text",
+        };
+      }
+    }
+
     for (const [, fields] of Object.entries(customFields)) {
       for (const f of fields) {
         const key = `custom_${f.label.toLowerCase().replace(/\s+/g, "_")}`;
@@ -533,8 +728,25 @@ export function ReviewFormPanel({
         }
       }
     }
+    // Pending canonical-field drafts from the Configure Fields sheet.
+    for (const f of pendingFields) {
+      map[f.field_key] = {
+        label: f.display_name || f.field_key,
+        type: pendingDataTypeToFieldType(f.data_type),
+      };
+    }
     return map;
-  }, [customFields, customSections]);
+  }, [fieldMapping, customFields, customSections, pendingFields]);
+
+  // Lookup: field_key → matching pending draft. Used by the row renderer to
+  // (a) pre-populate inputs from the binding's extracted value, and
+  // (b) flag the row with a "Pending" indicator so reviewers know it hasn't
+  // been persisted yet.
+  const pendingFieldByKey = useMemo(() => {
+    const map = new Map<string, PendingField>();
+    for (const f of pendingFields) map.set(f.field_key, f);
+    return map;
+  }, [pendingFields]);
 
   const handleAddField = useCallback(
     (sectionTitle: string, label: string, type: FieldType) => {
@@ -586,7 +798,6 @@ export function ReviewFormPanel({
     { label: string; type: "text" | "number" | "currency" }[]
   >([]);
   const [hiddenLineItemFields, setHiddenLineItemFields] = useState<Set<string>>(new Set());
-  const [defaultCodingRows, setDefaultCodingRows] = useState<Set<number>>(new Set());
 
   const visibleDetailFields = useMemo(() => {
     const base = LINE_ITEM_DETAIL_FIELDS.filter(
@@ -613,18 +824,6 @@ export function ReviewFormPanel({
 
   const handleDeleteLineItemField = useCallback((fieldKey: string) => {
     setHiddenLineItemFields((prev) => new Set(prev).add(fieldKey));
-  }, []);
-
-  const toggleDefaultCoding = useCallback((rowIdx: number) => {
-    setDefaultCodingRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowIdx)) {
-        next.delete(rowIdx);
-      } else {
-        next.add(rowIdx);
-      }
-      return next;
-    });
   }, []);
 
   // ------ Displayed line items (DB rows, or OCR fallback) ------------------
@@ -695,11 +894,20 @@ export function ReviewFormPanel({
 
   // ------ Render -----------------------------------------------------------
 
+  // Render every field declared in the section's config — `sections` already
+  // derives from `system_fields ∪ org_fields` per `org_sections`, so each
+  // key here is an expected slot. Empty inputs are fine; the reviewer can
+  // fill them in (manual entry for fields the LLM couldn't bind). Only
+  // fields NOT in config stay hidden, and those never make it into
+  // `sections.fields` in the first place. Empty sections still hide, but
+  // that's rare since config typically has at least one field per section.
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-6 p-4">
         {sections.map((section, sIdx) => {
           const counts = sectionCounts[sIdx]!;
+          const visibleFields = section.fields;
+          if (visibleFields.length === 0) return null;
           return (
             <div key={section.title}>
               {sIdx > 0 && <Separator className="mb-6" />}
@@ -722,14 +930,27 @@ export function ReviewFormPanel({
                 )}
               </div>
 
-              {/* Fields */}
+              {/* Fields — only those with extracted / edited / pending values */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {section.fields.map((fieldKey) => {
+                {visibleFields.map((fieldKey) => {
                   const meta = fieldMap[fieldKey] ?? {
                     label: fieldKey,
                     type: "text" as FieldType,
                   };
-                  const value = resolveValue(invoice, fieldKey);
+                  const pending = pendingFieldByKey.get(fieldKey);
+                  let value = resolveValue(invoice, fieldKey);
+                  // Pre-populate pending fields with the binding's extracted
+                  // value when no user edit exists yet. Once the user types,
+                  // editedMetadata[fieldKey] takes over via resolveValue's
+                  // topLevel branch (editedMetadata is spread into the merged
+                  // invoice by ReviewPageClient).
+                  if (
+                    pending &&
+                    (value === null || value === undefined || value === "") &&
+                    pending.binding?.kind === "extracted"
+                  ) {
+                    value = pending.binding.value;
+                  }
 
                   return (
                     <div key={fieldKey} className="group/field flex flex-col gap-1.5">
@@ -740,6 +961,14 @@ export function ReviewFormPanel({
                         >
                           {meta.label}
                         </Label>
+                        {pending ? (
+                          <span
+                            className="rounded border border-amber-500/40 bg-amber-50 px-1 py-0 text-[10px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                            title="Staged in Configure Fields — persists on Approve"
+                          >
+                            Pending
+                          </span>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleDeleteField(section.title, fieldKey)}
@@ -771,20 +1000,18 @@ export function ReviewFormPanel({
                 })}
               </div>
 
-              {/* Add field to this section */}
-              <AddFieldInline
-                sectionTitle={section.title}
-                onAdd={(label, type) =>
-                  handleAddField(section.title, label, type)
-                }
-              />
+              {/* Phase 6: inline "+ Add field to X" affordance hidden.
+                  Users manage canonical fields via the Configure fields panel
+                  (opened from the footer). Editor arrives in Phase 7. */}
             </div>
           );
         })}
 
-        {/* Add new section */}
+        {/* Phase 6: inline "+ Add new section" affordance hidden.
+            Custom sections will be created via the Configure fields panel
+            (Phase 7). Seeded system sections (Vendor/Customer/Bill Details/
+            Summary) stay rendered above. */}
         <Separator className="mb-0" />
-        <AddSectionInline onAdd={handleAddSection} />
 
         {/* ---- Line Items Section ---- */}
         <Separator className="mb-0" />
@@ -904,19 +1131,13 @@ export function ReviewFormPanel({
                         })}
                       </div>
 
-                      {/* Add field to line item */}
-                      <AddLineItemFieldInline onAdd={handleAddLineItemField} />
+                      {/* Phase 6: inline per-line "+ Add field" hidden.
+                          Line-item custom columns are deferred post-v1
+                          (invoice_line_items.extra stays reserved). */}
 
-                      {/* Save as default checkbox */}
-                      <label className="mt-4 flex items-center gap-2.5 cursor-pointer">
-                        <Checkbox
-                          checked={defaultCodingRows.has(rowIdx)}
-                          onCheckedChange={() => toggleDefaultCoding(rowIdx)}
-                        />
-                        <span className="text-sm text-muted-foreground">
-                          Save as default coding for future invoices
-                        </span>
-                      </label>
+                      {/* "Save as default coding" checkbox removed —
+                          classification feature deferred out of v1 and the
+                          checkbox was never wired to a real save path. */}
                     </div>
                   </div>
                 );

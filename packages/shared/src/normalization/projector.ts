@@ -1,28 +1,27 @@
 /**
- * Projector -- extract promoted columns from normalized document JSON.
+ * Projector — promote a fixed-indexed subset of canonical values into flat columns.
+ *
+ * Phase 0b rewrite: reads flat `normalized_document.details` instead of the
+ * old section-nested `{header, summary}` shape. Four indexed columns promoted:
+ *   invoices.vendor_name, invoice_number, invoice_date, total_amount.
+ *
+ * User-added canonical fields stay in `normalized_document.details` only — no
+ * flat column, no metadata mirror (see Storage Model in the plan).
  */
 
-export const PROMOTED_COLUMNS: Record<string, [string, string]> = {
-  invoice_number: ["header", "invoice_number"],
-  invoice_date: ["header", "invoice_date"],
-  vendor_name: ["header", "vendor_name"],
-  currency: ["header", "currency"],
-  total_amount: ["summary", "total_amount"],
-  subtotal_amount: ["summary", "subtotal_amount"],
-  tax_amount_total: ["summary", "tax_amount"],
-  freight_amount: ["summary", "freight_amount"],
-  shipping_amount: ["summary", "shipping_amount"],
-  discount_amount: ["summary", "discount_amount"],
+/**
+ * Indexed flat columns on the `invoices` table, keyed by the canonical field_key in details.
+ * Exported so downstream consumers (export pipeline, tests) can stay in sync.
+ */
+export const PROMOTED_KEYS: Record<string, string> = {
+  // db column name : canonical field_key in normalized_document.details
+  vendor_name: "vendor_name",
+  invoice_number: "invoice_number",
+  invoice_date: "invoice_date",
+  total_amount: "total_amount",
 };
 
-const NUMERIC_COLUMNS = new Set([
-  "total_amount",
-  "subtotal_amount",
-  "tax_amount_total",
-  "freight_amount",
-  "shipping_amount",
-  "discount_amount",
-]);
+const NUMERIC_COLUMNS = new Set(["total_amount"]);
 
 function coerceForColumn(colName: string, value: unknown): unknown {
   if (value == null) return null;
@@ -45,15 +44,16 @@ export class Projector {
   ): Record<string, unknown> {
     const promoted: Record<string, unknown> = {};
 
-    for (const [colName, [section, fieldKey]] of Object.entries(
-      PROMOTED_COLUMNS,
-    )) {
-      const sectionData = normalizedDocument[section!];
-      if (sectionData && typeof sectionData === "object" && !Array.isArray(sectionData)) {
-        const value = (sectionData as Record<string, unknown>)[fieldKey!];
-        if (value != null) {
-          promoted[colName] = coerceForColumn(colName, value);
-        }
+    const details = normalizedDocument.details;
+    if (!details || typeof details !== "object" || Array.isArray(details)) {
+      return promoted;
+    }
+    const detailsObj = details as Record<string, unknown>;
+
+    for (const [colName, fieldKey] of Object.entries(PROMOTED_KEYS)) {
+      const value = detailsObj[fieldKey];
+      if (value != null) {
+        promoted[colName] = coerceForColumn(colName, value);
       }
     }
 

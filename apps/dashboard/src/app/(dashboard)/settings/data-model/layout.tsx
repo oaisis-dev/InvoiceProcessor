@@ -1,20 +1,30 @@
 "use client";
 
 /**
- * Data Model layout — renders all sub-pages as inline tabs within one table
+ * Data Model layout — renders all sub-pages as inline tabs within one shared
  * container. All tabs are mounted and kept alive so switching is instant.
+ *
+ * Data-model cleanup (plan: data-model-cleanup.md, Phase 1) — Categories and
+ * Suggestions are hidden from the nav. Backend routes + pages stay on disk
+ * so direct links keep rendering, but the tabs are gone until:
+ *   - Categories: the classification pipeline returns (deferred — main plan).
+ *   - Suggestions: a corrections-capture loop is built (deferred — separate
+ *     plan). Phase 3 of the main refactor removed the pipeline writer, so
+ *     the page is always empty today.
+ * Sections was added in Phase 4 of the cleanup as a first-class admin
+ * surface for org_sections (Phase 5c).
  */
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import FieldsPage from "./fields/page";
-import CategoriesPage from "./categories/page";
+import SectionsPage from "./sections/page";
 import MappingsPage from "./mappings/page";
 import NormalizationSettingsPage from "./normalization-settings/page";
 
 const TABS = [
   { id: "fields", label: "Fields" },
-  { id: "categories", label: "Categories" },
+  { id: "sections", label: "Sections" },
   { id: "mappings", label: "Mappings" },
   { id: "settings", label: "Settings" },
 ] as const;
@@ -50,7 +60,7 @@ export default function DataModelLayout({
 
       <div className="p-4">
         {activeTab === "fields" && <FieldsPage />}
-        {activeTab === "categories" && <CategoriesPage />}
+        {activeTab === "sections" && <SectionsPage />}
         {activeTab === "mappings" && <MappingsPage />}
         {activeTab === "settings" && <NormalizationSettingsPage />}
       </div>

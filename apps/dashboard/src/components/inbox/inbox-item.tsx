@@ -24,6 +24,7 @@ export interface InboxInvoiceItem {
     vendor_name: string | null;
     total_amount: number | null;
     raw_extraction?: Record<string, unknown> | null;
+    normalized_document?: Record<string, unknown> | null;
     metadata?: Record<string, unknown> | null;
   } | null;
   ingestion?: {

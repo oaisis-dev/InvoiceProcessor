@@ -4,6 +4,20 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+# Canonical field keys the engine will retry via single-value Gemini calls
+# when Pass 1 (and optional Pass 2) leaves them missing or invalid. Order
+# is irrelevant — the engine intersects this set with the worker's
+# `field_specs` so retries only fire for fields the org actually tracks.
+CRITICAL_FIELD_KEYS: list[str] = [
+    "total_amount",
+    "currency",
+    "vendor_name",
+    "invoice_number",
+    "invoice_date",
+    "subtotal_amount",
+    "tax_amount",
+]
+
 
 # --- Single-value wrapper schemas for field-specific extraction ---
 
@@ -56,7 +70,7 @@ FIELD_PROMPTS: dict[str, str] = {
         "Do NOT return the due date, delivery date, or print date.\n\n"
         "Document:\n{text}"
     ),
-    "subtotal": (
+    "subtotal_amount": (
         "Extract ONLY the pre-tax subtotal from this invoice. "
         "Look for 'Subtotal', 'Sub-Total', 'Total HT', 'Net Amount'. "
         "This should NOT include tax. Return numeric value only.\n\n"
@@ -77,6 +91,6 @@ FIELD_SCHEMAS: dict[str, type[BaseModel]] = {
     "vendor_name": SingleString,
     "invoice_number": SingleString,
     "invoice_date": SingleString,
-    "subtotal": SingleFloat,
+    "subtotal_amount": SingleFloat,
     "tax_amount": SingleFloat,
 }
