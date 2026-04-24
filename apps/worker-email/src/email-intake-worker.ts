@@ -287,12 +287,14 @@ export async function processAccount(
             EmailAttachmentStatus.pending,
           );
 
-          // Upload to Supabase Storage
+          // Upload to Supabase Storage — use the actual attachment mime
+          // (pdf or docx) so Supabase serves it with the right Content-Type
+          // and the OCR service can branch on file_path extension.
           const storagePath = `${account.teamId}/inbox/${ingestionId}/${att.filename}`;
           const { error: uploadError } = await db.client.storage
             .from("vault")
             .upload(storagePath, att.data, {
-              contentType: "application/pdf",
+              contentType: att.mimeType,
               upsert: true,
             });
 
@@ -324,7 +326,7 @@ export async function processAccount(
           // Update the ingestion record with extracted data
           const ingestionUpdate: Record<string, unknown> = {
             file_path: [storagePath],
-            content_type: "application/pdf",
+            content_type: att.mimeType,
           };
           if (classification.vendorName) {
             ingestionUpdate.display_name = classification.vendorName;

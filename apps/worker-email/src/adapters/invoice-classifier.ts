@@ -88,6 +88,25 @@ async function classifyWithGemini(
   pdfBuffer: Buffer,
   filename: string,
 ): Promise<ClassificationResult> {
+  // Gemini Flash can't ingest .docx directly; the OCR service converts
+  // .docx → PDF before extraction, so if we fall through to this path
+  // for a .docx file the OCR service call must have failed. Rather than
+  // crash on the hardcoded PDF mimeType, return a provisional result and
+  // let the main pipeline re-attempt extraction via its own OCR call.
+  if (filename.toLowerCase().endsWith(".docx")) {
+    console.warn(
+      "[invoice-classifier] Skipping Gemini fallback for .docx — deferring to main pipeline",
+    );
+    return {
+      isInvoice: true,
+      vendorName: null,
+      totalAmount: null,
+      currency: null,
+      invoiceDate: null,
+      invoiceNumber: null,
+    };
+  }
+
   const apiKey = process.env.OCR_GEMINI_API_KEY || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.warn("[invoice-classifier] No Gemini API key, skipping classification");
