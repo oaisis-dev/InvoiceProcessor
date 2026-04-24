@@ -210,7 +210,7 @@ describe("formatRelativeTime", () => {
 describe("formatDateWith", () => {
   it("defaults to YYYY-MM-DD", () => {
     expect(formatDateWith("2026-06-15", DEFAULT_FORMAT_SETTINGS)).toBe(
-      "2026-06-15",
+      "2026-06-15 UTC",
     );
   });
 
@@ -220,7 +220,7 @@ describe("formatDateWith", () => {
         ...DEFAULT_FORMAT_SETTINGS,
         date_display_format: "MM/DD/YYYY",
       }),
-    ).toBe("06/15/2026");
+    ).toBe("06/15/2026 UTC");
   });
 
   it("renders DD/MM/YYYY", () => {
@@ -229,7 +229,7 @@ describe("formatDateWith", () => {
         ...DEFAULT_FORMAT_SETTINGS,
         date_display_format: "DD/MM/YYYY",
       }),
-    ).toBe("15/06/2026");
+    ).toBe("15/06/2026 UTC");
   });
 
   it("renders DD.MM.YYYY", () => {
@@ -238,7 +238,7 @@ describe("formatDateWith", () => {
         ...DEFAULT_FORMAT_SETTINGS,
         date_display_format: "DD.MM.YYYY",
       }),
-    ).toBe("15.06.2026");
+    ).toBe("15.06.2026 UTC");
   });
 
   it("unknown pattern falls back to YYYY-MM-DD", () => {
@@ -247,7 +247,7 @@ describe("formatDateWith", () => {
         ...DEFAULT_FORMAT_SETTINGS,
         date_display_format: "auto",
       }),
-    ).toBe("2026-06-15");
+    ).toBe("2026-06-15 UTC");
   });
 
   it("returns em-dash for null / empty / invalid", () => {

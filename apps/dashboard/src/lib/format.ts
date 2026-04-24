@@ -52,10 +52,15 @@ function getFormatter(currencyCode: string): Intl.NumberFormat {
   return fmt;
 }
 
+// Calendar dates (invoice_date, due_date, etc.) are rendered in UTC so the
+// value stays stable regardless of the viewer's timezone — matches what's
+// printed on the invoice PDF. Timestamps (created_at, "2 hours ago") flow
+// through dateTimeFormatter / formatRelativeTime and correctly use local tz.
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",
+  timeZone: "UTC",
 });
 
 const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
@@ -94,13 +99,13 @@ export function getInvoiceCurrency(invoice: {
 
 /**
  * Format an ISO date string as a short date.
- * Returns "Jan 15, 2026" or an em-dash for null/undefined.
+ * Returns "Jan 15, 2026 UTC" or an em-dash for null/undefined.
  */
 export function formatDate(date: string | null | undefined): string {
   if (!date) return DASH;
   const parsed = new Date(date);
   if (isNaN(parsed.getTime())) return DASH;
-  return dateFormatter.format(parsed);
+  return `${dateFormatter.format(parsed)} UTC`;
 }
 
 /**
@@ -136,29 +141,38 @@ export function formatDateWith(
   if (!date) return DASH;
   const parsed = new Date(date);
   if (isNaN(parsed.getTime())) return DASH;
-  const y = parsed.getFullYear();
-  const m = String(parsed.getMonth() + 1).padStart(2, "0");
-  const d = String(parsed.getDate()).padStart(2, "0");
+  // UTC getters so calendar dates render stably regardless of viewer tz.
+  const y = parsed.getUTCFullYear();
+  const m = String(parsed.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(parsed.getUTCDate()).padStart(2, "0");
   const pattern = settings.date_display_format;
   // Recognised patterns are taken from format_options rows. Anything else
   // (including "auto") falls back to ISO — we never guess.
+  let formatted: string;
   switch (pattern) {
     case "MM/DD/YYYY":
-      return `${m}/${d}/${y}`;
+      formatted = `${m}/${d}/${y}`;
+      break;
     case "DD/MM/YYYY":
-      return `${d}/${m}/${y}`;
+      formatted = `${d}/${m}/${y}`;
+      break;
     case "DD.MM.YYYY":
-      return `${d}.${m}.${y}`;
+      formatted = `${d}.${m}.${y}`;
+      break;
     case "YYYY/MM/DD":
-      return `${y}/${m}/${d}`;
+      formatted = `${y}/${m}/${d}`;
+      break;
     case "DD-MM-YYYY":
-      return `${d}-${m}-${y}`;
+      formatted = `${d}-${m}-${y}`;
+      break;
     case "MM-DD-YYYY":
-      return `${m}-${d}-${y}`;
+      formatted = `${m}-${d}-${y}`;
+      break;
     case "YYYY-MM-DD":
     default:
-      return `${y}-${m}-${d}`;
+      formatted = `${y}-${m}-${d}`;
   }
+  return `${formatted} UTC`;
 }
 
 /**
