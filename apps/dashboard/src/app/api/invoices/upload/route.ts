@@ -19,6 +19,7 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 const DEDUPE_WINDOW_HOURS = 72;
 const ACCEPTED_MIME_TYPES = new Set([
   "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/png",
   "image/jpeg",
   "image/tiff",

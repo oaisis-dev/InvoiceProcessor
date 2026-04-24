@@ -1,10 +1,15 @@
 FROM python:3.12-slim
 
-# System deps for Unstructured (poppler for PDF, tesseract for OCR)
+# System deps:
+#   poppler-utils, tesseract-ocr, libmagic1  — PDF parsing + OCR (Unstructured)
+#   libreoffice-core, libreoffice-writer     — .docx → PDF conversion at intake
+# LibreOffice adds ~300MB but is the only reliable cross-platform docx→PDF path.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     poppler-utils \
     tesseract-ocr \
     libmagic1 \
+    libreoffice-core \
+    libreoffice-writer \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

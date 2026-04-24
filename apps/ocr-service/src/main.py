@@ -35,6 +35,11 @@ from src.extraction.models import (
 from src.extraction.segmentation import InvoiceSegmenter, filter_parse_result
 from src.parsing.llamaparse_parser import LlamaParseParser
 from src.parsing.unstructured_parser import UnstructuredParser
+from src.preprocessing import (
+    DocxConversionError,
+    convert_docx_bytes_to_pdf,
+    is_docx_filename,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +205,8 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
     field_specs = body.canonical_fields or DEFAULT_CANONICAL_FIELDS
     RequestContext.bind(used_default_canonical_fields=not body.canonical_fields)
 
-    # 1. Download PDF from Supabase Storage.
+    # 1. Download the uploaded file from Supabase Storage. Accepts .pdf and
+    # .docx — other formats are rejected at the upload/email-worker layer.
     try:
         pdf_bytes = storage.download(body.file_path)
     except Exception as exc:
@@ -210,7 +216,27 @@ async def parse_and_extract(request: Request, body: ExtractionRequest) -> Extrac
             "code": "DOWNLOAD_FAILED",
         })
         logger.error("Failed to download %s: %s", body.file_path, exc)
-        raise HTTPException(status_code=400, detail=f"Failed to download PDF: {exc}")
+        raise HTTPException(status_code=400, detail=f"Failed to download file: {exc}")
+
+    # 1a. If this is a .docx upload, convert it to PDF in-memory so every
+    # downstream step (parsing, segmentation, extraction) stays PDF-only.
+    # Failure is fatal — we'd rather surface a clear error than run the rest
+    # of the pipeline on an empty/zero-byte payload.
+    if is_docx_filename(body.file_path):
+        try:
+            pdf_bytes = convert_docx_bytes_to_pdf(pdf_bytes, body.file_path)
+            RequestContext.bind(source_format="docx", converted_to_pdf=True)
+        except DocxConversionError as exc:
+            RequestContext.bind(error={
+                "type": type(exc).__name__,
+                "message": str(exc),
+                "code": "DOCX_CONVERSION_FAILED",
+            })
+            logger.error("docx_to_pdf.failed file=%s error=%s", body.file_path, exc)
+            raise HTTPException(
+                status_code=400,
+                detail=f"Failed to convert .docx to PDF: {exc}",
+            )
 
     # 2. Parse — fast uses Unstructured, hi_res / ocr_only use LlamaParse.
     if body.strategy == "fast":
