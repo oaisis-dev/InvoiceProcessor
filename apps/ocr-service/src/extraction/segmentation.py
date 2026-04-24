@@ -16,11 +16,13 @@ import asyncio
 import json
 import logging
 
-import google.generativeai as genai
+from google import genai
+from google.genai import types as genai_types
 from pydantic import BaseModel, Field
 
-from src.parsing.unstructured_parser import ParseResult
 from src.core.request_context import RequestContext
+from src.extraction.engine import _clean_schema_for_gemini
+from src.parsing.models import ParseResult
 
 logger = logging.getLogger(__name__)
 
@@ -85,11 +87,15 @@ class InvoiceSegmenter:
 
     def __init__(
         self,
-        model: genai.GenerativeModel,
+        client: genai.Client,
+        model_id: str,
         timeout: float = 30.0,
+        temperature: float = 0.1,
     ) -> None:
-        self._model = model
+        self._client = client
+        self._model_id = model_id
         self._timeout = timeout
+        self._temperature = temperature
 
     async def segment(self, parse_result: ParseResult) -> list[InvoiceSegment]:
         """Return page ranges per distinct invoice.
@@ -107,7 +113,8 @@ class InvoiceSegmenter:
         pages_text = _build_pages_text(parse_result)
         if not pages_text:
             logger.warning(
-                "[segmentation] no per-page text from parser, falling back to whole document (1-%d)",
+                "[segmentation] no per-page text from parser, "
+                "falling back to whole document (1-%d)",
                 page_count,
             )
             return [InvoiceSegment(start_page=1, end_page=page_count)]
@@ -124,19 +131,28 @@ class InvoiceSegmenter:
 
         try:
             response = await asyncio.wait_for(
-                asyncio.to_thread(
-                    self._model.generate_content,
-                    prompt,
-                    generation_config=genai.GenerationConfig(
+                self._client.aio.models.generate_content(
+                    model=self._model_id,
+                    contents=prompt,
+                    config=genai_types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        response_schema=SegmentationResult.model_json_schema(),
+                        # Pydantic v2 emits $defs for nested models (e.g.
+                        # segments: list[InvoiceSegment]), which Gemini
+                        # rejects with "Unknown field for Schema: $defs".
+                        # Same cleaner used by the main extraction path.
+                        response_schema=_clean_schema_for_gemini(
+                            SegmentationResult.model_json_schema()
+                        ),
                         max_output_tokens=1024,
+                        temperature=self._temperature,
                     ),
                 ),
                 timeout=self._timeout,
             )
             raw = response.text
             logger.info("[segmentation] gemini raw response: %s", raw)
+            if not raw:
+                raise ValueError("segmentation returned empty body")
             data = json.loads(raw)
             parsed = SegmentationResult.model_validate(data)
             logger.info(
@@ -228,7 +244,13 @@ def filter_parse_result(
     parse_result: ParseResult,
     segment: InvoiceSegment,
 ) -> ParseResult:
-    """Return a ParseResult containing only the pages in the given segment."""
+    """Return a ParseResult containing only the pages in the given segment.
+
+    Preserves `is_text_based` and per-page texts from the source — without
+    this, the new ParseResult defaults `is_text_based=False` and every
+    segmented extraction routes to the multimodal Gemini path even when a
+    digital text layer is available.
+    """
     start, end = segment.start_page, segment.end_page
 
     def in_range(page: int) -> bool:
@@ -242,9 +264,20 @@ def filter_parse_result(
         el.get("text", "") for el in filtered_elements if el.get("text")
     )
 
+    # Per-page text slice: page_texts is 0-indexed on the original PDF;
+    # segment.start_page / end_page are 1-indexed.
+    source_page_texts = parse_result.page_texts or []
+    filtered_page_texts = (
+        source_page_texts[start - 1 : end]
+        if source_page_texts
+        else []
+    )
+
     return ParseResult(
         raw_text=filtered_text,
         tables=filtered_tables,
         page_count=end - start + 1,
         elements=filtered_elements,
+        is_text_based=parse_result.is_text_based,
+        page_texts=filtered_page_texts,
     )

@@ -1,10 +1,9 @@
-"""Detect document format from initial extraction results (Midday pattern)."""
+"""Detect document format from initial extraction results."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-from src.extraction.models import InvoiceExtraction
+from typing import Any
 
 EUROPEAN_CURRENCIES = {"EUR", "SEK", "DKK", "NOK", "CHF", "PLN", "CZK", "HUF", "RON", "BGN"}
 VAT_CURRENCIES = {"EUR", "GBP", "SEK", "DKK", "NOK", "CHF"}
@@ -19,17 +18,18 @@ class DocumentFormat:
     currency: str | None = None
 
 
-def detect_format(result: InvoiceExtraction) -> DocumentFormat:
-    """Infer document format from extraction results."""
-    currency = (result.currency or "").upper()
+def detect_format(result: dict[str, Any]) -> DocumentFormat:
+    """Infer document format from a dynamic-extraction dict.
 
-    # Number format
+    `result` is the engine's `dynamic_result` shape — reads
+    `canonical.details.currency` to drive the heuristic. Defaults to US
+    formatting when currency is missing.
+    """
+    currency = (_extract_currency(result) or "").upper()
+
     number_format = "european" if currency in EUROPEAN_CURRENCIES else "us"
-
-    # Date format
     date_format = "european" if currency in EUROPEAN_CURRENCIES else "us"
 
-    # Tax terminology
     if currency in VAT_CURRENCIES:
         tax_term = "vat"
     elif currency in GST_CURRENCIES:
@@ -43,6 +43,20 @@ def detect_format(result: InvoiceExtraction) -> DocumentFormat:
         tax_term=tax_term,
         currency=currency or None,
     )
+
+
+def _extract_currency(result: dict[str, Any]) -> str | None:
+    """Reach into `canonical.details.currency` from the dynamic shape."""
+    if not isinstance(result, dict):
+        return None
+    canonical = result.get("canonical")
+    if not isinstance(canonical, dict):
+        return None
+    details = canonical.get("details")
+    if not isinstance(details, dict):
+        return None
+    value = details.get("currency")
+    return value if isinstance(value, str) else None
 
 
 def format_hints_for(fmt: DocumentFormat | None) -> str:

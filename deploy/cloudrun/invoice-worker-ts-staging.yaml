@@ -1,0 +1,112 @@
+# Cloud Run service spec — staging TS invoice worker with OCR sidecar.
+#
+# Two containers in one Cloud Run service, sharing a network namespace so the
+# worker reaches the OCR service at http://localhost:8081. Applied via
+# `gcloud run services replace` from the deploy workflow, which substitutes
+# __WORKER_IMAGE__ and __OCR_IMAGE__ with the built image refs.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: invoice-worker-ts-staging
+  labels:
+    cloud.googleapis.com/location: us-central1
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "10"
+        # Worker waits for OCR sidecar to become healthy before accepting traffic.
+        run.googleapis.com/container-dependencies: '{"worker":["ocr"]}'
+        run.googleapis.com/cpu-throttling: "true"
+    spec:
+      serviceAccountName: invoice-worker-stg@gen-lang-client-0217982473.iam.gserviceaccount.com
+      timeoutSeconds: 900
+      containers:
+        - name: worker
+          image: __WORKER_IMAGE__
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: GCP_PROJECT_ID
+              value: gen-lang-client-0217982473
+            - name: GCS_BUCKET_NAME
+              value: invoice-intel-staging
+            - name: PUBSUB_TOPIC
+              value: invoice-processing-staging
+            - name: LOG_LEVEL
+              value: INFO
+            - name: INVOICE_TEST_MODE
+              value: "0"
+            - name: OCR_SERVICE_URL
+              value: http://localhost:8081
+            - name: SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: staging-supabase-url
+                  key: latest
+            - name: SUPABASE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: staging-supabase-secret-key
+                  key: latest
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: staging-gemini-api-key
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 0
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 3
+        - name: ocr
+          image: __OCR_IMAGE__
+          env:
+            - name: PORT
+              value: "8081"
+            - name: OCR_SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: staging-supabase-url
+                  key: latest
+            - name: OCR_SUPABASE_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: staging-supabase-secret-key
+                  key: latest
+            - name: OCR_SUPABASE_BUCKET_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: staging-ocr-supabase-bucket-name
+                  key: latest
+            - name: OCR_GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: staging-gemini-api-key
+                  key: latest
+            - name: OCR_LLAMA_CLOUD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: staging-llama-cloud-api-key
+                  key: latest
+          resources:
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 0
+            periodSeconds: 5
+            failureThreshold: 60
+            timeoutSeconds: 3

@@ -8,7 +8,7 @@ import tempfile
 
 from llama_parse import LlamaParse
 
-from src.parsing.unstructured_parser import ParseResult, Table
+from src.parsing.models import ParseResult, Table
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,9 @@ class LlamaParseParser:
 
         if not documents:
             logger.warning("LlamaParse returned no documents")
-            return ParseResult(raw_text="", page_count=0)
+            # Empty text → mark as non-text-based so the engine routes the
+            # PDF through the multimodal path.
+            return ParseResult(raw_text="", page_count=0, is_text_based=False)
 
         raw_text = "\n\n".join(doc.text for doc in documents if doc.text)
 
@@ -63,17 +65,29 @@ class LlamaParseParser:
 
         page_count = len(documents)
 
+        # LlamaParse already converted scans to text via cloud OCR — treat
+        # any non-empty result as a text-based payload so the engine uses
+        # the cheaper text path. Empty / whitespace-only output falls back
+        # to multimodal in the engine.
+        is_text_based = bool(raw_text.strip())
+        page_texts = [doc.text or "" for doc in documents]
+
         logger.info(
-            "Parsed %d pages, %d tables via LlamaParse (strategy=%s)",
+            "Parsed %d pages, %d tables via LlamaParse (strategy=%s, is_text_based=%s)",
             page_count,
             len(tables),
             strategy,
+            is_text_based,
         )
 
         return ParseResult(
             raw_text=raw_text,
             tables=tables,
             page_count=page_count,
-            elements=[{"type": "LlamaParseDocument", "text": doc.text, "page": i + 1}
-                      for i, doc in enumerate(documents)],
+            elements=[
+                {"type": "LlamaParseDocument", "text": doc.text, "page": i + 1}
+                for i, doc in enumerate(documents)
+            ],
+            is_text_based=is_text_based,
+            page_texts=page_texts,
         )

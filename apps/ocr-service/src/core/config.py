@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # Server
     log_level: str = "INFO"
-    port: int = 8080
+    port: int = 8081
 
     # Supabase
     supabase_url: str = ""

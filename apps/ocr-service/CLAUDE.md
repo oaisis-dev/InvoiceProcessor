@@ -20,13 +20,23 @@ POST /parse-and-extract
     → fast     → Unstructured (local, ~200ms)
     → hi_res   → LlamaParse cloud API (complex layouts/tables)
     → ocr_only → LlamaParse cloud API (scanned documents)
-  → Layer 2: Gemini Pro structured extraction (JSON schema output)
-    → Pass 1: Standard prompt (exits early if quality >= 70)
-    → Pass 2: Chain-of-thought + format hints
-    → Pass 3: Field-specific re-extraction (parallel)
-    → Pass 4: Cross-field math validation
-  → Response: extraction + quality score
+  → Layer 2: Segmentation (Gemini Pro) — split multi-invoice PDFs
+  → Layer 3: Dynamic-schema extraction (Gemini Pro)
+    → Worker sends `canonical_fields` per request → engine builds Pydantic
+      schema at runtime (per-org field set + aliases)
+    → Routing: text-only when ParseResult.is_text_based, multimodal Gemini
+      (PDF read visually) when not
+    → Pass 1: Standard prompt
+    → Pass 2: Chain-of-thought + format hints (fires when quality < 70)
+    → Pass 3: Field-specific re-extraction (parallel, critical fields)
+    → Pass 4: Deterministic math fix runs after every mutating pass
+  → Response: per-invoice {raw, canonical, quality, pages}
+    raw       — literal PDF labels (audit trail)
+    canonical — typed values mapped to canonical field_keys + extra_fields
 ```
+
+The request body **must** include `canonical_fields` (merged system ∪ org
+spec list with aliases). There's no hardcoded fallback schema.
 
 ## Parsing Strategies
 
