@@ -87,29 +87,41 @@ async function callOcrService(storagePath: string): Promise<ClassificationResult
     throw new Error(`OCR service returned ${res.status}: ${await res.text()}`);
   }
 
+  // OCR service response shape (post-PR #74 / Phase 0b):
+  //   { invoices: [ { raw, canonical: { details, line_items, ... }, quality, pages } ], ... }
+  // Previously this code read `data.extraction` / `data.invoices[i].extraction`
+  // — those keys don't exist anymore, so every call returned null and the
+  // classifier silently fell through to the Gemini fallback (which on the
+  // Gemini free tier quickly hit 429 RESOURCE_EXHAUSTED).
+  interface RawDetails {
+    vendor_name?: string;
+    invoice_number?: string;
+    invoice_date?: string;
+    total_amount?: number;
+    currency?: string;
+  }
   const data = (await res.json()) as {
-    extraction?: { vendor_name?: string; total_amount?: number; currency?: string; invoice_date?: string; invoice_number?: string };
-    invoices?: { extraction?: { vendor_name?: string; total_amount?: number; currency?: string; invoice_date?: string; invoice_number?: string } }[];
+    invoices?: { canonical?: { details?: RawDetails } }[];
   };
-  const extraction = data.extraction ?? data.invoices?.[0]?.extraction;
+  const details: RawDetails | undefined = data.invoices?.[0]?.canonical?.details;
 
-  if (!extraction) {
+  if (!details) {
     return null;
   }
 
   const hasInvoiceFields = !!(
-    extraction.total_amount != null ||
-    extraction.vendor_name ||
-    extraction.invoice_number
+    details.total_amount != null ||
+    details.vendor_name ||
+    details.invoice_number
   );
 
   return {
     isInvoice: hasInvoiceFields,
-    vendorName: extraction.vendor_name ?? null,
-    totalAmount: extraction.total_amount ?? null,
-    currency: extraction.currency ?? null,
-    invoiceDate: extraction.invoice_date ?? null,
-    invoiceNumber: extraction.invoice_number ?? null,
+    vendorName: details.vendor_name ?? null,
+    totalAmount: details.total_amount ?? null,
+    currency: details.currency ?? null,
+    invoiceDate: details.invoice_date ?? null,
+    invoiceNumber: details.invoice_number ?? null,
     error: null,
   };
 }
