@@ -16,7 +16,10 @@ export interface ClassificationResult {
   invoiceNumber: string | null;
 }
 
-const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL || "http://localhost:8080";
+// OCR service's default port moved 8080 → 8081 with the sidecar rework so
+// the worker-invoice can host it as a multi-container sibling. Local dev
+// workflow: `uvicorn src.main:app --port 8081` + no OCR_SERVICE_URL set.
+const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL || "http://localhost:8081";
 
 /**
  * Call the OCR service to extract invoice data from an uploaded PDF.
