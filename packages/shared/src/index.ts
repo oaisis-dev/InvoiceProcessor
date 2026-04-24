@@ -36,6 +36,12 @@ export type {
 
 // Utils
 export { generateDeterministicId } from "./utils/generate-deterministic-id.js";
+export {
+  convertDocxToPdfViaOcr,
+  DocxConversionHttpError,
+  replaceDocxExtensionWithPdf,
+} from "./utils/docx-conversion-client.js";
+export type { ConvertDocxOptions } from "./utils/docx-conversion-client.js";
 
 // Repositories — invoices
 export { InvoiceRepository } from "./repositories/invoices/invoice-repo.js";

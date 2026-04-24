@@ -13,7 +13,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 
 from src.adapters.llm_providers import create_client, model_id
 from src.adapters.storage import StorageClient
@@ -182,6 +182,56 @@ async def structured_logging_middleware(request: Request, call_next) -> Response
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/convert/docx-to-pdf")
+async def convert_docx_to_pdf_endpoint(
+    file: UploadFile = File(...),  # noqa: B008 — FastAPI DI pattern
+) -> Response:
+    """Convert an uploaded .docx file to PDF bytes.
+
+    Callers (worker-email, dashboard upload route) use this *before*
+    storing the file so Supabase Storage only ever holds PDFs. Keeps
+    every downstream consumer (PDF viewer, extraction pipeline) on a
+    single canonical format.
+
+    Returns the raw PDF bytes with `Content-Type: application/pdf`.
+    Errors propagate as HTTP 400 with the LibreOffice stderr so the
+    caller can log a meaningful cause.
+    """
+    filename = file.filename or "upload.docx"
+    if not is_docx_filename(filename):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Expected a .docx filename, got '{filename}'",
+        )
+
+    try:
+        docx_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Failed to read uploaded .docx payload: {exc}",
+        ) from exc
+
+    try:
+        pdf_bytes = convert_docx_bytes_to_pdf(docx_bytes, filename)
+    except DocxConversionError as exc:
+        logger.error("docx_to_pdf.failed filename=%s error=%s", filename, exc)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Failed to convert .docx to PDF: {exc}",
+        ) from exc
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{filename.rsplit(".", 1)[0]}.pdf"'
+            ),
+        },
+    )
 
 
 @app.post("/parse-and-extract")

@@ -18,6 +18,9 @@ import {
   EmailAccountRepository,
   EmailIngestionStatus,
   EmailAttachmentStatus,
+  convertDocxToPdfViaOcr,
+  DocxConversionHttpError,
+  replaceDocxExtensionWithPdf,
 } from "@invoiceprocessor/shared";
 
 function createLoggerWithContext(ctx: string) {
@@ -287,14 +290,56 @@ export async function processAccount(
             EmailAttachmentStatus.pending,
           );
 
-          // Upload to Supabase Storage — use the actual attachment mime
-          // (pdf or docx) so Supabase serves it with the right Content-Type
-          // and the OCR service can branch on file_path extension.
-          const storagePath = `${account.teamId}/inbox/${ingestionId}/${att.filename}`;
+          // If this is a .docx attachment, convert it to PDF via the OCR
+          // service BEFORE storage upload so every downstream consumer
+          // (PDF viewer, OCR pipeline, exports) sees a canonical PDF.
+          // Keeping the original .docx around would break the dashboard
+          // viewer (FPDF_LoadMemDocument fails on docx).
+          const DOCX_MIME =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+          let uploadBytes: Uint8Array | Buffer = att.data;
+          let uploadFilename = att.filename;
+          let uploadMime = att.mimeType;
+          if (
+            att.mimeType === DOCX_MIME ||
+            att.filename.toLowerCase().endsWith(".docx")
+          ) {
+            try {
+              const ocrUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
+              uploadBytes = await convertDocxToPdfViaOcr(att.data, att.filename, {
+                ocrServiceUrl: ocrUrl,
+              });
+              uploadFilename = replaceDocxExtensionWithPdf(att.filename);
+              uploadMime = "application/pdf";
+              logger.info(
+                `Converted .docx → PDF via OCR service: ${att.filename} → ${uploadFilename}`,
+              );
+            } catch (err) {
+              const detail =
+                err instanceof DocxConversionHttpError
+                  ? `${err.status}: ${err.detail}`
+                  : err instanceof Error
+                    ? err.message
+                    : String(err);
+              logger.error(
+                `docx→pdf conversion failed for ${att.filename}, uploading original`,
+                { error: detail },
+              );
+              // Fall through: upload the raw .docx. The OCR service's
+              // parse-and-extract path still handles .docx internally,
+              // so extraction works — only the PDF viewer preview will
+              // be unavailable for this invoice.
+            }
+          }
+
+          // Upload to Supabase Storage with the (possibly converted) bytes
+          // and real mime. contentType drives the HTTP Content-Type Supabase
+          // serves on download, so the PDF viewer sees application/pdf.
+          const storagePath = `${account.teamId}/inbox/${ingestionId}/${uploadFilename}`;
           const { error: uploadError } = await db.client.storage
             .from("vault")
-            .upload(storagePath, att.data, {
-              contentType: att.mimeType,
+            .upload(storagePath, uploadBytes, {
+              contentType: uploadMime,
               upsert: true,
             });
 
@@ -311,10 +356,16 @@ export async function processAccount(
             storagePath,
           );
 
-          // Classify the PDF using OCR service (falls back to Gemini)
-          const classification = await classifyInvoice(att.data, att.filename, storagePath);
+          // Classify the stored file (PDF after any .docx conversion).
+          // Pass the POST-conversion bytes so the Gemini fallback path
+          // doesn't accidentally see raw .docx bytes.
+          const classification = await classifyInvoice(
+            Buffer.from(uploadBytes),
+            uploadFilename,
+            storagePath,
+          );
 
-          logger.info(`Classified ${att.filename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
+          logger.info(`Classified ${uploadFilename}: isInvoice=${classification.isInvoice}, vendor=${classification.vendorName}, amount=${classification.totalAmount}`);
 
           // Update attachment status to queued after successful classification
           await ingestionRepo.updateAttachmentStatus(
@@ -326,7 +377,7 @@ export async function processAccount(
           // Update the ingestion record with extracted data
           const ingestionUpdate: Record<string, unknown> = {
             file_path: [storagePath],
-            content_type: att.mimeType,
+            content_type: uploadMime,
           };
           if (classification.vendorName) {
             ingestionUpdate.display_name = classification.vendorName;
