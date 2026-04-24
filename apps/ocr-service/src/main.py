@@ -116,18 +116,19 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         api_key=settings.llama_cloud_api_key,
         timeout=settings.timeout_parsing,
     )
-    # Pro primary, Flash as Pass 2 retry model. Flash is cheaper / faster
-    # and gives an independent reasoning path when Pass 1 scores low.
+    # Model selection via env (OCR_EXTRACTION_MODEL / _SEGMENTATION_MODEL /
+    # _PASS2_MODEL). Free-tier Gemini Pro is too rate-limited to complete
+    # extraction in the 60s timeout — local dev should set these to "flash".
     application.state.engine = ExtractionEngine(
         client=client,
-        model_id=model_id("pro"),
+        model_id=model_id(settings.extraction_model),
         timeout_llm=settings.timeout_llm,
-        pass2_model_id=model_id("flash"),
+        pass2_model_id=model_id(settings.pass2_model),
         quality_threshold=settings.quality_threshold,
     )
     application.state.segmenter = InvoiceSegmenter(
         client=client,
-        model_id=model_id("pro"),
+        model_id=model_id(settings.segmentation_model),
         timeout=settings.timeout_llm,
     )
     application.state.sampler = TailSampler(
