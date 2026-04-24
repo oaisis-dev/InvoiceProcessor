@@ -13,6 +13,7 @@ import { recommendationsRouter } from "./routes/recommendations";
 import { formatOptionsRouter } from "./routes/format-options";
 import { reviewRouter } from "./routes/review";
 import { notificationsRouter } from "./routes/notifications";
+import { sectionsRouter } from "./routes/sections";
 
 // System routes (platform admin)
 import { systemConfigRouter } from "./routes/system/config";
@@ -67,6 +68,7 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 
 // Org routes
 app.route("/api/org/fields", canonicalFieldsRouter);
+app.route("/api/org/sections", sectionsRouter);
 app.route("/api/org/mappings", termMappingsRouter);
 app.route("/api/org", categoriesRouter);
 app.route("/api/org/normalization-settings", normalizationSettingsRouter);

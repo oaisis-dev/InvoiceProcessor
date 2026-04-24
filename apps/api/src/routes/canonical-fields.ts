@@ -5,6 +5,10 @@
 
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import {
+  FieldKeyConflictError,
+  UnknownSectionError,
+} from "@invoiceprocessor/shared";
 import type { InvoiceProcessorEnv } from "../types";
 import { clerkAuth } from "../middleware";
 import { toDict } from "../serialization";
@@ -39,8 +43,39 @@ app.post("/", clerkAuth, async (c) => {
     show_in_export?: boolean;
     sort_order?: number;
   }>();
-  const field = await container.orgFieldService.createCustom(auth.orgId, body);
-  return c.json(toDict(field));
+  try {
+    const field = await container.orgFieldService.createCustom(auth.orgId, body);
+    return c.json(toDict(field));
+  } catch (err) {
+    if (err instanceof FieldKeyConflictError) {
+      // Resolvable 409 — Phase 9 retry path can read existing_id from the body.
+      return c.json(
+        {
+          error: "field_key_conflict",
+          message: err.message,
+          existing_id: err.conflictingField.id,
+          existing_section_type: err.conflictingField.section_type,
+          attempted_section_type: err.attemptedSection,
+          field_key: err.fieldKey,
+        },
+        409,
+      );
+    }
+    if (err instanceof UnknownSectionError) {
+      // Phase 5c: section_type must reference an existing row in org_sections.
+      // Frontend's "+ Create new section" affordance should POST /api/org/sections
+      // first, then retry this request.
+      return c.json(
+        {
+          error: "unknown_section",
+          message: err.message,
+          section_type: err.sectionType,
+        },
+        400,
+      );
+    }
+    throw err;
+  }
 });
 
 app.post("/ensure", clerkAuth, async (c) => {
