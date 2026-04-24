@@ -62,9 +62,14 @@ export class SmartExtractStep implements PipelineStep {
         ? await this.canonicalFieldsRepo.listForOrg(invoice.org_id)
         : undefined;
 
+    // hi_res routes to LlamaParse (table-aware, ~3-10s) instead of
+    // Unstructured fast mode (~200ms but misses multi-line table rows).
+    // Complex invoices — especially multi-row item tables where each
+    // description spans two lines — need the table-aware parser or the
+    // line items come back empty.
     const response = await this.ocrService.parseAndExtract({
       filePath: invoice.stored_path,
-      strategy: "fast",
+      strategy: "hi_res",
       canonicalFields,
     });
 
