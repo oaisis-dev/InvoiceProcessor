@@ -37,7 +37,7 @@ const getAppUser = cache(
           `external_id.eq.${userId},clerk_dev_id.eq.${userId},clerk_prod_id.eq.${userId}`,
         )
         .maybeSingle();
-      if (!appUser) return { orgId: null, isActive: true };
+      if (!appUser) return { orgId: null, isActive: false };
       return {
         orgId: (appUser.org_id as string | null) ?? null,
         isActive: appUser.is_active as boolean,
