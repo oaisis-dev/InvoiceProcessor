@@ -131,6 +131,10 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (lookupError) {
+    console.error("[onboarding] LOOKUP_FAILED", {
+      clerkUserId: userId,
+      error: lookupError,
+    });
     return NextResponse.json(
       { error: { code: "LOOKUP_FAILED", message: lookupError.message } },
       { status: 500 }
@@ -148,6 +152,12 @@ export async function POST(request: Request) {
         planId: !isPaidPlan ? selectedPlan?.id : undefined,
       });
     } catch (error) {
+      console.error("[onboarding] WORKSPACE_CONFIG_FAILED (existing user)", {
+        clerkUserId: userId,
+        orgId: existingUser.org_id,
+        workspaceType,
+        error,
+      });
       return NextResponse.json(
         {
           error: {
@@ -202,6 +212,7 @@ export async function POST(request: Request) {
   const primaryEmail = clerkUser.emailAddresses?.[0]?.emailAddress;
 
   if (!primaryEmail) {
+    console.error("[onboarding] NO_EMAIL", { clerkUserId: userId });
     return NextResponse.json(
       { error: { code: "NO_EMAIL", message: "No email address on Clerk user" } },
       { status: 400 }
@@ -222,6 +233,11 @@ export async function POST(request: Request) {
   });
 
   if (linkedUser?.error) {
+    console.error("[onboarding] LINK_FAILED", {
+      clerkUserId: userId,
+      email: primaryEmail,
+      error: linkedUser.error,
+    });
     return NextResponse.json(
       { error: { code: "LINK_FAILED", message: linkedUser.error } },
       { status: 500 }
@@ -280,6 +296,12 @@ export async function POST(request: Request) {
   });
 
   if (result.error || !result.orgId) {
+    console.error("[onboarding] PROVISION_FAILED", {
+      clerkUserId: userId,
+      email: primaryEmail,
+      identityColumn,
+      error: result.error,
+    });
     return NextResponse.json(
       {
         error: {
@@ -300,6 +322,12 @@ export async function POST(request: Request) {
       ownerEmail: primaryEmail,
     });
   } catch (error) {
+    console.error("[onboarding] WORKSPACE_CONFIG_FAILED (new user)", {
+      clerkUserId: userId,
+      orgId: result.orgId,
+      workspaceType,
+      error,
+    });
     return NextResponse.json(
       {
         error: {
