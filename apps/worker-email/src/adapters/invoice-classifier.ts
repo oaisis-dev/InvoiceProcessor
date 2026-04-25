@@ -150,9 +150,10 @@ async function classifyWithGemini(
     };
   }
 
-  const apiKey = process.env.OCR_GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.warn("[invoice-classifier] No Gemini API key, skipping classification");
+  const project = process.env.GCP_PROJECT_ID;
+  const location = process.env.GCP_LOCATION || "us-central1";
+  if (!project) {
+    console.warn("[invoice-classifier] No GCP_PROJECT_ID, skipping classification");
     return {
       isInvoice: true,
       vendorName: null,
@@ -160,17 +161,17 @@ async function classifyWithGemini(
       currency: null,
       invoiceDate: null,
       invoiceNumber: null,
-      error: "No Gemini API key configured",
+      error: "No GCP_PROJECT_ID configured",
     };
   }
 
   try {
     const { GoogleGenAI } = await import("@google/genai");
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ vertexai: true, project, location });
     const base64 = pdfBuffer.toString("base64");
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
+      model: "gemini-2.5-flash",
       contents: [
         {
           role: "user",
