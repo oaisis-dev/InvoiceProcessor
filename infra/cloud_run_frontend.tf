@@ -54,6 +54,15 @@ resource "google_cloud_run_v2_service" "frontend" {
         name  = "BACKEND_API_URL"
         value = var.backend_api_url
       }
+      # The dashboard upload route synchronously calls OCR's /convert/docx-to-pdf
+      # at ingestion time (route.ts:188-211). Without this var .docx uploads
+      # fall back to localhost:8081 — which doesn't exist in the frontend
+      # container — and every .docx returns "Failed to convert .docx to PDF".
+      # PDF/image uploads are unaffected.
+      env {
+        name  = "OCR_SERVICE_URL"
+        value = google_cloud_run_v2_service.ocr_service.uri
+      }
       env {
         name  = "APP_ENV"
         value = var.environment

@@ -95,6 +95,11 @@ app.route("/api/admin/notifications", adminNotificationsRouter);
 // Public routes
 app.route("/api/public", publicContactRouter);
 
+app.onError((err, c) => {
+  console.error("[api] unhandled error:", err instanceof Error ? err.message : err, err instanceof Error ? err.stack : "");
+  return c.json({ error: { message: err instanceof Error ? err.message : "Internal server error" } }, 500);
+});
+
 const port = Number(process.env.PORT) || 3003;
 
 Bun.serve({

@@ -426,10 +426,10 @@ export async function deployService(
     ? config.cloudRunName
     : `${config.cloudRunName}-${environment}`;
 
-  // Load .env.deploy for frontend/admin build args
-  if (config.getBuildArgs) {
-    loadEnvDeploy();
-  }
+  // Load .env.deploy unconditionally — populates process.env for both
+  // build-time args (NEXT_PUBLIC_*) and runtime env-var lookups. Idempotent
+  // and cheap; missing file is silently ignored.
+  loadEnvDeploy();
 
   // Step 1: Build
   if (!isProd) {
@@ -559,6 +559,19 @@ export async function deployService(
     let deployOutput = "";
 
     const extraArgs = (config.getExtraDeployArgs?.(environment) ?? []).map(escapeForShell);
+
+    // Re-apply non-secret runtime env vars on every deploy. Cloud Run
+    // preserves env across revisions, but we don't want deploys to depend on
+    // that hidden state — see ServiceConfig.getRuntimeEnvVars.
+    const runtimeEnv = config.getRuntimeEnvVars?.(environment) ?? {};
+    const runtimeEnvArgs = Object.keys(runtimeEnv).length > 0
+      ? [`--update-env-vars=^||^${
+          Object.entries(runtimeEnv)
+            .map(([k, v]) => `${k}=${v}`)
+            .join("||")
+        }`].map(escapeForShell)
+      : [];
+
     const baseArgs = config.isJob
       ? ["run", "jobs", "update", cloudRunName, "--image", imageRef, "--region", REGION, "--project", PROJECT_ID]
       : [
@@ -567,6 +580,7 @@ export async function deployService(
           "--region", REGION,
           "--project", PROJECT_ID,
           `--service-account=${config.serviceAccount}${saSuffix}@${PROJECT_ID}.iam.gserviceaccount.com`,
+          ...runtimeEnvArgs,
           ...extraArgs,
         ];
 
