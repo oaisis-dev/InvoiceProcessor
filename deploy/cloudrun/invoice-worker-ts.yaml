@@ -77,6 +77,10 @@ spec:
           env:
             - name: PORT
               value: "8081"
+            - name: OCR_GCP_PROJECT
+              value: gen-lang-client-0217982473
+            - name: OCR_GCP_LOCATION
+              value: us-central1
             - name: OCR_SUPABASE_URL
               valueFrom:
                 secretKeyRef:
