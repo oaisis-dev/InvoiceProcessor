@@ -51,11 +51,6 @@ spec:
                 secretKeyRef:
                   name: staging-supabase-secret-key
                   key: latest
-            - name: GEMINI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: staging-gemini-api-key
-                  key: latest
           resources:
             limits:
               cpu: "1"
@@ -91,11 +86,6 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: staging-ocr-supabase-bucket-name
-                  key: latest
-            - name: OCR_GEMINI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: staging-gemini-api-key
                   key: latest
             - name: OCR_LLAMA_CLOUD_API_KEY
               valueFrom:
