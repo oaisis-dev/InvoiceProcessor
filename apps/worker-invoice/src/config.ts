@@ -13,9 +13,6 @@ export interface WorkerConfig {
 	gcpProjectId: string;
 	gcsBucketName: string;
 	pubsubTopic: string;
-	geminiApiKey: string;
-	geminiModel: string;
-	geminiModelFallback: string;
 
 	// Smart extraction quality threshold (0-100)
 	extractionQualityThreshold: number;
@@ -83,9 +80,6 @@ export function getConfig(): WorkerConfig {
 		gcpProjectId: envStr("GCP_PROJECT_ID", ""),
 		gcsBucketName: envStr("GCS_BUCKET_NAME", ""),
 		pubsubTopic: envStr("PUBSUB_TOPIC", "invoice-processing"),
-		geminiApiKey: envStr("GEMINI_API_KEY", ""),
-		geminiModel: envStr("GEMINI_MODEL", "gemini-2.5-flash"),
-		geminiModelFallback: envStr("GEMINI_MODEL_FALLBACK", "gemini-2.5-pro"),
 
 		extractionQualityThreshold: envInt("EXTRACTION_QUALITY_THRESHOLD", 70),
 
