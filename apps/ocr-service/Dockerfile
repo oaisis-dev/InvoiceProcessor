@@ -4,11 +4,15 @@ FROM python:3.12-slim
 #   poppler-utils  — pdf2image (used by pdf-to-image fallback in Unstructured fast path)
 #   libmagic1      — python-magic file type detection
 #   libreoffice-*  — .docx → PDF conversion at intake (~300MB, only reliable cross-platform path)
+#   libgl1         — opencv-python (pulled in via unstructured[pdf] → layoutparser) dlopens libGL.so.1 at import
+#   libglib2.0-0   — opencv-python runtime dependency
 RUN apt-get update && apt-get install -y --no-install-recommends \
     poppler-utils \
     libmagic1 \
     libreoffice-core \
     libreoffice-writer \
+    libgl1 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
