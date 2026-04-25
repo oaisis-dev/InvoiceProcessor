@@ -125,9 +125,11 @@ jobs:
           image: ${{ env.IMAGE_REF }}
           region: ${{ env.REGION }}
           flags: "--service-account=ocr-service${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --cpu=2 --memory=4Gi --timeout=900"
+          env_vars: |
+            OCR_GCP_PROJECT=${{ env.PROJECT_ID }}
+            OCR_GCP_LOCATION=${{ env.REGION }}
           secrets: |
             OCR_SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
             OCR_SUPABASE_SERVICE_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
             OCR_SUPABASE_BUCKET_NAME=${{ env.SECRET_PREFIX }}ocr-supabase-bucket-name:latest
-            OCR_GEMINI_API_KEY=${{ env.SECRET_PREFIX }}gemini-api-key:latest
             OCR_LLAMA_CLOUD_API_KEY=${{ env.SECRET_PREFIX }}llama-cloud-api-key:latest
