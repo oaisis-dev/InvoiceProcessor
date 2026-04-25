@@ -72,12 +72,13 @@ Required environment variables:
 | `OCR_SUPABASE_URL` | Supabase project URL (`https://xxx.supabase.co`) |
 | `OCR_SUPABASE_SERVICE_KEY` | Supabase service_role key |
 | `OCR_SUPABASE_BUCKET_NAME` | Supabase storage bucket name |
-| `OCR_GEMINI_API_KEY` | Gemini API key |
+| `OCR_GCP_PROJECT` | GCP project for Vertex AI inference (auth via ADC) |
 
 Optional:
 
 | Variable | Default | Description |
 |---|---|---|
+| `OCR_GCP_LOCATION` | `us-central1` | Vertex AI region |
 | `OCR_LLAMA_CLOUD_API_KEY` | `""` | LlamaParse API key (for hi_res/ocr_only) |
 | `OCR_MAX_PASSES` | `4` | Max extraction passes (1-4) |
 | `OCR_QUALITY_THRESHOLD` | `70` | Quality score threshold for early exit |

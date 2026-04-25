@@ -96,10 +96,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         region=settings.region,
     )
 
-    if not settings.gemini_api_key:
-        raise RuntimeError("OCR_GEMINI_API_KEY is required")
+    if not settings.gcp_project:
+        raise RuntimeError("OCR_GCP_PROJECT is required")
 
-    client = create_client(settings.gemini_api_key)
+    client = create_client(settings.gcp_project, settings.gcp_location)
 
     application.state.storage = StorageClient(
         url=settings.supabase_url,

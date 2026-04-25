@@ -1,13 +1,10 @@
-"""Gemini client initialization.
+"""Gemini client initialization (Vertex AI mode).
 
-Migrated from the deprecated `google-generativeai` package to the unified
-`google-genai` SDK. The new SDK replaces the stateless `configure() +
-GenerativeModel()` pattern with an explicit `Client` instance. Model
-selection moves from instantiating a `GenerativeModel` object to passing
-the model ID string on every `client.models.generate_content(...)` call.
-The new SDK also has native async support (`client.aio.models...`) so
-the old `asyncio.to_thread(model.generate_content, ...)` pattern is gone
-from the engine.
+Uses the unified `google-genai` SDK pointed at Vertex AI. Auth is via
+Application Default Credentials — no API key — so the same code path
+works for local dev (gcloud ADC), CI (workload identity), and Cloud Run
+(runtime service account). Model selection happens per-call via the
+model ID string passed to `client.models.generate_content(...)`.
 """
 
 from __future__ import annotations
@@ -20,15 +17,15 @@ logger = logging.getLogger(__name__)
 
 # Models ordered by cost/speed: flash first, pro as fallback.
 MODELS = {
-    "flash": "gemini-2.0-flash",
+    "flash": "gemini-2.5-flash",
     "pro": "gemini-2.5-pro",
 }
 
 
-def create_client(api_key: str) -> genai.Client:
-    """Create a Gemini client. Called once at startup."""
-    client = genai.Client(api_key=api_key)
-    logger.info("Gemini client configured")
+def create_client(project: str, location: str) -> genai.Client:
+    """Create a Vertex-backed Gemini client. Called once at startup."""
+    client = genai.Client(vertexai=True, project=project, location=location)
+    logger.info("Gemini client configured (Vertex project=%s location=%s)", project, location)
     return client
 
 

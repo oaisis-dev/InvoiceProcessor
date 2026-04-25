@@ -11,7 +11,10 @@ dependencies = [
     # FastAPI UploadFile / multipart form parsing (used by /convert/docx-to-pdf)
     "python-multipart>=0.0.9",
     # Parsing
-    "unstructured[pdf]>=0.16.0",
+    "unstructured[pdf]==0.16.11",
+    # pdfminer.six 20240101+ renamed PSSyntaxError → PDFSyntaxError, breaking
+    # unstructured 0.16.x's import chain. Pin to the last compatible release.
+    "pdfminer.six==20231228",
     "llama-parse>=0.5.0",
     # LLM
     "google-genai>=1.0.0",

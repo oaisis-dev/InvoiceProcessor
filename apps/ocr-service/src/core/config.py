@@ -17,8 +17,11 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
     supabase_bucket_name: str = ""
 
-    # LLM
-    gemini_api_key: str = ""
+    # LLM (Vertex AI). Auth is via ADC — no API key. `gcp_project` is the
+    # billing/quota project for inference; `gcp_location` is the Vertex
+    # region (e.g. "us-central1"). Pro/Flash availability varies by region.
+    gcp_project: str = ""
+    gcp_location: str = "us-central1"
     llama_cloud_api_key: str = ""
 
     # Extraction
@@ -29,11 +32,10 @@ class Settings(BaseSettings):
     timeout_parsing: float = 120.0
     timeout_llm: float = 60.0
 
-    # Gemini model selection. Pro (default) gives better extraction accuracy
-    # but is painfully rate-limited on the free tier (2 RPM); Flash has 10 RPM
-    # and usually responds well under the 60s timeout. Production paid keys
-    # should stay on "pro"; local dev / free-tier setups should flip to "flash".
-    # Accepts "pro" or "flash" — see adapters/llm_providers.py::MODELS.
+    # Gemini model selection. Pro gives better extraction accuracy; Flash is
+    # cheaper and faster. Accepts "pro" or "flash" — see
+    # adapters/llm_providers.py::MODELS. Vertex quotas are per-project and
+    # generally well above the old free-tier API limits.
     extraction_model: str = "pro"
     segmentation_model: str = "pro"
     pass2_model: str = "flash"
