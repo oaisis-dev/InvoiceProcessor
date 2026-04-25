@@ -173,19 +173,21 @@ export function InvoicesPageClient({
   const searchParams = useSearchParams();
   const { open: openUploadModal } = useUploadModal();
 
-  // Tab is local state, seeded from the URL on mount. Clicking a tab updates
-  // the URL via history.replaceState — NOT router.replace — to avoid a full
-  // server component re-render on every tab switch.
-  const initialTab = ((): InvoiceTab => {
-    const raw = searchParams.get("tab");
-    if (raw === "drafts" || raw === "history" || raw === "overview") {
-      return raw;
-    }
-    return "overview";
-  })();
-  const [activeTab, setActiveTabState] = useState<InvoiceTab>(initialTab);
+  // Tab is local state. Clicking a tab updates the URL via history.replaceState
+  // — NOT router.replace — to avoid a full server component re-render on every
+  // tab switch.
+  //
+  // Initial value is "overview" rather than URL-derived so that the server's
+  // prerender (which has no access to search params) matches the client's
+  // first render. The effect below picks up the real URL value post-hydration.
+  // Without this, useSearchParams() returns empty during SSR but the real URL
+  // on the client, the rendered tree shape diverges, React's useId counter
+  // desynchronizes, and Radix dropdown IDs mismatch (hydration error).
+  const [activeTab, setActiveTabState] = useState<InvoiceTab>("overview");
 
-  // Keep tab in sync if the URL changes externally (sidebar deep-link, back/forward).
+  // Keep tab in sync with the URL: runs once after mount to pick up the
+  // initial ?tab= param, and again whenever the URL changes externally
+  // (sidebar deep-link, back/forward).
   useEffect(() => {
     const raw = searchParams.get("tab");
     const next: InvoiceTab =
@@ -542,7 +544,6 @@ export function InvoicesPageClient({
                 Export selected to Excel
                 {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
               </DropdownMenuItem>
-              <DropdownMenuItem>Export by category</DropdownMenuItem>
               <DropdownMenuItem>Bulk approve</DropdownMenuItem>
               <DropdownMenuItem>Bulk retry</DropdownMenuItem>
             </DropdownMenuContent>

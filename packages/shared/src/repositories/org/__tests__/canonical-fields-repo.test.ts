@@ -79,7 +79,8 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
     expect(byKey.invoice_number?.section_type).toBe("header");
     expect(byKey.total_amount?.data_type).toBe("currency_amount");
     expect(byKey.total_amount?.section_type).toBe("summary");
-    expect(byKey.invoice_number?.aliases).toEqual([]);
+    expect(byKey.invoice_number?.aliases).toContain("Invoice Number");
+    expect(byKey.invoice_number?.aliases).toContain("invoice_number");
   });
 
   it("aggregates system + org mappings as aliases on the matching field", async () => {
@@ -120,7 +121,13 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
     const specs = await repo.listForOrg("org-1");
 
     expect(specs).toHaveLength(1);
-    expect(specs[0]!.aliases).toEqual(["Invoice #", "Bill No.", "Reference"]);
+    expect(specs[0]!.aliases).toEqual([
+      "Invoice Number",
+      "invoice_number",
+      "Invoice #",
+      "Bill No.",
+      "Reference",
+    ]);
   });
 
   it("excludes mappings with is_ignored=true from aliases", async () => {
@@ -151,7 +158,11 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
       valueTypes: [STRING_TYPE],
     });
     const specs = await repo.listForOrg("org-1");
-    expect(specs[0]!.aliases).toEqual(["Invoice #"]);
+    expect(specs[0]!.aliases).toEqual([
+      "Invoice Number",
+      "invoice_number",
+      "Invoice #",
+    ]);
   });
 
   it("org field overrides system on (section,field_key) collision and inherits aliases from source_system_field_id", async () => {
@@ -202,7 +213,7 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
     expect(spec.display_name).toBe("Shipping (org override)");
     // aliases from BOTH the system mapping and the org mapping end up attached
     // to the single merged slot.
-    expect(spec.aliases).toContain("Shipping");
+    expect(spec.aliases).toContain("shipping");
     expect(spec.aliases).toContain("Freight Charge");
   });
 
@@ -271,7 +282,12 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
       valueTypes: [STRING_TYPE],
     });
     const specs = await repo.listForOrg("org-1");
-    expect(specs[0]!.aliases).toEqual(["Invoice #", "Bill No."]);
+    expect(specs[0]!.aliases).toEqual([
+      "Invoice Number",
+      "invoice_number",
+      "Invoice #",
+      "Bill No.",
+    ]);
   });
 
   it("resolves unknown data_type codes to 'text' fallback", async () => {
@@ -306,5 +322,25 @@ describe("CanonicalFieldsRepository.listForOrg", () => {
     });
     const specs = await repo.listForOrg("org-1");
     expect(specs[0]!.data_type).toBe("date");
+  });
+
+  it("derives amount-less aliases for summary currency fields", async () => {
+    const repo = makeRepo({
+      sysFields: [
+        {
+          id: "sf-subtotal",
+          section_type: "summary",
+          field_key: "subtotal_amount",
+          display_name: "Subtotal",
+          value_type_id: "vt-currency",
+        },
+      ],
+      valueTypes: [CURRENCY_TYPE],
+    });
+
+    const specs = await repo.listForOrg("org-1");
+    expect(specs[0]!.aliases).toContain("Subtotal");
+    expect(specs[0]!.aliases).toContain("subtotal_amount");
+    expect(specs[0]!.aliases).toContain("subtotal amount");
   });
 });

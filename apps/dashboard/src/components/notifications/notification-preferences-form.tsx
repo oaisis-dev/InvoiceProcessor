@@ -25,7 +25,7 @@ import type {
   NotificationPreference,
   NotificationSeverity,
 } from "@/types/notifications";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 const CATEGORIES: {
   value: NotificationCategory;

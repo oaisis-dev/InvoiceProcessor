@@ -25,12 +25,14 @@ SUPABASE_SECRET_KEY=
 # Backend/API base (optional; defaults to http://localhost:8000)
 NEXT_PUBLIC_API_URL=http://localhost:8000
 
-# GCP integrations used by upload routes
+# GCP Pub/Sub used to trigger invoice processing
 GCP_PROJECT_ID=
-GCS_BUCKET_NAME=
 PUBSUB_TOPIC=
 # Optional: local credential file path for Google SDK
 GOOGLE_APPLICATION_CREDENTIALS=
+
+# Supabase Storage bucket holding uploaded invoice PDFs (defaults to "invoices")
+SUPABASE_INVOICE_BUCKET=invoices
 ```
 
 ## Local Development

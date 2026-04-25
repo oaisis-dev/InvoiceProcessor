@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { OrgField, SectionType } from "@/lib/invoice/field-mapping-utils";
 
 interface InlineMapFormProps {

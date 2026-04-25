@@ -57,6 +57,35 @@ function normalizeDataType(code: string): CanonicalFieldDataType {
   return KNOWN_DATA_TYPES.has(lower) ? lower : "text";
 }
 
+function dedupeAliases(values: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of values) {
+    const alias = raw.trim();
+    if (!alias) continue;
+    if (out.some((existing) => existing.toLowerCase() === alias.toLowerCase())) {
+      continue;
+    }
+    out.push(alias);
+  }
+  return out;
+}
+
+function deriveDefaultAliases(slot: {
+  field_key: string;
+  display_name: string;
+}): string[] {
+  const aliases = new Set<string>();
+  if (slot.display_name.trim()) aliases.add(slot.display_name.trim());
+  if (slot.field_key.trim()) {
+    aliases.add(slot.field_key.trim());
+    aliases.add(slot.field_key.trim().replace(/_/g, " "));
+    if (/_amount$/i.test(slot.field_key)) {
+      aliases.add(slot.field_key.trim().replace(/_amount$/i, "").replace(/_/g, " "));
+    }
+  }
+  return [...aliases];
+}
+
 interface Slot {
   field_key: string;
   display_name: string;
@@ -171,12 +200,14 @@ export class CanonicalFieldsRepository {
 
     const out: CanonicalFieldSpec[] = [];
     for (const slot of slots.values()) {
+      const generatedAliases = deriveDefaultAliases(slot);
+      const mappingAliases = slotAliases.get(slot) ?? [];
       out.push({
         field_key: slot.field_key,
         display_name: slot.display_name,
         section_type: slot.section_type,
         data_type: slot.data_type,
-        aliases: slotAliases.get(slot) ?? [],
+        aliases: dedupeAliases([...generatedAliases, ...mappingAliases]),
       });
     }
     return out;

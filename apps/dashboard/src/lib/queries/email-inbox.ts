@@ -126,33 +126,6 @@ async function classifyStoredPathWithOcr(
   };
 }
 
-/**
- * Verify the PDF exists in the vault bucket (where the OCR service reads from).
- * If only in the legacy "invoices" bucket, copy it to vault.
- */
-async function ensureStoredPathAvailableForOcr(storedPath: string): Promise<void> {
-  const adminClient = createAdminClient();
-
-  const vaultDownload = await adminClient.storage.from("vault").download(storedPath);
-  if (vaultDownload.data) return; // already in vault
-
-  // Fallback: copy from legacy "invoices" bucket into vault
-  const invoicesDownload = await adminClient.storage.from("invoices").download(storedPath);
-  if (!invoicesDownload.data) {
-    throw new Error(`Stored file not found in vault or invoices bucket: ${storedPath}`);
-  }
-
-  const buffer = await invoicesDownload.data.arrayBuffer();
-  const { error } = await adminClient.storage.from("vault").upload(storedPath, buffer, {
-    upsert: true,
-    contentType: invoicesDownload.data.type || "application/pdf",
-  });
-
-  if (error) {
-    throw new Error(`Failed to copy file into vault bucket: ${error.message}`);
-  }
-}
-
 async function hydrateAttachmentInvoices(
   items: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
@@ -268,7 +241,6 @@ async function enrichIncompleteInboxItems(
     const chunk = toEnrich.slice(batch, batch + BATCH_SIZE);
     const results = await Promise.allSettled(
       chunk.map(async ({ index, item, storedPath }) => {
-        await ensureStoredPathAvailableForOcr(storedPath);
         const classification = await classifyStoredPathWithOcr(storedPath);
         if (!classification) return;
 

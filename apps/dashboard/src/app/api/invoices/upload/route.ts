@@ -11,7 +11,7 @@ import {
   getSubscriptionUsage,
   canUploadInvoices,
 } from "@/lib/billing/enforcement";
-import { uploadToGcs } from "@/lib/gcp/storage";
+import { uploadFile } from "@/lib/storage/supabase-storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
 const DOCX_MIME_TYPE =
@@ -281,11 +281,11 @@ export async function POST(request: NextRequest) {
       || "file.pdf";
     const storedPath = `invoices/${invoiceId}/${safeFileName}`;
 
-    // 2. Upload PDF to GCS (post-conversion for .docx inputs)
+    // 2. Upload PDF to Supabase Storage (post-conversion for .docx inputs)
     try {
-      await uploadToGcs(storedPath, fileBuffer, uploadMime);
+      await uploadFile(storedPath, fileBuffer, uploadMime);
     } catch (err) {
-      console.error("[upload] GCS upload failed", {
+      console.error("[upload] storage upload failed", {
         file: file.name,
         storedPath,
         mime: uploadMime,

@@ -5,7 +5,7 @@ import { FileWarning, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { updateInvoice } from "@/lib/api/api-client";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 export interface NonInvoiceBannerProps {
   invoiceId: string;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthContext } from "@/lib/auth/authz";
+import { uploadFile } from "@/lib/storage/supabase-storage";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const MAX_FILES = 25;
@@ -151,19 +152,14 @@ export async function POST(request: NextRequest) {
     // Upload file to Supabase storage
     const storagePath = `${context.orgId}/inbox/${ingestionId}/${file.name}`;
     const arrayBuffer = await file.arrayBuffer();
-    const { error: uploadError } = await context.supabase.storage
-      .from("vault")
-      .upload(storagePath, arrayBuffer, {
-        contentType: file.type,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      console.error(`Failed to upload ${file.name}:`, uploadError.message);
-      // Update status to failed
+    try {
+      await uploadFile(storagePath, Buffer.from(arrayBuffer), file.type);
+    } catch (uploadError) {
+      const message = uploadError instanceof Error ? uploadError.message : String(uploadError);
+      console.error(`Failed to upload ${file.name}:`, message);
       await context.supabase
         .from("email_ingestions")
-        .update({ status: "failed", error_message: uploadError.message })
+        .update({ status: "failed", error_message: message })
         .eq("id", ingestionId);
       continue;
     }

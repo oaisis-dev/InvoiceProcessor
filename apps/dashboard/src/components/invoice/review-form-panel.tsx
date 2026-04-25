@@ -291,6 +291,16 @@ function resolveSectionTitle(sectionKey: string): string | null {
   return null;
 }
 
+function hasRenderableDynamicSections(
+  fieldMapping: FieldMappingResponse | null,
+): fieldMapping is FieldMappingResponse {
+  if (!fieldMapping) return false;
+
+  return fieldMapping.org_sections.some(
+    (section) => section.is_active && section.key.toLowerCase() !== "line_item",
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Completion badge
 // ---------------------------------------------------------------------------
@@ -597,7 +607,7 @@ export function ReviewFormPanel({
     // section.key === "line_item" because line items render in their own
     // dedicated surface below. Preserves hiddenSections / hiddenFields for
     // the in-session hide affordance.
-    if (fieldMapping) {
+    if (hasRenderableDynamicSections(fieldMapping)) {
       const activeSections = fieldMapping.org_sections
         .filter((s) => s.is_active && s.key.toLowerCase() !== "line_item")
         .sort((a, b) => a.sort_order - b.sort_order);
@@ -692,7 +702,7 @@ export function ReviewFormPanel({
       ...FIELD_MAP,
     };
 
-    if (fieldMapping) {
+    if (hasRenderableDynamicSections(fieldMapping)) {
       for (const f of fieldMapping.system_fields) {
         if (!f.is_active) continue;
         const existing = map[f.field_key];

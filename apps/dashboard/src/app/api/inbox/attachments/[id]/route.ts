@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthContext } from "@/lib/auth/authz";
+import { downloadFile } from "@/lib/storage/supabase-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getDocumentContentType } from "@/lib/invoice/document-kind";
 
 /**
  * GET /api/inbox/attachments/:id
  * Serves the file for an email attachment by its ID.
+ *
+ * Email worker writes attachments to org-scoped paths (orgId/inbox/ingestionId/file.pdf)
+ * in the vault bucket, not in GCS. Uses the same multi-bucket fallback chain as
+ * invoices/[id]/pdf/route.ts so previews work regardless of storage backend.
  */
 export async function GET(
   _request: NextRequest,
@@ -27,46 +32,49 @@ export async function GET(
     return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   }
 
+  const storedPath = attachment.stored_path as string;
   const contentType = getDocumentContentType({
-    storedPath: attachment.stored_path,
+    storedPath,
     originalFilename: attachment.filename as string | null | undefined,
   });
 
-  const isAbsolutePath = /^https?:\/\//i.test(attachment.stored_path);
-  const isGcsPath = attachment.stored_path.startsWith("gs://");
-
-  if (isAbsolutePath) {
-    return NextResponse.redirect(attachment.stored_path, 307);
+  if (/^https?:\/\//i.test(storedPath)) {
+    return NextResponse.redirect(storedPath, 307);
   }
 
   try {
-    let fileBuffer: Buffer;
+    // Try Supabase storage first (vault for org-scoped paths, invoices for legacy).
+    const admin = createAdminClient();
+    const candidates: Array<{ bucket: string; path: string }> = storedPath.startsWith("invoices/")
+      ? [
+          { bucket: "invoices", path: storedPath.replace(/^invoices\//, "") },
+          { bucket: "invoices", path: storedPath },
+        ]
+      : [
+          { bucket: "vault", path: storedPath },
+          { bucket: "invoices", path: storedPath },
+        ];
 
-    if (isGcsPath) {
-      const { downloadFromGcs } = await import("@/lib/gcp/storage");
-      fileBuffer = await downloadFromGcs(attachment.stored_path);
-    } else {
-      // Use admin client for Supabase Storage (bypasses RLS)
-      const adminClient = createAdminClient();
-      let { data, error: downloadError } = await adminClient.storage
-        .from("vault")
-        .download(attachment.stored_path);
-
-      // Older inbox uploads were mistakenly stored in the "invoices" bucket.
-      // Fall back so existing attachments remain previewable during migration.
-      if (downloadError || !data) {
-        const fallback = await adminClient.storage
-          .from("invoices")
-          .download(attachment.stored_path);
-        data = fallback.data;
-        downloadError = fallback.error;
+    let fileBuffer: Buffer | null = null;
+    for (const { bucket, path } of candidates) {
+      const { data } = await admin.storage.from(bucket).download(path);
+      if (data) {
+        fileBuffer = Buffer.from(await data.arrayBuffer());
+        break;
       }
+    }
 
-      if (downloadError || !data) {
-        throw new Error(downloadError?.message ?? "File not found in storage");
+    if (!fileBuffer) {
+      // Last resort: GCS
+      try {
+        fileBuffer = await downloadFile(storedPath);
+      } catch (gcsErr) {
+        console.warn(`[inbox/attachments/${id}] GCS fallback failed:`, gcsErr);
+        return NextResponse.json(
+          { error: "Attachment not found in any storage backend" },
+          { status: 404 },
+        );
       }
-
-      fileBuffer = Buffer.from(await data.arrayBuffer());
     }
 
     return new Response(new Uint8Array(fileBuffer), {
@@ -77,8 +85,7 @@ export async function GET(
     });
   } catch (err) {
     console.error("Attachment download failed for %s:", id, err);
-    const message =
-      err instanceof Error ? err.message : "Failed to retrieve attachment";
+    const message = err instanceof Error ? err.message : "Failed to retrieve attachment";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

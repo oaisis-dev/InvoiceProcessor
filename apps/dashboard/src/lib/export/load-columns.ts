@@ -41,7 +41,7 @@ const DEFAULT_COLUMNS: ExportColumn[] = [
   { field_key: "payment_terms", display_name: "Payment Terms", section_type: "header", value_type_code: "string", type_metadata: {} },
   { field_key: "purchase_order_number", display_name: "PO Number", section_type: "header", value_type_code: "string", type_metadata: {} },
   // Summary fields
-  { field_key: "subtotal", display_name: "Subtotal", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
+  { field_key: "subtotal_amount", display_name: "Subtotal", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
   { field_key: "tax_amount", display_name: "Tax Amount", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },
   { field_key: "tax_rate", display_name: "Tax Rate", section_type: "summary", value_type_code: "number", type_metadata: {} },
   { field_key: "total_amount", display_name: "Total Amount", section_type: "summary", value_type_code: "currency_amount", type_metadata: {} },

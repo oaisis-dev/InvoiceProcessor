@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { formatStatusLabel } from "@/lib/invoice/invoice-status";
 import { resolveDuplicate } from "@/lib/api/api-client";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { DuplicateGroupMember, DuplicateStatus } from "@/types/database";
 
 export interface DuplicateWarningBannerProps {

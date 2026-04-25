@@ -91,6 +91,16 @@ function formatUploadDate(iso: string): string {
   }
 }
 
+/**
+ * Per-second creep applied to the displayed progress while the pipeline is
+ * mid-stage. Server pushes coarse jumps (rotate→ocr→extract); without this,
+ * the bar sits motionless during the slow OCR + LLM passes and the upload
+ * feels frozen. Caps at 95% so we never overrun the real signal — terminal
+ * status snaps to 100%.
+ */
+const CREEP_PER_SECOND = 0.6;
+const CREEP_CEILING = 95;
+
 export function UploadProgressCard({
   filename,
   status,
@@ -103,7 +113,36 @@ export function UploadProgressCard({
   const visualState = mapStatusToVisual(status);
   const config = stateConfig[visualState];
   const Icon = config.icon;
-  const clampedProgress = Math.max(0, Math.min(100, progress));
+  const serverProgress = Math.max(0, Math.min(100, progress));
+  const isTerminal = visualState === "completed" || visualState === "failed";
+
+  // Displayed progress monotonically increases. Snap forward when the server
+  // reports higher progress; creep forward locally between server updates so
+  // the bar visibly moves during long stages.
+  const [displayedProgress, setDisplayedProgress] = React.useState(serverProgress);
+
+  React.useEffect(() => {
+    setDisplayedProgress((prev) => Math.max(prev, serverProgress));
+  }, [serverProgress]);
+
+  React.useEffect(() => {
+    if (isTerminal) {
+      setDisplayedProgress(100);
+      return;
+    }
+    if (visualState !== "processing" && visualState !== "uploading") return;
+
+    const interval = window.setInterval(() => {
+      setDisplayedProgress((prev) => {
+        const ceiling = Math.max(serverProgress, CREEP_CEILING);
+        if (prev >= ceiling) return prev;
+        return Math.min(ceiling, prev + CREEP_PER_SECOND);
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isTerminal, visualState, serverProgress]);
+
+  const clampedProgress = Math.round(displayedProgress);
   const resolvedStatusLabel =
     statusLabel
     ?? (status === "uploading"
@@ -119,7 +158,7 @@ export function UploadProgressCard({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-xl border border-white/20 bg-white/70 px-4 py-3",
+        "flex items-center gap-3 rounded-xl border border-border/60 bg-card px-4 py-3 shadow-sm",
         className
       )}
       role="status"
@@ -139,7 +178,7 @@ export function UploadProgressCard({
         </div>
         <div className="mt-1.5">
           <div
-            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+            className="h-2 w-full overflow-hidden rounded-full bg-muted-foreground/20"
             role="progressbar"
             aria-valuenow={clampedProgress}
             aria-valuemin={0}
@@ -147,7 +186,7 @@ export function UploadProgressCard({
           >
             <div
               className={cn(
-                "h-full rounded-full transition-all duration-500 ease-out",
+                "h-full rounded-full transition-all duration-700 ease-out",
                 config.barClass,
                 visualState === "processing" && "animate-pulse"
               )}
