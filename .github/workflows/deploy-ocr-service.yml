@@ -133,3 +133,4 @@ jobs:
             OCR_SUPABASE_SERVICE_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
             OCR_SUPABASE_BUCKET_NAME=${{ env.SECRET_PREFIX }}ocr-supabase-bucket-name:latest
             OCR_LLAMA_CLOUD_API_KEY=${{ env.SECRET_PREFIX }}llama-cloud-api-key:latest
+            OCR_GEMINI_API_KEY=${{ env.SECRET_PREFIX }}gemini-api-key:latest

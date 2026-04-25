@@ -29,7 +29,7 @@ jobs:
         run: bun run lint
 
       - name: Type check
-        run: npx tsc --noEmit
+        run: bunx tsc --noEmit
 
       - name: Unit tests
         run: bun run test
@@ -147,13 +147,13 @@ jobs:
         working-directory: .
 
       - name: Lint
-        run: npm run lint
+        run: bun run lint
 
       - name: Type check
-        run: npx tsc --noEmit
+        run: bunx tsc --noEmit
 
       - name: Unit tests
-        run: npm run test
+        run: bun run test
 
   api:
     name: Backend API (Bun)
