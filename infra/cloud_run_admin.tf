@@ -59,10 +59,6 @@ resource "google_cloud_run_v2_service" "admin" {
         name  = "NEXT_PUBLIC_GOOGLE_CLIENT_ID"
         value = var.google_oauth_admin_client_id
       }
-      env {
-        name  = "BACKEND_API_URL"
-        value = var.backend_api_url
-      }
 
       # Secrets from Secret Manager
       env {
@@ -92,7 +88,20 @@ resource "google_cloud_run_v2_service" "admin" {
           }
         }
       }
+
+      # BACKEND_API_URL ordered last to match what `gcloud run services deploy
+      # --env_vars=BACKEND_API_URL=...` produces — without this the env array
+      # index ordering churns on every TF apply (cosmetic, but distracting).
+      env {
+        name  = "BACKEND_API_URL"
+        value = var.backend_api_url
+      }
     }
+  }
+
+  # Image is managed by CI (deploy-admin.yml) — TF should not fight it.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image]
   }
 
   depends_on = [

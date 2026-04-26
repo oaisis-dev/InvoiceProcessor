@@ -57,6 +57,15 @@ resource "google_cloud_run_v2_service" "ocr_service" {
         name  = "OCR_REGION"
         value = var.region
       }
+      # Required by apps/ocr-service/src/main.py:99-100 — Gemini Vertex client setup.
+      env {
+        name  = "OCR_GCP_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "OCR_GCP_LOCATION"
+        value = var.region
+      }
       env {
         name  = "OCR_LOG_LEVEL"
         value = "INFO"
@@ -117,6 +126,13 @@ resource "google_cloud_run_v2_service" "ocr_service" {
         }
       }
     }
+  }
+
+  # Image is managed by CI (deploy-ocr-service.yml). On first apply prod doesn't
+  # have an :prod-<sha> image yet — TF will create with :staging-latest and the
+  # next CI promotion replaces it.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image]
   }
 
   depends_on = [

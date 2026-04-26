@@ -86,14 +86,22 @@ jobs:
             fi
             echo "SERVICE_NAME=invoice-admin" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
-            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:staging-${SHA}" >> $GITHUB_ENV
+            # Production rebuilds with prod NEXT_PUBLIC_GOOGLE_CLIENT_ID since
+            # Next.js inlines it at build time.
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:prod-${SHA}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-admin:prod-latest" >> $GITHUB_ENV
             echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-admin-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-admin:staging-latest" >> $GITHUB_ENV
             echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           fi
+
+      - name: Check out promotion SHA (production only)
+        if: env.ENVIRONMENT == 'production'
+        run: git checkout ${{ github.event.inputs.promote_sha }}
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -108,19 +116,30 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      # Build and push — staging only
-      - name: Build admin image
+      # Staging build — uses staging admin Google OAuth client ID
+      - name: Build admin image (staging)
         if: env.ENVIRONMENT != 'production'
         run: |
           docker build \
             -f apps/admin/Dockerfile \
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
-            -t ${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-admin:staging-latest \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+
+      # Production build — rebuilds at promotion time with prod admin Google
+      # OAuth client ID. Sourced from the promoted SHA (already checked out).
+      - name: Build admin image (production)
+        if: env.ENVIRONMENT == 'production'
+        run: |
+          docker build \
+            -f apps/admin/Dockerfile \
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.PROD_NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
             .
 
       - name: Push admin image
-        if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/invoice-admin --all-tags
 
       # Deploy — both environments (production promotes the staging image)

@@ -212,6 +212,13 @@ resource "google_cloud_run_v2_service" "frontend" {
     }
   }
 
+  # Image is managed by CI (deploy-frontend.yml) — also flipped between
+  # invoice-frontend:prod-<sha> and invoice-frontend-maintenance:latest by the
+  # admin maintenance toggle. TF would revert to :staging-latest otherwise.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image]
+  }
+
   depends_on = [
     google_project_service.apis,
     google_secret_manager_secret_version.secrets,
@@ -225,4 +232,21 @@ resource "google_cloud_run_v2_service_iam_member" "frontend_public" {
   location = var.region
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# Custom domain mapping (requires domain verification in Google Search Console).
+# Conditional so environments that already have a manually-created mapping can
+# leave var.frontend_domain empty until imported.
+resource "google_cloud_run_domain_mapping" "frontend" {
+  count    = var.frontend_domain != "" ? 1 : 0
+  name     = var.frontend_domain
+  location = var.region
+
+  metadata {
+    namespace = var.project_id
+  }
+
+  spec {
+    route_name = google_cloud_run_v2_service.frontend.name
+  }
 }

@@ -48,6 +48,21 @@ if [[ -z "$SERVICE" ]]; then
   exit 1
 fi
 
+# Guard: frontend + admin bake NEXT_PUBLIC_* (Stripe live key, etc.) into the
+# JS bundle at build time, so promoting a staging-tagged image to prod would
+# ship test-mode Stripe to real users. Force these through the CI workflow,
+# which rebuilds at promotion time with PROD_NEXT_PUBLIC_* secrets.
+if [[ "$ENVIRONMENT" == "production" ]] && { [[ "$SERVICE" == "frontend" ]] || [[ "$SERVICE" == "admin" ]] || [[ "$SERVICE" == "all" ]]; }; then
+  if [[ "$SERVICE" == "all" ]]; then
+    echo "ERROR: 'all' to production is not supported by this script — frontend and admin must rebuild with prod build args."
+  else
+    echo "ERROR: Production deploys of '${SERVICE}' must go through the CI workflow."
+  fi
+  echo "Run: gh workflow run deploy-${SERVICE}.yml -f environment=production -f promote_sha=<sha>"
+  echo "Reason: Next.js inlines NEXT_PUBLIC_* into the bundle at build time, so the prod image must be rebuilt with prod values (Stripe live key, prod Supabase, etc.)."
+  exit 1
+fi
+
 # ── Helpers ────────────────────────────────────────────────────────────────────
 GIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 

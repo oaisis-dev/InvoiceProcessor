@@ -34,6 +34,21 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Guard: frontend + admin bake NEXT_PUBLIC_* (Stripe live key, etc.) into the
+# JS bundle at build time, so promoting a staging-tagged image to prod would
+# ship test-mode Stripe to real users. Force these through the CI workflow,
+# which rebuilds at promotion time with PROD_NEXT_PUBLIC_* secrets.
+if ($Env -eq "production" -and ($Service -eq "frontend" -or $Service -eq "admin" -or $Service -eq "all")) {
+    if ($Service -eq "all") {
+        Write-Host "ERROR: 'all' to production is not supported by this script — frontend and admin must rebuild with prod build args." -ForegroundColor Red
+    } else {
+        Write-Host "ERROR: Production deploys of '$Service' must go through the CI workflow." -ForegroundColor Red
+    }
+    Write-Host "Run: gh workflow run deploy-$Service.yml -f environment=production -f promote_sha=<sha>" -ForegroundColor Yellow
+    Write-Host "Reason: Next.js inlines NEXT_PUBLIC_* into the bundle at build time, so the prod image must be rebuilt with prod values (Stripe live key, prod Supabase, etc.)." -ForegroundColor Yellow
+    exit 1
+}
+
 # ── Constants ────────────────────────────────────────────────────────────────
 $PROJECT_ID = "gen-lang-client-0217982473"
 $REGION = "us-central1"

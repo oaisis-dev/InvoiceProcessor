@@ -90,14 +90,23 @@ jobs:
             fi
             echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
             echo "SA_SUFFIX=" >> $GITHUB_ENV
-            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${SHA}" >> $GITHUB_ENV
+            # Production rebuilds the image with prod NEXT_PUBLIC_* values, since
+            # those are inlined by Next.js at build time and differ from staging
+            # (notably Stripe live vs test, and possibly Supabase if split).
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:prod-${SHA}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-frontend:prod-latest" >> $GITHUB_ENV
             echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           else
             echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
             echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
             echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-frontend:staging-latest" >> $GITHUB_ENV
             echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
           fi
+
+      - name: Check out promotion SHA (production only)
+        if: env.ENVIRONMENT == 'production'
+        run: git checkout ${{ github.event.inputs.promote_sha }}
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -112,8 +121,8 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      # Build and push — staging only
-      - name: Build frontend image
+      # Staging build — uses staging NEXT_PUBLIC_* secrets, tagged staging-*
+      - name: Build frontend image (staging)
         if: env.ENVIRONMENT != 'production'
         run: |
           docker build \
@@ -123,12 +132,28 @@ jobs:
             --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
             --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }} \
             --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
-            -t ${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-frontend:staging-latest \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+
+      # Production build — rebuilds at promotion time with PROD_* NEXT_PUBLIC_*
+      # secrets, since Next.js inlines them at build time. Sourced from the
+      # promoted SHA (already checked out above), tagged prod-*.
+      - name: Build frontend image (production)
+        if: env.ENVIRONMENT == 'production'
+        run: |
+          docker build \
+            -f apps/dashboard/Dockerfile \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.PROD_NEXT_PUBLIC_CLERK_DOMAIN }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_URL }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
             .
 
       - name: Push frontend image
-        if: env.ENVIRONMENT != 'production'
         run: docker push ${{ env.REGISTRY }}/invoice-frontend --all-tags
 
       # Deploy — both environments (production promotes the staging image)

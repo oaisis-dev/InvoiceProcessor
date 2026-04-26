@@ -91,6 +91,11 @@ resource "google_cloud_run_v2_service" "worker" {
     }
   }
 
+  # Image is managed by CI (deploy-ts-worker-invoice.yml) — TF should not fight it.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image]
+  }
+
   depends_on = [
     google_project_service.apis,
     google_secret_manager_secret_version.secrets,

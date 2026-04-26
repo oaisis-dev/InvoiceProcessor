@@ -119,6 +119,12 @@ variable "admin_domain" {
   default     = ""
 }
 
+variable "frontend_domain" {
+  description = "Custom domain for the dashboard frontend (e.g. invoice.openoaisis.com). Empty disables the mapping — useful for environments where the mapping was created manually and not yet imported."
+  type        = string
+  default     = ""
+}
+
 # --- Billing / Stripe ---
 
 variable "stripe_secret_key" {

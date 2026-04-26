@@ -36,6 +36,14 @@ resource "google_pubsub_subscription" "worker_push" {
     ttl = "" # never expires
   }
 
+  # The new TS worker (invoice-worker-ts) is NOT managed by Terraform — it's
+  # deployed via deploy/cloudrun/invoice-worker-ts.yaml + CI. After the manual
+  # `gcloud pubsub subscriptions update` cutover from the Python worker to the
+  # TS worker (see promote-to-prod-runbook.md §8a), don't let TF revert it.
+  lifecycle {
+    ignore_changes = [push_config[0].push_endpoint]
+  }
+
   depends_on = [google_project_service.apis]
 }
 

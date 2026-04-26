@@ -6,6 +6,14 @@ export interface ServiceConfig {
   cloudRunName: string;
   serviceAccount: string;
   isJob?: boolean;
+  /**
+   * True for services that bake build-time-only env vars (Next.js NEXT_PUBLIC_*)
+   * into their image. Promoting a staging-tagged image to prod would ship the
+   * staging values (e.g. Stripe test key) — the CI workflow rebuilds at
+   * promotion time with PROD_NEXT_PUBLIC_* secrets. The local CLI does not
+   * have those secrets and refuses prod deploys for these services.
+   */
+  requiresProdRebuild?: boolean;
   getBuildArgs?: () => string[];
   getExtraDeployArgs?: (environment: string) => string[];
 }
@@ -67,6 +75,7 @@ export const services: ServiceConfig[] = [
     buildContext: ".",
     cloudRunName: "invoice-frontend",
     serviceAccount: "invoice-frontend",
+    requiresProdRebuild: true,
     getBuildArgs: () => {
       const keys = [
         "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
@@ -85,6 +94,7 @@ export const services: ServiceConfig[] = [
     buildContext: ".",
     cloudRunName: "invoice-admin",
     serviceAccount: "invoice-admin",
+    requiresProdRebuild: true,
     getBuildArgs: () => [
       "--build-arg",
       `NEXT_PUBLIC_GOOGLE_CLIENT_ID=${process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ""}`,

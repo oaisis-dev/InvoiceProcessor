@@ -4,6 +4,13 @@
 
 locals {
   api_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.workers.repository_id}/backend-api:${local.image_tag}"
+
+  # CORS / Clerk runtime config — environment-aware. TF is the source of truth
+  # so backend-api boots correctly on first apply without depending on the
+  # deploy workflow's --update-env-vars (which previously was the only path).
+  backend_api_cors_origins  = var.environment == "production" ? "https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" : "https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000"
+  backend_api_clerk_parties = var.environment == "production" ? "https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" : "https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000"
+  backend_api_clerk_domains = var.environment == "production" ? "clerk.openoaisis.com" : "clerk.openoaisis.com,national-man-42.clerk.accounts.dev"
 }
 
 resource "google_cloud_run_v2_service" "backend_api" {
@@ -18,7 +25,9 @@ resource "google_cloud_run_v2_service" "backend_api" {
       max_instance_count = var.max_instances_default
     }
 
-    timeout = "60s"
+    # 300s — matches what's running. Some org-config aggregation routes can
+    # take >60s under load.
+    timeout = "300s"
 
     containers {
       image = local.api_image
@@ -34,12 +43,7 @@ resource "google_cloud_run_v2_service" "backend_api" {
         }
       }
 
-      # Non-secret env vars (CORS_ORIGINS, CLERK_DOMAIN, CLERK_AUTHORIZED_PARTIES
-      # are set at deploy time via gcloud --update-env-vars in deploy.sh)
-      env {
-        name  = "PORT"
-        value = "8080"
-      }
+      # PORT is reserved by Cloud Run — auto-set from container's `ports` block.
       env {
         name  = "TZ"
         value = "UTC"
@@ -47,6 +51,18 @@ resource "google_cloud_run_v2_service" "backend_api" {
       env {
         name  = "LOG_LEVEL"
         value = "INFO"
+      }
+      env {
+        name  = "CORS_ORIGINS"
+        value = local.backend_api_cors_origins
+      }
+      env {
+        name  = "CLERK_DOMAIN"
+        value = local.backend_api_clerk_domains
+      }
+      env {
+        name  = "CLERK_AUTHORIZED_PARTIES"
+        value = local.backend_api_clerk_parties
       }
 
       # Secrets from Secret Manager
@@ -77,8 +93,11 @@ resource "google_cloud_run_v2_service" "backend_api" {
           }
         }
       }
+      # Env name is ADMIN_JWT_SECRET (not ADMIN_AUTH_SECRET) — that's what the
+      # admin middleware reads at packages/shared/src/auth/admin-middleware.ts:35,79.
+      # The Secret Manager secret itself is named admin-auth-secret.
       env {
-        name = "ADMIN_AUTH_SECRET"
+        name = "ADMIN_JWT_SECRET"
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.secrets["${local.secret_prefix}admin-auth-secret"].secret_id
@@ -87,6 +106,11 @@ resource "google_cloud_run_v2_service" "backend_api" {
         }
       }
     }
+  }
+
+  # Image is managed by CI (deploy-backend-api.yml) — TF should not fight it.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image]
   }
 
   depends_on = [

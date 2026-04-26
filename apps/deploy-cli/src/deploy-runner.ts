@@ -416,6 +416,19 @@ export async function deployService(
   const isProd = environment === "production";
   const saSuffix = isProd ? "" : "-stg";
 
+  if (isProd && config.requiresProdRebuild) {
+    onEvent({
+      service: config.key,
+      step: "deploy",
+      status: "failed",
+      error:
+        `${config.key} bakes build-time NEXT_PUBLIC_* values into the image; ` +
+        `promote via CI: gh workflow run deploy-${config.key}.yml ` +
+        `-f environment=production -f promote_sha=<sha>`,
+    });
+    return { success: false };
+  }
+
   const fullTag = `${REGISTRY}/${config.imageName}:staging-${gitSha}`;
   const latestTag = `${REGISTRY}/${config.imageName}:staging-latest`;
 
