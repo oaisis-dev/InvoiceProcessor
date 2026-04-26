@@ -416,6 +416,16 @@ export async function deployService(
   const isProd = environment === "production";
   const saSuffix = isProd ? "" : "-stg";
 
+  if (config.ciOnlyReason) {
+    onEvent({
+      service: config.key,
+      step: "deploy",
+      status: "failed",
+      error: `${config.key} can only be deployed via CI: ${config.ciOnlyReason}`,
+    });
+    return { success: false };
+  }
+
   if (isProd && config.requiresProdRebuild) {
     onEvent({
       service: config.key,

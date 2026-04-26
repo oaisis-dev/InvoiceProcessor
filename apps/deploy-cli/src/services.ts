@@ -14,6 +14,18 @@ export interface ServiceConfig {
    * have those secrets and refuses prod deploys for these services.
    */
   requiresProdRebuild?: boolean;
+  /**
+   * Set to a hint string (typically pointing at the right CI workflow) when
+   * the CLI cannot model the deploy correctly for ANY environment. Today this
+   * covers:
+   *   - worker: real prod/staging service is invoice-worker-ts, a multi-
+   *     container Cloud Run service (worker + OCR sidecar) deployed via
+   *     `gcloud run services replace deploy/cloudrun/invoice-worker-ts.yaml`,
+   *     which the CLI's single-image `gcloud run deploy` can't replicate.
+   *   - mcp: deploy workflow is .disabled and current invoice-mcp:staging-latest
+   *     image fails the startup probe — needs a fresh build before any deploy.
+   */
+  ciOnlyReason?: string;
   getBuildArgs?: () => string[];
   getExtraDeployArgs?: (environment: string) => string[];
   /**
@@ -50,6 +62,12 @@ export const services: ServiceConfig[] = [
     buildContext: ".",
     cloudRunName: "invoice-worker",
     serviceAccount: "invoice-worker",
+    ciOnlyReason:
+      "the runtime worker is invoice-worker-ts, a multi-container service " +
+      "(worker + OCR sidecar) deployed via `gcloud run services replace " +
+      "deploy/cloudrun/invoice-worker-ts.yaml` from the CI workflow. The CLI's " +
+      "single-image `gcloud run deploy` can't model the sidecar — use " +
+      "`gh workflow run deploy-ts-worker-invoice.yml` instead.",
   },
   {
     key: "email-intake",
@@ -120,8 +138,8 @@ export const services: ServiceConfig[] = [
         HOSTNAME: "0.0.0.0",
         // Both staging + prod live in the same GCP project today.
         GCP_PROJECT_ID: "gen-lang-client-0217982473",
-        GCS_BUCKET_NAME: isProd ? "invoice-intel" : "invoice-intel-staging",
-        PUBSUB_TOPIC: isProd ? "invoice-processing" : "invoice-processing-staging",
+        GCS_BUCKET_NAME: isProd ? "invoice-intel-prod" : "invoice-intel-staging",
+        PUBSUB_TOPIC: isProd ? "invoice-processing-prod" : "invoice-processing-staging",
         BACKEND_API_URL: hosts.backendApi,
         // Required by upload route's synchronous .docx → PDF conversion call.
         // Without this, the route falls back to localhost:8081, which doesn't
@@ -150,6 +168,10 @@ export const services: ServiceConfig[] = [
     buildContext: ".",
     cloudRunName: "invoice-mcp",
     serviceAccount: "invoice-mcp",
+    ciOnlyReason:
+      "deploy-mcp-server.yml is currently .disabled and the latest " +
+      "invoice-mcp:staging-latest image fails the Cloud Run startup probe. " +
+      "Fix the image (or re-enable the workflow) before deploying.",
   },
   {
     key: "ocr-service",
