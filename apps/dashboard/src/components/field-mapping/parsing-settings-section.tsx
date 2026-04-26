@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AutocompleteInput, type AutocompleteOption } from "@/components/ui/autocomplete-input";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   resolveEffectiveSettings,
   SETTING_KEYS,

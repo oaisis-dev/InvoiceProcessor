@@ -110,7 +110,7 @@ export function InboxItem({
           )}
         </div>
         <div className="ml-auto shrink-0">
-          <StatusBadge status={item.status} />
+          <StatusBadge status={item.invoice?.status ?? item.status} />
         </div>
       </div>
     </button>

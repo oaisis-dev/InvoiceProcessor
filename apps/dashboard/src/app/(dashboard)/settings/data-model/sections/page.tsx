@@ -25,7 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Plus, Pencil, Archive, ArchiveRestore } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   SectionEditorDialog,
   type EditableSection,

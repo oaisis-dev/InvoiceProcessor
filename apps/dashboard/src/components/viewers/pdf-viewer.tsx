@@ -106,7 +106,7 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
     };
   }, [fileUrl]);
 
-  // Add a fullscreen button and move toolbar to bottom
+  // Add a fullscreen button and move the toolbar to the bottom of the viewer.
   useEffect(() => {
     if (!fileUrl || !containerRef.current) return;
     let cancelled = false;
@@ -123,7 +123,7 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
       }
       if (cancelled || !embedEl?._registryPromise) return;
 
-      // Move toolbar to bottom by injecting CSS into Shadow DOM
+      // Move toolbar to bottom by injecting CSS into Shadow DOM.
       const moveToolbar = () => {
         if (!containerRef.current) return false;
         const embedEl = containerRef.current.querySelector("embedpdf-container");
@@ -133,16 +133,15 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
         const toolbar = shadow.querySelector('[data-epdf-i="main-toolbar"]');
         if (!toolbar || shadow.querySelector("#epdf-bottom-fix")) return false;
 
-        // The toolbar and content are inside a wrapper div
+        // The toolbar and content are inside a wrapper div.
         const wrapper = toolbar.parentElement;
         if (wrapper) {
-          // Move toolbar after all siblings (to the end)
           wrapper.appendChild(toolbar);
-          // Make wrapper flex-column so toolbar goes to bottom
           wrapper.style.display = "flex";
           wrapper.style.flexDirection = "column";
           wrapper.style.height = "100%";
-          // Make the content area (the div that's NOT the toolbar) grow
+
+          // Make the content area grow above the toolbar.
           const content = wrapper.querySelector(':scope > div:not([data-epdf-i="main-toolbar"])');
           if (content instanceof HTMLElement) {
             content.style.flex = "1";
@@ -151,11 +150,15 @@ export function PdfViewer({ fileUrl, className }: PdfViewerProps) {
           }
         }
 
-        // Also inject a style as insurance
+        // Inject cleanup styles into the shadow root.
         const style = document.createElement("style");
         style.id = "epdf-bottom-fix";
         style.textContent = `
-          [data-epdf-i="main-toolbar"] { order: 999; border-bottom: none; border-top: 1px solid var(--border-default, #e5e5e5); }
+          [data-epdf-i="main-toolbar"] {
+            order: 999;
+            border-bottom: none;
+            border-top: 1px solid var(--border-default, #e5e5e5);
+          }
           [data-epdf-i="main-toolbar"] [data-epdf-i="separator"] { display: none !important; }
           [data-epdf-i="main-toolbar"] > div[class*="border-l"],
           [data-epdf-i="main-toolbar"] > div[class*="border-r"],

@@ -13,8 +13,8 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-vi.mock("@/lib/gcp/storage", () => ({
-  uploadToGcs: vi.fn(),
+vi.mock("@/lib/storage/supabase-storage", () => ({
+  uploadFile: vi.fn(),
 }));
 
 vi.mock("@/lib/gcp/pubsub", () => ({
@@ -25,12 +25,12 @@ import {
   assertLocationAccess,
   requireAuthContext,
 } from "@/lib/auth/authz";
-import { uploadToGcs } from "@/lib/gcp/storage";
+import { uploadFile } from "@/lib/storage/supabase-storage";
 import { publishInvoiceProcessing } from "@/lib/gcp/pubsub";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedUploadToGcs = vi.mocked(uploadToGcs);
+const mockedUploadFile = vi.mocked(uploadFile);
 const mockedPublishInvoiceProcessing = vi.mocked(publishInvoiceProcessing);
 
 function createRpcMock() {
@@ -95,7 +95,7 @@ function createRequest(fileName = "invoice.pdf") {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedAssertLocationAccess.mockReturnValue(null);
-  mockedUploadToGcs.mockResolvedValue(undefined);
+  mockedUploadFile.mockResolvedValue(undefined);
   mockedPublishInvoiceProcessing.mockResolvedValue(undefined);
 });
 
@@ -128,7 +128,7 @@ describe("POST /api/invoices/upload", () => {
     expect(body.uploaded).toBe(0);
     expect(body.skipped_duplicates).toBe(1);
     expect(body.results[0].status).toBe("skipped_duplicate");
-    expect(mockedUploadToGcs).not.toHaveBeenCalled();
+    expect(mockedUploadFile).not.toHaveBeenCalled();
     expect(mockedPublishInvoiceProcessing).not.toHaveBeenCalled();
   });
 
@@ -162,7 +162,7 @@ describe("POST /api/invoices/upload", () => {
     expect(response.status).toBe(201);
     expect(body.uploaded).toBe(1);
     expect(body.results[0].status).toBe("queued");
-    expect(mockedUploadToGcs).toHaveBeenCalledOnce();
+    expect(mockedUploadFile).toHaveBeenCalledOnce();
     expect(mockedPublishInvoiceProcessing).toHaveBeenCalledOnce();
   });
 });

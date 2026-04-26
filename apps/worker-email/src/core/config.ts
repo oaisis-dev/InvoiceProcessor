@@ -19,16 +19,13 @@ export const config = {
   /** How often to poll for new emails (ms) */
   pollIntervalMs: Number(optionalEnv("POLL_INTERVAL_MS", "60000")),
 
-  /** GCS bucket for uploaded PDF attachments */
-  gcsBucket: process.env.GCS_BUCKET ?? requireEnv("GCS_BUCKET_NAME"),
-
-  /** GCS key prefix for uploaded files */
-  gcsPrefix: optionalEnv("GCS_PREFIX", "email-intake/"),
+  /** Supabase Storage bucket for uploaded PDF attachments */
+  invoiceBucket: optionalEnv("SUPABASE_INVOICE_BUCKET", "invoices"),
 
   /** Pub/Sub topic to publish new-invoice messages to */
   pubsubTopic: requireEnv("PUBSUB_TOPIC"),
 
-  /** GCP project ID (needed by Pub/Sub and GCS clients) */
+  /** GCP project ID (needed by the Pub/Sub client) */
   gcpProjectId: requireEnv("GCP_PROJECT_ID"),
 
   /** Gmail OAuth2 credentials */

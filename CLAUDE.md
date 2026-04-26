@@ -20,11 +20,11 @@ Bun workspaces + Turbo. Root `package.json` declares `workspaces: ["packages/*",
 
 - **Backend API** (`apps/api/`): Hono/Bun TypeScript service (Cloud Run, port 3003) — org-level config, normalization, recommendations, notifications, admin panel.
 - **Invoice Processor** (`apps/worker-invoice/`): Hono/Bun TypeScript service (Cloud Run, port 8083) triggered by Pub/Sub. One message per invoice. Pipeline implementation lives in `packages/invoice/`. Pipeline steps (in order): rotate-pdf → smart-extract (calls ocr-service) → verify-document → duplicate-check → validate → classify → normalize. Results stored in Supabase.
-- **Email Intake** (`apps/worker-email/`): Hono/Bun TypeScript service — polls email accounts (Gmail API, Microsoft Graph, IMAP), extracts PDF attachments, uploads to GCS, inserts DB rows, publishes Pub/Sub messages to trigger processing.
+- **Email Intake** (`apps/worker-email/`): Hono/Bun TypeScript service — polls email accounts (Gmail API, Microsoft Graph, IMAP), extracts PDF attachments, uploads to Supabase Storage, inserts DB rows, publishes Pub/Sub messages to trigger processing.
 - **Dispatcher** (`apps/dispatcher/`): Hono/Bun TypeScript notification dispatch service — renders and delivers in-app + email notifications for activity events.
 - **OCR Service** (`apps/ocr-service/`): Python 3.12 FastAPI service (the only Python app). Called by Invoice Processor via HTTP. Combines Unstructured (fast local parse), LlamaParse (hi-res/OCR for scans), and Gemini Pro / Flash for structured extraction (JSON schema output, multi-pass with quality scoring). See `apps/ocr-service/CLAUDE.md`.
 - **MCP Server** (`apps/mcp-server/`): TypeScript MCP server for AI tool integration.
-- **Dashboard** (`apps/dashboard/`): Next.js 16 App Router UI (port 3000). Dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → GCS + Supabase + Pub/Sub → workers process.
+- **Dashboard** (`apps/dashboard/`): Next.js 16 App Router UI (port 3000). Dashboard, upload modal, all invoices, review view, settings, notifications. Upload flow: frontend → Supabase Storage + Supabase DB + Pub/Sub → workers process.
 - **Admin** (`apps/admin/`): Next.js 16 App Router admin dashboard (port 3001) for platform management.
 - **Deploy CLI** (`apps/deploy-cli/`): Ink-based TypeScript CLI for deployment tooling.
 - **Shared** (`packages/shared/`): TypeScript library — Supabase client, repositories (invoice, line_item, processing_job, org config, format options, normalization settings), auth helpers (JWT/Clerk), zod schemas.
@@ -191,7 +191,7 @@ Validate inputs at route boundaries; raise HTTP 4xx on bad input, 5xx on upstrea
 ## Data and Storage
 
 - **Supabase (PostgreSQL)** for invoice metadata, line items, processing jobs, org config (canonical fields, term mappings, categories, category rules, normalization settings), recommendations, email ingestions. Migrations in `db/migrations/` — apply in order (see `db/migrations/README.md`). Service role key used by workers / packages/shared; row-level security bypassed server-side.
-- **GCS** for stored PDFs (`invoices/{invoice_id}/{filename}`) and email attachments.
+- **Supabase Storage** for stored PDFs (`invoices/{invoice_id}/{filename}`) and email attachments. Single canonical bucket `invoices` (configurable via `SUPABASE_INVOICE_BUCKET`); no GCS for file storage. The OCR service downloads from the same bucket via `OCR_SUPABASE_BUCKET_NAME`.
 - **Pub/Sub** for worker triggering. Upload route publishes `{invoice_id, org_id, attempt, source}`; worker decodes from `message.data` (base64 JSON).
 - Do not change persistence layer without explicit request; align with existing code.
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { downloadFromGcs } from "@/lib/gcp/storage";
+import { downloadFile } from "@/lib/storage/supabase-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
 import { getDocumentContentType } from "@/lib/invoice/document-kind";
@@ -93,7 +93,7 @@ export async function GET(
       } else {
         // Last resort: GCS. Wrap in try/catch because auth can expire locally.
         try {
-          fileBuffer = await downloadFromGcs(storedPath);
+          fileBuffer = await downloadFile(storedPath);
         } catch (gcsErr) {
           const msg = gcsErr instanceof Error ? gcsErr.message : String(gcsErr);
           console.warn(

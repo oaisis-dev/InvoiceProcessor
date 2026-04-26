@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { UniverAPI } from "@/components/spreadsheet/univer/types";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 /**
  * Wraps Univer API command execution into stable callbacks for menus/toolbar.

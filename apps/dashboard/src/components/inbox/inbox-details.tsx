@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { PdfViewer } from "@/components/viewers/pdf-viewer";
 import { formatCurrency } from "@/lib/format";
 import type { InboxInvoiceItem } from "./inbox-item";

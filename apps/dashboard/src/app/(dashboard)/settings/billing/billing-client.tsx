@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpRight, ExternalLink, FileText, Users } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 import { useSubscription } from "@/components/subscription/subscription-provider";
 import { useUpgradeCheckout } from "@/hooks/use-upgrade-checkout";

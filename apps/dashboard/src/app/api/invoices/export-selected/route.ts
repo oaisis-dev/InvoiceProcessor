@@ -29,7 +29,7 @@ import {
   type ExportWarning,
 } from "@/lib/export/prepare-export";
 import { generateSelectedInvoicesXlsx } from "@/lib/export/generate-selected-xlsx";
-import { uploadToGcs } from "@/lib/gcp/storage";
+import { uploadFile } from "@/lib/storage/supabase-storage";
 
 type RequestBody = {
   ids?: unknown;
@@ -186,11 +186,11 @@ export async function POST(request: NextRequest) {
 
   const filename = `invoices-${now.slice(0, 10)}.xlsx`;
 
-  // ---------- Save Excel file to GCS + record in DB ----------
+  // ---------- Save Excel file to Supabase Storage + record in DB ----------
   const storedPath = `exports/${context.orgId}/${now.slice(0, 10)}/${Date.now()}-${filename}`;
   try {
     const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer as unknown as ArrayBuffer);
-    await uploadToGcs(
+    await uploadFile(
       storedPath,
       buf,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

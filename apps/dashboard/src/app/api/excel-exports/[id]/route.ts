@@ -1,11 +1,11 @@
 /**
- * GET /api/excel-exports/[id] — Download a saved Excel file from GCS.
+ * GET /api/excel-exports/[id] — Download a saved Excel file from storage.
  * DELETE /api/excel-exports/[id] — Delete a saved Excel file.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthContext } from "@/lib/auth/authz";
-import { downloadFromGcs, deleteFromGcs } from "@/lib/gcp/storage";
+import { downloadFile, deleteFile } from "@/lib/storage/supabase-storage";
 
 export async function GET(
   _request: NextRequest,
@@ -32,7 +32,7 @@ export async function GET(
   }
 
   try {
-    const buffer = await downloadFromGcs(data.stored_path);
+    const buffer = await downloadFile(data.stored_path);
     return new Response(new Uint8Array(buffer), {
       headers: {
         "Content-Type":
@@ -73,9 +73,9 @@ export async function DELETE(
   }
 
   try {
-    await deleteFromGcs(data.stored_path);
+    await deleteFile(data.stored_path);
   } catch {
-    // File may already be deleted from GCS — proceed with DB cleanup
+    // File may already be deleted from storage — proceed with DB cleanup
   }
 
   await context.supabase.from("excel_exports").delete().eq("id", id);

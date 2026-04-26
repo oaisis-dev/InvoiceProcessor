@@ -30,9 +30,37 @@ export class PubSubNotificationPublisher implements NotificationPublisherPort {
   async publish(activityEventId: string): Promise<string | null> {
     try {
       const data = JSON.stringify({ activity_event_id: activityEventId });
+      const buffer = Buffer.from(data, "utf-8");
       const messageId = await this.getPubSub()
         .topic(this.topicName)
-        .publishMessage({ data: Buffer.from(data, "utf-8") });
+        .publishMessage({ data: buffer });
+
+      // Local-dev bridge: when LOCAL_DISPATCHER_URL is set, ALSO POST a
+      // Pub/Sub push envelope directly to the local dispatcher. Mirrors the
+      // worker bridge in apps/dashboard/src/lib/gcp/pubsub.ts — staging/prod
+      // paths unaffected because the real publish above still happens.
+      const localUrl = process.env.LOCAL_DISPATCHER_URL;
+      if (localUrl) {
+        const envelope = {
+          message: {
+            data: buffer.toString("base64"),
+            messageId,
+            publishTime: new Date().toISOString(),
+          },
+          subscription: "local-dev-bridge",
+        };
+        fetch(`${localUrl.replace(/\/$/, "")}/dispatch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(envelope),
+        }).catch((err) => {
+          console.warn(
+            "[notifications] local dispatcher bridge failed (ignored):",
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
+
       return messageId;
     } catch (err) {
       console.error(

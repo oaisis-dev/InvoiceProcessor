@@ -197,7 +197,10 @@ export const getInvoiceValueThisMonth = cache(
         if (row.status === "approved" || row.status === "exported") {
           approvedValue += amt;
           approvedCount++;
-        } else if (row.status === "ready_for_review") {
+        } else if (
+          row.status === "ready_for_review" ||
+          row.status === "needs_manual_review"
+        ) {
           pendingValue += amt;
           pendingCount++;
         } else {

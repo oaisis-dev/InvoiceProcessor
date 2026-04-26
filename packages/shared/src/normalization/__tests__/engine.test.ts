@@ -28,6 +28,11 @@ const stubOrgConfig: OrgConfig = {
       type_metadata: { base_kind: "numeric", parse_hint: { strip_symbols: true } },
     },
     {
+      field_key: "subtotal_amount",
+      section_type: "summary",
+      type_metadata: { base_kind: "numeric", parse_hint: { strip_symbols: true } },
+    },
+    {
       field_key: "invoice_date",
       section_type: "header",
       type_metadata: { base_kind: "date", parse_hint: {} },
@@ -214,5 +219,46 @@ describe("NormalizationEngine — canonical pass-through (Phase 0b+3)", () => {
     expect(details.driver_name).toBe("John D.");
     expect(result.promoted_columns.driver_name).toBeUndefined();
     expect(result.promoted_columns.vendor_name).toBe("Acme");
+  });
+
+  it("backfills canonical subtotal_amount from extra_fields when the label is a semantic match", () => {
+    const result = engine.normalize(
+      {
+        details: {
+          total_amount: 13.59,
+          extra_fields: {
+            "Subtotal in USD": "$12.75",
+          },
+        },
+      },
+      [],
+      stubOrgConfig,
+      stubSystemConfig,
+    );
+
+    const details = result.normalized_document.details as Record<string, unknown>;
+    expect(details.subtotal_amount).toBe(12.75);
+    expect(details.extra_fields).toEqual({
+      "Subtotal in USD": "$12.75",
+    });
+  });
+
+  it("does not overwrite an existing canonical subtotal_amount with extra_fields", () => {
+    const result = engine.normalize(
+      {
+        details: {
+          subtotal_amount: 10,
+          extra_fields: {
+            "Subtotal in USD": "$12.75",
+          },
+        },
+      },
+      [],
+      stubOrgConfig,
+      stubSystemConfig,
+    );
+
+    const details = result.normalized_document.details as Record<string, unknown>;
+    expect(details.subtotal_amount).toBe(10);
   });
 });

@@ -27,7 +27,7 @@ export function ExcelTemplateCard({
   return (
     <section
       aria-labelledby="excel-template-heading"
-      className="rounded-xl border border-border bg-card shadow-sm"
+      className="flex h-full flex-col rounded-xl border border-border bg-card shadow-sm"
     >
       <div className="flex items-start gap-4 border-b border-border px-6 py-5">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -55,8 +55,8 @@ export function ExcelTemplateCard({
         </div>
       </div>
 
-      {hasTemplate && (
-        <div className="space-y-5 px-6 py-5">
+      {hasTemplate ? (
+        <div className="flex-1 space-y-5 px-6 py-5">
           {/* Mapping counts */}
           <div className="grid grid-cols-2 gap-4">
             <div className="rounded-lg border border-border bg-card/60 px-4 py-3">
@@ -85,6 +85,10 @@ export function ExcelTemplateCard({
             </div>
           </div>
         </div>
+      ) : (
+        // Spacer so the footer pins to the bottom and the card height matches
+        // the sibling InvoiceValueCard in the row (parent grid uses items-stretch).
+        <div className="flex-1" aria-hidden="true" />
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-4">

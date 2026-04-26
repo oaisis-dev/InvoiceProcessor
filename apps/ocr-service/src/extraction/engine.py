@@ -150,7 +150,19 @@ class ExtractionEngine:
             field_specs=field_specs,
         )
 
-        use_multimodal = pdf_bytes is not None and not parse_result.is_text_based
+        # Route to multimodal when:
+        # 1. The parser couldn't read any text (scanned PDF without OCR), OR
+        # 2. The parser read text but found zero tables — column-aligned
+        #    invoices (e.g. monospaced text without markdown pipes) come back
+        #    as `is_text_based=True` with `tables_found=0`. Sending only
+        #    flat markdown to Gemini means it loses the row/column structure
+        #    of the items table; multimodal lets Gemini read the PDF visually
+        #    and recover both the line items and any totals printed inside
+        #    the column block.
+        no_tables_found = not parse_result.tables
+        use_multimodal = pdf_bytes is not None and (
+            not parse_result.is_text_based or no_tables_found
+        )
         strategy_used = "multimodal" if use_multimodal else "text"
         RequestContext.bind(extraction_strategy=strategy_used)
 
