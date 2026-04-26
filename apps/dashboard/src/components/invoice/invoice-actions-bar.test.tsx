@@ -131,7 +131,10 @@ describe("InvoiceActionsBar", () => {
       expect(approveInvoiceMock).toHaveBeenCalledWith("inv-1");
       expect(onApprove).toHaveBeenCalled();
       expect(refreshMock).toHaveBeenCalled();
-      expect(toastSuccessMock).toHaveBeenCalledWith("Invoice approved successfully");
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        "Invoice approved successfully",
+        expect.objectContaining({ toasterId: "app" })
+      );
     });
   });
 
@@ -154,7 +157,10 @@ describe("InvoiceActionsBar", () => {
       expect(exportInvoiceMock).toHaveBeenCalledWith("inv-1");
       expect(onExport).toHaveBeenCalled();
       expect(refreshMock).toHaveBeenCalled();
-      expect(toastSuccessMock).toHaveBeenCalledWith("Invoice exported successfully");
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        "Invoice exported successfully",
+        expect.objectContaining({ toasterId: "app" })
+      );
     });
   });
 
@@ -175,7 +181,10 @@ describe("InvoiceActionsBar", () => {
     await user.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("Invoice re-exported successfully");
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        "Invoice re-exported successfully",
+        expect.objectContaining({ toasterId: "app" })
+      );
     });
   });
 
@@ -195,7 +204,10 @@ describe("InvoiceActionsBar", () => {
     await user.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => {
-      expect(toastErrorMock).toHaveBeenCalledWith("Export blocked by external service");
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        "Export blocked by external service",
+        expect.objectContaining({ toasterId: "app" })
+      );
     });
   });
 });

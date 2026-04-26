@@ -30,7 +30,14 @@ export const toast = {
     _toast.loading(message, withId(opts)),
   message: (message: Message, opts?: ExternalToast) =>
     _toast.message(message, withId(opts)),
-  dismiss: _toast.dismiss.bind(_toast),
-  promise: _toast.promise.bind(_toast),
-  custom: _toast.custom.bind(_toast),
+  // Lazy invocation (vs `.bind()` at module-load) so tests that mock `sonner`
+  // with a partial shape don't crash on import — the bind would dereference
+  // `dismiss`/`promise`/`custom` before the test's mock-only-wraps-success/error
+  // shape is in place.
+  dismiss: ((...args: Parameters<typeof _toast.dismiss>) =>
+    _toast.dismiss(...args)) as typeof _toast.dismiss,
+  promise: ((...args: Parameters<typeof _toast.promise>) =>
+    _toast.promise(...args)) as typeof _toast.promise,
+  custom: ((...args: Parameters<typeof _toast.custom>) =>
+    _toast.custom(...args)) as typeof _toast.custom,
 } as const;
