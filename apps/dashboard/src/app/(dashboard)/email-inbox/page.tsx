@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { InboxHeader } from "@/components/inbox/inbox-header";
 import { InboxView } from "@/components/inbox/inbox-view";
 import { InboxUploadZone } from "@/components/inbox/inbox-upload-zone";
@@ -18,6 +19,8 @@ function InboxSkeleton() {
 
 export default function EmailInboxPage() {
   const [showConnectModal, setShowConnectModal] = useState(false);
+  const router = useRouter();
+  const queryClient = useQueryClient();
 
   const { data: accountsData } = useQuery({
     queryKey: ["email-accounts-check"],
@@ -33,8 +36,9 @@ export default function EmailInboxPage() {
 
   const hasAccounts = !!accountsData?.currentAccount;
 
-  // Auto-promote unlinked email attachments to invoice records
-  // so they appear in the Invoices tab
+  // Auto-promote unlinked email attachments to invoice records and repair
+  // any existing invoices that have bad classification data (e.g. vendor
+  // stored as email address because the quick OCR failed).
   useEffect(() => {
     fetch("/api/inbox/process", {
       method: "POST",
@@ -48,7 +52,21 @@ export default function EmailInboxPage() {
         }
       })
       .catch((err) => console.error("[inbox] process failed:", err));
-  }, []);
+
+    // Repair email invoices with bad vendor/amount data (idempotent — no-ops
+    // once invoices have correct data). Refreshes inbox data when done so
+    // the correct vendor/amount shows without a manual reload.
+    fetch("/api/inbox/requeue", { method: "POST" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.fixed > 0) {
+          console.log(`[inbox] fixed ${data.fixed} email invoices`);
+          queryClient.invalidateQueries({ queryKey: ["inbox-invoices"] });
+          router.refresh();
+        }
+      })
+      .catch((err) => console.error("[inbox] requeue failed:", err));
+  }, [queryClient, router]);
 
   return (
     <InboxUploadZone>

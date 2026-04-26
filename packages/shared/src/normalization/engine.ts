@@ -24,6 +24,7 @@ import type {
   OrgConfig,
   SystemConfig,
 } from "./types.js";
+import { normalizeText } from "./_utils.js";
 import { ValueCaster } from "./value-caster.js";
 
 /** Shape the engine receives from SmartExtract via StepContext. */
@@ -56,12 +57,26 @@ export class NormalizationEngine {
       ...orgConfig.fields,
     ] as any[];
     const fieldTypeMap = this.buildFieldTypeMap(allFields);
+    const detailFieldDefs = this.buildDetailFieldDefinitions(
+      allFields,
+      [
+        ...((systemConfig?.mappings ?? []) as any[]),
+        ...(orgConfig.mappings as any[]),
+      ],
+    );
 
     const castFailures: CastResult[] = [];
 
     // --- Pass 1a: cast header + summary canonical values ---
     const castDetails = this.castSection(
       canonical.details,
+      fieldTypeMap,
+      baseSettings,
+      castFailures,
+    );
+    this.backfillDetailsFromExtras(
+      castDetails,
+      detailFieldDefs,
       fieldTypeMap,
       baseSettings,
       castFailures,
@@ -195,6 +210,163 @@ export class NormalizationEngine {
     }
     return result;
   }
+
+  private buildDetailFieldDefinitions(
+    fields: any[],
+    mappings: any[],
+  ): Map<string, DetailFieldDefinition> {
+    const defs = new Map<string, DetailFieldDefinition>();
+
+    for (const field of fields) {
+      const sectionType = String(field.section_type ?? "header").toLowerCase();
+      if (sectionType === "line_item") continue;
+
+      const fieldKey = String(field.field_key ?? "");
+      if (!fieldKey) continue;
+
+      const meta = (field.type_metadata as Record<string, unknown>) ?? {};
+      const aliases = new Set<string>();
+      for (const alias of deriveFieldAliases(field)) {
+        aliases.add(alias);
+      }
+
+      defs.set(fieldKey, {
+        fieldKey,
+        sectionType,
+        baseKind: (meta.base_kind as string) ?? "text",
+        parseHint: (meta.parse_hint as Record<string, unknown>) ?? {},
+        aliases,
+      });
+    }
+
+    const fieldById = new Map<string, DetailFieldDefinition>();
+    for (const field of fields) {
+      const fieldKey = String(field.field_key ?? "");
+      if (!fieldKey) continue;
+      const def = defs.get(fieldKey);
+      if (!def) continue;
+      fieldById.set(String(field.id ?? ""), def);
+    }
+
+    for (const mapping of mappings) {
+      if (mapping?.is_active === false || mapping?.is_ignored === true) continue;
+      const def = fieldById.get(String(mapping?.canonical_field_id ?? ""));
+      if (!def) continue;
+      const matchValue = String(mapping?.match_value ?? "").trim();
+      if (!matchValue) continue;
+      def.aliases.add(normalizeSemanticLabel(matchValue));
+    }
+
+    return defs;
+  }
+
+  private backfillDetailsFromExtras(
+    details: Record<string, unknown>,
+    defs: Map<string, DetailFieldDefinition>,
+    fieldTypeMap: Map<string, [string, Record<string, unknown>]>,
+    settings: EffectiveSettings,
+    failures: CastResult[],
+  ): void {
+    const extraFields = details.extra_fields;
+    if (
+      !extraFields ||
+      typeof extraFields !== "object" ||
+      Array.isArray(extraFields)
+    ) {
+      return;
+    }
+
+    for (const [rawLabel, rawValue] of Object.entries(extraFields)) {
+      const match = this.findDetailFieldMatch(rawLabel, defs, details);
+      if (!match) continue;
+
+      const cast = this.castValue(
+        rawValue,
+        match.fieldKey,
+        fieldTypeMap,
+        settings,
+      );
+      if (cast.success) {
+        details[match.fieldKey] = cast.parsed_value;
+      } else {
+        failures.push(cast);
+      }
+    }
+  }
+
+  private findDetailFieldMatch(
+    rawLabel: string,
+    defs: Map<string, DetailFieldDefinition>,
+    details: Record<string, unknown>,
+  ): DetailFieldDefinition | null {
+    const normalizedLabel = normalizeSemanticLabel(rawLabel);
+    if (!normalizedLabel) return null;
+
+    let matched: DetailFieldDefinition | null = null;
+    for (const def of defs.values()) {
+      if (hasMeaningfulValue(details[def.fieldKey])) continue;
+      if (!def.aliases.has(normalizedLabel)) continue;
+
+      if (!matched || def.aliases.size > matched.aliases.size) {
+        matched = def;
+      }
+    }
+
+    return matched;
+  }
+}
+
+interface DetailFieldDefinition {
+  fieldKey: string;
+  sectionType: string;
+  baseKind: string;
+  parseHint: Record<string, unknown>;
+  aliases: Set<string>;
+}
+
+function deriveFieldAliases(field: Record<string, unknown>): string[] {
+  const raw = new Set<string>();
+  const displayName = String(field.display_name ?? "").trim();
+  const fieldKey = String(field.field_key ?? "").trim();
+
+  if (displayName) raw.add(displayName);
+  if (fieldKey) {
+    raw.add(fieldKey);
+    raw.add(fieldKey.replace(/_/g, " "));
+    raw.add(fieldKey.replace(/_amount$/i, ""));
+    raw.add(fieldKey.replace(/_amount$/i, "").replace(/_/g, " "));
+  }
+
+  return [...raw]
+    .map(normalizeSemanticLabel)
+    .filter((alias) => alias.length > 0);
+}
+
+function normalizeSemanticLabel(value: string): string {
+  let normalized = normalizeText(value)
+    .replace(/[_:]+/g, " ")
+    .replace(/[()]/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  normalized = normalized
+    .replace(/\bin\s+[a-z]{3}\b/g, "")
+    .replace(/\b[a-z]{3}\s+subtotal\b/g, "subtotal")
+    .replace(/\b[a-z]{3}\s+total\b/g, "total")
+    .replace(/\b(?:usd|eur|gbp|cad|aud|nzd|jpy|cny|mxn)\b/g, "")
+    .replace(/\bus dollars?\b/g, "")
+    .replace(/\bdollars?\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return normalized;
+}
+
+function hasMeaningfulValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  return true;
 }
 
 /**

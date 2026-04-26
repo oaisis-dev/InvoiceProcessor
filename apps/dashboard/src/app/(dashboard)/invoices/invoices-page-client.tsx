@@ -13,6 +13,7 @@ import {
   MoreVertical,
   Plus,
   FileText,
+  Trash2,
 } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
@@ -25,6 +26,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -33,6 +44,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useUploadModal } from "@/components/upload/upload-modal-context";
+import { deleteInvoice } from "@/lib/api/api-client";
+import { toast } from "@/lib/toast";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
 import { InlineAlertRow } from "./inline-alert-row";
 import { InvoicesPagination } from "./invoices-pagination";
@@ -173,19 +186,21 @@ export function InvoicesPageClient({
   const searchParams = useSearchParams();
   const { open: openUploadModal } = useUploadModal();
 
-  // Tab is local state, seeded from the URL on mount. Clicking a tab updates
-  // the URL via history.replaceState — NOT router.replace — to avoid a full
-  // server component re-render on every tab switch.
-  const initialTab = ((): InvoiceTab => {
-    const raw = searchParams.get("tab");
-    if (raw === "drafts" || raw === "history" || raw === "overview") {
-      return raw;
-    }
-    return "overview";
-  })();
-  const [activeTab, setActiveTabState] = useState<InvoiceTab>(initialTab);
+  // Tab is local state. Clicking a tab updates the URL via history.replaceState
+  // — NOT router.replace — to avoid a full server component re-render on every
+  // tab switch.
+  //
+  // Initial value is "overview" rather than URL-derived so that the server's
+  // prerender (which has no access to search params) matches the client's
+  // first render. The effect below picks up the real URL value post-hydration.
+  // Without this, useSearchParams() returns empty during SSR but the real URL
+  // on the client, the rendered tree shape diverges, React's useId counter
+  // desynchronizes, and Radix dropdown IDs mismatch (hydration error).
+  const [activeTab, setActiveTabState] = useState<InvoiceTab>("overview");
 
-  // Keep tab in sync if the URL changes externally (sidebar deep-link, back/forward).
+  // Keep tab in sync with the URL: runs once after mount to pick up the
+  // initial ?tab= param, and again whenever the URL changes externally
+  // (sidebar deep-link, back/forward).
   useEffect(() => {
     const raw = searchParams.get("tab");
     const next: InvoiceTab =
@@ -216,6 +231,8 @@ export function InvoicesPageClient({
   const [activeSources, setActiveSources] = useState<Set<SourceFilter>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   // Navigate to the preview-first export page with the selected ids in the
   // query string. The preview page fetches /api/invoices/export-selected in
   // preview mode and renders a table before the user downloads the file.
@@ -225,6 +242,31 @@ export function InvoicesPageClient({
     const qs = new URLSearchParams();
     qs.set("ids", ids.join(","));
     router.push(`/invoices/export?${qs.toString()}`);
+  }, [selectedIds, router]);
+
+  const handleBulkDelete = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    setIsBulkDeleting(true);
+    const ids = Array.from(selectedIds);
+    const results = await Promise.allSettled(
+      ids.map((id) => deleteInvoice(id)),
+    );
+    const successes = results.filter((r) => r.status === "fulfilled").length;
+    const failures = results.length - successes;
+    setIsBulkDeleting(false);
+    setShowBulkDeleteConfirm(false);
+    if (successes > 0) {
+      toast.success(
+        `Deleted ${successes} invoice${successes === 1 ? "" : "s"}`,
+      );
+      setSelectedIds(new Set());
+      router.refresh();
+    }
+    if (failures > 0) {
+      toast.error(
+        `Failed to delete ${failures} invoice${failures === 1 ? "" : "s"}`,
+      );
+    }
   }, [selectedIds, router]);
 
   // Filter invoices client-side by tab + search + chips
@@ -542,14 +584,61 @@ export function InvoicesPageClient({
                 Export selected to Excel
                 {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
               </DropdownMenuItem>
-              <DropdownMenuItem>Export by category</DropdownMenuItem>
               <DropdownMenuItem>Bulk approve</DropdownMenuItem>
               <DropdownMenuItem>Bulk retry</DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={selectedIds.size === 0}
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setShowBulkDeleteConfirm(true);
+                }}
+                className="text-destructive focus:text-destructive"
+              >
+                <Trash2 className="size-4" />
+                Delete selected
+                {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
       )}
+
+      <AlertDialog
+        open={showBulkDeleteConfirm}
+        onOpenChange={setShowBulkDeleteConfirm}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Permanently delete {selectedIds.size} invoice
+              {selectedIds.size === 1 ? "" : "s"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the selected invoices, all
+              extracted data, and the uploaded PDFs. This action cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBulkDeleting}>
+              Keep invoices
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleBulkDelete();
+              }}
+              disabled={isBulkDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isBulkDeleting
+                ? "Deleting…"
+                : `Delete ${selectedIds.size} invoice${selectedIds.size === 1 ? "" : "s"}`}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* List view — wrapped in AnimatePresence so tab switches fade/slide smoothly */}
       <AnimatePresence mode="wait">

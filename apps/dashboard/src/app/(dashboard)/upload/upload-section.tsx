@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Upload, FileText, X, AlertCircle, Loader2, Info } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   GlassCard,
   GlassCardHeader,
@@ -529,8 +529,8 @@ export function UploadSection() {
               </Button>
             </div>
             {activeUploads.length > 0 && (
-              <div className="flex items-start gap-2 rounded-lg bg-primary/5 px-3 py-2">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <div className="flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2">
+                <Info className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <p className="text-xs text-muted-foreground">
                   Processing happens in the background. You can start a new upload or
                   navigate to other pages while your invoices are being processed.

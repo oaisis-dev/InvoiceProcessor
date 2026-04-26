@@ -35,7 +35,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
             <MotionConfig reducedMotion="user">
               <LazyMotion features={domAnimation}>{children}</LazyMotion>
             </MotionConfig>
-            <Toaster richColors position="top-right" />
+            <Toaster id="app" richColors position="top-right" />
           </ThemeProvider>
         </NuqsAdapter>
       </QueryClientProvider>

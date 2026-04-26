@@ -85,6 +85,15 @@ export async function proxyToBackendApi(
 
   try {
     const res = await fetch(url, fetchOptions);
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      const text = await res.text();
+      console.error(`Backend API non-JSON response [${path}] ${res.status}: ${text.slice(0, 200)}`);
+      return NextResponse.json(
+        { error: { message: `Backend API error: ${res.status}` } },
+        { status: res.ok ? 502 : res.status }
+      );
+    }
     const data = await res.json();
     return NextResponse.json(data, { status: res.status });
   } catch (error) {

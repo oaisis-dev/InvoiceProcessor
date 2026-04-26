@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/select";
 import { AutocompleteInput, type AutocompleteOption } from "@/components/ui/autocomplete-input";
 import { Plus, Pencil, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 const API_BASE = "/api/settings/data-model/normalization-settings";
 

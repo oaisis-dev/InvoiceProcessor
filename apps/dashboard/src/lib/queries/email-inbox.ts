@@ -126,33 +126,6 @@ async function classifyStoredPathWithOcr(
   };
 }
 
-/**
- * Verify the PDF exists in the vault bucket (where the OCR service reads from).
- * If only in the legacy "invoices" bucket, copy it to vault.
- */
-async function ensureStoredPathAvailableForOcr(storedPath: string): Promise<void> {
-  const adminClient = createAdminClient();
-
-  const vaultDownload = await adminClient.storage.from("vault").download(storedPath);
-  if (vaultDownload.data) return; // already in vault
-
-  // Fallback: copy from legacy "invoices" bucket into vault
-  const invoicesDownload = await adminClient.storage.from("invoices").download(storedPath);
-  if (!invoicesDownload.data) {
-    throw new Error(`Stored file not found in vault or invoices bucket: ${storedPath}`);
-  }
-
-  const buffer = await invoicesDownload.data.arrayBuffer();
-  const { error } = await adminClient.storage.from("vault").upload(storedPath, buffer, {
-    upsert: true,
-    contentType: invoicesDownload.data.type || "application/pdf",
-  });
-
-  if (error) {
-    throw new Error(`Failed to copy file into vault bucket: ${error.message}`);
-  }
-}
-
 async function hydrateAttachmentInvoices(
   items: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
@@ -233,16 +206,24 @@ async function enrichIncompleteInboxItems(
     const item = items[index];
     if (!item) continue;
 
-    const storedPath =
+    const attachmentStoredPath =
       typeof item.stored_path === "string" && item.stored_path.length > 0
         ? item.stored_path
         : null;
-    if (!storedPath) continue;
+    if (!attachmentStoredPath) continue;
 
-    const invoice = (item.invoice as InboxInvoiceSummary | null | undefined) ?? null;
+    const invoice = (item.invoice as (InboxInvoiceSummary & { stored_path?: string }) | null | undefined) ?? null;
 
     // Skip items already hydrated from the invoices table
     if (invoice?.vendor_name || invoice?.total_amount != null) continue;
+
+    // Prefer the invoice's stored_path (invoices bucket, accessible to OCR)
+    // over the attachment's vault path which OCR can't access.
+    const invoiceStoredPath = invoice?.stored_path;
+    const storedPath =
+      invoiceStoredPath && invoiceStoredPath.startsWith("invoices/")
+        ? invoiceStoredPath
+        : attachmentStoredPath;
 
     const hasVendor =
       typeof item.vendor_name === "string" && item.vendor_name.trim().length > 0;
@@ -268,7 +249,6 @@ async function enrichIncompleteInboxItems(
     const chunk = toEnrich.slice(batch, batch + BATCH_SIZE);
     const results = await Promise.allSettled(
       chunk.map(async ({ index, item, storedPath }) => {
-        await ensureStoredPathAvailableForOcr(storedPath);
         const classification = await classifyStoredPathWithOcr(storedPath);
         if (!classification) return;
 

@@ -252,16 +252,30 @@ export class NormalizeStep implements PipelineStep {
       // Phase 3: no writes to org_term_recommendations anymore. Unbound labels
       // surface via the Configure Fields panel (Phase 6).
     } catch (err) {
+      const errType =
+        err instanceof Error ? err.constructor.name : typeof err;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const errStack = err instanceof Error ? err.stack : undefined;
       console.error(
-        `Normalization failed for invoice ${invoice.id} -- continuing pipeline`,
-        err,
+        `Normalization failed for invoice ${invoice.id} -- continuing pipeline. type=${errType} message=${errMsg}`,
+        errStack,
       );
       if (!normalizationCompleted) {
+        // Preserve the canonical extraction as a salvage value so the review
+        // UI's `normalized_document.details` lookup still finds vendor_name /
+        // invoice_number / etc. Writing `{}` here destroys the only copy of
+        // the canonical data (it lives only in step context, not in
+        // raw_extraction which holds literal PDF labels).
+        const fallbackDocument: Record<string, unknown> = {
+          details: ctx.canonicalExtraction.details,
+          line_items: ctx.lineItems,
+        };
         await this.invoiceRepo.storeNormalizationResults(
           invoice.id,
-          {},
+          fallbackDocument,
           "failed",
         );
+        invoice.normalized_document = fallbackDocument;
         invoice.normalization_status = "failed";
       }
     }

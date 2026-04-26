@@ -102,7 +102,7 @@ const TOP_LEVEL_COLUMNS = new Set([
   "payment_terms",
   "purchase_order_number",
   "total_amount",
-  "subtotal",
+  "subtotal_amount",
   "tax_amount",
   "tax_rate",
   "currency",

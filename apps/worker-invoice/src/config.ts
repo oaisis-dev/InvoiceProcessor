@@ -9,9 +9,8 @@ export interface WorkerConfig {
 	supabaseUrl: string;
 	supabaseSecretKey: string;
 
-	// Google Cloud
+	// Google Cloud (Pub/Sub messaging only — file storage is on Supabase)
 	gcpProjectId: string;
-	gcsBucketName: string;
 	pubsubTopic: string;
 
 	// Smart extraction quality threshold (0-100)
@@ -29,7 +28,6 @@ export interface WorkerConfig {
 	// Resilience: per-call timeouts (seconds)
 	timeoutGemini: number;
 	timeoutVisionOcr: number;
-	timeoutGcs: number;
 	timeoutSupabase: number;
 
 	// Resilience: per-step timeout (seconds)
@@ -78,7 +76,6 @@ export function getConfig(): WorkerConfig {
 		supabaseSecretKey,
 
 		gcpProjectId: envStr("GCP_PROJECT_ID", ""),
-		gcsBucketName: envStr("GCS_BUCKET_NAME", ""),
 		pubsubTopic: envStr("PUBSUB_TOPIC", "invoice-processing"),
 
 		extractionQualityThreshold: envInt("EXTRACTION_QUALITY_THRESHOLD", 70),
@@ -95,7 +92,6 @@ export function getConfig(): WorkerConfig {
 		// timeout (OCR_TIMEOUT_LLM, 180s default) plus parsing + Pass 2/3
 		// overhead. 240s covers complex PDFs where multi-pass retries fire.
 		timeoutVisionOcr: envFloat("TIMEOUT_VISION_OCR", 240.0),
-		timeoutGcs: envFloat("TIMEOUT_GCS", 30.0),
 		timeoutSupabase: envFloat("TIMEOUT_SUPABASE", 30.0),
 
 		timeoutStep: envFloat("TIMEOUT_STEP", 300.0),

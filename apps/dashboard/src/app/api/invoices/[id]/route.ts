@@ -10,6 +10,7 @@ import { appendActivityEvent } from "@/lib/api/activity-events";
 import { deepMerge } from "@/lib/deep-merge";
 import { computeHasMismatch, parseInvoiceCharges } from "@/lib/invoice/mismatch";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { deleteFile } from "@/lib/storage/supabase-storage";
 import { getInvoiceById } from "@/lib/queries/invoices";
 
 /** Statuses that allow manual field edits. */
@@ -210,7 +211,7 @@ export async function PUT(
     "payment_terms",
     "purchase_order_number",
     "total_amount",
-    "subtotal",
+    "subtotal_amount",
     "tax_amount",
     "tax_rate",
     "currency",
@@ -417,13 +418,7 @@ export async function DELETE(
   if (existing.stored_path) {
     const storedPath = existing.stored_path as string;
     try {
-      if (storedPath.startsWith("invoices/")) {
-        await adminSupabase.storage
-          .from("invoices")
-          .remove([storedPath.replace(/^invoices\//, "")]);
-      } else {
-        await adminSupabase.storage.from("vault").remove([storedPath]);
-      }
+      await deleteFile(storedPath);
     } catch (storageErr) {
       console.warn(
         `[invoices/${id}] storage file delete failed (continuing):`,

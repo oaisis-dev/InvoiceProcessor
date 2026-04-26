@@ -17,7 +17,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,7 +97,7 @@ export function CreateSectionInline({
       <Button
         variant="ghost"
         size="sm"
-        className="mt-2 w-full justify-start text-xs text-muted-foreground"
+        className="mt-2 w-full justify-start text-xs text-muted-foreground hover:text-primary"
         onClick={() => setExpanded(true)}
       >
         <Plus className="size-3" />

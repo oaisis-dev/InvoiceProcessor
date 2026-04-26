@@ -28,8 +28,8 @@ vi.mock("@/lib/export/prepare-export", async () => {
   };
 });
 
-vi.mock("@/lib/gcp/storage", () => ({
-  uploadToGcs: vi.fn(async () => undefined),
+vi.mock("@/lib/storage/supabase-storage", () => ({
+  uploadFile: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/supabase/admin", () => {

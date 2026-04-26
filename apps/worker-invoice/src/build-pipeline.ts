@@ -37,7 +37,6 @@ import {
 	SystemNormalizationSettingsRepository,
 	SystemTermMappingRepository,
 } from "@invoiceprocessor/shared";
-import { GcsFileStorage } from "./adapters/gcs-storage.js";
 import type { NotificationPublisher } from "./adapters/pubsub-publisher.js";
 import { PubSubNotificationPublisher } from "./adapters/pubsub-publisher.js";
 import type { WorkerConfig } from "./config.js";
@@ -48,7 +47,6 @@ import type { WorkerConfig } from "./config.js";
 
 export interface PipelineDeps {
 	pipeline: InvoicePipeline;
-	storage: GcsFileStorage;
 	ocrClient: OcrServiceClient;
 	notificationPublisher: NotificationPublisher;
 	supabase: SupabaseClientManager;
@@ -82,13 +80,6 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 	const canonicalFieldsRepo = new CanonicalFieldsRepository(supabase);
 
 	// Adapters
-	const storage = new GcsFileStorage({
-		bucketName: config.gcsBucketName,
-		projectId: config.gcpProjectId,
-		timeout: config.timeoutGcs * 1000,
-		maxRetries: config.adapterMaxRetries,
-	});
-
 	const ocrClient = new OcrServiceClient({
 		baseUrl: config.ocrServiceUrl,
 		timeoutMs: config.timeoutVisionOcr * 1000,
@@ -149,7 +140,6 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 
 	return {
 		pipeline,
-		storage,
 		ocrClient,
 		notificationPublisher,
 		supabase,

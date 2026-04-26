@@ -16,7 +16,31 @@ export interface ServiceConfig {
   requiresProdRebuild?: boolean;
   getBuildArgs?: () => string[];
   getExtraDeployArgs?: (environment: string) => string[];
+  /**
+   * Non-secret runtime env vars to set on every deploy via --update-env-vars.
+   *
+   * Cloud Run preserves env vars across revisions, so without this, services
+   * silently rely on whatever was set by the most recent `terraform apply`
+   * — and break invisibly when Terraform hasn't run for an env, when a
+   * `gcloud run services replace` strips the manifest, or when a new env is
+   * deployed before Terraform. Re-applying these on every deploy makes the
+   * deploy self-contained.
+   *
+   * Secrets (Clerk/Supabase/Stripe keys) are intentionally NOT set here —
+   * they stay in Secret Manager and are wired via Terraform `value_source`
+   * blocks, which also persist across revisions.
+   */
+  getRuntimeEnvVars?: (environment: string) => Record<string, string>;
 }
+
+const STAGING_HOSTS = {
+  backendApi: "https://backend-api-staging-adcjfbpuca-uc.a.run.app",
+  ocrService: "https://ocr-service-staging-adcjfbpuca-uc.a.run.app",
+};
+const PROD_HOSTS = {
+  backendApi: "https://backend-api-adcjfbpuca-uc.a.run.app",
+  ocrService: "https://ocr-service-adcjfbpuca-uc.a.run.app",
+};
 
 export const services: ServiceConfig[] = [
   {
@@ -85,6 +109,25 @@ export const services: ServiceConfig[] = [
         "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
       ];
       return keys.flatMap((k) => ["--build-arg", `${k}=${process.env[k] ?? ""}`]);
+    },
+    getRuntimeEnvVars: (environment: string) => {
+      const isProd = environment === "production";
+      const hosts = isProd ? PROD_HOSTS : STAGING_HOSTS;
+      return {
+        NODE_ENV: "production",
+        APP_ENV: environment,
+        // Next.js standalone defaults to localhost — must be 0.0.0.0 on Cloud Run.
+        HOSTNAME: "0.0.0.0",
+        // Both staging + prod live in the same GCP project today.
+        GCP_PROJECT_ID: "gen-lang-client-0217982473",
+        GCS_BUCKET_NAME: isProd ? "invoice-intel" : "invoice-intel-staging",
+        PUBSUB_TOPIC: isProd ? "invoice-processing" : "invoice-processing-staging",
+        BACKEND_API_URL: hosts.backendApi,
+        // Required by upload route's synchronous .docx → PDF conversion call.
+        // Without this, the route falls back to localhost:8081, which doesn't
+        // exist in the frontend container, and every .docx upload fails.
+        OCR_SERVICE_URL: hosts.ocrService,
+      };
     },
   },
   {

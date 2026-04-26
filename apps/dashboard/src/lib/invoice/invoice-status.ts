@@ -118,6 +118,13 @@ export function resolveStatusProgress(
   progress?: number | null,
   stage?: ProcessingStage | null
 ): number {
+  // Terminal statuses always render as 100% so the bar fills completely on
+  // completion (success or failure) — even when the last polled `progress`
+  // value was stale (e.g., the worker flipped status to ready_for_review
+  // before the dashboard's poll picked up the final progress=100 write).
+  if (isTerminalStatus(status)) {
+    return 100;
+  }
   if (typeof progress === "number" && Number.isFinite(progress)) {
     return Math.max(0, Math.min(100, progress));
   }

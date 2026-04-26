@@ -2,7 +2,7 @@
 
 import { useMemo, useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type {
   PreviewColumn,
   PreviewRow,
@@ -120,13 +120,17 @@ export function SpreadsheetShell({
         body: JSON.stringify({ ids }),
       });
       if (res.ok) {
-        toast.success("Saved to Excel Files");
+        // Stable id dedupes if this handler somehow fires twice (e.g.,
+        // double-clicks before `saving` flips, or strict-mode re-invoke).
+        toast.success("Saved to Excel Files", { id: "save-to-excel-files" });
       } else {
         const body = await res.json().catch(() => null);
-        toast.error(body?.error?.message ?? "Failed to save");
+        toast.error(body?.error?.message ?? "Failed to save", {
+          id: "save-to-excel-files",
+        });
       }
     } catch {
-      toast.error("Failed to save");
+      toast.error("Failed to save", { id: "save-to-excel-files" });
     } finally {
       setSaving(false);
     }

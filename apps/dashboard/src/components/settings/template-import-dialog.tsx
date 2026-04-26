@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react";
 import { Upload, Check, FileSpreadsheet, Loader2, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   Dialog,
   DialogContent,

@@ -9,6 +9,11 @@ import { useSubscription } from "./subscription-provider";
 export function UpgradeBanner() {
   const { usage, loading } = useSubscription();
 
+  // Local dev: skip the banner. Mirrors the backend bypass in
+  // `lib/billing/enforcement.ts` (canUploadInvoices) so dev runs aren't
+  // visually nagged about a limit that isn't actually enforced.
+  if (process.env.NODE_ENV === "development") return null;
+
   if (loading || !usage || !usage.monthlyInvoiceLimit) return null;
 
   const percent = Math.round(

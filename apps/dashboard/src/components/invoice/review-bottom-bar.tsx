@@ -57,7 +57,7 @@ export function ReviewBottomBar({
         <Settings2 className="size-3.5" />
         Configure fields
         {unboundCount > 0 ? (
-          <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 text-[10px] font-semibold text-amber-800">
+          <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
             {unboundCount}
           </span>
         ) : null}

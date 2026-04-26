@@ -7,8 +7,8 @@ vi.mock("@/lib/auth/authz", () => ({
   assertLocationAccess: vi.fn(),
 }));
 
-vi.mock("@/lib/gcp/storage", () => ({
-  downloadFromGcs: vi.fn(),
+vi.mock("@/lib/storage/supabase-storage", () => ({
+  downloadFile: vi.fn(),
 }));
 
 vi.mock("@/lib/invoice/image-preview", () => ({
@@ -26,12 +26,12 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { assertLocationAccess, requireAuthContext } from "@/lib/auth/authz";
-import { downloadFromGcs } from "@/lib/gcp/storage";
+import { downloadFile } from "@/lib/storage/supabase-storage";
 import { convertTiffToPng } from "@/lib/invoice/image-preview";
 
 const mockedRequireAuthContext = vi.mocked(requireAuthContext);
 const mockedAssertLocationAccess = vi.mocked(assertLocationAccess);
-const mockedDownloadFromGcs = vi.mocked(downloadFromGcs);
+const mockedDownloadFile = vi.mocked(downloadFile);
 const mockedConvertTiffToPng = vi.mocked(convertTiffToPng);
 const mockedFetch = vi.fn();
 
@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mockedFetch);
   mockedAssertLocationAccess.mockReturnValue(null);
-  mockedDownloadFromGcs.mockResolvedValue(Buffer.from("test-binary"));
+  mockedDownloadFile.mockResolvedValue(Buffer.from("test-binary"));
   mockedConvertTiffToPng.mockResolvedValue(Buffer.from("png-binary"));
   mockedFetch.mockResolvedValue(
     new Response(Buffer.from("absolute-path-binary"), { status: 200 })
@@ -85,7 +85,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
-    expect(mockedDownloadFromGcs).toHaveBeenCalledWith("invoices/inv-1/source.pdf");
+    expect(mockedDownloadFile).toHaveBeenCalledWith("invoices/inv-1/source.pdf");
   });
 
   it("returns browser-renderable PNG content type for TIFF invoices", async () => {
@@ -167,7 +167,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
     expect(response.headers.get("location")).toContain(
       "https://storage.googleapis.com/bucket/path/source.png"
     );
-    expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+    expect(mockedDownloadFile).not.toHaveBeenCalled();
     expect(mockedFetch).not.toHaveBeenCalled();
   });
 
@@ -196,7 +196,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
     expect(mockedFetch).toHaveBeenCalledWith(
       "https://storage.googleapis.com/bucket/path/source.tiff?sig=abc"
     );
-    expect(mockedDownloadFromGcs).not.toHaveBeenCalled();
+    expect(mockedDownloadFile).not.toHaveBeenCalled();
     expect(mockedConvertTiffToPng).toHaveBeenCalled();
   });
 

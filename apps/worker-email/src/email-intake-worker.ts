@@ -2,8 +2,9 @@
  * Core email-intake worker.
  *
  * Polls email accounts, extracts PDF attachments that look like invoices,
- * uploads them to GCS, and publishes Pub/Sub messages for downstream
- * processing. Marks processed emails as read to avoid re-processing.
+ * uploads them to Supabase Storage, and writes email_ingestions /
+ * email_attachments rows. Marks processed emails as read to avoid
+ * re-processing.
  */
 
 import {
@@ -62,7 +63,8 @@ export interface WorkerStats {
 
 /**
  * Process a single email account: fetch unread emails, filter for invoices,
- * download PDF attachments, upload to GCS, publish events, mark as read.
+ * download PDF attachments, upload to Supabase Storage, record ingestion
+ * rows, mark as read.
  */
 export async function processAccount(
   account: EmailAccount,
@@ -337,7 +339,7 @@ export async function processAccount(
           // serves on download, so the PDF viewer sees application/pdf.
           const storagePath = `${account.teamId}/inbox/${ingestionId}/${uploadFilename}`;
           const { error: uploadError } = await db.client.storage
-            .from("vault")
+            .from(config.invoiceBucket)
             .upload(storagePath, uploadBytes, {
               contentType: uploadMime,
               upsert: true,

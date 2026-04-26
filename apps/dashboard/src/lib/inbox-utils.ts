@@ -73,10 +73,17 @@ export function resolveItemAmount(item: InboxInvoiceItem): number | null {
 }
 
 export function statusLabel(status: string): string {
-  if (status === "completed" || status === "queued") return "Completed";
+  // Email attachment / ingestion statuses
+  if (status === "completed") return "Completed";
   if (status === "pending") return "Pending";
   if (status === "processing") return "Processing";
   if (status === "failed") return "Failed";
   if (status === "other") return "Other";
+  // Invoice pipeline statuses (shown when attachment is linked to an invoice)
+  if (status === "uploaded" || status === "queued") return "Queued";
+  if (status === "ready_for_review") return "In Review";
+  if (status === "approved") return "Approved";
+  if (status === "pushed_to_excel") return "In Excel";
+  if (status === "needs_manual_review") return "Needs Review";
   return status;
 }
