@@ -97,7 +97,7 @@ export function CreateSectionInline({
       <Button
         variant="ghost"
         size="sm"
-        className="mt-2 w-full justify-start text-xs text-muted-foreground"
+        className="mt-2 w-full justify-start text-xs text-muted-foreground hover:text-primary"
         onClick={() => setExpanded(true)}
       >
         <Plus className="size-3" />

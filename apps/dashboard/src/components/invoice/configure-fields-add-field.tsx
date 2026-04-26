@@ -89,7 +89,7 @@ export function AddFieldInline({
       <Button
         variant="ghost"
         size="sm"
-        className="mt-1 w-full justify-start text-xs text-muted-foreground"
+        className="mt-1 w-full justify-start text-xs text-muted-foreground hover:text-primary"
         onClick={() => setExpanded(true)}
       >
         <Plus className="size-3" />

@@ -17,7 +17,7 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -29,6 +29,14 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "@/lib/toast";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { InvoiceWithLineItems } from "@/types/database";
 
 import {
@@ -38,12 +46,14 @@ import {
 import { AddFieldInline } from "./configure-fields-add-field";
 import { CreateSectionInline } from "./configure-fields-create-section";
 import {
+  type DataType,
   type PendingConfig,
   type PendingField,
 } from "./configure-fields-types";
 import {
   computeBoundLabels,
   computeUnboundForSection,
+  slugifyLabel,
 } from "./configure-fields-utils";
 
 // ---------------------------------------------------------------------------
@@ -410,17 +420,14 @@ export function ConfigureFieldsSheet({
                 ) : (
                   <ul className="space-y-1.5">
                     {unboundLabels.map(({ label, value }) => (
-                      <li
+                      <UnboundLabelRow
                         key={label}
-                        className="flex items-start justify-between gap-3 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm"
-                      >
-                        <span className="font-medium text-foreground">
-                          {label}
-                        </span>
-                        <span className="truncate text-muted-foreground">
-                          {value}
-                        </span>
-                      </li>
+                        label={label}
+                        value={value}
+                        sectionOptions={sectionOptions}
+                        takenFieldKeys={takenFieldKeys}
+                        onAdd={addPendingField}
+                      />
                     ))}
                   </ul>
                 )}
@@ -572,4 +579,105 @@ function SheetFooter({
       </div>
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Unbound label row — quick-add affordance
+// ---------------------------------------------------------------------------
+
+interface UnboundLabelRowProps {
+  label: string;
+  value: string;
+  sectionOptions: { key: string; display_name: string }[];
+  takenFieldKeys: ReadonlySet<string>;
+  onAdd: (draft: PendingField) => void;
+}
+
+function UnboundLabelRow({
+  label,
+  value,
+  sectionOptions,
+  takenFieldKeys,
+  onAdd,
+}: UnboundLabelRowProps) {
+  const handleAddToSection = (sectionKey: string) => {
+    const section = sectionOptions.find((s) => s.key === sectionKey);
+    onAdd({
+      tempId: cryptoRandomId(),
+      realId: null,
+      section_key: sectionKey,
+      field_key: slugifyLabel(label, takenFieldKeys),
+      display_name: label.trim(),
+      data_type: guessType(value),
+      binding: { kind: "extracted", label, value },
+    });
+    toast.success(
+      section
+        ? `Added "${label}" to ${section.display_name}`
+        : `Added "${label}"`,
+    );
+  };
+
+  return (
+    <li className="flex items-center gap-2 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm">
+      <span className="font-medium text-foreground shrink-0">{label}</span>
+      <span className="flex-1 truncate text-right text-muted-foreground">
+        {value}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            aria-label={`Add ${label} to a section`}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">
+            Add to section
+          </div>
+          <DropdownMenuSeparator />
+          {sectionOptions.length === 0 ? (
+            <DropdownMenuItem disabled className="text-xs">
+              No sections — create one first
+            </DropdownMenuItem>
+          ) : (
+            sectionOptions.map((s) => (
+              <DropdownMenuItem
+                key={s.key}
+                onSelect={() => handleAddToSection(s.key)}
+              >
+                {s.display_name}
+              </DropdownMenuItem>
+            ))
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Helpers (mirror configure-fields-add-field.tsx — kept inline so the sheet
+// stays self-contained for the quick-add path)
+// ---------------------------------------------------------------------------
+
+/** Lightweight type guess: amounts start with $ or are pure numbers; dates
+ *  look like YYYY-MM-DD or MM/DD/YYYY. Everything else is text. */
+function guessType(value: string): DataType {
+  const v = value.trim();
+  if (/^-?\$?\d[\d,]*(\.\d+)?$/.test(v)) return "currency_amount";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v) || /^\d{2}\/\d{2}\/\d{4}$/.test(v))
+    return "date";
+  return "text";
+}
+
+function cryptoRandomId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `tmp_${Math.random().toString(36).slice(2)}`;
 }
