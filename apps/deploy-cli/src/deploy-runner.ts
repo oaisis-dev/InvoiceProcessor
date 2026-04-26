@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "fs";
 import { execSync, spawn } from "child_process";
 import * as pty from "@lydell/node-pty";
@@ -580,6 +581,77 @@ export async function deployService(
   try {
     let serviceUrl: string | undefined;
     let deployOutput = "";
+
+    // Multi-container manifest path (worker = invoice-worker-ts + ocr sidecar).
+    // Mirrors the CI workflow at .github/workflows/deploy-ts-worker-invoice.yml.
+    if (config.multiContainerManifest) {
+      const sha = isProd ? (promoteSha ?? "latest") : gitSha;
+      const workerImage = `${REGISTRY}/invoice-worker-ts:staging-${sha}`;
+      const ocrImage = `${REGISTRY}/ocr-service:staging-${sha}`;
+      const manifestSrc = resolve(
+        repoRoot,
+        isProd ? config.multiContainerManifest.production : config.multiContainerManifest.staging
+      );
+      const renderedPath = resolve(repoRoot, `.deploy-rendered-${config.key}.yaml`);
+      const manifest = readFileSync(manifestSrc, "utf-8")
+        .replaceAll("__WORKER_IMAGE__", workerImage)
+        .replaceAll("__OCR_IMAGE__", ocrImage);
+      writeFileSync(renderedPath, manifest);
+
+      onEvent({
+        service: config.key,
+        step: "deploy",
+        status: "running",
+        line: `Rendering ${manifestSrc} → ${renderedPath}`,
+      });
+
+      try {
+        const { exitCode: replaceExitCode } = await runCommand("gcloud", [
+          "run", "services", "replace", renderedPath,
+          "--region", REGION,
+          "--project", PROJECT_ID,
+        ], {
+          shell: process.platform === "win32",
+          onLine: (line) => {
+            deployOutput += line + "\n";
+            writeDebugLog(`[replace-line] ${line}`);
+            onEvent({ service: config.key, step: "deploy", status: "running", line });
+          },
+        });
+        if (replaceExitCode !== 0) {
+          throw new Error(`gcloud run services replace exited with code ${replaceExitCode}`);
+        }
+      } finally {
+        rmSync(renderedPath, { force: true });
+      }
+
+      // Idempotent Pub/Sub invoker IAM binding (mirrors CI workflow).
+      await runCommand("gcloud", [
+        "run", "services", "add-iam-policy-binding", cloudRunName,
+        "--region", REGION,
+        "--project", PROJECT_ID,
+        `--member=serviceAccount:${config.serviceAccount}${saSuffix}@${PROJECT_ID}.iam.gserviceaccount.com`,
+        "--role=roles/run.invoker",
+      ], { shell: process.platform === "win32" });
+
+      // Surface URL for downstream display.
+      const { output: urlOutput } = await runCommand("gcloud", [
+        "run", "services", "describe", cloudRunName,
+        "--region", REGION,
+        "--project", PROJECT_ID,
+        "--format=value(status.url)",
+      ], { shell: process.platform === "win32" });
+      serviceUrl = urlOutput.trim();
+
+      onEvent({
+        service: config.key,
+        step: "deploy",
+        status: "done",
+        elapsed: (Date.now() - deployStart) / 1000,
+        serviceUrl,
+      });
+      return { success: true, serviceUrl };
+    }
 
     const extraArgs = (config.getExtraDeployArgs?.(environment) ?? []).map(escapeForShell);
 

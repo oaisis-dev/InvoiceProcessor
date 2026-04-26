@@ -16,16 +16,25 @@ export interface ServiceConfig {
   requiresProdRebuild?: boolean;
   /**
    * Set to a hint string (typically pointing at the right CI workflow) when
-   * the CLI cannot model the deploy correctly for ANY environment. Today this
-   * covers:
-   *   - worker: real prod/staging service is invoice-worker-ts, a multi-
-   *     container Cloud Run service (worker + OCR sidecar) deployed via
-   *     `gcloud run services replace deploy/cloudrun/invoice-worker-ts.yaml`,
-   *     which the CLI's single-image `gcloud run deploy` can't replicate.
-   *   - mcp: deploy workflow is .disabled and current invoice-mcp:staging-latest
-   *     image fails the startup probe — needs a fresh build before any deploy.
+   * the CLI cannot model the deploy correctly for ANY environment. Today
+   * this covers `mcp` — deploy workflow is .disabled and current
+   * invoice-mcp:staging-latest image fails the Cloud Run startup probe.
    */
   ciOnlyReason?: string;
+  /**
+   * For multi-container services: paths to env-specific Cloud Run YAML
+   * manifests with __WORKER_IMAGE__ / __OCR_IMAGE__ placeholders. When set,
+   * deploy-runner uses `gcloud run services replace <rendered>` instead of
+   * `gcloud run deploy --image=...`.
+   *
+   * Operational note: the manifest references `ocr-service:staging-<sha>`,
+   * so OCR service must be built/pushed at the same SHA first. Staging
+   * picks up the current `git rev-parse HEAD`, prod uses --promote-sha.
+   */
+  multiContainerManifest?: {
+    staging: string;
+    production: string;
+  };
   getBuildArgs?: () => string[];
   getExtraDeployArgs?: (environment: string) => string[];
   /**
@@ -57,17 +66,17 @@ const PROD_HOSTS = {
 export const services: ServiceConfig[] = [
   {
     key: "worker",
-    imageName: "invoice-worker",
+    // The TS worker is the runtime service. The Python invoice-worker is
+    // legacy and being retired (see runbook §8a Python→TS cutover).
+    imageName: "invoice-worker-ts",
     dockerfile: "apps/worker-invoice/Dockerfile",
     buildContext: ".",
-    cloudRunName: "invoice-worker",
-    serviceAccount: "invoice-worker",
-    ciOnlyReason:
-      "the runtime worker is invoice-worker-ts, a multi-container service " +
-      "(worker + OCR sidecar) deployed via `gcloud run services replace " +
-      "deploy/cloudrun/invoice-worker-ts.yaml` from the CI workflow. The CLI's " +
-      "single-image `gcloud run deploy` can't model the sidecar — use " +
-      "`gh workflow run deploy-ts-worker-invoice.yml` instead.",
+    cloudRunName: "invoice-worker-ts",
+    serviceAccount: "invoice-worker", // SA name unchanged across the rename
+    multiContainerManifest: {
+      staging: "deploy/cloudrun/invoice-worker-ts-staging.yaml",
+      production: "deploy/cloudrun/invoice-worker-ts.yaml",
+    },
   },
   {
     key: "email-intake",
