@@ -1,0 +1,119 @@
+# Depot CI Migration
+# Source: .github/workflows/deploy-backend-api.yml
+#
+# Changes made:
+# - Rewrote .github/ path references to .depot/
+# - Changed GitHub runs-on labels to their Depot equivalents
+
+name: Deploy Backend API
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "packages/**"
+      - ".depot/workflows/deploy-backend-api.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.11"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type check apps/api
+        run: bunx tsc --noEmit -p apps/api/tsconfig.json
+      - name: Type check packages/shared
+        run: bunx tsc --noEmit -p packages/shared/tsconfig.json
+  deploy:
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
+            echo "SERVICE_NAME=backend-api" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/backend-api:staging-${SHA}" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" >> $GITHUB_ENV
+            echo "CLERK_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com" >> $GITHUB_ENV
+            echo "CLERK_DOMAINS=clerk.openoaisis.com" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=backend-api-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "SECRET_PREFIX=${{ env.ENVIRONMENT }}-" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/backend-api:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "CORS_ORIGINS=https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000" >> $GITHUB_ENV
+            echo "CLERK_PARTIES=https://invoice.openoaisis.com,https://admin.invoiceoaisis.com,https://invoice-stg.openoaisis.com,https://invoice-frontend-staging-adcjfbpuca-uc.a.run.app,http://localhost:3000" >> $GITHUB_ENV
+            echo "CLERK_DOMAINS=clerk.openoaisis.com,national-man-42.clerk.accounts.dev" >> $GITHUB_ENV
+          fi
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      # Build and push — staging only
+      - name: Build backend-api image
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/api/Dockerfile \
+            -t ${{ env.REGISTRY }}/backend-api:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/backend-api:staging-latest \
+            .
+      - name: Push backend-api image
+        if: env.ENVIRONMENT != 'production'
+        run: docker push ${{ env.REGISTRY }}/backend-api --all-tags
+      # Deploy — both environments (production promotes the staging image)
+      - name: Deploy backend-api to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.IMAGE_REF }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=backend-api${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com --allow-unauthenticated --update-env-vars=^||^CORS_ORIGINS=${{ env.CORS_ORIGINS }}||CLERK_DOMAIN=${{ env.CLERK_DOMAINS }}||CLERK_AUTHORIZED_PARTIES=${{ env.CLERK_PARTIES }}"
+          secrets: |
+            SUPABASE_URL=${{ env.SECRET_PREFIX }}supabase-url:latest
+            SUPABASE_SECRET_KEY=${{ env.SECRET_PREFIX }}supabase-secret-key:latest
+            ADMIN_JWT_SECRET=${{ env.SECRET_PREFIX }}admin-auth-secret:latest

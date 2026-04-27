@@ -207,6 +207,31 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
+# Depot CI runs workflows under their own OIDC issuer. Tokens expose
+# GitHub-compatible claims (repository, actor, sub, etc.), so the attribute
+# mapping mirrors the GitHub provider — only issuer_uri differs.
+resource "google_iam_workload_identity_pool_provider" "depot" {
+  count                              = local.is_prod_ci ? 1 : 0
+  provider                           = google-beta
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github[0].workload_identity_pool_id
+  workload_identity_pool_provider_id = "depot"
+  display_name                       = "Depot CI"
+
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.actor"      = "assertion.actor"
+    "attribute.repository" = "assertion.repository"
+  }
+
+  attribute_condition = "assertion.repository == \"${var.github_repo}\""
+
+  oidc {
+    issuer_uri = "https://identity.depot.dev"
+  }
+}
+
+# The principalSet binding is pool-scoped on attribute.repository, so it
+# automatically covers both the GitHub and Depot providers.
 resource "google_service_account_iam_member" "github_wif" {
   count              = local.is_prod_ci ? 1 : 0
   service_account_id = google_service_account.github_deployer[0].name

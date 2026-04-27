@@ -1,0 +1,141 @@
+# Depot CI Migration
+# Source: .github/workflows/deploy-admin.yml
+#
+# Changes made:
+# - Rewrote .github/ path references to .depot/
+# - Changed GitHub runs-on labels to their Depot equivalents
+
+name: Deploy Admin
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "apps/admin/**"
+      - "packages/**"
+      - ".depot/workflows/deploy-admin.yml"
+env:
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.11"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        working-directory: .
+      - name: Lint
+        run: bun run lint
+      - name: Type check
+        run: bunx tsc --noEmit
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+  deploy:
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
+            echo "SERVICE_NAME=invoice-admin" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            # Production rebuilds with prod NEXT_PUBLIC_GOOGLE_CLIENT_ID since
+            # Next.js inlines it at build time.
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:prod-${SHA}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-admin:prod-latest" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-admin-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-admin:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-admin:staging-latest" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
+          fi
+      - name: Check out promotion SHA (production only)
+        if: env.ENVIRONMENT == 'production'
+        run: git checkout ${{ github.event.inputs.promote_sha }}
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      # Staging build — uses staging admin Google OAuth client ID
+      - name: Build admin image (staging)
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/admin/Dockerfile \
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+      # Production build — rebuilds at promotion time with prod admin Google
+      # OAuth client ID. Sourced from the promoted SHA (already checked out).
+      - name: Build admin image (production)
+        if: env.ENVIRONMENT == 'production'
+        run: |
+          docker build \
+            -f apps/admin/Dockerfile \
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.PROD_NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+      - name: Push admin image
+        run: docker push ${{ env.REGISTRY }}/invoice-admin --all-tags
+      # Deploy — both environments (production promotes the staging image)
+      - name: Deploy admin to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.IMAGE_REF }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=invoice-admin${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          env_vars: |
+            BACKEND_API_URL=${{ env.BACKEND_API_URL }}

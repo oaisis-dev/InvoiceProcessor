@@ -1,0 +1,156 @@
+# Depot CI Migration
+# Source: .github/workflows/deploy-frontend.yml
+#
+# Changes made:
+# - Rewrote .github/ path references to .depot/
+# - Changed GitHub runs-on labels to their Depot equivalents
+
+name: Deploy Frontend
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "apps/dashboard/**"
+      - "packages/**"
+      - ".dockerignore"
+      - ".depot/workflows/deploy-frontend.yml"
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.11"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+      - name: Type check
+        run: bunx tsc --noEmit
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_CLERK_DOMAIN: ${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
+  deploy:
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
+            echo "SERVICE_NAME=invoice-frontend" >> $GITHUB_ENV
+            echo "SA_SUFFIX=" >> $GITHUB_ENV
+            # Production rebuilds the image with prod NEXT_PUBLIC_* values, since
+            # those are inlined by Next.js at build time and differ from staging
+            # (notably Stripe live vs test, and possibly Supabase if split).
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:prod-${SHA}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-frontend:prod-latest" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-frontend-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "SA_SUFFIX=-stg" >> $GITHUB_ENV
+            echo "IMAGE_REF=${{ env.REGISTRY }}/invoice-frontend:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "IMAGE_LATEST=${{ env.REGISTRY }}/invoice-frontend:staging-latest" >> $GITHUB_ENV
+            echo "BACKEND_API_URL=https://backend-api-staging-adcjfbpuca-uc.a.run.app" >> $GITHUB_ENV
+          fi
+      - name: Check out promotion SHA (production only)
+        if: env.ENVIRONMENT == 'production'
+        run: git checkout ${{ github.event.inputs.promote_sha }}
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      # Staging build — uses staging NEXT_PUBLIC_* secrets, tagged staging-*
+      - name: Build frontend image (staging)
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/dashboard/Dockerfile \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.NEXT_PUBLIC_CLERK_DOMAIN }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+      # Production build — rebuilds at promotion time with PROD_* NEXT_PUBLIC_*
+      # secrets, since Next.js inlines them at build time. Sourced from the
+      # promoted SHA (already checked out above), tagged prod-*.
+      - name: Build frontend image (production)
+        if: env.ENVIRONMENT == 'production'
+        run: |
+          docker build \
+            -f apps/dashboard/Dockerfile \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_CLERK_DOMAIN=${{ secrets.PROD_NEXT_PUBLIC_CLERK_DOMAIN }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_URL }} \
+            --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }} \
+            --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.PROD_NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }} \
+            -t ${{ env.IMAGE_REF }} \
+            -t ${{ env.IMAGE_LATEST }} \
+            .
+      - name: Push frontend image
+        run: docker push ${{ env.REGISTRY }}/invoice-frontend --all-tags
+      # Deploy — both environments (production promotes the staging image)
+      - name: Deploy frontend to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ env.IMAGE_REF }}
+          region: ${{ env.REGION }}
+          flags: "--service-account=invoice-frontend${{ env.SA_SUFFIX }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          env_vars: |
+            BACKEND_API_URL=${{ env.BACKEND_API_URL }}
+            APP_ENV=${{ env.ENVIRONMENT }}

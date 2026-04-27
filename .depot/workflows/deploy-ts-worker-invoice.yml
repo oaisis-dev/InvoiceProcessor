@@ -1,0 +1,144 @@
+# Depot CI Migration
+# Source: .github/workflows/deploy-ts-worker-invoice.yml
+#
+# Changes made:
+# - Rewrote .github/ path references to .depot/
+# - Changed GitHub runs-on labels to their Depot equivalents
+
+name: Deploy TS Invoice Worker
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/worker-invoice/**"
+      - "apps/ocr-service/**"
+      - "packages/invoice/**"
+      - "packages/shared/**"
+      - "deploy/cloudrun/invoice-worker-ts-staging.yaml"
+      - "package.json"
+      - "bun.lock"
+      - "turbo.json"
+      - ".depot/workflows/deploy-ts-worker-invoice.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      promote_sha:
+        description: "Git SHA to promote from staging (required for production)"
+        required: false
+        type: string
+env:
+  PROJECT_ID: gen-lang-client-0217982473
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/gen-lang-client-0217982473/invoice-intelligence
+  ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+jobs:
+  test:
+    name: Test
+    if: ${{ github.event.inputs.environment != 'production' }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.11"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type check worker-invoice
+        run: bunx tsc --noEmit -p apps/worker-invoice/tsconfig.json
+      - name: Type check packages/invoice
+        run: bunx tsc --noEmit -p packages/invoice/tsconfig.json
+      - name: Type check packages/shared
+        run: bunx tsc --noEmit -p packages/shared/tsconfig.json
+  deploy:
+    name: Build & Deploy (${{ github.event.inputs.environment || 'staging' }})
+    needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve environment names
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SHA="${{ github.event.inputs.promote_sha }}"
+            if [ -z "$SHA" ]; then
+              echo "::error::promote_sha is required for production deploys"
+              exit 1
+            fi
+            echo "SERVICE_NAME=invoice-worker-ts" >> $GITHUB_ENV
+            echo "MANIFEST=deploy/cloudrun/invoice-worker-ts.yaml" >> $GITHUB_ENV
+            echo "WORKER_IMAGE=${{ env.REGISTRY }}/invoice-worker-ts:staging-${SHA}" >> $GITHUB_ENV
+            echo "OCR_IMAGE=${{ env.REGISTRY }}/ocr-service:staging-${SHA}" >> $GITHUB_ENV
+          else
+            echo "SERVICE_NAME=invoice-worker-ts-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
+            echo "MANIFEST=deploy/cloudrun/invoice-worker-ts-staging.yaml" >> $GITHUB_ENV
+            echo "WORKER_IMAGE=${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}" >> $GITHUB_ENV
+            echo "OCR_IMAGE=${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }}" >> $GITHUB_ENV
+          fi
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      # Build and push — staging only. Production promotes existing images.
+      - name: Build TS worker image
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/worker-invoice/Dockerfile \
+            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-latest \
+            .
+      - name: Push TS worker image
+        if: env.ENVIRONMENT != 'production'
+        run: docker push ${{ env.REGISTRY }}/invoice-worker-ts --all-tags
+      - name: Build OCR sidecar image
+        if: env.ENVIRONMENT != 'production'
+        run: |
+          docker build \
+            -f apps/ocr-service/Dockerfile \
+            -t ${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }} \
+            -t ${{ env.REGISTRY }}/ocr-service:staging-latest \
+            apps/ocr-service
+      - name: Push OCR sidecar image
+        if: env.ENVIRONMENT != 'production'
+        run: docker push ${{ env.REGISTRY }}/ocr-service --all-tags
+      # Template image refs into the Cloud Run YAML, then apply.
+      - name: Render Cloud Run manifest
+        run: |
+          cp "$MANIFEST" rendered-service.yaml
+          sed -i "s|__WORKER_IMAGE__|${WORKER_IMAGE}|g" rendered-service.yaml
+          sed -i "s|__OCR_IMAGE__|${OCR_IMAGE}|g" rendered-service.yaml
+          echo "--- rendered manifest ---"
+          cat rendered-service.yaml
+      - name: Deploy multi-container service
+        run: |
+          gcloud run services replace rendered-service.yaml \
+            --region=${{ env.REGION }} \
+            --project=${{ env.PROJECT_ID }}
+      - name: Ensure Pub/Sub invoker binding
+        run: |
+          if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
+            SA="invoice-worker@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          else
+            SA="invoice-worker-stg@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          fi
+          gcloud run services add-iam-policy-binding ${{ env.SERVICE_NAME }} \
+            --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
+            --member="serviceAccount:${SA}" \
+            --role="roles/run.invoker" || true
