@@ -95,29 +95,30 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      - name: Set up Depot CLI
+        if: env.ENVIRONMENT != 'production'
+        uses: depot/setup-action@v1
       # Build and push — staging only. Production promotes existing images.
-      - name: Build TS worker image
+      - name: Build & push TS worker image with Depot
         if: env.ENVIRONMENT != 'production'
-        run: |
-          docker build \
-            -f apps/worker-invoice/Dockerfile \
-            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/invoice-worker-ts:staging-latest \
-            .
-      - name: Push TS worker image
+        uses: depot/build-push-action@v1
+        with:
+          context: .
+          file: apps/worker-invoice/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/invoice-worker-ts:staging-${{ github.sha }}
+            ${{ env.REGISTRY }}/invoice-worker-ts:staging-latest
+      - name: Build & push OCR sidecar image with Depot
         if: env.ENVIRONMENT != 'production'
-        run: docker push ${{ env.REGISTRY }}/invoice-worker-ts --all-tags
-      - name: Build OCR sidecar image
-        if: env.ENVIRONMENT != 'production'
-        run: |
-          docker build \
-            -f apps/ocr-service/Dockerfile \
-            -t ${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }} \
-            -t ${{ env.REGISTRY }}/ocr-service:staging-latest \
-            apps/ocr-service
-      - name: Push OCR sidecar image
-        if: env.ENVIRONMENT != 'production'
-        run: docker push ${{ env.REGISTRY }}/ocr-service --all-tags
+        uses: depot/build-push-action@v1
+        with:
+          context: apps/ocr-service
+          file: apps/ocr-service/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/ocr-service:staging-${{ github.sha }}
+            ${{ env.REGISTRY }}/ocr-service:staging-latest
       # Template image refs into the Cloud Run YAML, then apply.
       - name: Render Cloud Run manifest
         run: |

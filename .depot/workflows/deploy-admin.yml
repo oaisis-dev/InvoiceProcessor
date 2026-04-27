@@ -106,29 +106,35 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+      - name: Set up Depot CLI
+        uses: depot/setup-action@v1
       # Staging build — uses staging admin Google OAuth client ID
-      - name: Build admin image (staging)
+      - name: Build & push admin image with Depot (staging)
         if: env.ENVIRONMENT != 'production'
-        run: |
-          docker build \
-            -f apps/admin/Dockerfile \
-            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
-            -t ${{ env.IMAGE_REF }} \
-            -t ${{ env.IMAGE_LATEST }} \
-            .
+        uses: depot/build-push-action@v1
+        with:
+          context: .
+          file: apps/admin/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_REF }}
+            ${{ env.IMAGE_LATEST }}
+          build-args: |
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
       # Production build — rebuilds at promotion time with prod admin Google
       # OAuth client ID. Sourced from the promoted SHA (already checked out).
-      - name: Build admin image (production)
+      - name: Build & push admin image with Depot (production)
         if: env.ENVIRONMENT == 'production'
-        run: |
-          docker build \
-            -f apps/admin/Dockerfile \
-            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.PROD_NEXT_PUBLIC_GOOGLE_CLIENT_ID }} \
-            -t ${{ env.IMAGE_REF }} \
-            -t ${{ env.IMAGE_LATEST }} \
-            .
-      - name: Push admin image
-        run: docker push ${{ env.REGISTRY }}/invoice-admin --all-tags
+        uses: depot/build-push-action@v1
+        with:
+          context: .
+          file: apps/admin/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_REF }}
+            ${{ env.IMAGE_LATEST }}
+          build-args: |
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ secrets.PROD_NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
       # Deploy — both environments (production promotes the staging image)
       - name: Deploy admin to Cloud Run
         uses: google-github-actions/deploy-cloudrun@v2
