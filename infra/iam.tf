@@ -31,6 +31,15 @@ resource "google_project_iam_member" "worker_run_invoker" {
   member  = "serviceAccount:${google_service_account.worker.email}"
 }
 
+# Vertex AI access — used by the OCR sidecar that runs in the same Cloud Run
+# revision as the worker. Multi-container revisions share one runtime SA, so
+# the worker SA needs aiplatform.endpoints.predict for Gemini extraction.
+resource "google_project_iam_member" "worker_aiplatform_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.worker.email}"
+}
+
 # --- Notification Dispatcher service account ---
 
 resource "google_service_account" "dispatcher" {
