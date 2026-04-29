@@ -14,8 +14,6 @@ locals {
     "${local.secret_prefix}email-token-encryption-key" = var.email_token_encryption_key
     # Admin Dashboard
     "${local.secret_prefix}admin-auth-secret" = var.admin_auth_secret
-    # Backend API — Clerk JWT verification (PEM public key)
-    "${local.secret_prefix}clerk-jwt-secret" = var.clerk_jwt_secret
     # Billing / Stripe
     "${local.secret_prefix}stripe-secret-key"     = var.stripe_secret_key
     "${local.secret_prefix}stripe-webhook-secret" = var.stripe_webhook_secret

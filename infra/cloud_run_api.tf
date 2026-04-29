@@ -84,15 +84,6 @@ resource "google_cloud_run_v2_service" "backend_api" {
           }
         }
       }
-      env {
-        name = "CLERK_JWT_SECRET"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.secrets["${local.secret_prefix}clerk-jwt-secret"].secret_id
-            version = "latest"
-          }
-        }
-      }
       # Env name is ADMIN_JWT_SECRET (not ADMIN_AUTH_SECRET) — that's what the
       # admin middleware reads at packages/shared/src/auth/admin-middleware.ts:35,79.
       # The Secret Manager secret itself is named admin-auth-secret.
