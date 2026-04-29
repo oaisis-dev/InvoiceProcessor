@@ -71,6 +71,11 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Production deploys git-checkout an older promote_sha; default
+          # shallow clone (depth 1) only fetches main HEAD and breaks any
+          # promotion of a non-HEAD commit.
+          fetch-depth: 0
       - name: Resolve environment names
         run: |
           if [ "${{ env.ENVIRONMENT }}" = "production" ]; then
