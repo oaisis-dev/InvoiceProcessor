@@ -149,6 +149,19 @@ resource "google_cloud_run_v2_service_iam_member" "worker_invokes_ocr" {
   member   = "serviceAccount:${google_service_account.worker.email}"
 }
 
+# TEMPORARY — see docs/tech-debt.md ("OCR service: worker-invoice client
+# doesn't send Cloud Run ID tokens").
+#
+# Allow unauthenticated invocation while OcrServiceClient is patched to
+# fetch + send Cloud Run ID tokens. Once the auth-aware client is deployed
+# to prod, delete this resource and `terraform apply` to revert.
+resource "google_cloud_run_v2_service_iam_member" "ocr_public_temporary" {
+  name     = google_cloud_run_v2_service.ocr_service.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
 # Allow deployer to act as OCR service SA
 resource "google_service_account_iam_member" "deployer_act_as_ocr" {
   count              = local.is_prod_ci ? 1 : 0
