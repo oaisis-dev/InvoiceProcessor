@@ -75,7 +75,7 @@ function buildAttentionItems(
       title: inv.vendor_name ?? inv.original_filename,
       subtitle: reason,
       meta: formatRelativeTime(inv.uploaded_at),
-      href: `/invoices/${inv.id}`,
+      href: `/invoices/review?id=${inv.id}`,
     });
   }
 

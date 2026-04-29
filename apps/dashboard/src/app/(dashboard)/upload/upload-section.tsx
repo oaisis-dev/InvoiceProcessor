@@ -564,7 +564,7 @@ export function UploadSection() {
                 />
                 {item.invoiceId && (
                   <Link
-                    href={`/invoices/${item.invoiceId}`}
+                    href={`/invoices/review?id=${item.invoiceId}`}
                     className="pl-1 text-xs text-primary underline-offset-2 hover:underline"
                   >
                     Open Invoice

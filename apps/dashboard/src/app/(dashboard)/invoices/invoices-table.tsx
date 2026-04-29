@@ -13,7 +13,7 @@ export function InvoicesTable({ invoices }: InvoicesTableProps) {
     const router = useRouter();
 
     const handleRowClick = (invoice: Invoice) => {
-        router.push(`/invoices/${invoice.id}`);
+        router.push(`/invoices/review?id=${invoice.id}`);
     };
 
     return <DataTable columns={invoiceColumns} data={invoices} onRowClick={handleRowClick} />;

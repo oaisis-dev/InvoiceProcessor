@@ -15,7 +15,7 @@ export function resolveResourceRoute(
 ): string | null {
   switch (resourceType) {
     case "invoice":
-      return `/invoices/${resourceId}`;
+      return `/invoices/review?id=${resourceId}`;
     default:
       return null;
   }

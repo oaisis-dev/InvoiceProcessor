@@ -114,7 +114,7 @@ function Section({
           <li key={inv.id} className="flex items-center gap-1.5 text-xs">
             <span className="mt-0.5 size-1 shrink-0 rounded-full bg-amber-400" />
             <Link
-              href={`/invoices/${inv.id}`}
+              href={`/invoices/review?id=${inv.id}`}
               className="font-medium underline-offset-2 hover:underline"
             >
               {inv.invoice_number ?? "—"}

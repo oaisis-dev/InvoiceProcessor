@@ -24,6 +24,15 @@ vi.mock("@/lib/queries/email-inbox", () => ({
   getEmailIngestions: vi.fn().mockResolvedValue({ data: [], count: 0 }),
 }));
 
+// UploadSection calls useQueryClient() to invalidate the upload-history
+// cache after a successful upload. The test renders UploadSection without a
+// surrounding QueryClientProvider, so stub the SDK to a no-op client.
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+  }),
+}));
+
 import { UploadSection } from "./upload-section";
 import { getInvoiceStatus, uploadInvoices } from "@/lib/api/api-client";
 

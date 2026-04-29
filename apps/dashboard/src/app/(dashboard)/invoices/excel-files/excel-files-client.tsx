@@ -186,7 +186,7 @@ function ExcelFileCard({
                     >
                       <td className="px-5 py-2.5">
                         <Link
-                          href={`/invoices/${inv.id}`}
+                          href={`/invoices/review?id=${inv.id}`}
                           className="font-medium text-foreground hover:underline"
                         >
                           {inv.vendor_name ?? inv.original_filename}

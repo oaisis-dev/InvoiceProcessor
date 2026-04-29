@@ -326,7 +326,7 @@ export function InvoicesPageClient({
           type: "duplicate",
           message: `This draft may be a duplicate of `,
           linkText: `INV# ${inv.invoice_number ?? inv.original_filename}`,
-          linkHref: inv.duplicate_of ? `/invoices/${inv.duplicate_of}` : undefined,
+          linkHref: inv.duplicate_of ? `/invoices/review?id=${inv.duplicate_of}` : undefined,
         });
       }
     }

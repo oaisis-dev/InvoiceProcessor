@@ -38,7 +38,7 @@ export const invoiceColumns: ColumnDef<Invoice>[] = [
             return (
                 <div className="flex items-center gap-2 min-w-0">
                     <Link
-                        href={`/invoices/${invoice.id}`}
+                        href={`/invoices/review?id=${invoice.id}`}
                         className="text-sm font-medium text-foreground underline-offset-4 hover:underline truncate"
                         onClick={(e) => e.stopPropagation()}
                     >

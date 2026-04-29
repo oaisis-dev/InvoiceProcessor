@@ -78,7 +78,7 @@ export function DuplicateWarningBanner({
             {duplicateGroup.map((member) => (
               <li key={member.id} className="text-xs">
                 <Link
-                  href={`/invoices/${member.id}`}
+                  href={`/invoices/review?id=${member.id}`}
                   className="font-medium text-amber-900 underline-offset-2 hover:underline"
                 >
                   {member.invoice_number ?? "—"}

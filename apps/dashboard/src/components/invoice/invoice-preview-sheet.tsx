@@ -150,7 +150,7 @@ export function InvoicePreviewSheet({
 
               {/* View full invoice link */}
               <Button asChild variant="outline" className="w-full">
-                <Link href={`/invoices/${invoice.id}`}>
+                <Link href={`/invoices/review?id=${invoice.id}`}>
                   <ExternalLink className="size-4" />
                   View Full Invoice
                 </Link>

@@ -107,7 +107,7 @@ function AttachmentRow({
       <div className="flex shrink-0 items-center gap-2">
         {hasInvoice ? (
           <Link
-            href={`/invoices/${attachment.invoice_id}`}
+            href={`/invoices/review?id=${attachment.invoice_id}`}
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-primary-05"
           >
             {attachment.invoice?.vendor_name

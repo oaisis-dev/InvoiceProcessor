@@ -18,6 +18,13 @@ vi.mock("@/components/upload/upload-modal-context", () => ({
   useUploadModal: vi.fn().mockReturnValue({ open: vi.fn() }),
 }));
 
+// InvoicesPageClient calls useInvoiceListRealtime → useSupabase →
+// createClient(SUPABASE_URL). The test runner has no Supabase env, so stub
+// the realtime hook to a no-op.
+vi.mock("@/hooks/use-invoice-list-realtime", () => ({
+  useInvoiceListRealtime: vi.fn(),
+}));
+
 import { getInvoices, getReviewRecommendations } from "@/lib/queries/invoices";
 import InvoicesPage from "./page";
 import { InvoicesPageClient } from "./invoices-page-client";
