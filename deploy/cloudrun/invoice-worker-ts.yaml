@@ -106,6 +106,8 @@ spec:
                 secretKeyRef:
                   name: llama-cloud-api-key
                   key: latest
+            - name: OCR_TIMEOUT_LLM
+              value: "120"
           resources:
             limits:
               cpu: "2"
