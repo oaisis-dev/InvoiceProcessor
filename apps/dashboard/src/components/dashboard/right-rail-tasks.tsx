@@ -40,7 +40,7 @@ export function RightRailTasks({ invoices }: RightRailTasksProps) {
           {invoices.map((invoice) => (
             <Link
               key={invoice.id}
-              href={`/invoices/${invoice.id}`}
+              href={`/invoices/review?id=${invoice.id}`}
               className="flex items-center gap-2 rounded-[8px] py-2 transition-colors hover:bg-[var(--primary)]/3"
             >
               <span

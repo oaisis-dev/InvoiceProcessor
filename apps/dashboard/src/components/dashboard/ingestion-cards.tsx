@@ -160,7 +160,7 @@ function ManualUploadCard({
               className="flex items-center justify-between gap-3 text-xs"
             >
               <Link
-                href={`/invoices/${inv.id}`}
+                href={`/invoices/review?id=${inv.id}`}
                 className="truncate text-foreground/80 hover:text-foreground transition-colors"
                 title={inv.original_filename}
               >

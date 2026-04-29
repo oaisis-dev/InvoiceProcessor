@@ -205,7 +205,7 @@ export function RecentInvoicesTable({ invoices }: RecentInvoicesTableProps) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onClick={() => router.push(`/invoices/${invoice.id}`)}
+                    onClick={() => router.push(`/invoices/review?id=${invoice.id}`)}
                   >
                     View
                   </DropdownMenuItem>
@@ -276,7 +276,7 @@ export function RecentInvoicesTable({ invoices }: RecentInvoicesTableProps) {
               <TableRow
                 key={row.id}
                 data-state={row.getIsSelected() ? "selected" : undefined}
-                onClick={() => router.push(`/invoices/${row.original.id}`)}
+                onClick={() => router.push(`/invoices/review?id=${row.original.id}`)}
                 className={cn(
                   "cursor-pointer border-b border-border-table hover:bg-primary-05",
                   row.getIsSelected() && "bg-primary-05"

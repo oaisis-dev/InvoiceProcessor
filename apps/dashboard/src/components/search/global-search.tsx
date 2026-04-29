@@ -199,7 +199,7 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
                       <CommandItem
                         key={inv.id}
                         value={`invoice-${inv.id}`}
-                        onSelect={() => navigate(`/invoices/${inv.id}`)}
+                        onSelect={() => navigate(`/invoices/review?id=${inv.id}`)}
                         className="text-sm flex items-center gap-2 py-2 group/item"
                       >
                         <FileText className="size-4 dark:text-[#666] text-primary" aria-hidden="true" />

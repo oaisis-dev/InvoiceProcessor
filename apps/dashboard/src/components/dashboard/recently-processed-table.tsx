@@ -115,7 +115,7 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
     <TableRow className="group h-11 border-b border-border/60 transition-colors hover:bg-muted/30 last:border-0">
       <TableCell className="px-4 py-2">
         <Link
-          href={`/invoices/${invoice.id}`}
+          href={`/invoices/review?id=${invoice.id}`}
           className="truncate text-sm font-medium text-foreground group-hover:underline underline-offset-4"
         >
           {invoice.vendor_name ?? invoice.original_filename}
