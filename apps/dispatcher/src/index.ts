@@ -261,4 +261,4 @@ Bun.serve({ fetch: app.fetch, port });
 
 logger.info("server.started", { port });
 
-export default app;
+export { app };

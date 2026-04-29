@@ -19,7 +19,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/settings/data-model": { title: "Data Model", subtitle: "Configure how invoice fields, categories, and mappings are normalized" },
 };
 
-/** Prefix fallbacks for dynamic routes (e.g. /invoices/[id], /settings/data-model/fields) */
+/** Prefix fallbacks for dynamic routes (e.g. /invoices/testsheet/[id], /settings/data-model/fields) */
 const PREFIX_META: { prefix: string; meta: { title: string; subtitle: string } }[] = [
   { prefix: "/settings/data-model", meta: PAGE_META["/settings/data-model"] },
   { prefix: "/invoices/", meta: { title: "Invoice Detail", subtitle: "Review and manage invoice" } },
