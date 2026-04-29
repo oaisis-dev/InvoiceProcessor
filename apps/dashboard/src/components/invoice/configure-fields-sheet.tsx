@@ -25,7 +25,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -351,9 +350,9 @@ export function ConfigureFieldsSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-[620px] flex flex-col gap-0 p-0"
+        className="flex w-[min(92vw,720px)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
       >
-        <SheetHeader className="border-b px-6 py-4">
+        <SheetHeader className="shrink-0 gap-1.5 border-b px-6 py-4 text-left">
           <SheetTitle>Configure fields</SheetTitle>
           <SheetDescription>
             Add canonical fields, bind extracted labels, and create new
@@ -371,8 +370,8 @@ export function ConfigureFieldsSheet({
           </div>
         ) : (
           <>
-            <ScrollArea className="flex-1">
-              <div className="px-6 py-4 space-y-6">
+            <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+              <div className="min-w-0 space-y-6 px-6 py-4">
                 {grouped.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     No sections configured yet.
@@ -402,7 +401,7 @@ export function ConfigureFieldsSheet({
                 />
               </div>
 
-              <div className="border-t px-6 py-4">
+              <div className="min-w-0 border-t px-6 py-4">
                 <div className="mb-2 flex items-center justify-between">
                   <h4 className="text-sm font-medium text-foreground">
                     Unbound in extraction
@@ -418,7 +417,7 @@ export function ConfigureFieldsSheet({
                     matched a canonical field.
                   </p>
                 ) : (
-                  <ul className="space-y-1.5">
+                  <ul className="min-w-0 space-y-1.5">
                     {unboundLabels.map(({ label, value }) => (
                       <UnboundLabelRow
                         key={label}
@@ -432,9 +431,9 @@ export function ConfigureFieldsSheet({
                   </ul>
                 )}
               </div>
-            </ScrollArea>
+            </div>
 
-            <SheetFooter
+            <ConfigureFieldsFooter
               pending={pending}
               onPendingChange={onPendingChange}
               onApply={() => onOpenChange(false)}
@@ -529,23 +528,23 @@ function SectionBlock({
 // Footer (scope + Cancel + Apply)
 // ---------------------------------------------------------------------------
 
-interface SheetFooterProps {
+interface ConfigureFieldsFooterProps {
   pending: PendingConfig;
   onPendingChange: (next: PendingConfig) => void;
   onApply: () => void;
   onCancel: () => void;
 }
 
-function SheetFooter({
+function ConfigureFieldsFooter({
   pending,
   onPendingChange,
   onApply,
   onCancel,
-}: SheetFooterProps) {
+}: ConfigureFieldsFooterProps) {
   const saveToOrg = pending.scope === "org";
 
   return (
-    <div className="border-t px-6 py-4 space-y-3 bg-background">
+    <div className="shrink-0 space-y-3 border-t bg-background px-6 py-4">
       <label className="flex items-start gap-2 text-xs">
         <Checkbox
           checked={saveToOrg}
@@ -619,11 +618,15 @@ function UnboundLabelRow({
   };
 
   return (
-    <li className="flex items-center gap-2 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm">
-      <span className="font-medium text-foreground shrink-0">{label}</span>
-      <span className="flex-1 truncate text-right text-muted-foreground">
-        {value}
-      </span>
+    <li className="flex min-w-0 items-start gap-2 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="min-w-0 break-words font-medium text-foreground">
+          {label}
+        </span>
+        <span className="min-w-0 break-words text-muted-foreground">
+          {value}
+        </span>
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

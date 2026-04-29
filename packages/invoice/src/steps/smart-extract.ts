@@ -23,6 +23,7 @@ import type {
   LineItemRepository,
 } from "@invoiceprocessor/shared";
 
+import { ProviderError } from "../domain/exceptions.js";
 import type { StepContext } from "../pipeline/step-context.js";
 import type { PipelineStep } from "../pipeline/step.js";
 import type {
@@ -72,6 +73,21 @@ export class SmartExtractStep implements PipelineStep {
       strategy: "hi_res",
       canonicalFields,
     });
+
+    // Gate transient extraction failures (e.g. Gemini multimodal timeout)
+    // before any persistence. ProviderError → orchestrator sets status back
+    // to queued and re-throws → Pub/Sub redelivers with backoff. Persisting
+    // first would set meta.ocr, making shouldRun() return false on retry.
+    const failedSegment = response.invoices.find(
+      (seg) =>
+        seg.quality.score === 0 &&
+        seg.quality.issues.some((i) => i === "dynamic_extraction_failed"),
+    );
+    if (failedSegment) {
+      throw new ProviderError(
+        `OCR extraction returned empty result (issues: ${failedSegment.quality.issues.join(", ")})`,
+      );
+    }
 
     // Each segment corresponds to one invoice detected in the PDF.
     // Root reuses invoice.id; siblings get new UUIDs.

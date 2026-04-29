@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Invoice } from "@/types/database";
+import { useInvoiceListRealtime } from "@/hooks/use-invoice-list-realtime";
 import { formatCurrency, formatDate, getInvoiceCurrency } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -185,6 +186,13 @@ export function InvoicesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { open: openUploadModal } = useUploadModal();
+
+  // Repaint the server-rendered list whenever the pipeline writes to an
+  // invoice in this org — newly uploaded rows appear, "Missing info" rows
+  // transition to "Ready for review" with vendor/amount/etc populated, all
+  // without the user reloading the tab.
+  const refreshList = useCallback(() => router.refresh(), [router]);
+  useInvoiceListRealtime(refreshList);
 
   // Tab is local state. Clicking a tab updates the URL via history.replaceState
   // — NOT router.replace — to avoid a full server component re-render on every
@@ -588,10 +596,7 @@ export function InvoicesPageClient({
               <DropdownMenuItem>Bulk retry</DropdownMenuItem>
               <DropdownMenuItem
                 disabled={selectedIds.size === 0}
-                onSelect={(e) => {
-                  e.preventDefault();
-                  setShowBulkDeleteConfirm(true);
-                }}
+                onSelect={() => setShowBulkDeleteConfirm(true)}
                 className="text-destructive focus:text-destructive"
               >
                 <Trash2 className="size-4" />
