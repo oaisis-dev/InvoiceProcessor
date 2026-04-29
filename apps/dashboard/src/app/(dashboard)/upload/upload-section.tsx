@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Upload, FileText, X, AlertCircle, Loader2, Info } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
@@ -105,6 +107,8 @@ function resolveProgress(
 
 export function UploadSection() {
   const { usage, refresh: refreshUsage } = useSubscription();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [trackedUploads, setTrackedUploads] = useState<TrackedUpload[]>([]);
@@ -279,6 +283,12 @@ export function UploadSection() {
       setUploadState("idle");
 
       refreshUsage();
+      // Refresh the server-rendered invoices list (and any other RSC trees in
+      // the current segment) so the new rows appear without a full page
+      // reload. The upload modal's "Recent uploads" table is a TanStack Query
+      // cache, so it needs explicit invalidation.
+      router.refresh();
+      queryClient.invalidateQueries({ queryKey: ["upload-history"] });
       toast.success(
         `${result.uploaded} invoice${result.uploaded === 1 ? "" : "s"} uploaded successfully`
       );
@@ -301,7 +311,7 @@ export function UploadSection() {
         err instanceof Error ? err.message : "Upload failed. Please try again.";
       toast.error(message);
     }
-  }, [queuedFiles, isUploadBlocked, refreshUsage]);
+  }, [queuedFiles, isUploadBlocked, refreshUsage, router, queryClient]);
 
   const handleReset = useCallback(() => {
     setQueuedFiles([]);

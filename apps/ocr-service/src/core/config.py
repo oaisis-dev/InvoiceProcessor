@@ -30,7 +30,13 @@ class Settings(BaseSettings):
 
     # Timeouts (seconds)
     timeout_parsing: float = 120.0
-    timeout_llm: float = 60.0
+    # Vertex Gemini 2.5 Pro multimodal calls on multi-page PDFs routinely
+    # complete in the 30-90s range with occasional spikes. The previous 60s
+    # threshold tripped intermittently on healthy responses, surfacing as
+    # blank invoices in the dashboard. 180s gives the cloud path enough
+    # headroom while still aborting genuinely stuck calls before Cloud Run's
+    # request timeout.
+    timeout_llm: float = 180.0
 
     # Gemini model selection. Pro gives better extraction accuracy; Flash is
     # cheaper and faster. Accepts "pro" or "flash" — see

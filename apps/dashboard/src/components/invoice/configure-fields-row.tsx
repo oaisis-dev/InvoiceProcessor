@@ -80,11 +80,13 @@ export function PersistedFieldRow({
   void field_key;
   return (
     <li
-      className="flex items-center justify-between rounded border border-border/60 bg-background px-3 py-2 text-sm"
+      className="flex min-w-0 items-center justify-between rounded border border-border/60 bg-background px-3 py-2 text-sm"
       data-testid="persisted-field-row"
     >
-      <div className="min-w-0">
-        <span className="font-medium text-foreground">{display_name}</span>
+      <div className="min-w-0 flex-1">
+        <span className="block break-words font-medium text-foreground">
+          {display_name}
+        </span>
       </div>
     </li>
   );
@@ -117,30 +119,30 @@ export function PendingFieldRow({
   if (!editing) {
     return (
       <li
-        className="flex items-center justify-between rounded border border-amber-500/40 bg-amber-50/40 px-3 py-2 text-sm"
+        className="flex min-w-0 items-start justify-between gap-2 rounded border border-amber-500/40 bg-amber-50/40 px-3 py-2 text-sm"
         data-testid="pending-field-row"
       >
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="font-medium text-foreground">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 break-words font-medium text-foreground">
             {field.display_name}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="min-w-0 break-all text-xs text-muted-foreground">
             {field.field_key}
           </span>
-          <Badge variant="outline" className="h-4 px-1 py-0 text-[10px]">
+          <Badge variant="outline" className="h-4 shrink-0 px-1 py-0 text-[10px]">
             Pending
           </Badge>
           {field.binding ? (
-            <span className="text-xs text-muted-foreground">
+            <span className="min-w-0 break-words text-xs text-muted-foreground">
               ← &ldquo;{field.binding.label}&rdquo;
             </span>
           ) : (
-            <span className="text-xs text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground">
               manual entry
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <Badge variant="outline" className="text-[10px] uppercase">
             {prettyType(field.data_type)}
           </Badge>
