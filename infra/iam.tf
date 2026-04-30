@@ -31,9 +31,21 @@ resource "google_project_iam_member" "worker_run_invoker" {
   member  = "serviceAccount:${google_service_account.worker.email}"
 }
 
-# Vertex AI access — used by the OCR sidecar that runs in the same Cloud Run
-# revision as the worker. Multi-container revisions share one runtime SA, so
-# the worker SA needs aiplatform.endpoints.predict for Gemini extraction.
+# Vertex AI access for invoice extraction.
+#
+# OCR service: calls Gemini multimodal directly (gemini-2.5-pro). Without
+# aiplatform.user the multimodal call returns 403 PERMISSION_DENIED and the
+# pipeline completes with empty extraction.
+resource "google_project_iam_member" "ocr_aiplatform_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.ocr_service.email}"
+}
+
+# Worker SAs: worker-email has a Gemini fallback path when OCR is unavailable;
+# this grant lets that fallback hit Vertex instead of dropping to a raw API key.
+# (Earlier comment incorrectly described the OCR service as a sidecar of
+# the worker — OCR is a separate Cloud Run service with its own SA above.)
 resource "google_project_iam_member" "worker_aiplatform_user" {
   project = var.project_id
   role    = "roles/aiplatform.user"

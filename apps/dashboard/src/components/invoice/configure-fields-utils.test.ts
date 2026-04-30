@@ -139,16 +139,29 @@ describe("computeBoundLabels", () => {
 });
 
 describe("computeUnboundForSection", () => {
-  it("returns [] when extraFields is null/undefined", () => {
+  const extras = [
+    { section_key: "header" as const, label: "Driver Name", value: "John D." },
+    { section_key: "header" as const, label: "P.O. #", value: "PO-892" },
+    { section_key: "line_item" as const, label: "Route", value: "NTX-17" },
+    { section_key: "line_item" as const, label: "Lot", value: "L-9" },
+  ];
+
+  it("returns [] when extras is null/undefined/empty", () => {
     expect(
       computeUnboundForSection({
-        extraFields: null,
+        extras: null,
         boundLabelsLower: new Set(),
       }),
     ).toEqual([]);
     expect(
       computeUnboundForSection({
-        extraFields: undefined,
+        extras: undefined,
+        boundLabelsLower: new Set(),
+      }),
+    ).toEqual([]);
+    expect(
+      computeUnboundForSection({
+        extras: [],
         boundLabelsLower: new Set(),
       }),
     ).toEqual([]);
@@ -156,11 +169,7 @@ describe("computeUnboundForSection", () => {
 
   it("drops bound labels from the result (case-insensitive)", () => {
     const out = computeUnboundForSection({
-      extraFields: {
-        "Driver Name": "John D.",
-        "P.O. #": "PO-892",
-        "Route": "NTX-17",
-      },
+      extras,
       boundLabelsLower: new Set(["driver name"]),
     });
     const labels = out.map((u) => u.label);
@@ -169,29 +178,32 @@ describe("computeUnboundForSection", () => {
     expect(labels).not.toContain("Driver Name");
   });
 
-  it("drops null / undefined / empty-string values", () => {
-    const out = computeUnboundForSection({
-      extraFields: {
-        Keep: "value",
-        NullVal: null,
-        UndefVal: undefined,
-        Empty: "",
-      },
+  it("filters by section_key when provided", () => {
+    const headerOnly = computeUnboundForSection({
+      extras,
       boundLabelsLower: new Set(),
+      sectionKey: "header",
     });
-    expect(out).toHaveLength(1);
-    expect(out[0]).toEqual({ label: "Keep", value: "value" });
+    expect(headerOnly.map((u) => u.label)).toEqual(["Driver Name", "P.O. #"]);
+
+    const lineItemOnly = computeUnboundForSection({
+      extras,
+      boundLabelsLower: new Set(),
+      sectionKey: "line_item",
+    });
+    expect(lineItemOnly.map((u) => u.label)).toEqual(["Route", "Lot"]);
   });
 
-  it("stringifies non-string values for display", () => {
+  it("preserves insertion order of the input list", () => {
     const out = computeUnboundForSection({
-      extraFields: {
-        Count: 42,
-        Nested: { k: "v" },
-      },
+      extras,
       boundLabelsLower: new Set(),
     });
-    expect(out.find((u) => u.label === "Count")?.value).toBe("42");
-    expect(out.find((u) => u.label === "Nested")?.value).toBe('{"k":"v"}');
+    expect(out.map((u) => u.label)).toEqual([
+      "Driver Name",
+      "P.O. #",
+      "Route",
+      "Lot",
+    ]);
   });
 });

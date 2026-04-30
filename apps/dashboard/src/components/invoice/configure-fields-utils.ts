@@ -6,9 +6,10 @@
  * computeBoundLabels  — which literal PDF labels already have a canonical
  *                       field bound to them (persisted or pending).
  * computeUnboundForSection
- *                     — PDF labels for the invoice's extra_fields that
- *                       aren't yet bound — source list for the "Bind from
- *                       extracted" picker.
+ *                     — Section-scoped slice of an invoice's extras (header
+ *                       from `details.extra_fields`, line item extras
+ *                       unioned across rows), minus already-bound labels.
+ *                       Source list for the "Bind from extracted" picker.
  */
 
 const NON_SLUG_CHARS = /[^a-z0-9]+/g;
@@ -91,29 +92,37 @@ export function computeBoundLabels(params: {
 // ---------------------------------------------------------------------------
 
 export interface UnboundLabel {
+  /**
+   * Which canonical section the extra was extracted from. "header" covers
+   * `normalized_document.details.extra_fields` (header + summary share that
+   * dict in the OCR canonical model); "line_item" covers the union of
+   * per-row `line_items[i].extra_fields`.
+   */
+  section_key: "header" | "line_item";
   label: string;
   value: string;
 }
 
 /**
- * The invoice's normalized_document.details.extra_fields, minus labels that
- * are already bound by a persisted mapping or pending draft. Used to feed the
- * "Bind from extracted" picker. Deterministic order (by insertion).
+ * Filter a pre-built `UnboundLabel[]` to those still unbound, optionally
+ * scoping to one section. Used to feed the "Bind from extracted" picker per
+ * section block, and the bottom "Unbound in extraction" strip (no scope).
+ *
+ * Insertion order is preserved so the picker is deterministic.
  */
 export function computeUnboundForSection(params: {
-  extraFields: Record<string, unknown> | null | undefined;
+  extras: ReadonlyArray<UnboundLabel> | null | undefined;
   boundLabelsLower: ReadonlySet<string>;
+  /** When set, returns only extras matching this section_key. */
+  sectionKey?: UnboundLabel["section_key"];
 }): UnboundLabel[] {
-  const extras = params.extraFields;
-  if (!extras || typeof extras !== "object") return [];
+  const extras = params.extras;
+  if (!extras || extras.length === 0) return [];
   const out: UnboundLabel[] = [];
-  for (const [label, raw] of Object.entries(extras)) {
-    if (raw === null || raw === undefined || raw === "") continue;
-    if (params.boundLabelsLower.has(label.trim().toLowerCase())) continue;
-    out.push({
-      label,
-      value: typeof raw === "string" ? raw : JSON.stringify(raw),
-    });
+  for (const entry of extras) {
+    if (params.sectionKey && entry.section_key !== params.sectionKey) continue;
+    if (params.boundLabelsLower.has(entry.label.trim().toLowerCase())) continue;
+    out.push(entry);
   }
   return out;
 }

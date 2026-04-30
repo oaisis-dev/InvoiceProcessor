@@ -41,14 +41,14 @@ describe("extractUnboundLabels", () => {
     expect(extractUnboundLabels(makeInvoice())).toEqual([]);
   });
 
-  it("returns an empty list when details.extra_fields is absent", () => {
+  it("returns an empty list when neither details.extra_fields nor line_items.*.extra_fields is present", () => {
     const invoice = makeInvoice({
       normalized_document: { details: { vendor_name: "Acme" } } as unknown,
     } as Partial<InvoiceWithLineItems>);
     expect(extractUnboundLabels(invoice)).toEqual([]);
   });
 
-  it("returns each extra_fields entry as {label, value}", () => {
+  it("tags details.extra_fields entries with section_key 'header'", () => {
     const invoice = makeInvoice({
       normalized_document: {
         details: {
@@ -62,11 +62,71 @@ describe("extractUnboundLabels", () => {
     } as Partial<InvoiceWithLineItems>);
     const out = extractUnboundLabels(invoice);
     expect(out).toHaveLength(2);
-    expect(out).toContainEqual({ label: "Driver Name", value: "John D." });
-    expect(out).toContainEqual({ label: "P.O. #", value: "PO-2024-892" });
+    expect(out).toContainEqual({
+      section_key: "header",
+      label: "Driver Name",
+      value: "John D.",
+    });
+    expect(out).toContainEqual({
+      section_key: "header",
+      label: "P.O. #",
+      value: "PO-2024-892",
+    });
   });
 
-  it("drops entries whose values are null / undefined / empty string", () => {
+  it("tags per-line extras with section_key 'line_item' and unions across rows", () => {
+    const invoice = makeInvoice({
+      normalized_document: {
+        line_items: [
+          {
+            description: "Apples",
+            extra_fields: { Route: "NTX-17", Lot: "L-9" },
+          },
+          {
+            description: "Oranges",
+            // Route appears again with a different value — first occurrence
+            // wins for the sample, mirroring the testsheet Field Map panel.
+            extra_fields: { Route: "NTX-22", Driver: "Jane" },
+          },
+        ],
+      } as unknown,
+    } as Partial<InvoiceWithLineItems>);
+    const out = extractUnboundLabels(invoice);
+    expect(out).toHaveLength(3);
+    expect(out).toContainEqual({
+      section_key: "line_item",
+      label: "Route",
+      value: "NTX-17",
+    });
+    expect(out).toContainEqual({
+      section_key: "line_item",
+      label: "Lot",
+      value: "L-9",
+    });
+    expect(out).toContainEqual({
+      section_key: "line_item",
+      label: "Driver",
+      value: "Jane",
+    });
+  });
+
+  it("merges header + line_item extras when both are present", () => {
+    const invoice = makeInvoice({
+      normalized_document: {
+        details: { extra_fields: { "P.O. #": "PO-1" } },
+        line_items: [
+          { description: "X", extra_fields: { Route: "NTX-17" } },
+        ],
+      } as unknown,
+    } as Partial<InvoiceWithLineItems>);
+    const out = extractUnboundLabels(invoice);
+    expect(out.map((e) => `${e.section_key}:${e.label}`)).toEqual([
+      "header:P.O. #",
+      "line_item:Route",
+    ]);
+  });
+
+  it("drops entries whose values are null / undefined / empty string in either source", () => {
     const invoice = makeInvoice({
       normalized_document: {
         details: {
@@ -76,11 +136,17 @@ describe("extractUnboundLabels", () => {
             EmptyField: "",
           },
         },
+        line_items: [
+          {
+            description: "X",
+            extra_fields: { LineKept: "ok", Empty: "" },
+          },
+        ],
       } as unknown,
     } as Partial<InvoiceWithLineItems>);
     const out = extractUnboundLabels(invoice);
-    expect(out).toHaveLength(1);
-    expect(out[0]).toEqual({ label: "Kept", value: "value" });
+    expect(out).toHaveLength(2);
+    expect(out.map((e) => e.label)).toEqual(["Kept", "LineKept"]);
   });
 
   it("stringifies non-string values for display", () => {

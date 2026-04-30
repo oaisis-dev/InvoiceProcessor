@@ -53,6 +53,7 @@ import {
   computeBoundLabels,
   computeUnboundForSection,
   slugifyLabel,
+  type UnboundLabel,
 } from "./configure-fields-utils";
 
 // ---------------------------------------------------------------------------
@@ -128,31 +129,66 @@ interface ConfigureFieldsSheetProps {
 // ---------------------------------------------------------------------------
 
 /**
- * Unbound PDF labels live in `normalized_document.details.extra_fields`
- * (post-Phase-0b shape). Pre-Phase-0b rows are tagged `_legacy_shape` on
- * `raw_extraction` and have no extras surfaced here.
+ * Unbound PDF labels live in two places on the canonical model:
+ *   - header/summary extras → `normalized_document.details.extra_fields`
+ *   - per-line extras       → `normalized_document.line_items[i].extra_fields`
+ *
+ * Per-line extras are unioned across rows (first occurrence wins for sample
+ * value), mirroring the testsheet Field Map panel — the picker shows one
+ * row per distinct label, not per (row, label) pair.
+ *
+ * Pre-Phase-0b rows are tagged `_legacy_shape` on `raw_extraction` and have
+ * no extras surfaced here.
  */
 export function extractUnboundLabels(
   invoice: InvoiceWithLineItems | null,
-): Array<{ label: string; value: string }> {
+): UnboundLabel[] {
   if (!invoice) return [];
   const normalized = invoice.normalized_document as
     | Record<string, unknown>
     | null;
   if (!normalized || typeof normalized !== "object") return [];
+
+  const out: UnboundLabel[] = [];
+
   const details = normalized.details as Record<string, unknown> | undefined;
-  if (!details || typeof details !== "object") return [];
-  const extras = details.extra_fields as
+  const headerExtras = details?.extra_fields as
     | Record<string, unknown>
     | undefined;
-  if (!extras || typeof extras !== "object") return [];
+  if (headerExtras && typeof headerExtras === "object") {
+    for (const [label, v] of Object.entries(headerExtras)) {
+      if (v === null || v === undefined || v === "") continue;
+      out.push({
+        section_key: "header",
+        label,
+        value: typeof v === "string" ? v : JSON.stringify(v),
+      });
+    }
+  }
 
-  return Object.entries(extras)
-    .filter(([, v]) => v !== null && v !== undefined && v !== "")
-    .map(([label, v]) => ({
-      label,
-      value: typeof v === "string" ? v : JSON.stringify(v),
-    }));
+  const lineItems = normalized.line_items;
+  if (Array.isArray(lineItems)) {
+    const seen = new Set<string>();
+    for (const li of lineItems) {
+      if (!li || typeof li !== "object") continue;
+      const liExtras = (li as Record<string, unknown>).extra_fields as
+        | Record<string, unknown>
+        | undefined;
+      if (!liExtras || typeof liExtras !== "object") continue;
+      for (const [label, v] of Object.entries(liExtras)) {
+        if (v === null || v === undefined || v === "") continue;
+        if (seen.has(label)) continue;
+        seen.add(label);
+        out.push({
+          section_key: "line_item",
+          label,
+          value: typeof v === "string" ? v : JSON.stringify(v),
+        });
+      }
+    }
+  }
+
+  return out;
 }
 
 /**
@@ -274,11 +310,7 @@ export function ConfigureFieldsSheet({
     [data],
   );
 
-  const extras = useMemo(() => {
-    const nd = invoice?.normalized_document as Record<string, unknown> | null;
-    const d = nd?.details as Record<string, unknown> | undefined;
-    return (d?.extra_fields as Record<string, unknown>) ?? null;
-  }, [invoice]);
+  const extras = useMemo(() => extractUnboundLabels(invoice), [invoice]);
 
   const sectionOptions = useMemo(
     () =>
@@ -305,7 +337,7 @@ export function ConfigureFieldsSheet({
   );
 
   const unboundLabels = useMemo(
-    () => computeUnboundForSection({ extraFields: extras, boundLabelsLower }),
+    () => computeUnboundForSection({ extras, boundLabelsLower }),
     [extras, boundLabelsLower],
   );
 
@@ -377,22 +409,35 @@ export function ConfigureFieldsSheet({
                     No sections configured yet.
                   </p>
                 ) : (
-                  grouped.map(({ section, fields }) => (
-                    <SectionBlock
-                      key={section.id}
-                      section={section}
-                      fields={fields}
-                      pendingFields={
-                        pendingFieldsBySection.get(section.key.toLowerCase()) ?? []
-                      }
-                      sectionOptions={sectionOptions}
-                      unboundLabels={unboundLabels}
-                      takenFieldKeys={takenFieldKeys}
-                      onAddPending={addPendingField}
-                      onEditPending={editPendingField}
-                      onRemovePending={(tempId) => removePendingField(tempId)}
-                    />
-                  ))
+                  grouped.map(({ section, fields }) => {
+                    // Line-item sections bind from per-line extras; every
+                    // other section (header / summary / custom) binds from
+                    // the header/summary extras pool. Computed inline so the
+                    // dependency on `unboundLabels` is obvious in review.
+                    const sectionKey: UnboundLabel["section_key"] =
+                      section.key.toLowerCase() === "line_item"
+                        ? "line_item"
+                        : "header";
+                    const sectionUnbound = unboundLabels.filter(
+                      (u) => u.section_key === sectionKey,
+                    );
+                    return (
+                      <SectionBlock
+                        key={section.id}
+                        section={section}
+                        fields={fields}
+                        pendingFields={
+                          pendingFieldsBySection.get(section.key.toLowerCase()) ?? []
+                        }
+                        sectionOptions={sectionOptions}
+                        unboundLabels={sectionUnbound}
+                        takenFieldKeys={takenFieldKeys}
+                        onAddPending={addPendingField}
+                        onEditPending={editPendingField}
+                        onRemovePending={(tempId) => removePendingField(tempId)}
+                      />
+                    );
+                  })
                 )}
 
                 <CreateSectionInline
@@ -418,9 +463,10 @@ export function ConfigureFieldsSheet({
                   </p>
                 ) : (
                   <ul className="min-w-0 space-y-1.5">
-                    {unboundLabels.map(({ label, value }) => (
+                    {unboundLabels.map(({ section_key, label, value }) => (
                       <UnboundLabelRow
-                        key={label}
+                        key={`${section_key}:${label}`}
+                        sourceSectionKey={section_key}
                         label={label}
                         value={value}
                         sectionOptions={sectionOptions}
@@ -585,6 +631,13 @@ function ConfigureFieldsFooter({
 // ---------------------------------------------------------------------------
 
 interface UnboundLabelRowProps {
+  /**
+   * Where the label came from in the canonical extraction. Drives the
+   * "(line item)" hint and pre-selects a sensible target section in the
+   * Add menu (line item extras default to a line_item section if one
+   * exists; otherwise the user picks).
+   */
+  sourceSectionKey: UnboundLabel["section_key"];
   label: string;
   value: string;
   sectionOptions: { key: string; display_name: string }[];
@@ -593,6 +646,7 @@ interface UnboundLabelRowProps {
 }
 
 function UnboundLabelRow({
+  sourceSectionKey,
   label,
   value,
   sectionOptions,
@@ -623,6 +677,14 @@ function UnboundLabelRow({
         <span className="min-w-0 break-words font-medium text-foreground">
           {label}
         </span>
+        {sourceSectionKey === "line_item" ? (
+          <Badge
+            variant="outline"
+            className="h-4 shrink-0 px-1 py-0 text-[10px]"
+          >
+            line item
+          </Badge>
+        ) : null}
         <span className="min-w-0 break-words text-muted-foreground">
           {value}
         </span>
