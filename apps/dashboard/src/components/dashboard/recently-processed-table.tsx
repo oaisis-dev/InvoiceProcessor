@@ -4,6 +4,11 @@ import type { Invoice } from "@/types/database";
 import { formatCurrency } from "@/lib/format";
 import { formatStatusLabel, statusToVariant } from "@/lib/invoice/invoice-status";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Button } from "@/components/ui/button";
+import {
+  DashboardSection,
+  DashboardSectionHeading,
+} from "@/components/dashboard/dashboard-card";
 import {
   Table,
   TableBody,
@@ -42,31 +47,21 @@ export function RecentlyProcessedTable({
     .slice(0, maxRows);
 
   return (
-    <section
-      aria-labelledby="recently-uploaded-heading"
-      className="flex flex-col gap-3"
-    >
-      {/* Header row */}
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h2
-            id="recently-uploaded-heading"
-            className="text-base font-semibold text-foreground"
-          >
-            Recently uploaded
-          </h2>
-        </div>
-        <Link
-          href="/invoices"
-          className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:border-foreground/30 transition-colors"
-        >
-          View all
-          <ArrowUpRight className="size-3" aria-hidden="true" />
-        </Link>
-      </div>
+    <DashboardSection aria-labelledby="recently-uploaded-heading">
+      <DashboardSectionHeading
+        titleId="recently-uploaded-heading"
+        title="Recently uploaded"
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link href="/invoices">
+              View all
+              <ArrowUpRight className="size-3" aria-hidden="true" />
+            </Link>
+          </Button>
+        }
+      />
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border hover:bg-transparent">
@@ -106,7 +101,7 @@ export function RecentlyProcessedTable({
           </TableBody>
         </Table>
       </div>
-    </section>
+    </DashboardSection>
   );
 }
 

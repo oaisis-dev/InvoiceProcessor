@@ -4,6 +4,10 @@ import type { LucideIcon } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  DashboardCard,
+  DashboardCardHeader,
+} from "@/components/dashboard/dashboard-card";
 
 type AttentionType = "review" | "unmapped" | "flagged" | "ready_to_export";
 
@@ -141,22 +145,16 @@ export function NeedsYourAttention({
   const items = buildAttentionItems(invoices, unmappedCount).slice(0, maxRows);
 
   return (
-    <section
-      aria-labelledby="needs-attention-heading"
-      className="flex h-full flex-col rounded-xl border border-border bg-card shadow-sm"
-    >
-      <header className="flex items-end justify-between gap-4 border-b border-border px-5 py-4">
-        <div>
+    <DashboardCard aria-labelledby="needs-attention-heading">
+      <DashboardCardHeader>
+        <div className="flex flex-col">
           <h2
             id="needs-attention-heading"
-            className={cn(
-              "font-semibold text-foreground",
-              compact ? "text-[15px]" : "text-lg",
-            )}
+            className="text-base font-semibold text-foreground"
           >
             Needs your attention
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             {items.length === 0
               ? "You're all caught up."
               : `${items.length} ${items.length === 1 ? "item" : "items"} waiting for you`}
@@ -165,13 +163,13 @@ export function NeedsYourAttention({
         {items.length > 0 && (
           <Link
             href="/invoices?status=ready_for_review"
-            className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             View all
             <ArrowRight className="size-3" strokeWidth={2.75} aria-hidden="true" />
           </Link>
         )}
-      </header>
+      </DashboardCardHeader>
 
       {items.length === 0 ? (
         <EmptyState />
@@ -182,7 +180,7 @@ export function NeedsYourAttention({
           ))}
         </ul>
       )}
-    </section>
+    </DashboardCard>
   );
 }
 
@@ -195,7 +193,7 @@ function AttentionRow({ item, compact, isLast }: { item: AttentionItem; compact?
       <Link
         href={item.href}
         className={cn(
-          "group flex items-center gap-3 hover:bg-muted/40 transition-colors",
+          "group flex items-center gap-3 transition-colors hover:bg-muted/40",
           compact ? "px-5 py-3" : "px-5 py-3.5",
         )}
       >

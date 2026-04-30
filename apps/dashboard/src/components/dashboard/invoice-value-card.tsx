@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ReceiptText } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  DashboardCard,
+  DashboardCardHeader,
+} from "@/components/dashboard/dashboard-card";
 
 type DatePreset = "today" | "week" | "month" | "year" | "custom";
 
@@ -157,32 +161,27 @@ export function InvoiceValueCard({ initialData }: InvoiceValueCardProps) {
   const processingPct = (data.processing.value / barTotal) * 100;
 
   return (
-    <section
-      aria-labelledby="invoice-value-heading"
-      className="flex h-full flex-col rounded-xl border border-border bg-card shadow-sm"
-    >
-      {/* Header */}
-      <header className="flex flex-col gap-4 border-b border-border px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+    <DashboardCard aria-labelledby="invoice-value-heading">
+      <DashboardCardHeader className="flex-col items-start gap-3 py-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
             <ReceiptText className="size-4" strokeWidth={2.75} aria-hidden="true" />
           </div>
           <h2
             id="invoice-value-heading"
-            className="text-lg font-semibold text-foreground"
+            className="text-base font-semibold text-foreground"
           >
             Invoices Processed
           </h2>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-1 rounded-lg bg-muted/50 p-1">
+        <div className="flex flex-wrap gap-1 rounded-md bg-muted/50 p-1">
           {PRESETS.map((p) => (
             <button
               key={p.key}
               onClick={() => setPreset(p.key)}
               className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                "rounded-md px-3 py-1 text-xs font-medium transition-colors",
                 preset === p.key
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
@@ -192,11 +191,10 @@ export function InvoiceValueCard({ initialData }: InvoiceValueCardProps) {
             </button>
           ))}
         </div>
-      </header>
+      </DashboardCardHeader>
 
-      {/* Custom date range inputs */}
       {preset === "custom" && (
-        <div className="flex items-center gap-3 border-b border-border px-6 py-3">
+        <div className="flex items-center gap-3 border-b border-border px-5 py-3">
           <label className="text-xs text-muted-foreground">From</label>
           <input
             type="date"
@@ -214,8 +212,7 @@ export function InvoiceValueCard({ initialData }: InvoiceValueCardProps) {
         </div>
       )}
 
-      {/* Body */}
-      <div className="px-6 py-6">
+      <div className="px-5 py-5">
         {/* Big total */}
         <div className="flex items-baseline gap-3">
           <span
@@ -295,7 +292,7 @@ export function InvoiceValueCard({ initialData }: InvoiceValueCardProps) {
           </div>
         )}
       </div>
-    </section>
+    </DashboardCard>
   );
 }
 

@@ -1,5 +1,9 @@
 import { TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  DashboardSection,
+  DashboardSectionHeading,
+} from "@/components/dashboard/dashboard-card";
 
 type ChangeDirection = "up" | "down" | "flat";
 
@@ -155,28 +159,20 @@ export function WeekAtAGlance({
   );
 
   return (
-    <section
-      aria-labelledby="week-glance-heading"
-      className={cn(
-        "flex w-full flex-col gap-3",
-        vertical && "h-full",
-      )}
-    >
-      <h2
-        id="week-glance-heading"
-        className="text-base font-semibold text-foreground"
-      >
-        This week at a glance
-      </h2>
+    <DashboardSection aria-labelledby="week-glance-heading">
+      <DashboardSectionHeading
+        titleId="week-glance-heading"
+        title="This week at a glance"
+      />
       <div
         className={
           vertical
-            ? "grid flex-1 grid-cols-2 gap-3"
+            ? "grid grid-cols-2 gap-3"
             : "grid grid-cols-2 gap-3 lg:grid-cols-4"
         }
       >
         {cards}
       </div>
-    </section>
+    </DashboardSection>
   );
 }

@@ -124,7 +124,7 @@ export function GettingStartedClient() {
 
         // 4. Free plan or no checkout needed — go to dashboard
         await session?.reload();
-        router.replace("/invoices");
+        router.replace("/home");
       } catch (error) {
         provisioningRef.current = false;
         setErrorMessage(
@@ -146,13 +146,13 @@ export function GettingStartedClient() {
       if (checkoutStatus === "success") {
         sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        router.replace("/invoices");
+        router.replace("/home");
         return;
       }
       if (checkoutStatus === "canceled") {
         sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        router.replace("/invoices");
+        router.replace("/home");
         return;
       }
 
@@ -175,7 +175,7 @@ export function GettingStartedClient() {
       if ("provisioned" in body && body.provisioned) {
         sessionStorage.removeItem("checkout_pending");
         await session?.reload();
-        router.replace("/invoices");
+        router.replace("/home");
         return;
       }
 
@@ -238,7 +238,7 @@ export function GettingStartedClient() {
         }
 
         await session?.reload();
-        router.replace("/invoices");
+        router.replace("/home");
       } catch (error) {
         setErrorMessage(
           error instanceof Error ? error.message : "Failed to join workspace."

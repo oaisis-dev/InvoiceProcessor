@@ -261,18 +261,33 @@ export async function linkExistingUserIdentity(
 
   const identityRow = existingUser as ExistingUserIdentityRow;
 
-  // Only check the identity column we're about to write to.  A user can
+  // Only check the identity column we're about to write to. A user can
   // legitimately have different IDs in clerk_dev_id vs clerk_prod_id (local
   // dev uses the test Clerk instance while production uses the live one).
   const existingValueForColumn = identityRow[params.identityColumn]?.trim();
 
+  // Cross-environment recovery: if any *other* identity column already
+  // holds the Clerk user ID we're trying to link, this is the same human
+  // signing in via a different Clerk instance (e.g. they were already
+  // linked under clerk_dev_id and are now signing in to production which
+  // writes clerk_prod_id). Treat it as a confirmed re-link rather than a
+  // hijack and let the update below stamp the new column.
+  const otherColumnAlreadyMatches =
+    (params.identityColumn !== "clerk_dev_id" &&
+      identityRow.clerk_dev_id?.trim() === params.clerkUserId) ||
+    (params.identityColumn !== "clerk_prod_id" &&
+      identityRow.clerk_prod_id?.trim() === params.clerkUserId) ||
+    identityRow.external_id?.trim() === params.clerkUserId;
+
   // Allow re-linking if the user was deactivated (e.g. deleted from Clerk then re-signed up).
   // Block re-linking only if the user is active AND the target column is
-  // already set to a *different* Clerk account.
+  // already set to a *different* Clerk account AND no other column already
+  // confirms this is the same human.
   if (
     existingUser.is_active &&
     existingValueForColumn &&
-    existingValueForColumn !== params.clerkUserId
+    existingValueForColumn !== params.clerkUserId &&
+    !otherColumnAlreadyMatches
   ) {
     return {
       userId: null,

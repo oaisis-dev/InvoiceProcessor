@@ -1,18 +1,23 @@
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentAppUser } from "@/lib/queries/settings";
 
 /**
- * Fetch active email account counts grouped by provider.
+ * Fetch active email account counts grouped by provider, scoped to the
+ * caller's org.
  */
 export const getEmailAccountSummary = cache(
   async (): Promise<
     { provider: "gmail" | "microsoft" | "imap"; count: number }[]
   > => {
     try {
+      const user = await getCurrentAppUser();
+      if (!user?.org_id) return [];
       const supabase = createAdminClient();
       const { data } = await supabase
         .from("email_accounts")
         .select("provider")
+        .eq("org_id", user.org_id)
         .eq("is_active", true);
 
       if (!data || data.length === 0) return [];
@@ -34,15 +39,18 @@ export const getEmailAccountSummary = cache(
 );
 
 /**
- * Fetch the most recent email sync timestamp.
+ * Fetch the most recent email sync timestamp for the caller's org.
  */
 export const getLastEmailSync = cache(
   async (): Promise<string | null> => {
     try {
+      const user = await getCurrentAppUser();
+      if (!user?.org_id) return null;
       const supabase = createAdminClient();
       const { data } = await supabase
         .from("email_ingestions")
         .select("received_at")
+        .eq("org_id", user.org_id)
         .order("received_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -55,7 +63,7 @@ export const getLastEmailSync = cache(
 );
 
 /**
- * Compute template coverage from org_canonical_fields.
+ * Compute template coverage from the caller's org_canonical_fields.
  */
 export const getTemplateCoverage = cache(
   async (): Promise<{
@@ -65,10 +73,15 @@ export const getTemplateCoverage = cache(
     coveragePercent: number;
   }> => {
     try {
+      const user = await getCurrentAppUser();
+      if (!user?.org_id) {
+        return { filename: null, fieldsMapped: 0, fieldsUnmapped: 0, coveragePercent: 0 };
+      }
       const supabase = createAdminClient();
       const { data } = await supabase
         .from("org_canonical_fields")
         .select("is_active, show_in_export")
+        .eq("org_id", user.org_id)
         .eq("is_active", true);
 
       if (!data || data.length === 0) {
@@ -92,7 +105,7 @@ export const getTemplateCoverage = cache(
 );
 
 /**
- * Fetch the most recent export info.
+ * Fetch the most recent export info for the caller's org.
  */
 export const getLastExport = cache(
   async (): Promise<{
@@ -101,12 +114,15 @@ export const getLastExport = cache(
     filename: string;
   } | null> => {
     try {
+      const user = await getCurrentAppUser();
+      if (!user?.org_id) return null;
       const supabase = createAdminClient();
 
       const [latestResult, countResult] = await Promise.all([
         supabase
           .from("invoices")
           .select("exported_at")
+          .eq("org_id", user.org_id)
           .eq("status", "exported")
           .not("exported_at", "is", null)
           .order("exported_at", { ascending: false })
@@ -115,6 +131,7 @@ export const getLastExport = cache(
         supabase
           .from("invoices")
           .select("id", { head: true, count: "exact" })
+          .eq("org_id", user.org_id)
           .eq("status", "exported"),
       ]);
 
@@ -157,6 +174,9 @@ export const getInvoiceValueThisMonth = cache(
     };
 
     try {
+      const user = await getCurrentAppUser();
+      if (!user?.org_id) return empty;
+
       const supabase = createAdminClient();
 
       const monthStart = new Date();
@@ -167,17 +187,22 @@ export const getInvoiceValueThisMonth = cache(
       // Try fast RPC path
       const { data: rpcData, error: rpcError } = await supabase.rpc(
         "get_invoice_value_aggregate",
-        { p_from: monthStart.toISOString(), p_to: now.toISOString() },
+        {
+          p_org_id: user.org_id,
+          p_from: monthStart.toISOString(),
+          p_to: now.toISOString(),
+        },
       );
 
       if (!rpcError && rpcData) {
         return (typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData) as InvoiceValueBreakdown;
       }
 
-      // Fallback: row-level aggregation
+      // Fallback: row-level aggregation, scoped to the caller's org.
       const { data } = await supabase
         .from("invoices")
         .select("total_amount, status")
+        .eq("org_id", user.org_id)
         .gte("uploaded_at", monthStart.toISOString())
         .not("status", "in", "(failed,cancelled)");
 

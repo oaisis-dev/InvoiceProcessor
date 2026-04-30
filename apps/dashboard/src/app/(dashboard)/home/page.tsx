@@ -159,11 +159,11 @@ async function DashboardContent() {
 
       {/* Row: Recently Processed (left) + Week at a Glance (right) */}
       <SectionReveal delay={0.06}>
-        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
           <div className="lg:col-span-3">
             <RecentlyProcessedTable invoices={recentInvoices} />
           </div>
-          <div className="flex lg:col-span-2">
+          <div className="lg:col-span-2">
             <WeekAtAGlance
               processed={stats.processed_today}
               approved={stats.approved}
