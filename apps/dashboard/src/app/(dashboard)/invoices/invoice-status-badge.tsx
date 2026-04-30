@@ -43,7 +43,7 @@ export function InvoiceStatusBadge({
   // For exported invoices, distinguish between Excel export and download
   let resolvedStatus: string = status;
   if (status === "exported") {
-    resolvedStatus = invoice.exported_at ? "exported_excel" : "exported_download";
+    resolvedStatus = invoice?.exported_at ? "exported_excel" : "exported_download";
   }
 
   const config = statusConfig[resolvedStatus] ?? statusConfig.uploaded;
