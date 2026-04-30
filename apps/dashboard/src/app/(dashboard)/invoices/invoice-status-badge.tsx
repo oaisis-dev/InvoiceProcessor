@@ -22,9 +22,10 @@ export function InvoiceStatusBadge({
   invoice,
 }: {
   status: InvoiceStatus;
-  invoice: Invoice;
+  invoice?: Invoice | null;
 }) {
   const isMissingInfo =
+    !invoice ||
     invoice.has_total_mismatch ||
     invoice.is_non_invoice ||
     !invoice.vendor_name ||
