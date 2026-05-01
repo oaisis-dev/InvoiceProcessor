@@ -17,7 +17,9 @@ data "google_cloud_run_v2_service" "ts_worker" {
 }
 
 resource "google_pubsub_subscription" "worker_push" {
-  name  = "${var.pubsub_topic_name}-push"
+  # staging was renamed to `-push-ts` during the Python→TS worker cutover
+  # (the legacy `-push` sub was deleted). Prod kept the original name.
+  name  = "${var.pubsub_topic_name}-push${var.environment == "production" ? "" : "-ts"}"
   topic = google_pubsub_topic.invoice_processing.id
 
   ack_deadline_seconds = 600 # 10 min — matches Cloud Run timeout

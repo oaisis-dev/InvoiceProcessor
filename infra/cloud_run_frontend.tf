@@ -224,8 +224,20 @@ resource "google_cloud_run_v2_service" "frontend" {
   # Image is managed by CI (deploy-frontend.yml) — also flipped between
   # invoice-frontend:prod-<sha> and invoice-frontend-maintenance:latest by the
   # admin maintenance toggle. TF would revert to :staging-latest otherwise.
+  # Labels + client annotations are stamped by gcloud/google-github-actions on
+  # every CI deploy; ignore so TF doesn't churn revisions trying to clear them.
+  # Env vars are also CI-driven (BACKEND_API_URL, APP_ENV via deploy-cloudrun)
+  # — positional ordering of the env array drifts vs TF-declared, so TF wants
+  # to reorder on every plan. Treat env as CI-owned; the TF-side declarations
+  # are documentary.
   lifecycle {
-    ignore_changes = [template[0].containers[0].image]
+    ignore_changes = [
+      template[0].containers[0].image,
+      template[0].containers[0].env,
+      template[0].labels,
+      client,
+      client_version,
+    ]
   }
 
   depends_on = [
