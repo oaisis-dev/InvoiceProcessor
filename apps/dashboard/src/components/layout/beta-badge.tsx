@@ -19,7 +19,9 @@ interface EnvironmentBadgeProps {
 export function EnvironmentBadge({ className }: EnvironmentBadgeProps) {
   const env = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  if (!env || env === "production") return null;
+  if (!env) return null;
+
+  const label = env === "production" ? "Beta" : env;
 
   return (
     <span
@@ -28,7 +30,7 @@ export function EnvironmentBadge({ className }: EnvironmentBadgeProps) {
         className
       )}
     >
-      {env}
+      {label}
     </span>
   );
 }

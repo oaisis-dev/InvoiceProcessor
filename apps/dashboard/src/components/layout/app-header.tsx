@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { EnvironmentBadge } from "@/components/layout/beta-badge";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { OpenSearchButton } from "@/components/search/open-search-button";
 
@@ -28,6 +29,7 @@ export function AppHeader({ title, subtitle }: AppHeaderProps) {
 
       {/* Right: notification + avatar */}
       <div className="flex items-center gap-2 ml-auto">
+        <EnvironmentBadge />
         <NotificationCenter />
         <UserButton
           appearance={{
