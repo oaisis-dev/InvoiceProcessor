@@ -1,10 +1,5 @@
 # Outputs for reference and CI/CD
 
-output "worker_url" {
-  description = "Cloud Run processing worker URL"
-  value       = google_cloud_run_v2_service.worker.uri
-}
-
 output "worker_service_account" {
   description = "Service account email used by workers"
   value       = google_service_account.worker.email

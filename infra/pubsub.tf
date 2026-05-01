@@ -8,6 +8,14 @@ resource "google_pubsub_topic" "invoice_processing" {
   depends_on = [google_project_service.apis]
 }
 
+# Push target = invoice-worker-ts. The TS worker isn't managed by Terraform
+# (deployed via deploy/cloudrun/invoice-worker-ts.yaml + CI), so we read its
+# URL from a data source rather than referencing a TF resource.
+data "google_cloud_run_v2_service" "ts_worker" {
+  name     = "invoice-worker-ts${local.name_suffix}"
+  location = var.region
+}
+
 resource "google_pubsub_subscription" "worker_push" {
   name  = "${var.pubsub_topic_name}-push"
   topic = google_pubsub_topic.invoice_processing.id
@@ -15,7 +23,7 @@ resource "google_pubsub_subscription" "worker_push" {
   ack_deadline_seconds = 600 # 10 min — matches Cloud Run timeout
 
   push_config {
-    push_endpoint = "${google_cloud_run_v2_service.worker.uri}/process"
+    push_endpoint = "${data.google_cloud_run_v2_service.ts_worker.uri}/process"
 
     oidc_token {
       service_account_email = google_service_account.worker.email
@@ -34,14 +42,6 @@ resource "google_pubsub_subscription" "worker_push" {
   # Dead-letter after 10 failed attempts
   expiration_policy {
     ttl = "" # never expires
-  }
-
-  # The new TS worker (invoice-worker-ts) is NOT managed by Terraform — it's
-  # deployed via deploy/cloudrun/invoice-worker-ts.yaml + CI. After the manual
-  # `gcloud pubsub subscriptions update` cutover from the Python worker to the
-  # TS worker (see promote-to-prod-runbook.md §8a), don't let TF revert it.
-  lifecycle {
-    ignore_changes = [push_config[0].push_endpoint]
   }
 
   depends_on = [google_project_service.apis]
