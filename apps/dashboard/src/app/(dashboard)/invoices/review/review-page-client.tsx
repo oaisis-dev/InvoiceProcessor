@@ -55,6 +55,24 @@ export function ReviewPageClient({
     createEmptyPendingConfig(),
   );
 
+  // Switch the active invoice. Goes through this helper instead of calling
+  // setSelectedId directly so the URL stays in sync with the visible row —
+  // share/refresh land on the same invoice. Uses history.replaceState
+  // rather than router.replace to avoid a server-component re-render
+  // (page.tsx re-runs getInvoices + getInvoiceById on every navigation,
+  // which is a wasted round-trip when the data is already in local state).
+  const selectInvoice = useCallback((id: string | null) => {
+    setSelectedId(id);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (id) {
+      url.searchParams.set("id", id);
+    } else {
+      url.searchParams.delete("id");
+    }
+    window.history.replaceState(null, "", url.toString());
+  }, []);
+
   const selectedIndex = invoices.findIndex((inv) => inv.id === selectedId);
 
   // Fetch full invoice data when selection changes.
@@ -141,7 +159,23 @@ export function ReviewPageClient({
         const items = prev ?? (activeInvoice?.line_items as unknown as Record<string, unknown>[]) ?? [];
         const updated = [...items];
         const existing = updated[index] ?? { id: `new-${Date.now()}-${index}`, sort_order: index };
-        updated[index] = { ...existing, [field]: value };
+        // `extra.<key>` paths route into the JSONB extras dict for the row.
+        // Used by pending line-item canonical columns whose values live in
+        // `invoice_line_items.extra` rather than as a top-level column.
+        if (field.startsWith("extra.")) {
+          const extraKey = field.slice("extra.".length);
+          const currentExtra =
+            ((existing as Record<string, unknown>).extra ?? {}) as Record<
+              string,
+              unknown
+            >;
+          updated[index] = {
+            ...existing,
+            extra: { ...currentExtra, [extraKey]: value },
+          };
+        } else {
+          updated[index] = { ...existing, [field]: value };
+        }
         return updated;
       });
       setIsDirty(true);
@@ -181,16 +215,39 @@ export function ReviewPageClient({
 
       if (vars.approve) {
         toast.success("Invoice approved");
-        // Remove from list and advance to next
-        setInvoices((prev) => prev.filter((inv) => inv.id !== selectedId));
-        const nextIndex = Math.min(selectedIndex, invoices.length - 2);
-        const remaining = invoices.filter((inv) => inv.id !== selectedId);
-        setSelectedId(remaining[nextIndex]?.id ?? null);
+        // Mark as approved in-memory so the sidebar moves the row from
+        // "Ready for review" into the "Approved" bucket without needing
+        // a server round-trip. Previously the row was removed from local
+        // state entirely, which was the symptom behind "I don't see an
+        // Approved section / approved invoices aren't listed".
+        setInvoices((prev) =>
+          prev.map((inv) =>
+            inv.id === selectedId ? { ...inv, status: "approved" } : inv,
+          ),
+        );
+        // Advance selection to the next still-reviewable invoice (skip
+        // already-approved rows so we don't park the user on a row that
+        // can't accept any of the actions in the bottom bar).
+        const REVIEWABLE = new Set(["ready_for_review", "uploaded", "queued", "processing"]);
+        const after = invoices.slice(selectedIndex + 1);
+        const before = invoices.slice(0, selectedIndex);
+        const nextReviewable =
+          after.find((inv) => inv.id !== selectedId && REVIEWABLE.has(inv.status)) ??
+          before.find((inv) => inv.id !== selectedId && REVIEWABLE.has(inv.status));
+        selectInvoice(nextReviewable?.id ?? null);
         queryClient.invalidateQueries({ queryKey: ["invoice-review"] });
+        // Newly persisted org canonical fields + mappings only show up in
+        // the form (and as line-item columns) once the field-mapping
+        // refetches — without this, the column for a just-promoted line-
+        // item field disappears until the next page load.
+        queryClient.invalidateQueries({ queryKey: ["field-mapping"] });
       } else {
         toast.success("Draft saved");
         queryClient.invalidateQueries({
           queryKey: ["invoice-review", selectedId],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["field-mapping", selectedId],
         });
       }
     },
@@ -228,9 +285,12 @@ export function ReviewPageClient({
     pendingConfig.sections.length > 0 ||
     pendingConfig.mappings.length > 0;
 
-  const handleSelect = useCallback((id: string) => {
-    setSelectedId(id);
-  }, []);
+  const handleSelect = useCallback(
+    (id: string) => {
+      selectInvoice(id);
+    },
+    [selectInvoice],
+  );
 
   const handleDelete = useCallback(
     async (id: string) => {
@@ -245,7 +305,7 @@ export function ReviewPageClient({
           if (id === selectedId) {
             const deletedIndex = prev.findIndex((inv) => inv.id === id);
             const fallback = next[Math.min(deletedIndex, next.length - 1)];
-            setSelectedId(fallback?.id ?? null);
+            selectInvoice(fallback?.id ?? null);
           }
           return next;
         });
@@ -254,20 +314,20 @@ export function ReviewPageClient({
         toast.error("Failed to delete invoice");
       }
     },
-    [selectedId, queryClient],
+    [selectedId, queryClient, selectInvoice],
   );
 
   const goNext = useCallback(() => {
     if (selectedIndex < invoices.length - 1) {
-      setSelectedId(invoices[selectedIndex + 1]!.id);
+      selectInvoice(invoices[selectedIndex + 1]!.id);
     }
-  }, [invoices, selectedIndex]);
+  }, [invoices, selectedIndex, selectInvoice]);
 
   const goPrev = useCallback(() => {
     if (selectedIndex > 0) {
-      setSelectedId(invoices[selectedIndex - 1]!.id);
+      selectInvoice(invoices[selectedIndex - 1]!.id);
     }
-  }, [invoices, selectedIndex]);
+  }, [invoices, selectedIndex, selectInvoice]);
 
   const canApprove = !!activeInvoice && activeInvoice.status === "ready_for_review";
   const unboundCount = useMemo(
@@ -366,6 +426,12 @@ export function ReviewPageClient({
                   onMetadataChange={handleMetadataChange}
                   onLineItemChange={handleLineItemChange}
                   pendingFields={pendingConfig.fields}
+                  onRemovePendingField={(tempId) =>
+                    setPendingConfig((p) => ({
+                      ...p,
+                      fields: p.fields.filter((f) => f.tempId !== tempId),
+                    }))
+                  }
                   fieldMapping={fieldMapping ?? null}
                 />
               ) : (

@@ -32,6 +32,12 @@ interface SectionOption {
 }
 
 interface UnboundLabel {
+  /**
+   * "header" entries carry a meaningful sample value; "line_item" entries
+   *  vary per row, so the picker shows a "line item" tag in place of the
+   *  sample. Optional for legacy callers.
+   */
+  section_key?: "header" | "line_item";
   label: string;
   value: string;
 }

@@ -17,6 +17,10 @@ console.log("[after /] title:", await page.title());
 const homeBody = await page.locator("body").innerText();
 console.log("[after /] body excerpt:", homeBody.slice(0, 400).replace(/\s+/g, " "));
 
+await page.goto(`${BASE_URL}/invoices`);
+console.log("[after /invoices] url:", page.url());
+console.log("[after /invoices] h1:", await page.locator("h1").first().textContent().catch(() => "(none)"));
+
 await page.goto(`${BASE_URL}/invoices/review`);
 console.log("[after /invoices/review] url:", page.url());
 console.log("[after /invoices/review] title:", await page.title());

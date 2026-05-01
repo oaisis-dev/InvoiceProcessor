@@ -116,22 +116,27 @@ describe("ConfigureFieldsSheet — extras across sections", () => {
       within(driverRow as HTMLElement).queryByText(/line item/i),
     ).toBeNull();
 
-    // Line item extras surface with the "line item" badge.
+    // Line item extras surface with the "line item" badge and NO sample
+    // value (values vary per row and live on the line item rows themselves).
     const routeRow = screen.getByText("Route").closest("li");
     expect(routeRow).not.toBeNull();
     expect(
       within(routeRow as HTMLElement).getByText(/line item/i),
     ).toBeInTheDocument();
-    // First-occurrence wins for the sample value (Route appears twice in
-    // line items; the row shows the first row's value).
     expect(
-      within(routeRow as HTMLElement).getByText("NTX-17"),
-    ).toBeInTheDocument();
+      within(routeRow as HTMLElement).queryByText("NTX-17"),
+    ).toBeNull();
+    expect(
+      within(routeRow as HTMLElement).queryByText("NTX-22"),
+    ).toBeNull();
 
     const lotRow = screen.getByText("Lot").closest("li");
     expect(
       within(lotRow as HTMLElement).getByText(/line item/i),
     ).toBeInTheDocument();
+    expect(
+      within(lotRow as HTMLElement).queryByText("L-9"),
+    ).toBeNull();
   });
 
   it("falls back gracefully when only line item extras exist (no header extras)", async () => {

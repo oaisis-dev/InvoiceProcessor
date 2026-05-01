@@ -671,23 +671,29 @@ function UnboundLabelRow({
     );
   };
 
+  // Line item extras have one label across many rows but a different value per
+  // row — surfacing a single "sample" is misleading. The user edits values
+  // per-row in the line items grid itself; here we just expose the label.
+  const isLineItem = sourceSectionKey === "line_item";
+
   return (
     <li className="flex min-w-0 items-start gap-2 rounded border border-border/60 bg-muted/30 px-3 py-2 text-sm">
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="min-w-0 break-words font-medium text-foreground">
           {label}
         </span>
-        {sourceSectionKey === "line_item" ? (
+        {isLineItem ? (
           <Badge
             variant="outline"
             className="h-4 shrink-0 px-1 py-0 text-[10px]"
           >
             line item
           </Badge>
-        ) : null}
-        <span className="min-w-0 break-words text-muted-foreground">
-          {value}
-        </span>
+        ) : (
+          <span className="min-w-0 break-words text-muted-foreground">
+            {value}
+          </span>
+        )}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

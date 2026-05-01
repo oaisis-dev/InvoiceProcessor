@@ -42,6 +42,14 @@ interface SectionOption {
 }
 
 interface UnboundLabel {
+  /**
+   * "header" — single-value extra from `details.extra_fields`; show the
+   *            sample value alongside the label.
+   * "line_item" — per-row extra (varies row-to-row); hide the sample. The
+   *               actual values live on each line item row in the grid.
+   * Optional for back-compat with callers that don't carry the source.
+   */
+  section_key?: "header" | "line_item";
   label: string;
   value: string;
 }
@@ -388,9 +396,15 @@ function BindingPicker({ value, unboundLabels, onChange }: BindingPickerProps) {
           {unboundLabels.map((u) => (
             <SelectItem key={u.label} value={`extracted:${u.label}`}>
               <span className="font-medium">{u.label}</span>
-              <span className="ml-2 text-xs text-muted-foreground">
-                {u.value}
-              </span>
+              {u.section_key === "line_item" ? (
+                <span className="ml-2 text-[10px] uppercase text-muted-foreground">
+                  line item
+                </span>
+              ) : (
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {u.value}
+                </span>
+              )}
             </SelectItem>
           ))}
           <SelectItem value="custom">Custom label…</SelectItem>

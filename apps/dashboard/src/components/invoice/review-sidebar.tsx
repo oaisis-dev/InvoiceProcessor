@@ -249,20 +249,26 @@ export function ReviewSidebar({
     );
   }, [invoices, search]);
 
-  // Split into two groups
-  const { missingInfo, readyForReview } = useMemo(() => {
+  // Split into three groups: still-needs-attention rows surface above the
+  // Approved bucket so reviewers see actionable work first. The status
+  // check runs before the missing-info heuristic because an approved
+  // invoice with a missing field is no longer in the review queue.
+  const { missingInfo, readyForReview, approved } = useMemo(() => {
     const missing: Invoice[] = [];
     const ready: Invoice[] = [];
+    const done: Invoice[] = [];
 
     for (const inv of filtered) {
-      if (isMissingInfo(inv)) {
+      if (inv.status === "approved") {
+        done.push(inv);
+      } else if (isMissingInfo(inv)) {
         missing.push(inv);
       } else {
         ready.push(inv);
       }
     }
 
-    return { missingInfo: missing, readyForReview: ready };
+    return { missingInfo: missing, readyForReview: ready, approved: done };
   }, [filtered]);
 
   return (
@@ -300,6 +306,24 @@ export function ReviewSidebar({
           {readyForReview.length > 0 && (
             <SidebarGroup label="Ready for review" count={readyForReview.length}>
               {readyForReview.map((inv) => (
+                <InvoiceItem
+                  key={inv.id}
+                  invoice={inv}
+                  isSelected={inv.id === selectedId}
+                  onSelect={() => onSelect(inv.id)}
+                  onContextMenu={handleContextMenu(inv.id)}
+                />
+              ))}
+            </SidebarGroup>
+          )}
+
+          {approved.length > 0 && (
+            <SidebarGroup
+              label="Approved"
+              count={approved.length}
+              defaultOpen={false}
+            >
+              {approved.map((inv) => (
                 <InvoiceItem
                   key={inv.id}
                   invoice={inv}

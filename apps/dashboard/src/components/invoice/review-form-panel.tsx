@@ -87,6 +87,17 @@ type LineItemColumn = {
   label: string;
   type: "text" | "number" | "currency";
   width: string;
+  /**
+   * When set, the column is sourced from `item.extra[<extraKey>]` rather
+   * than a top-level field. Used for line-item canonical fields whose
+   * values still live in the per-row extras dict (either because the org
+   * canonical column wasn't promoted yet, or because the field is staged
+   * via the Configure Fields sheet and hasn't been Approved yet).
+   */
+  extraKey?: string;
+  /** When set, the × button removes the pending draft from pendingConfig
+   *  via onRemovePendingField(tempId) instead of toggling local hide. */
+  pendingTempId?: string;
 };
 
 // Line-item columns rendered in the review form. `Category` was a holdover
@@ -110,6 +121,17 @@ const LINE_ITEM_DETAIL_FIELDS: LineItemColumn[] = [
   { field: "unit", ocrKey: "unit", label: "Unit", type: "text", width: "" },
   { field: "item_code", ocrKey: "item_code", label: "Item Code", type: "text", width: "" },
 ];
+
+/** Map a PendingField.data_type onto the LineItemColumn type space. The
+ *  column renderer only knows three types — text/number/currency — so the
+ *  richer set (date/boolean/string) collapses to text. */
+function dataTypeToColumnType(
+  dt: PendingField["data_type"],
+): "text" | "number" | "currency" {
+  if (dt === "currency_amount") return "currency";
+  if (dt === "number") return "number";
+  return "text";
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -164,14 +186,40 @@ function resolveValue(
  * absent (edge case — normalize step skipped or failed), fall back to
  * `normalized_document.line_items[]` which carries the per-line canonical
  * values the engine computed but didn't persist for some reason.
+ *
+ * Extras backfill: `persistLineItems` (smart-extract.ts) currently doesn't
+ * propagate `normalized_document.line_items[i].extra_fields` into the
+ * `invoice_line_items.extra` JSONB column. Until that pipeline gap is
+ * closed, merge the OCR-derived per-row extras into each DB row's `extra`
+ * here so pending line-item canonical fields (bound to a printed label)
+ * can find their per-row values. The DB row wins on conflict so once the
+ * worker fix lands, this becomes a no-op.
  */
 function getDisplayLineItems(
   invoice: InvoiceWithLineItems,
 ): Array<Record<string, unknown> & { id: string; sort_order: number }> {
   if (invoice.line_items && invoice.line_items.length > 0) {
-    return invoice.line_items as unknown as Array<
-      Record<string, unknown> & { id: string; sort_order: number }
-    >;
+    const normalized = invoice.normalized_document as
+      | Record<string, unknown>
+      | null
+      | undefined;
+    const normalizedItems = Array.isArray(normalized?.line_items)
+      ? (normalized.line_items as Array<Record<string, unknown>>)
+      : [];
+
+    return invoice.line_items.map((row, idx) => {
+      const dbRow = row as unknown as Record<string, unknown>;
+      const dbExtra = (dbRow.extra ?? {}) as Record<string, unknown>;
+      const normExtras = (normalizedItems[idx]?.extra_fields ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const mergedExtra = { ...normExtras, ...dbExtra };
+      return { ...dbRow, extra: mergedExtra } as unknown as Record<
+        string,
+        unknown
+      > & { id: string; sort_order: number };
+    });
   }
 
   const normalized = invoice.normalized_document as
@@ -548,6 +596,14 @@ export interface ReviewFormPanelProps {
    */
   pendingFields?: PendingField[];
   /**
+   * Drop a pending draft from the parent's `pendingConfig.fields`. Required
+   * for the form's × button on Pending rows to round-trip back into the
+   * Configure Fields modal — without it, removing a pending field here only
+   * hides it locally and the entry stays staged (so Approve still creates
+   * it, and re-adding either silently dedupes or comes back hidden).
+   */
+  onRemovePendingField?: (tempId: string) => void;
+  /**
    * When supplied, the form derives sections from `org_sections` and
    * populates each section with its canonical fields (system ∪ org).
    * When null, falls back to the hardcoded DEFAULT_SECTIONS — kept as a
@@ -565,6 +621,7 @@ export function ReviewFormPanel({
   onAddLineItem,
   onDeleteLineItem,
   pendingFields = EMPTY_PENDING,
+  onRemovePendingField,
   fieldMapping = null,
 }: ReviewFormPanelProps) {
   // ------ Custom sections/fields state (local to this invoice session) ------
@@ -777,6 +834,17 @@ export function ReviewFormPanel({
 
   const handleDeleteField = useCallback(
     (sectionTitle: string, fieldKey: string) => {
+      // Pending field — drop it from the parent's pendingConfig so the
+      // Configure Fields modal stays in sync, Approve doesn't persist a
+      // ghost field, and re-adding the same key works (a stale hiddenFields
+      // entry would otherwise suppress the re-render). hiddenFields is
+      // session-only state for SYSTEM/ORG fields the user wants out of view;
+      // pending drafts have authoritative state on the parent instead.
+      const pending = pendingFieldByKey.get(fieldKey);
+      if (pending && onRemovePendingField) {
+        onRemovePendingField(pending.tempId);
+        return;
+      }
       // For custom fields, also remove from customFields state
       if (fieldKey.startsWith("custom_")) {
         setCustomFields((prev) => {
@@ -793,7 +861,7 @@ export function ReviewFormPanel({
       // Hide the field (works for both default and custom fields)
       setHiddenFields((prev) => new Set(prev).add(`${sectionTitle}::${fieldKey}`));
     },
-    [],
+    [pendingFieldByKey, onRemovePendingField],
   );
 
   const handleDeleteSection = useCallback((title: string) => {
@@ -809,11 +877,11 @@ export function ReviewFormPanel({
   >([]);
   const [hiddenLineItemFields, setHiddenLineItemFields] = useState<Set<string>>(new Set());
 
-  const visibleDetailFields = useMemo(() => {
-    const base = LINE_ITEM_DETAIL_FIELDS.filter(
+  const visibleDetailFields = useMemo<LineItemColumn[]>(() => {
+    const base: LineItemColumn[] = LINE_ITEM_DETAIL_FIELDS.filter(
       (col) => !hiddenLineItemFields.has(col.field),
     );
-    const custom = customLineItemFields
+    const custom: LineItemColumn[] = customLineItemFields
       .filter((f) => !hiddenLineItemFields.has(`custom_li_${f.label.toLowerCase().replace(/\s+/g, "_")}`))
       .map((f) => ({
         field: `custom_li_${f.label.toLowerCase().replace(/\s+/g, "_")}`,
@@ -822,8 +890,110 @@ export function ReviewFormPanel({
         type: f.type,
         width: "",
       }));
-    return [...base, ...custom];
-  }, [customLineItemFields, hiddenLineItemFields]);
+
+    // Persisted canonical line-item fields (system + org) — surfaced after
+    // a previous Approve created them. Without this branch, the column
+    // disappears the moment the pending draft converts to a persisted row
+    // because `pendingFields` is cleared but `org_fields` is never read
+    // here. Org overrides system on a `field_key` collision (matches the
+    // non-line_item section logic). Also skips any field_key already in
+    // the hardcoded base (`quantity`, `unit_price`, `unit`, `item_code`)
+    // — those columns render via the top-level path and shouldn't double
+    // up under the extra-backed path.
+    const persistedLineItem: LineItemColumn[] = [];
+    if (fieldMapping) {
+      // For each canonical line-item field, find the printed labels
+      // bound to it via org_term_mappings. Falls back to the canonical
+      // field_key when no mapping is bound (manual-entry fields).
+      const labelsForField = new Map<string, string[]>();
+      for (const m of fieldMapping.org_mappings ?? []) {
+        if (!m.is_active || m.is_ignored) continue;
+        if (!labelsForField.has(m.canonical_field_id)) {
+          labelsForField.set(m.canonical_field_id, []);
+        }
+        labelsForField.get(m.canonical_field_id)!.push(m.match_value);
+      }
+
+      const baseKeys = new Set(
+        LINE_ITEM_DETAIL_FIELDS.map((c) => c.field.toLowerCase()),
+      );
+      // Also include the description + extended_price keys rendered in the
+      // top row of each line item — same dedup reasoning.
+      baseKeys.add("description");
+      baseKeys.add("extended_price");
+
+      const orgKeys = new Set<string>();
+      for (const f of fieldMapping.org_fields ?? []) {
+        if (!f.is_active) continue;
+        if (f.section_type.toLowerCase() !== "line_item") continue;
+        if (hiddenLineItemFields.has(f.field_key)) continue;
+        if (baseKeys.has(f.field_key.toLowerCase())) continue;
+        const labels = labelsForField.get(f.id) ?? [];
+        const extraKey = labels[0] ?? f.field_key;
+        orgKeys.add(f.field_key.toLowerCase());
+        persistedLineItem.push({
+          field: f.field_key,
+          ocrKey: extraKey,
+          label: f.display_name,
+          type: "text",
+          width: "",
+          extraKey,
+        });
+      }
+      for (const f of fieldMapping.system_fields ?? []) {
+        if (!f.is_active) continue;
+        if (f.section_type.toLowerCase() !== "line_item") continue;
+        if (orgKeys.has(f.field_key.toLowerCase())) continue; // org override wins
+        if (hiddenLineItemFields.has(f.field_key)) continue;
+        if (baseKeys.has(f.field_key.toLowerCase())) continue;
+        const labels = labelsForField.get(f.id) ?? [];
+        const extraKey = labels[0] ?? f.field_key;
+        persistedLineItem.push({
+          field: f.field_key,
+          ocrKey: extraKey,
+          label: f.display_name,
+          type: "text",
+          width: "",
+          extraKey,
+        });
+      }
+    }
+
+    // Pending canonical line-item fields staged via the Configure Fields
+    // sheet. Render as additional columns in the per-row detail grid until
+    // Approve promotes them. Values live in `item.extra[<binding.label>]`
+    // (raw OCR label) until the next pipeline run rewrites them under the
+    // canonical field_key. Falls back to `item.extra[field_key]` so a future
+    // pipeline run that has already promoted them still resolves.
+    //
+    // Skip pending entries whose field_key already exists in the persisted
+    // list — happens during the brief window between persistAll resolving
+    // and the parent dropping pendingConfig. Otherwise the column would
+    // double-render (once persisted, once pending) and the user would see
+    // their new field listed twice.
+    const persistedKeys = new Set(persistedLineItem.map((c) => c.field));
+    const pendingLineItem: LineItemColumn[] = pendingFields
+      .filter((p) => p.section_key === "line_item")
+      .filter((p) => !hiddenLineItemFields.has(p.field_key))
+      .filter((p) => !persistedKeys.has(p.field_key))
+      .map((p) => {
+        const extraKey =
+          p.binding?.kind === "extracted" || p.binding?.kind === "custom"
+            ? p.binding.label
+            : p.field_key;
+        return {
+          field: p.field_key,
+          ocrKey: extraKey,
+          label: p.display_name,
+          type: dataTypeToColumnType(p.data_type),
+          width: "",
+          extraKey,
+          pendingTempId: p.tempId,
+        };
+      });
+
+    return [...base, ...custom, ...persistedLineItem, ...pendingLineItem];
+  }, [customLineItemFields, hiddenLineItemFields, pendingFields, fieldMapping]);
 
   const handleAddLineItemField = useCallback(
     (label: string, type: "text" | "number" | "currency") => {
@@ -832,9 +1002,18 @@ export function ReviewFormPanel({
     [],
   );
 
-  const handleDeleteLineItemField = useCallback((fieldKey: string) => {
-    setHiddenLineItemFields((prev) => new Set(prev).add(fieldKey));
-  }, []);
+  const handleDeleteLineItemField = useCallback(
+    (col: { field: string; pendingTempId?: string }) => {
+      // Pending column → drop from pendingConfig, same routing as the
+      // header sections' × button. Otherwise hide locally.
+      if (col.pendingTempId && onRemovePendingField) {
+        onRemovePendingField(col.pendingTempId);
+        return;
+      }
+      setHiddenLineItemFields((prev) => new Set(prev).add(col.field));
+    },
+    [onRemovePendingField],
+  );
 
   // ------ Displayed line items (DB rows, or OCR fallback) ------------------
   const displayLineItems = useMemo(
@@ -1100,16 +1279,39 @@ export function ReviewFormPanel({
                     <div className="px-4 py-3">
                       <div className="grid grid-cols-3 gap-3">
                         {visibleDetailFields.map((col) => {
-                          const cellValue = get(col.field);
+                          // Extra-backed columns (pending line-item canonical
+                          // fields) read/write through item.extra; everything
+                          // else uses the existing top-level path.
+                          const isExtraBacked = !!col.extraKey;
+                          const extra = ((item as Record<string, unknown>)
+                            .extra ?? {}) as Record<string, unknown>;
+                          const cellValue = isExtraBacked
+                            ? String(
+                                extra[col.field] ??
+                                  extra[col.extraKey!] ??
+                                  "",
+                              )
+                            : get(col.field);
+                          const fieldPath = isExtraBacked
+                            ? `extra.${col.extraKey ?? col.field}`
+                            : col.field;
                           return (
                             <div key={col.field} className="group/lifield flex flex-col gap-1.5">
                               <div className="flex items-center gap-1.5">
                                 <Label className="text-sm text-muted-foreground">
                                   {col.label}
                                 </Label>
+                                {col.pendingTempId ? (
+                                  <span
+                                    className="rounded border border-amber-500/40 bg-amber-50 px-1 py-0 text-[10px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                                    title="Staged in Configure Fields — persists on Approve"
+                                  >
+                                    Pending
+                                  </span>
+                                ) : null}
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteLineItemField(col.field)}
+                                  onClick={() => handleDeleteLineItemField(col)}
                                   className="opacity-0 group-hover/lifield:opacity-100 transition-opacity text-muted-foreground/50 hover:text-destructive"
                                   title={`Remove ${col.label}`}
                                 >
@@ -1131,7 +1333,7 @@ export function ReviewFormPanel({
                                 }
                                 value={cellValue}
                                 onChange={(e) =>
-                                  handleLineItemFieldChange(rowIdx, col.field, e.target.value)
+                                  handleLineItemFieldChange(rowIdx, fieldPath, e.target.value)
                                 }
                                 placeholder={col.label}
                                 className="h-10 text-sm"
