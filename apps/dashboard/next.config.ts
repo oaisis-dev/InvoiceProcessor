@@ -32,6 +32,15 @@ const nextConfig: NextConfig = {
       "motion",
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/pricing",
+        destination: "/#pricing",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -55,15 +64,6 @@ const nextConfig: NextConfig = {
               "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
           },
         ],
-      },
-    ];
-  },
-  async redirects() {
-    return [
-      {
-        source: "/pricing",
-        destination: "/#pricing",
-        permanent: true,
       },
     ];
   },

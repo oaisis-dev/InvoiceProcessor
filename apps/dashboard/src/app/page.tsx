@@ -1,104 +1,70 @@
 import { auth } from "@clerk/nextjs/server";
-
 import Script from "next/script";
-import { Outfit, DM_Serif_Display } from "next/font/google";
-import { LandingPage } from "@/components/landing/landing-page";
-import type { LandingPlan } from "@/components/landing/landing-page";
+import { Inter } from "next/font/google";
 import type { Metadata } from "next";
+
+import { Nav } from "@/components/landing/Nav";
+import { Hero } from "@/components/landing/Hero";
+import { Problem } from "@/components/landing/Problem";
+import { Product } from "@/components/landing/Product";
+import { Objections } from "@/components/landing/Objections";
+import { CustomerStory } from "@/components/landing/CustomerStory";
+import { FinalCTA } from "@/components/landing/FinalCTA";
+import { Footer } from "@/components/landing/Footer";
 
 export const dynamic = "force-dynamic";
 
-const outfit = Outfit({
+const interDisplay = Inter({
   subsets: ["latin"],
-  variable: "--font-outfit",
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-display",
   display: "swap",
 });
 
-const dmSerif = DM_Serif_Display({
-  weight: "400",
+const interBody = Inter({
   subsets: ["latin"],
-  variable: "--font-dm-serif",
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-body",
   display: "swap",
 });
-
-const BASE_URL =
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://app.oaisis.ai";
 
 export const metadata: Metadata = {
-  title: "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
+  title:
+    "Invoice Intelligence — AP automation built by people who run restaurants.",
   description:
-    "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets. $1Free for founding customers.",
+    "AP automation for multi-unit restaurant groups. Read every invoice. Code every line item. Export clean to your GL.",
   openGraph: {
     title:
-      "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
+      "Invoice Intelligence — AP automation built by people who run restaurants.",
     description:
-      "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets.",
+      "AP automation for multi-unit restaurant groups. Read every invoice. Code every line item. Export clean to your GL.",
     type: "website",
     locale: "en_US",
-    images: [{ url: "/images/ii-lockup-color.svg" }],
   },
   twitter: {
     card: "summary",
     title:
-      "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
+      "Invoice Intelligence — AP automation built by people who run restaurants.",
     description:
-      "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets.",
-    images: ["/images/ii-lockup-color.svg"],
+      "AP automation for multi-unit restaurant groups. Read every invoice. Code every line item. Export clean to your GL.",
   },
 };
 
-async function fetchPlans(): Promise<LandingPlan[]> {
-  try {
-    const url = `${BASE_URL}/api/billing/plans`;
-    const res = await fetch(url, { next: { revalidate: 300 } });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const plans = (data.plans ?? []) as Array<{
-      id: string;
-      display_name: string;
-      price_cents: number;
-      features: unknown;
-      monthly_invoice_limit: number;
-      payment_price_id: string | null;
-      workspace_type: string;
-      tier: string;
-    }>;
-    // Return all non-enterprise plans for the landing page
-    return plans
-      .filter(
-        (p) =>
-          p.tier !== "enterprise"
-      )
-      .map((p) => ({
-        id: p.id,
-        display_name: p.display_name,
-        price_cents: p.price_cents,
-        features: Array.isArray(p.features) ? (p.features as string[]) : [],
-        monthly_invoice_limit: p.monthly_invoice_limit,
-        payment_price_id: p.payment_price_id,
-      }));
-  } catch {
-    return [];
-  }
-}
-
 export default async function RootPage() {
   const { userId } = await auth();
-
-  const plans = await fetchPlans();
+  const isAuthenticated = !!userId;
 
   return (
-    <div className={`${outfit.variable} ${dmSerif.variable}`}>
-      {/* JSON-LD Structured Data */}
+    <div className={`landing-root ${interDisplay.variable} ${interBody.variable}`}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "WebPage",
-            name: "Invoice Intelligence -- AI-Powered Invoice Platform for Restaurants",
+            name: "Invoice Intelligence — AP automation built by people who run restaurants.",
             description:
-              "AI-powered invoice processing for restaurants. Upload invoices, AI extracts every line item, validates math, exports bookkeeper-ready spreadsheets.",
+              "AP automation for multi-unit restaurant groups. Read every invoice. Code every line item. Export clean to your GL.",
             inLanguage: "en",
             publisher: {
               "@type": "Organization",
@@ -114,7 +80,6 @@ export default async function RootPage() {
         }}
       />
 
-      {/* Google Analytics - only on landing page */}
       <Script
         src="https://www.googletagmanager.com/gtag/js?id=G-TTTSYYJJQS"
         strategy="afterInteractive"
@@ -128,7 +93,16 @@ export default async function RootPage() {
         `}
       </Script>
 
-      <LandingPage plans={plans} isAuthenticated={!!userId} />
+      <Nav isAuthenticated={isAuthenticated} />
+      <main className="bg-page">
+        <Hero isAuthenticated={isAuthenticated} />
+        <Problem />
+        <Product />
+        <Objections />
+        <CustomerStory />
+        <FinalCTA />
+      </main>
+      <Footer isAuthenticated={isAuthenticated} />
     </div>
   );
 }
