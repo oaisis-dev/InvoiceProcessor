@@ -80,8 +80,8 @@ export default async function DashboardLayout({
     <OrgFormatProvider value={formatSettings}>
       <SubscriptionProvider>
         <UnreadCountProvider>
-          <SearchProvider>
-            <UploadModalProvider>
+          <UploadModalProvider>
+            <SearchProvider>
               <Suspense fallback={null}>
                 <AppSidebar />
               </Suspense>
@@ -109,8 +109,8 @@ export default async function DashboardLayout({
                 </div>
               </main>
               <LazyUploadModal />
-            </UploadModalProvider>
-          </SearchProvider>
+            </SearchProvider>
+          </UploadModalProvider>
         </UnreadCountProvider>
       </SubscriptionProvider>
     </OrgFormatProvider>

@@ -14,7 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Command,
   CommandEmpty,
@@ -24,6 +24,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useUploadModal } from "@/components/upload/upload-modal-context";
 
 type InvoiceHit = {
   id: string;
@@ -39,19 +40,12 @@ type Shortcut = {
   id: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  path: string;
+  /** Path to navigate to. Set to null when the action is non-navigation (e.g. opens a modal). */
+  path: string | null;
+  /** Optional override fired instead of `navigate(path)` — used for modal triggers. */
+  action?: () => void;
   keywords?: string[];
 };
-
-const SHORTCUTS: Shortcut[] = [
-  { id: "sc-upload", label: "Upload invoice", icon: Upload, path: "/upload", keywords: ["new", "create", "add", "pdf"] },
-  { id: "sc-view-invoices", label: "View all invoices", icon: FileText, path: "/invoices" },
-  { id: "sc-view-history", label: "View history", icon: FileSearch, path: "/history", keywords: ["approved", "exported"] },
-  { id: "sc-view-inbox", label: "View email inbox", icon: Inbox, path: "/email-inbox", keywords: ["email", "ingestions"] },
-  { id: "sc-view-notifications", label: "View notifications", icon: Bell, path: "/notifications", keywords: ["alerts"] },
-  { id: "sc-settings", label: "Open settings", icon: Settings, path: "/settings" },
-  { id: "sc-create-invoice", label: "Create new invoice", icon: Plus, path: "/upload", keywords: ["new", "add"] },
-];
 
 type Props = {
   open: boolean;
@@ -78,6 +72,7 @@ function SearchFooter() {
 
 export function GlobalSearch({ open, onOpenChange }: Props) {
   const router = useRouter();
+  const { open: openUploadModal } = useUploadModal();
   const [query, setQuery] = useState("");
   const [invoices, setInvoices] = useState<InvoiceHit[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -140,13 +135,67 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
     router.push(path);
   };
 
+  const runShortcut = (s: Shortcut) => {
+    onOpenChange(false);
+    if (s.action) {
+      s.action();
+      return;
+    }
+    if (s.path) router.push(s.path);
+  };
+
+  const shortcuts = useMemo<Shortcut[]>(
+    () => [
+      {
+        id: "sc-upload",
+        label: "Upload invoice",
+        icon: Upload,
+        path: null,
+        action: openUploadModal,
+        keywords: ["new", "create", "add", "pdf"],
+      },
+      { id: "sc-view-invoices", label: "View all invoices", icon: FileText, path: "/invoices" },
+      {
+        id: "sc-view-history",
+        label: "View history",
+        icon: FileSearch,
+        path: "/history",
+        keywords: ["approved", "exported"],
+      },
+      {
+        id: "sc-view-inbox",
+        label: "View email inbox",
+        icon: Inbox,
+        path: "/email-inbox",
+        keywords: ["email", "ingestions"],
+      },
+      {
+        id: "sc-view-notifications",
+        label: "View notifications",
+        icon: Bell,
+        path: "/notifications",
+        keywords: ["alerts"],
+      },
+      { id: "sc-settings", label: "Open settings", icon: Settings, path: "/settings" },
+      {
+        id: "sc-create-invoice",
+        label: "Create new invoice",
+        icon: Plus,
+        path: null,
+        action: openUploadModal,
+        keywords: ["new", "add"],
+      },
+    ],
+    [openUploadModal],
+  );
+
   const trimmedQuery = query.trim();
   const filteredShortcuts = trimmedQuery
-    ? SHORTCUTS.filter((s) => {
+    ? shortcuts.filter((s) => {
         const haystack = [s.label, ...(s.keywords ?? [])].join(" ").toLowerCase();
         return haystack.includes(trimmedQuery.toLowerCase());
       })
-    : SHORTCUTS;
+    : shortcuts;
 
   const hasResults = invoices.length > 0 || filteredShortcuts.length > 0;
 
@@ -227,7 +276,7 @@ export function GlobalSearch({ open, onOpenChange }: Props) {
                       <CommandItem
                         key={s.id}
                         value={s.id}
-                        onSelect={() => navigate(s.path)}
+                        onSelect={() => runShortcut(s)}
                         className="text-sm flex items-center gap-2 py-2 group/item"
                       >
                         <Icon className="size-4 dark:text-[#666] text-primary" aria-hidden="true" />

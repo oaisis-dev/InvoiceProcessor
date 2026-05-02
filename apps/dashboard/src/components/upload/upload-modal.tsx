@@ -12,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { UploadSection } from "@/app/(dashboard)/upload/upload-section";
+import { UploadSection } from "./upload-section";
 import { useUploadModal } from "./upload-modal-context";
 import { formatCurrency, formatDate } from "@/lib/format";
 

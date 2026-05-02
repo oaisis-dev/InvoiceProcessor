@@ -87,7 +87,7 @@ function useNavSections(): NavSection[] {
           icon: FileText,
           children: [
             { title: "Excel Files", href: "/invoices/excel-files" },
-            { title: "Upload", href: "/upload", onClick: openUploadModal },
+            { title: "Upload", href: "#upload-modal", onClick: openUploadModal },
             { title: "History", href: "/invoices?tab=history" },
           ],
         },
@@ -380,7 +380,7 @@ export function AppSidebar() {
                       activeChildHref={
                         item.children
                           ? uploadModalOpen && item.href === "/invoices"
-                            ? "/upload"
+                            ? "#upload-modal"
                             : activeChildHref(pathname, item.children, currentQuery)
                           : null
                       }

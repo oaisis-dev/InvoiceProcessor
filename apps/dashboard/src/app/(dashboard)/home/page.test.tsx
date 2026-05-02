@@ -171,6 +171,12 @@ vi.mock("@/components/ui/section-reveal", () => ({
   ),
 }));
 
+// --- Stub the upload-modal context so IngestionCards' UploadInvoiceCTA renders
+//     without a real UploadModalProvider in the test tree. ---
+vi.mock("@/components/upload/upload-modal-context", () => ({
+  useUploadModal: () => ({ isOpen: false, open: vi.fn(), close: vi.fn() }),
+}));
+
 import React from "react";
 import {
   getDashboardStats,

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { MailOpen, CloudUpload, Plus, ArrowRight } from "lucide-react";
+import { MailOpen, CloudUpload, ArrowRight } from "lucide-react";
 import type { Invoice } from "@/types/database";
 import { formatRelativeTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { UploadInvoiceCTA } from "@/components/upload/upload-invoice-cta";
 import {
   DashboardCard,
   DashboardCardBody,
@@ -186,12 +187,7 @@ function ManualUploadCard({
       </DashboardCardBody>
 
       <DashboardCardFooter>
-        <Button asChild size="sm">
-          <Link href="/upload">
-            <Plus className="size-3" strokeWidth={2.75} aria-hidden="true" />
-            Upload invoice
-          </Link>
-        </Button>
+        <UploadInvoiceCTA />
       </DashboardCardFooter>
     </DashboardCard>
   );

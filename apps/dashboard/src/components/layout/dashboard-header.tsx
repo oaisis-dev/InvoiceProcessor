@@ -7,7 +7,6 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/": { title: "Home", subtitle: "Overview of your invoice processing pipeline" },
   "/home": { title: "Home", subtitle: "Overview of your invoice processing pipeline" },
   "/invoices": { title: "Invoices", subtitle: "View and manage all invoices across your organization" },
-  "/upload": { title: "Upload Invoices", subtitle: "Upload PDF invoices for AI-powered processing and extraction" },
   "/email-inbox": { title: "Email Inbox", subtitle: "Emails received by the automated intake system" },
   "/history": { title: "History", subtitle: "All processed, approved, and exported invoices" },
   "/notifications": { title: "Notifications", subtitle: "View all notifications" },
