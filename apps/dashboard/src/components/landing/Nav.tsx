@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 
 const DEMO_MAILTO = "mailto:chris@useoptimalai.com?subject=Demo request";
 
@@ -48,21 +47,18 @@ export function Nav({ isAuthenticated = false }: { isAuthenticated?: boolean }) 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Mirror state into a ref so the mount-only listeners always read the
-  // current value without re-attaching on every toggle.
-  const menuOpenRef = useRef(menuOpen);
-  menuOpenRef.current = menuOpen;
-
-  useMountEffect(() => {
+  // Listener lifecycle is tied to menu state — only listen for outside
+  // pointers / Escape while the panel is open.
+  // eslint-disable-next-line no-restricted-syntax -- effect must re-run when menuOpen changes
+  useEffect(() => {
+    if (!menuOpen) return;
     const handlePointer = (e: PointerEvent) => {
-      if (!menuOpenRef.current) return;
       const target = e.target as Node;
       if (panelRef.current?.contains(target)) return;
       if (buttonRef.current?.contains(target)) return;
       setMenuOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (!menuOpenRef.current) return;
       if (e.key === "Escape") {
         setMenuOpen(false);
         buttonRef.current?.focus();
@@ -74,7 +70,7 @@ export function Nav({ isAuthenticated = false }: { isAuthenticated?: boolean }) 
       document.removeEventListener("pointerdown", handlePointer);
       document.removeEventListener("keydown", handleKey);
     };
-  });
+  }, [menuOpen]);
 
   const closeMenu = () => setMenuOpen(false);
 
