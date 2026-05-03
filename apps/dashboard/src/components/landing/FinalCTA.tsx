@@ -9,7 +9,7 @@ export function FinalCTA() {
         <div className="mx-auto max-w-[700px] text-center">
           <ScrollReveal>
             <h2 className="accent-underline text-ink">
-              See it on your invoices.
+              Run it on your invoices.
             </h2>
           </ScrollReveal>
 

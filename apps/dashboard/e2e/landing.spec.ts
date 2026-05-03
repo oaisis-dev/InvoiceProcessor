@@ -43,7 +43,7 @@ test("@smoke landing renders all sections", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 2, name: "Yes, we thought of that." })).toBeVisible();
   await expect(page.getByText("$200K")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "See it on your invoices." })
+    page.getByRole("heading", { level: 2, name: "Run it on your invoices." })
   ).toBeVisible();
   await expect(page.getByText("© 2026 OAISIS")).toBeVisible();
 });
