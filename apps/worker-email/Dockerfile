@@ -14,5 +14,5 @@ RUN bun install --frozen-lockfile
 # Now copy the actual worker source
 COPY apps/worker-email/ ./apps/worker-email/
 
-# Start the service (cron job — no HTTP server)
-CMD ["bun", "run", "apps/worker-email/src/index.ts"]
+# Cron job — single pass then exit. Cloud Run Job's `command` override pins this in TF too.
+CMD ["bun", "run", "apps/worker-email/src/index.ts", "--once"]

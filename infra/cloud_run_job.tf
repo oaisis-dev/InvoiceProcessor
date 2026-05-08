@@ -13,13 +13,14 @@ resource "google_cloud_run_v2_job" "email_intake" {
   template {
     template {
       service_account = google_service_account.worker.email
-      timeout         = "300s"
+      timeout         = "120s"
+      max_retries     = 0
 
       containers {
         image = local.intake_image
 
-        # Bun entrypoint — replaces previous Python command
-        command = ["bun", "run", "apps/worker-email/src/index.ts"]
+        # --once is required: without it the entrypoint loops forever and the task is killed at `timeout`.
+        command = ["bun", "run", "apps/worker-email/src/index.ts", "--once"]
 
         resources {
           limits = {
