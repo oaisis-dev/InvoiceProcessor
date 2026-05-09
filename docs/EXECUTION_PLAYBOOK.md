@@ -32,9 +32,9 @@ An issue is done only when:
 - `python3 -m pytest tests/ -v --tb=short`
 
 **Frontend (run in `frontend/`):**
-- `npm test`
-- `npm run lint`
-- `npx tsc --noEmit`
+- `bun run test`
+- `bun run lint`
+- `bunx tsc --noEmit`
 
 ## 4. API Contract Rules
 

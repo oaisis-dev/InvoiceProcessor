@@ -44,10 +44,10 @@ Hard rule: if criteria are not measurable/observable, issue is not `agent:ready`
 - `python -m pytest tests/ -v --tb=short`
 
 ### Frontend (if touched)
-- `npm test`
-- `npm run lint`
-- `npx tsc --noEmit`
-- `npm run build` (CI/networked env)
+- `bun run test`
+- `bun run lint`
+- `bunx tsc --noEmit`
+- `bun run build` (CI/networked env)
 
 ### Issue-specific tests
 - `...`

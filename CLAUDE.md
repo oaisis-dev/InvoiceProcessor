@@ -115,21 +115,21 @@ Use these statuses consistently across API, UI, and DB fields.
 
 **Dashboard** (`apps/dashboard/`) — Next.js 16 / Bun:
 - Install: `bun install`
-- Dev: `npm run dev` (port 3000, Turbopack)
-- Build: `npm run build`
-- Lint: `npm run lint` (ESLint `eslint-config-next`)
-- Typecheck: `npx tsc --noEmit`
-- Unit tests: `npm run test` (Vitest)
-- E2E smoke: `npm run test:e2e:smoke` (Playwright)
-- Bundle analysis: `npm run analyze:bundle`
-- Perf budget: `npm run perf:budget`
+- Dev: `bun run dev` (port 3000, Turbopack)
+- Build: `bun run build`
+- Lint: `bun run lint` (ESLint `eslint-config-next`)
+- Typecheck: `bunx tsc --noEmit`
+- Unit tests: `bun run test` (Vitest)
+- E2E smoke: `bun run test:e2e:smoke` (Playwright)
+- Bundle analysis: `bun run analyze:bundle`
+- Perf budget: `bun run perf:budget`
 
 **Admin** (`apps/admin/`) — Next.js 16 / Bun:
 - Install: `bun install`
-- Dev: `npm run dev` (port 3001, Turbopack)
-- Lint: `npm run lint`
-- Typecheck: `npx tsc --noEmit`
-- Tests: `npm run test` (Vitest)
+- Dev: `bun run dev` (port 3001, Turbopack)
+- Lint: `bun run lint`
+- Typecheck: `bunx tsc --noEmit`
+- Tests: `bun run test` (Vitest)
 
 **OCR Service** (`apps/ocr-service/`) — Python 3.12 / FastAPI:
 - Setup: `python3.12 -m venv venv && source venv/bin/activate && pip install -e ".[dev]"`

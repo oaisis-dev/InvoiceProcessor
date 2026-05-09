@@ -118,10 +118,10 @@ Issue is done only when:
 - `python3 -m pytest tests/ -v --tb=short`
 
 ### Frontend
-- `npm test`
-- `npm run lint`
-- `npx tsc --noEmit`
-- `npm run build` (CI/networked environment)
+- `bun run test`
+- `bun run lint`
+- `bunx tsc --noEmit`
+- `bun run build` (CI/networked environment)
 
 ## Daily Async Cadence
 1. Start of day:

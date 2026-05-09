@@ -5,7 +5,7 @@ import { join } from "node:path";
 const maxSingleChunkKb = Number(process.env.BUDGET_MAX_SINGLE_CHUNK_KB ?? 700);
 const maxTotalChunksKb = Number(process.env.BUDGET_MAX_TOTAL_CHUNKS_KB ?? 1500);
 
-execSync("npx next experimental-analyze --output", { stdio: "inherit" });
+execSync("bunx next experimental-analyze --output", { stdio: "inherit" });
 
 const chunkDir = join(
   process.cwd(),

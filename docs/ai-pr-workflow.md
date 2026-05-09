@@ -83,9 +83,9 @@ Frontend:
 
 ```bash
 cd frontend
-npm run lint
-npx tsc --noEmit
-npm run build
+bun run lint
+bunx tsc --noEmit
+bun run build
 ```
 
 Workers:

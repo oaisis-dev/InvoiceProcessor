@@ -38,10 +38,10 @@ If criteria are not measurable, do not label `agent:ready`.
 - `python -m pytest tests/ -v --tb=short`
 
 ### Frontend (if touched)
-- `npm test`
-- `npm run lint`
-- `npx tsc --noEmit`
-- `npm run build` (CI/networked env)
+- `bun run test`
+- `bun run lint`
+- `bunx tsc --noEmit`
+- `bun run build` (CI/networked env)
 
 ### Issue-Specific
 - `...`

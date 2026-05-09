@@ -5,7 +5,7 @@ Next.js App Router frontend for the end-to-end invoice workflow: upload, status 
 ## Requirements
 
 - Node.js 22+
-- npm 10+
+- Bun 1.3+
 
 ## Environment Variables
 
@@ -40,8 +40,8 @@ SUPABASE_INVOICE_BUCKET=invoices
 From `frontend/client/`:
 
 ```bash
-npm ci
-npm run dev
+bun install
+bun run dev
 ```
 
 App runs at `http://localhost:3000`.
@@ -51,10 +51,10 @@ App runs at `http://localhost:3000`.
 From `frontend/client/`:
 
 ```bash
-npm test
-npm run lint
-npx tsc --noEmit
-npm run build
+bun run test
+bun run lint
+bunx tsc --noEmit
+bun run build
 ```
 
 ## Workflow Behavior

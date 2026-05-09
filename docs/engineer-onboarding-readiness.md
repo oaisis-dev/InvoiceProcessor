@@ -281,8 +281,8 @@ Frontend:
 
 ```bash
 cd frontend
-npm ci
-npm run dev
+bun install
+bun run dev
 ```
 
 Workers:
@@ -464,10 +464,10 @@ A PR should normally include:
 From `frontend/`:
 
 ```bash
-npm test
-npm run lint
-npx tsc --noEmit
-npm run build
+bun run test
+bun run lint
+bunx tsc --noEmit
+bun run build
 ```
 
 ### 10.2 Workers

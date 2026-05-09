@@ -227,10 +227,10 @@ cd apps/dispatcher
 bun test
 
 # Or via turbo from repo root
-npx turbo test --filter=@invoiceprocessor/dispatcher
+bunx turbo test --filter=@invoiceprocessor/dispatcher
 
 # Typecheck
-npx turbo typecheck --filter=@invoiceprocessor/dispatcher
+bunx turbo typecheck --filter=@invoiceprocessor/dispatcher
 ```
 
 ## Environment Variables Reference

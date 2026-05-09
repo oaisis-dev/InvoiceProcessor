@@ -17,8 +17,8 @@ const companyLinks: FooterLink[] = [
 ];
 
 const legalLinks: FooterLink[] = [
-  { label: "Privacy", href: "#" },
-  { label: "Terms", href: "#" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
 ];
 
 function FooterColumn({

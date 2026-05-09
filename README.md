@@ -126,12 +126,12 @@ python -m pytest tests/ -v --tb=short
 # Frontend Client
 cd frontend/client
 bun install
-npm run dev
+bun run dev
 
 # Frontend Admin
 cd frontend/admin
 bun install
-npm run dev
+bun run dev
 ```
 
 ### Verification
@@ -154,8 +154,8 @@ Per-service commands:
 | Email Intake | `ruff check src/ tests/` | `mypy src/` | `pytest tests/ -v --tb=short` |
 | Backend API | `ruff check src/` | `mypy src/` | — |
 | Dispatcher | `ruff check src/` | `mypy src/` | `pytest tests/ -v --tb=short` |
-| Frontend Client | `npm run lint` | `npx tsc --noEmit` | `npx vitest run` |
-| Frontend Admin | `npm run lint` | `npx tsc --noEmit` | — |
+| Frontend Client | `bun run lint` | `bunx tsc --noEmit` | `bunx vitest run` |
+| Frontend Admin | `bun run lint` | `bunx tsc --noEmit` | — |
 
 ## Infrastructure
 
