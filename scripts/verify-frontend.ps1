@@ -35,20 +35,20 @@ function Set-FrontendBuildEnv {
 Push-Location (Join-Path $PSScriptRoot "..\frontend")
 try {
   Invoke-CheckedCommand -Description "frontend lint" -Command {
-    npm run lint
+    bun run lint
   }
   Invoke-CheckedCommand -Description "frontend type-check" -Command {
-    npx tsc --noEmit
+    bunx tsc --noEmit
   }
   Invoke-CheckedCommand -Description "frontend tests" -Command {
-    npm test
+    bun run test
   }
   Set-FrontendBuildEnv
   Invoke-CheckedCommand -Description "frontend build" -Command {
-    npm run build
+    bun run build
   }
   Invoke-CheckedCommand -Description "frontend performance budget" -Command {
-    npm run perf:budget
+    bun run perf:budget
   }
 }
 finally {

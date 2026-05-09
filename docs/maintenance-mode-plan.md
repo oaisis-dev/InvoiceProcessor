@@ -181,7 +181,7 @@ account's Application Default Credentials (automatically available on Cloud Run)
 
 ```bash
 cd frontend/admin
-npm install google-auth-library
+bun add google-auth-library
 ```
 
 This library provides `GoogleAuth` to get access tokens from the metadata server
@@ -503,7 +503,7 @@ handles this via `local.name_suffix`).
 - [ ] `terraform plan` + `terraform apply` (both staging and production)
 
 ### Admin app backend
-- [ ] `npm install google-auth-library` in `frontend/admin/`
+- [ ] `bun add google-auth-library` in `frontend/admin/`
 - [ ] Create `src/lib/cloud-run.ts` — Cloud Run API client
 - [ ] Create `src/app/api/maintenance/route.ts` — GET + POST handlers
 

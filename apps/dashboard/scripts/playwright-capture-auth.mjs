@@ -5,9 +5,9 @@
  *
  * Usage (from apps/dashboard):
  *   1. Start the dev server in one terminal:
- *        npm run dev
+ *        bun run dev
  *   2. In another terminal, run:
- *        npm run e2e:auth:capture
+ *        bun run e2e:auth:capture
  *   3. A Chromium window opens. Sign in via Google/Microsoft/email+password.
  *   4. Close the window when you're back on the dashboard at localhost:3000.
  *   5. auth.json is saved to apps/dashboard/.playwright/auth.json
@@ -70,7 +70,7 @@ async function main() {
     "Next: run authenticated E2E with:\n" +
       "  E2E_ENABLE_SMOKE=1 PLAYWRIGHT_STORAGE_STATE=" +
       AUTH_FILE +
-      " npm run e2e:authed\n",
+      " bun run e2e:authed\n",
   );
 }
 

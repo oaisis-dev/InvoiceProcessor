@@ -53,20 +53,20 @@ This file guides coding agents working in this repository. Keep changes small an
 - Install deps:
   - `bun install` (package manager: Bun)
 - Dev server:
-  - `npm run dev`
+  - `bun run dev`
 - Lint:
-  - `npm run lint`
+  - `bun run lint`
 - Type check:
-  - `npx tsc --noEmit`
+  - `bunx tsc --noEmit`
 - Build:
-  - `npm run build`
+  - `bun run build`
 
 ### Admin — working directory: `frontend/admin/`
 
 - Lint:
-  - `npm run lint`
+  - `bun run lint`
 - Type check:
-  - `npx tsc --noEmit`
+  - `bunx tsc --noEmit`
 
 ### CI (reference)
 

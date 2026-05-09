@@ -5,13 +5,13 @@
 Without auth (defaults — all `@smoke` tests self-skip):
 
 ```
-npm run test:e2e:smoke
+bun run test:e2e:smoke
 ```
 
 Full authenticated run (after one-time auth capture below):
 
 ```
-E2E_ENABLE_SMOKE=1 PLAYWRIGHT_STORAGE_STATE=apps/dashboard/.playwright/auth.json npm run e2e:authed
+E2E_ENABLE_SMOKE=1 PLAYWRIGHT_STORAGE_STATE=apps/dashboard/.playwright/auth.json bun run e2e:authed
 ```
 
 ## One-time auth capture
@@ -21,10 +21,10 @@ storage state. To create or refresh it:
 
 ```
 # Terminal 1 — dev server
-npm run dev
+bun run dev
 
 # Terminal 2 — capture
-npm run e2e:auth:capture
+bun run e2e:auth:capture
 ```
 
 A Chromium window opens at `localhost:3000`. Sign in normally, wait until

@@ -137,7 +137,7 @@ Generate OpenAPI JSON:
 Generate TypeScript types:
 
 ```bash
-npx openapi-typescript docs/openapi.json -o frontend/src/types/api-contracts.ts
+bunx openapi-typescript docs/openapi.json -o frontend/src/types/api-contracts.ts
 ```
 
 ## Contract Types
