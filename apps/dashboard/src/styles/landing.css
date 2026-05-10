@@ -97,6 +97,26 @@
   letter-spacing: -0.02em;
 }
 
+/* Legal pages (Privacy, Terms) opt out of the marketing hero heading sizes —
+   long-form legal copy needs body-relative headings, not 64–80px display type. */
+.landing-root.legal-page h1 {
+  font-size: clamp(1.875rem, 3vw, 2.75rem); /* 30 → 44px */
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+.landing-root.legal-page h2 {
+  font-size: 1.25rem; /* 20px */
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+.landing-root.legal-page h3 {
+  font-size: 1.0625rem; /* 17px */
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
 /* ─────────────────────────────────────────────
    Page-level unified atmosphere
    ───────────────────────────────────────────── */
