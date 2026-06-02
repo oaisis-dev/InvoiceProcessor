@@ -3,6 +3,11 @@
 import { useRef, useState } from "react";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
+/**
+ * The customer story H2 carries an in-line "impact number" — when the
+ * heading enters the viewport, the $200K animates from a muted, scaled
+ * down state into full ink-forest with a subtle scale pulse.
+ */
 export function CustomerStoryHeadline() {
   const ref = useRef<HTMLHeadingElement>(null);
   const [revealed, setRevealed] = useState(false);

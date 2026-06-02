@@ -5,10 +5,26 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 type ScrollRevealProps = {
   children: ReactNode;
+  /** Delay (ms) added after the element enters the viewport before
+   * it fades in. Used to stagger groups of reveals into a wave. */
   delay?: number;
   className?: string;
 };
 
+/**
+ * Wraps content in a div that fades + slides up the first time it
+ * enters the viewport. Cooperates with `.bento-cell` by composing
+ * class names — the `.bento-cell.scroll-reveal-visible` rule
+ * overrides the standalone `.scroll-reveal-visible` transform, but
+ * the visible-toggle still drives the trigger.
+ *
+ * The `requestAnimationFrame` wrap before flipping `visible` matters:
+ * without it, hydration that's faster than the first paint can change
+ * the className from `scroll-reveal` to `scroll-reveal-visible` before
+ * the browser has settled on the opacity-0 starting state, and the
+ * browser then skips the CSS transition (the symptom: content appears
+ * "statically" in its final position).
+ */
 export function ScrollReveal({
   children,
   delay = 0,
@@ -27,9 +43,9 @@ export function ScrollReveal({
       });
     };
 
-    // Already in viewport on mount — reveal without waiting for IO. Forces a
-    // layout read so the initial opacity-0 paint settles before the class change,
-    // otherwise the browser skips the CSS transition.
+    // If the element is already in the viewport on mount, reveal now —
+    // don't wait for IO. Forces a layout read so the initial paint of
+    // opacity-0 settles before the class change.
     const rect = el.getBoundingClientRect();
     if (rect.top < window.innerHeight && rect.bottom > 0) {
       reveal();

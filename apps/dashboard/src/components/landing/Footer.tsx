@@ -1,14 +1,12 @@
 import { SectionContainer } from "./primitives";
 
-const DEMO_MAILTO = "mailto:chris@useoptimalai.com?subject=Demo request";
-const CONTACT_MAILTO = "mailto:chris@useoptimalai.com";
+const CONTACT_MAILTO = "mailto:hello@openoaisis.com";
 
 type FooterLink = { label: string; href: string; external?: boolean };
 
 const resourceLinks: FooterLink[] = [
   { label: "Built for restaurants", href: "#" },
   { label: "R365 vs Invoice Intelligence", href: "#" },
-  { label: "InfoSync vs Invoice Intelligence", href: "#" },
 ];
 
 const companyLinks: FooterLink[] = [
@@ -56,10 +54,13 @@ export function Footer({
   isAuthenticated?: boolean;
 }) {
   const productLinks: FooterLink[] = [
-    { label: "Book a demo", href: DEMO_MAILTO },
-    isAuthenticated
-      ? { label: "Go to dashboard", href: "/home" }
-      : { label: "Sign in", href: "/sign-in" },
+    { label: "Pricing", href: "/pricing" },
+    ...(isAuthenticated
+      ? [{ label: "Go to dashboard", href: "/home" }]
+      : [
+          { label: "Get started", href: "/sign-up" },
+          { label: "Sign in", href: "/sign-in" },
+        ]),
   ];
 
   return (

@@ -7,12 +7,12 @@ const items = [
     a: "No. Every invoice runs a verification step before it touches your books. Anything below 95% confidence lands in a review queue your team clears in seconds. You see exactly what the system did and why.",
   },
   {
-    q: "Does it actually work with R365 and InfoSync?",
-    a: "Yes. Native exports for both, plus generic CSV for any GL. Setup takes about 20 minutes.",
+    q: "Does it actually work with Restaurant365 and DL?",
+    a: "Yes. We generate Restaurant365's AP import format and drop it via SFTP, or push directly through their API once your account is enabled. DL works the same way. Generic CSV covers anything else.",
   },
   {
     q: "What about handwritten, faxed, or weird vendor invoices?",
-    a: "Those are exactly the ones we built this for. R365 and InfoSync break on format variation. We don’t. PDFs, scans, photos, email-body invoices — if a vendor sends it, we read it.",
+    a: "Those are exactly the ones we built this for. R365 and DL break on format variation. We don’t. PDFs, scans, photos, email-body invoices — if a vendor sends it, we read it.",
   },
   {
     q: "How long is implementation?",
@@ -20,7 +20,7 @@ const items = [
   },
   {
     q: "What does it cost?",
-    a: "$100 per location per month for our founding customers. No setup fees. No per-invoice charges. No tiering. A 12-location group pays $1,200 a month — less than half a clerk. Founding customer pricing is locked for the life of your account.",
+    a: "Free for 10 invoices a month, no credit card required. Pro is $100 per location per month for founding customers — locked for life. A 12-location group pays $1,200 a month, less than half a clerk. No setup fees, no per-invoice charges, no tiering.",
   },
   {
     q: "What if it doesn’t work for us?",
@@ -30,7 +30,7 @@ const items = [
 
 export function Objections() {
   return (
-    <section id="pricing" className="w-full bg-transparent">
+    <section className="w-full bg-transparent">
       <SectionContainer width="xl" className="pt-32 pb-28 md:pt-40 md:pb-36">
         <ScrollReveal>
           <h2 className="accent-underline mx-auto max-w-[800px] text-center text-ink">

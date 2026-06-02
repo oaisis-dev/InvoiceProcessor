@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useRef } from "react";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
-const DEMO_MAILTO = "mailto:chris@useoptimalai.com?subject=Demo request";
-
 type Tier = "md" | "lg";
 
 type Chip = {
@@ -89,8 +87,8 @@ export function Hero({ isAuthenticated = false }: { isAuthenticated?: boolean })
     };
   });
 
-  const secondaryHref = isAuthenticated ? "/home" : "/sign-up";
-  const secondaryLabel = isAuthenticated ? "Go to dashboard" : "Get started";
+  const primaryHref = isAuthenticated ? "/home" : "/sign-up";
+  const primaryLabel = isAuthenticated ? "Go to dashboard" : "Get started — free";
 
   return (
     <section className="relative isolate w-full overflow-hidden">
@@ -138,25 +136,26 @@ export function Hero({ isAuthenticated = false }: { isAuthenticated?: boolean })
             className="reveal mt-8 max-w-[580px] text-[19px] leading-[1.5] text-ink-secondary"
             style={{ animationDelay: "0.25s" }}
           >
-            Restaurant365 and InfoSync break on real invoices. We don&rsquo;t.
-            Read every invoice. Code every line item. Export clean to your GL.
+            Restaurant365 and DL break on real invoices. We read what they
+            can&rsquo;t — handwritten tickets, mid-page format changes,
+            regional supplier scans — and post clean lines to your GL.
           </p>
 
           <div
             className="reveal mt-10 flex flex-wrap items-center justify-center gap-3"
             style={{ animationDelay: "0.4s" }}
           >
-            <a
-              href={DEMO_MAILTO}
+            <Link
+              href={primaryHref}
               className="cta-primary inline-flex items-center rounded-[10px] bg-ink px-7 py-3 text-[15px] font-medium text-white"
             >
-              Book a 15-minute demo
-            </a>
+              {primaryLabel}
+            </Link>
             <Link
-              href={secondaryHref}
+              href="/pricing"
               className="inline-flex items-center rounded-[10px] border border-border-medium bg-white px-7 py-3 text-[15px] font-medium text-ink transition-colors hover:bg-mist"
             >
-              {secondaryLabel}
+              See pricing
             </Link>
           </div>
 
@@ -164,8 +163,8 @@ export function Hero({ isAuthenticated = false }: { isAuthenticated?: boolean })
             className="reveal mt-6 text-[13px] text-ink-muted"
             style={{ animationDelay: "0.55s" }}
           >
-            Built for 5–50 location restaurant groups · Works with R365,
-            InfoSync, custom GL
+            Free for 10 invoices a month · Pro at $100 per location · No credit
+            card required
           </p>
         </div>
       </div>

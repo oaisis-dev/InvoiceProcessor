@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
-
-const DEMO_MAILTO = "mailto:chris@useoptimalai.com?subject=Demo request";
+import { useEffect, useState } from "react";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 function LogoMark({ className }: { className?: string }) {
   return (
@@ -42,140 +40,154 @@ function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Nav({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+function Wordmark() {
+  return (
+    <span className="text-[16px] text-forest tracking-tight whitespace-nowrap">
+      <span className="font-bold">Invoice</span>{" "}
+      <span className="font-light opacity-65">Intelligence</span>
+    </span>
+  );
+}
 
-  // Listener lifecycle is tied to menu state — only listen for outside
-  // pointers / Escape while the panel is open.
+type NavLinkDef = { label: string; href: string };
+
+function NavLinkItem({
+  link,
+  onClick,
+}: {
+  link: NavLinkDef;
+  onClick?: () => void;
+}) {
+  return (
+    <Link href={link.href} className="floating-nav-link" onClick={onClick}>
+      {link.label}
+    </Link>
+  );
+}
+
+export function Nav({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const navLinks: NavLinkDef[] = [
+    { label: "Product", href: "/#product" },
+    { label: "Pricing", href: "/pricing" },
+    ...(isAuthenticated ? [] : [{ label: "Sign in", href: "/sign-in" }]),
+  ];
+  const cta: NavLinkDef = isAuthenticated
+    ? { label: "Go to dashboard", href: "/home" }
+    : { label: "Get started", href: "/sign-up" };
+
+  useMountEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 100);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  });
+
+  useMountEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 768) setMenuOpen(false);
+    };
+    window.addEventListener("resize", handleResize, { passive: true });
+    return () => window.removeEventListener("resize", handleResize);
+  });
+
+  // Body scroll lock — must re-run when the menu toggles.
   // eslint-disable-next-line no-restricted-syntax -- effect must re-run when menuOpen changes
   useEffect(() => {
     if (!menuOpen) return;
-    const handlePointer = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (panelRef.current?.contains(target)) return;
-      if (buttonRef.current?.contains(target)) return;
-      setMenuOpen(false);
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenuOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", handlePointer);
-    document.addEventListener("keydown", handleKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("pointerdown", handlePointer);
-      document.removeEventListener("keydown", handleKey);
+      document.body.style.overflow = prev;
     };
   }, [menuOpen]);
 
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border-subtle bg-canvas/85 backdrop-blur">
-      <nav className="relative mx-auto flex max-w-[1200px] items-center justify-between px-6 py-4 md:px-10">
+    <>
+      {/* Desktop floating pill nav */}
+      <nav
+        aria-label="Primary"
+        className={`floating-nav floating-nav-desktop ${scrolled ? "floating-nav-scrolled" : ""}`}
+      >
         <Link
           href="/"
           aria-label="Invoice Intelligence — home"
-          className="flex items-center gap-2.5 text-forest tracking-tight"
+          className="floating-nav-brand"
         >
           <LogoMark />
-          <span
-            data-testid="nav-wordmark"
-            className="hidden text-[16px] sm:inline sm:text-[18px]"
-          >
-            <span className="font-bold">Invoice</span>{" "}
-            <span className="font-light opacity-65">Intelligence</span>
-          </span>
+          <Wordmark />
         </Link>
 
-        <div className="flex items-center gap-3 sm:gap-6">
-          <a
-            href="#pricing"
-            className="nav-link hidden text-[15px] text-ink-secondary sm:inline"
-          >
-            Pricing
-          </a>
-          {isAuthenticated ? (
-            <Link
-              href="/home"
-              className="nav-link hidden text-[15px] text-ink-secondary sm:inline"
-            >
-              Go to dashboard
-            </Link>
-          ) : (
-            <Link
-              href="/sign-in"
-              className="nav-link hidden text-[15px] text-ink-secondary sm:inline"
-            >
-              Sign in
-            </Link>
-          )}
-          <a
-            href={DEMO_MAILTO}
-            className="cta-primary inline-flex items-center rounded-[10px] bg-ink px-5 py-2.5 text-[14px] font-medium text-white"
-          >
-            Book a demo
-          </a>
-          <button
-            ref={buttonRef}
-            type="button"
-            data-testid="nav-menu-button"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-            aria-controls="nav-mobile-menu"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="inline-flex size-9 items-center justify-center rounded-[8px] text-ink-secondary transition-colors hover:bg-mist focus-visible:outline-2 focus-visible:outline-forest focus-visible:outline-offset-2 sm:hidden"
-          >
-            {menuOpen ? (
-              <X className="size-5" aria-hidden />
-            ) : (
-              <Menu className="size-5" aria-hidden />
-            )}
-          </button>
+        <div className="floating-nav-links">
+          {navLinks.map((l) => (
+            <NavLinkItem key={l.label} link={l} />
+          ))}
         </div>
 
-        <div
-          id="nav-mobile-menu"
-          ref={panelRef}
-          role="region"
-          aria-label="Navigation menu"
-          aria-hidden={!menuOpen}
-          className={`absolute left-3 right-3 top-[calc(100%+8px)] z-40 origin-top rounded-[12px] border border-border-subtle bg-canvas/98 p-2 shadow-soft backdrop-blur transition-[opacity,transform] duration-200 sm:hidden ${
-            menuOpen
-              ? "pointer-events-auto translate-y-0 opacity-100"
-              : "pointer-events-none -translate-y-1 opacity-0"
-          }`}
-        >
-          <a
-            href="#pricing"
-            onClick={closeMenu}
-            className="block rounded-[8px] px-3 py-2.5 text-[15px] text-ink-secondary transition-colors hover:bg-mist hover:text-ink"
-          >
-            Pricing
-          </a>
-          {isAuthenticated ? (
-            <Link
-              href="/home"
-              onClick={closeMenu}
-              className="block rounded-[8px] px-3 py-2.5 text-[15px] text-ink-secondary transition-colors hover:bg-mist hover:text-ink"
-            >
-              Go to dashboard
-            </Link>
-          ) : (
-            <Link
-              href="/sign-in"
-              onClick={closeMenu}
-              className="block rounded-[8px] px-3 py-2.5 text-[15px] text-ink-secondary transition-colors hover:bg-mist hover:text-ink"
-            >
-              Sign in
-            </Link>
-          )}
-        </div>
+        <Link href={cta.href} className="floating-nav-cta">
+          {cta.label}
+        </Link>
       </nav>
-    </header>
+
+      {/* Mobile floating pill — logo + hamburger */}
+      <nav
+        aria-label="Primary"
+        className={`floating-nav floating-nav-mobile ${scrolled ? "floating-nav-scrolled" : ""}`}
+      >
+        <Link
+          href="/"
+          aria-label="Invoice Intelligence — home"
+          className="floating-nav-brand"
+          onClick={closeMenu}
+        >
+          <LogoMark />
+          <Wordmark />
+        </Link>
+
+        <button
+          type="button"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}
+          className="floating-nav-hamburger"
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          <span className={`hamburger-bar ${menuOpen ? "hamburger-bar-open-1" : ""}`} />
+          <span className={`hamburger-bar ${menuOpen ? "hamburger-bar-open-2" : ""}`} />
+          <span className={`hamburger-bar ${menuOpen ? "hamburger-bar-open-3" : ""}`} />
+        </button>
+      </nav>
+
+      {/* Mobile menu overlay */}
+      <div
+        className={`mobile-menu-overlay ${menuOpen ? "mobile-menu-open" : ""}`}
+        onClick={closeMenu}
+        aria-hidden={!menuOpen}
+      >
+        <div
+          className="mobile-menu-panel"
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+        >
+          <div className="mobile-menu-links">
+            {navLinks.map((l) => (
+              <NavLinkItem key={l.label} link={l} onClick={closeMenu} />
+            ))}
+            <Link
+              href={cta.href}
+              className="floating-nav-cta mobile-menu-cta"
+              onClick={closeMenu}
+            >
+              {cta.label}
+            </Link>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
