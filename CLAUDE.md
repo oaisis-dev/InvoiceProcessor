@@ -23,7 +23,7 @@ This document provides repository-specific guidance for coding agents. Follow th
 | Check style rules | [Style and Conventions](#style-and-conventions) |
 | Understand what not to do | [Guardrails](#guardrails) · [Common Pitfalls](#common-pitfalls) |
 
-> **One-command verify:** `bash scripts/verify-all.sh --quick` runs install + typecheck + unit tests for all packages. Known gap: `bun run lint` currently fails on `apps/promo` (Biome not installed); lint the individual app you changed directly (`bun run lint` from its directory). The OCR service (`apps/ocr-service/`) is a separate Python service — run `python -m pytest tests/ -v --tb=short` inside it separately after activating its venv.
+> **One-command verify:** `bash scripts/verify-all.sh --quick` runs install + typecheck + unit tests for all packages. Known gap: `bun run lint` currently fails on `apps/promo` (Biome not installed); lint the individual app you changed, if it defines a lint script (`bun run lint` from its directory). The OCR service (`apps/ocr-service/`) is a separate Python service — run `python -m pytest tests/ -v --tb=short` inside it separately after activating its venv.
 
 ## Product Context
 

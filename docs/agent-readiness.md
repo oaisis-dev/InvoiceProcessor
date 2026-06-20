@@ -83,11 +83,11 @@ bash scripts/verify-all.sh --quick
 
 3. **CI is mostly disabled** — Only `deploy-frontend.yml` is active. `ci.yml.disabled` (which covers frontend, worker-invoice, worker-email, dispatcher, admin, api, mcp-server, and ocr-service) has been renamed to `.disabled`. No automated test/lint gate runs on pull requests for any service except dashboard deploys.
 
-4. **Five packages have placeholder tests** — `apps/worker-email`, `apps/api`, `apps/dispatcher`, `apps/mcp-server` each print `"No tests yet"`. `apps/worker-invoice` has a single smoke assertion (`1+1 = 2`). A green `bun run test` does not mean these services are tested.
+4. **Several apps have no wired tests** — Of the 10 apps (`admin`, `api`, `dashboard`, `deploy-cli`, `dispatcher`, `mcp-server`, `ocr-service`, `promo`, `worker-email`, `worker-invoice`) + 4 packages (`invoice`, `mailer`, `notifications`, `shared`): `apps/worker-email`, `apps/api`, `apps/dispatcher`, `apps/mcp-server` each print `"No tests yet"`. `apps/worker-invoice` has a single smoke assertion (`1+1 = 2`). `apps/deploy-cli` has a test file (`tests/deploy-runner.test.ts`) but no `test` script wired in its `package.json`, so turbo skips it. A green `bun run test` does not mean these services are tested.
 
-5. **EXECUTION_PLAYBOOK.md references old paths** — Section 3 ("Required QA Gates") instructs agents to `cd backend/worker-invoice-processor/` and run Python commands. Those paths don't exist. An agent following this playbook will fail.
+5. **EXECUTION_PLAYBOOK.md references old paths** — Section 3 ("Required QA Gates") instructs agents to run in `worker-invoice-processor/` (Python ruff/mypy/pytest) and `frontend/`. Those paths don't exist in the current monorepo layout (code is under `apps/` and `packages/`). An agent following this playbook will fail.
 
-6. **OCR service is a silent island** — The only Python service (`apps/ocr-service/`) has real tests (`tests/test_*.py`, 7 files) and its own CLAUDE.md, but is excluded from `scripts/verify-all.sh`. There is no documented way to run it in one command with the rest of the repo.
+6. **OCR service is a silent island** — The only Python service (`apps/ocr-service/`) has real tests (`tests/test_*.py`, 6 files) and its own CLAUDE.md, but is excluded from `scripts/verify-all.sh`. There is no documented way to run it in one command with the rest of the repo.
 
 7. **Local dev requires undocumented external setup** — `docs/local-supabase-setup.md` exists but is Windows/PowerShell-only and covers only Supabase. Running the full pipeline locally also requires GCS, Pub/Sub, Gemini API keys, Clerk, and an OCR service instance. No `docker-compose.yml` or equivalent turnkey setup exists.
 
@@ -148,7 +148,7 @@ Only do this after fix #2 above (Biome in promo). Also document OCR service veri
 
 **5. Update EXECUTION_PLAYBOOK.md with current paths**
 
-`docs/EXECUTION_PLAYBOOK.md` Section 3 references `backend/worker-invoice-processor/` (Python). Replace with current commands:
+`docs/EXECUTION_PLAYBOOK.md` Section 3 references `worker-invoice-processor/` (Python ruff/mypy/pytest) and `frontend/` — paths that no longer exist. Replace with current commands:
 - Bun/TS: `bash scripts/verify-all.sh --quick`
 - OCR: `cd apps/ocr-service && python -m pytest tests/ -v --tb=short`
 
