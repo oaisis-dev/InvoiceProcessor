@@ -1,6 +1,29 @@
 # CLAUDE.md
 
+> **Agent orientation note:** `AGENTS.md` in this repo describes an older Python/FastAPI layout that no longer exists. Treat `CLAUDE.md` (this file) as the single authoritative orientation source. Ignore path or command references in `AGENTS.md`.
+
 This document provides repository-specific guidance for coding agents. Follow the PRD and existing conventions. Keep edits small, consistent, and testable.
+
+## Quick Navigation
+
+| I want to… | Go to |
+|---|---|
+| Understand the product | [Product Context](#product-context) · `docs/PRD.md` |
+| Find a file | [Monorepo Layout](#monorepo-layout) · [Key invoice pipeline files](#key-invoice-pipeline-files) |
+| Run install / build / tests | [Commands (Reference)](#commands-reference) |
+| Run the full pre-commit check | `bash scripts/verify-all.sh --quick` (typecheck + tests; see note below) |
+| Add or run tests | [When You Add Tests](#when-you-add-tests) |
+| Understand DB schema / migrations | `db/migrations/` · `db/migrations/README.md` |
+| Read product decisions / roadmap | `docs/PRD.md` |
+| Read tech debt backlog | `docs/tech-debt.md` |
+| Understand architecture choices | `docs/plans/` · `docs/EXECUTION_PLAYBOOK.md` |
+| Understand the invoice pipeline | `packages/invoice/src/pipeline/orchestrator.ts` · `packages/invoice/src/steps/*.ts` |
+| Debug the OCR / extraction layer | `apps/ocr-service/CLAUDE.md` · `apps/ocr-service/src/` |
+| Understand API endpoints | [API Endpoints](#api-endpoints) |
+| Check style rules | [Style and Conventions](#style-and-conventions) |
+| Understand what not to do | [Guardrails](#guardrails) · [Common Pitfalls](#common-pitfalls) |
+
+> **One-command verify:** `bash scripts/verify-all.sh --quick` runs install + typecheck + unit tests for all packages. Known gap: `bun run lint` currently fails on `apps/promo` (Biome not installed); lint the individual app you changed directly (`bun run lint` from its directory). The OCR service (`apps/ocr-service/`) is a separate Python service — run `python -m pytest tests/ -v --tb=short` inside it separately after activating its venv.
 
 ## Product Context
 
