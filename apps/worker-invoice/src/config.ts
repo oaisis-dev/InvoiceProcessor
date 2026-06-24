@@ -38,6 +38,9 @@ export interface WorkerConfig {
 
 	// OCR service URL (external microservice)
 	ocrServiceUrl: string;
+
+	// Queue runner URL (Postgres-backed queue; replaces Pub/Sub publish)
+	queueRunnerUrl: string;
 }
 
 function envStr(key: string, fallback: string): string {
@@ -99,5 +102,7 @@ export function getConfig(): WorkerConfig {
 		staleLockMinutes: envInt("STALE_LOCK_MINUTES", 15),
 
 		ocrServiceUrl: envStr("OCR_SERVICE_URL", ""),
+
+		queueRunnerUrl: envStr("QUEUE_RUNNER_URL", "http://queue-runner:8080"),
 	};
 }

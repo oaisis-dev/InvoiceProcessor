@@ -51,6 +51,46 @@ export class PubSubNotificationPublisher implements NotificationPublisher {
 	}
 }
 
+/**
+ * HTTP notification publisher — enqueues via the queue-runner (Postgres queue),
+ * replacing direct Pub/Sub. POSTs { activity_event_id } to /enqueue/notification.
+ * Returns null on failure (best-effort; the dispatcher's /reconcile picks up
+ * stale events later), preserving the previous publisher's contract.
+ */
+export class HttpNotificationPublisher implements NotificationPublisher {
+	private readonly enqueueUrl: string;
+
+	constructor(queueRunnerUrl: string) {
+		this.enqueueUrl = `${queueRunnerUrl.replace(/\/$/, "")}/enqueue/notification`;
+	}
+
+	async publish(activityEventId: string): Promise<string | null> {
+		try {
+			const res = await fetch(this.enqueueUrl, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ activity_event_id: activityEventId }),
+			});
+			if (!res.ok) {
+				console.error(
+					`Failed to enqueue notification dispatch for ${activityEventId}: ${res.status}`,
+				);
+				return null;
+			}
+			const json = (await res.json().catch(() => ({}))) as {
+				job_id?: string | number;
+			};
+			return json.job_id != null ? String(json.job_id) : null;
+		} catch (err) {
+			console.error(
+				`Failed to enqueue notification dispatch for ${activityEventId}:`,
+				err,
+			);
+			return null;
+		}
+	}
+}
+
 export class NoOpNotificationPublisher implements NotificationPublisher {
 	async publish(activityEventId: string): Promise<string | null> {
 		console.debug(`NoOp notification publish: ${activityEventId}`);

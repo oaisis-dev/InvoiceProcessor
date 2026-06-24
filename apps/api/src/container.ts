@@ -55,7 +55,7 @@ import {
   UserNotificationRepository,
   AdminNotificationRepository,
   NotificationPreferenceRepository,
-  PubSubNotificationPublisher,
+  HttpNotificationPublisher,
   NoOpNotificationPublisher,
 } from "@invoiceprocessor/notifications";
 
@@ -159,9 +159,9 @@ function createContainerFromEnv(): ServiceContainer {
   const adminNotificationRepo = new AdminNotificationRepository(db);
   const notificationPreferenceRepo = new NotificationPreferenceRepository(db);
 
-  const gcpProjectId = process.env.GCP_PROJECT_ID ?? "";
-  const publisher = gcpProjectId
-    ? new PubSubNotificationPublisher(gcpProjectId)
+  const queueRunnerUrl = process.env.QUEUE_RUNNER_URL ?? "";
+  const publisher = queueRunnerUrl
+    ? new HttpNotificationPublisher(queueRunnerUrl)
     : new NoOpNotificationPublisher();
 
   const notificationService = new NotificationService({

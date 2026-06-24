@@ -23,6 +23,7 @@ export { NotificationService } from "./service.js";
 export type { NotificationPublisherPort } from "./publisher.js";
 export {
   PubSubNotificationPublisher,
+  HttpNotificationPublisher,
   NoOpNotificationPublisher,
 } from "./publisher.js";
 

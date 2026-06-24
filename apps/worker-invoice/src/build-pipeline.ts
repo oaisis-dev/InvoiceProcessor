@@ -38,7 +38,7 @@ import {
 	SystemTermMappingRepository,
 } from "@invoiceprocessor/shared";
 import type { NotificationPublisher } from "./adapters/pubsub-publisher.js";
-import { PubSubNotificationPublisher } from "./adapters/pubsub-publisher.js";
+import { HttpNotificationPublisher } from "./adapters/pubsub-publisher.js";
 import type { WorkerConfig } from "./config.js";
 
 // ---------------------------------------------------------------------------
@@ -85,8 +85,8 @@ export function buildPipeline(config: WorkerConfig): PipelineDeps {
 		timeoutMs: config.timeoutVisionOcr * 1000,
 	});
 
-	const notificationPublisher = new PubSubNotificationPublisher(
-		config.gcpProjectId,
+	const notificationPublisher = new HttpNotificationPublisher(
+		config.queueRunnerUrl,
 	);
 
 	// Normalization engine (shared by NormalizeStep)
