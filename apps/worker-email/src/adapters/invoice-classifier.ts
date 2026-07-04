@@ -130,10 +130,9 @@ async function classifyWithGemini(
   pdfBuffer: Buffer,
   filename: string,
 ): Promise<ClassificationResult> {
-  const project = process.env.GCP_PROJECT_ID;
-  const location = process.env.GCP_LOCATION || "us-central1";
-  if (!project) {
-    console.warn("[invoice-classifier] No GCP_PROJECT_ID, skipping classification");
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    console.warn("[invoice-classifier] No GEMINI_API_KEY, skipping classification");
     return {
       isInvoice: true,
       vendorName: null,
@@ -141,13 +140,13 @@ async function classifyWithGemini(
       currency: null,
       invoiceDate: null,
       invoiceNumber: null,
-      error: "No GCP_PROJECT_ID configured",
+      error: "No GEMINI_API_KEY configured",
     };
   }
 
   try {
     const { GoogleGenAI } = await import("@google/genai");
-    const ai = new GoogleGenAI({ vertexai: true, project, location });
+    const ai = new GoogleGenAI({ apiKey });
     const base64 = pdfBuffer.toString("base64");
 
     const response = await ai.models.generateContent({

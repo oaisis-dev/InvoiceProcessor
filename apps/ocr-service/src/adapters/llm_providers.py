@@ -1,10 +1,10 @@
-"""Gemini client initialization (Vertex AI mode).
+"""Gemini client initialization (Gemini API, API-key auth).
 
-Uses the unified `google-genai` SDK pointed at Vertex AI. Auth is via
-Application Default Credentials — no API key — so the same code path
-works for local dev (gcloud ADC), CI (workload identity), and Cloud Run
-(runtime service account). Model selection happens per-call via the
-model ID string passed to `client.models.generate_content(...)`.
+Uses the unified `google-genai` SDK against the Gemini API with a plain
+API key, so the same code path works anywhere — local dev, a self-hosted
+VPS, or the workstation — with no Vertex AI, Application Default
+Credentials, or GCP metadata server. Model selection happens per-call via
+the model ID string passed to `client.models.generate_content(...)`.
 """
 
 from __future__ import annotations
@@ -22,10 +22,10 @@ MODELS = {
 }
 
 
-def create_client(project: str, location: str) -> genai.Client:
-    """Create a Vertex-backed Gemini client. Called once at startup."""
-    client = genai.Client(vertexai=True, project=project, location=location)
-    logger.info("Gemini client configured (Vertex project=%s location=%s)", project, location)
+def create_client(api_key: str) -> genai.Client:
+    """Create a Gemini API client (API-key auth; works off-GCP). Called once at startup."""
+    client = genai.Client(api_key=api_key)
+    logger.info("Gemini client configured (Gemini API, key-based auth)")
     return client
 
 

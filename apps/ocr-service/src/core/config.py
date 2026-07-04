@@ -17,9 +17,11 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
     supabase_bucket_name: str = ""
 
-    # LLM (Vertex AI). Auth is via ADC — no API key. `gcp_project` is the
-    # billing/quota project for inference; `gcp_location` is the Vertex
-    # region (e.g. "us-central1"). Pro/Flash availability varies by region.
+    # LLM. Gemini is reached via the Gemini API using an API key, so the same
+    # code runs anywhere (VPS / workstation / local) — no Vertex, ADC, or GCP
+    # metadata server required. `gcp_project`/`gcp_location` are retained only
+    # for reference and are no longer used at runtime.
+    gemini_api_key: str = ""
     gcp_project: str = ""
     gcp_location: str = "us-central1"
     llama_cloud_api_key: str = ""
