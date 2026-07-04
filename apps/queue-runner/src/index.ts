@@ -13,10 +13,15 @@
  *     task notification_dispatch -> POST {DISPATCHER_URL}/dispatch
  *
  * Each task rebuilds the SAME base64 push envelope the existing /process and
- * /dispatch handlers already parse, so those handlers are unchanged. A task
- * throws only when the downstream returns 5xx (the handlers' "retryable"
- * signal) — graphile-worker then retries with exponential backoff, mirroring
- * Pub/Sub. A 2xx (including the handlers' 200-on-permanent-failure) acks the job.
+ * /dispatch handlers already parse, so those handlers are unchanged. Only a 2xx
+ * acks the job. The handlers implement the Pub/Sub push contract: they return
+ * 200 to ack — INCLUDING on a permanent failure they don't want retried — and
+ * 500 only for a transient/retryable error. A task therefore throws on ANY
+ * non-2xx (or a delivery timeout); graphile-worker then retries with exponential
+ * backoff, mirroring Pub/Sub. Throwing on the whole non-2xx range (not just 5xx)
+ * also means a cutover misconfig — wrong URL, bad auth, or a gateway 4xx — is
+ * retried and then surfaces as a visibly-failed job, instead of being silently
+ * acked and dropped.
  *
  * DEPLOYMENT ROLES (QUEUE_ROLE):
  *   enqueue — HTTP /enqueue API only, no consumer. Deploy where publishers live
@@ -35,6 +40,7 @@
  */
 
 import {
+	type JobHelpers,
 	makeWorkerUtils,
 	run,
 	type Task,
@@ -71,8 +77,22 @@ function intFromEnv(name: string, fallback: number): number {
 	return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 const CONCURRENCY = intFromEnv("QUEUE_CONCURRENCY", 4);
-const MAX_ATTEMPTS = intFromEnv("QUEUE_MAX_ATTEMPTS", 8);
+const MAX_ATTEMPTS = intFromEnv("QUEUE_MAX_ATTEMPTS", 12);
 const PORT = intFromEnv("PORT", 8080);
+// Upper bound on a single delivery. A consumed job holds the graphile-worker
+// lock for the whole downstream call; invoice_process can run a multi-minute
+// OCR pipeline, so this is generous (15m) but still bounds a hung or asleep
+// downstream so the job fails and retries instead of stranding forever.
+const DELIVER_TIMEOUT_MS = intFromEnv("QUEUE_DELIVER_TIMEOUT_MS", 900_000);
+// How long a graceful shutdown (SIGTERM) waits before aborting in-flight
+// deliveries. graphile-worker's own default is 5s, which cancels + retries any
+// mid-flight invoice_process (wasting the in-progress OCR run and burning one
+// attempt) on every redeploy. We surface it as an explicit env so the drain
+// window is a conscious choice. NB: to actually let a long delivery finish on
+// redeploy you must ALSO raise the container's stop grace period (Docker/Coolify
+// default ~10s) to match — otherwise the container is SIGKILLed first, which is
+// worse (the job then sits locked until graphile's lock-reset sweep).
+const SHUTDOWN_ABORT_MS = intFromEnv("QUEUE_SHUTDOWN_ABORT_MS", 5_000);
 
 const ROLE = (process.env.QUEUE_ROLE ?? "both").toLowerCase();
 const VALID_ROLES = ["enqueue", "consume", "both"];
@@ -97,35 +117,77 @@ function pushEnvelope(payload: unknown): object {
 	};
 }
 
-/** POST the push envelope to a handler. Throw on 5xx so graphile-worker retries. */
-async function deliver(url: string, payload: unknown): Promise<void> {
-	const res = await fetch(url, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(pushEnvelope(payload)),
-	});
-	if (res.status >= 500) {
+/**
+ * POST the push envelope to a handler. Only a 2xx acks; ANY non-2xx (or a
+ * delivery timeout / shutdown abort) throws so graphile-worker retries with
+ * exponential backoff. `signal` combines the job's shutdown signal (so a
+ * graceful stop cancels in-flight deliveries) with a hard delivery timeout.
+ *
+ * `redirect: "manual"` is deliberate: the handlers are POST-only and never
+ * redirect, so a 3xx here can only come from a misconfigured gateway in the
+ * delivery path (Cloudflare Access / SSO login, HTTP->HTTPS, trailing-slash).
+ * With the default "follow", fetch would transparently chase such a redirect to
+ * a 200 login page and we'd ACK a job the real handler never ran — the exact
+ * silent drop this service guards against. Manual mode surfaces the 3xx as a
+ * non-2xx status so `!res.ok` throws and the job retries instead.
+ */
+async function deliver(
+	url: string,
+	payload: unknown,
+	signal: AbortSignal,
+): Promise<void> {
+	let res: Response;
+	try {
+		res = await fetch(url, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(pushEnvelope(payload)),
+			redirect: "manual",
+			signal,
+		});
+	} catch (err) {
+		// AbortSignal.timeout -> TimeoutError; graceful shutdown -> AbortError.
+		// Both (and any network error) throw so the job is retried, not acked.
+		if (err instanceof Error && err.name === "TimeoutError") {
+			throw new Error(
+				`downstream ${url} timed out after ${DELIVER_TIMEOUT_MS}ms`,
+			);
+		}
+		throw err;
+	}
+	if (!res.ok) {
 		const body = await res.text().catch(() => "");
 		// Thrown -> graphile-worker retries with exponential backoff (Pub/Sub-like).
 		throw new Error(`downstream ${res.status}: ${body.slice(0, 300)}`);
 	}
 }
 
+/**
+ * Combine the job's shutdown signal (experimental, hence possibly undefined in
+ * this graphile-worker version) with a hard per-delivery timeout.
+ */
+function deliverSignal(helpers: JobHelpers): AbortSignal {
+	const timeout = AbortSignal.timeout(DELIVER_TIMEOUT_MS);
+	return helpers.abortSignal
+		? AbortSignal.any([helpers.abortSignal, timeout])
+		: timeout;
+}
+
 // --- tasks ---
-const invoice_process: Task = async (payload) => {
+const invoice_process: Task = async (payload, helpers) => {
 	const p = payload as { invoice_id?: string; org_id?: string };
 	if (!p?.invoice_id || !p?.org_id) {
 		throw new Error("invoice_process: invoice_id and org_id are required");
 	}
-	await deliver(`${WORKER_INVOICE_URL}/process`, p);
+	await deliver(`${WORKER_INVOICE_URL}/process`, p, deliverSignal(helpers));
 };
 
-const notification_dispatch: Task = async (payload) => {
+const notification_dispatch: Task = async (payload, helpers) => {
 	const p = payload as { activity_event_id?: string };
 	if (!p?.activity_event_id) {
 		throw new Error("notification_dispatch: activity_event_id is required");
 	}
-	await deliver(`${DISPATCHER_URL}/dispatch`, p);
+	await deliver(`${DISPATCHER_URL}/dispatch`, p, deliverSignal(helpers));
 };
 
 // --- task selection (which tasks THIS instance consumes) ---
@@ -168,7 +230,19 @@ if (wantsEnqueue) {
 		if (!body?.invoice_id || !body?.org_id) {
 			return c.json({ error: "invoice_id and org_id are required" }, 400);
 		}
+		// jobKey debounces duplicate enqueues of the same invoice. Semantics of
+		// the default 'replace' mode (graphile-worker): a repeat publish while
+		// the job is still QUEUED replaces that job in place (payload updated,
+		// attempts/backoff reset to a fresh run) — one job, not two. If the
+		// duplicate lands while the job is already RUNNING, graphile detaches the
+		// in-flight row and inserts a second job, so MAX_ATTEMPTS bounds a single
+		// un-re-enqueued run rather than total deliveries per invoice_id. In both
+		// cases double-PROCESSING is prevented by the pipeline orchestrator's
+		// per-invoice lock (packages/invoice), not by jobKey. The only same-key
+		// re-enqueuer today is the manual admin "retry" action, for which the
+		// attempts reset is the intended fresh-start semantics.
 		const job = await utils.addJob("invoice_process", body, {
+			jobKey: `invoice:${body.invoice_id}`,
 			maxAttempts: MAX_ATTEMPTS,
 		});
 		log("info", "enqueue.invoice", {
@@ -184,7 +258,11 @@ if (wantsEnqueue) {
 		if (!body?.activity_event_id) {
 			return c.json({ error: "activity_event_id is required" }, 400);
 		}
+		// jobKey debounces duplicate enqueues of the same activity event (same
+		// 'replace' semantics as invoice above). Double-DISPATCH is additionally
+		// guarded by the dispatcher's CAS claim (apps/dispatcher).
 		const job = await utils.addJob("notification_dispatch", body, {
+			jobKey: `notification:${body.activity_event_id}`,
 			maxAttempts: MAX_ATTEMPTS,
 		});
 		log("info", "enqueue.notification", {
@@ -264,6 +342,7 @@ async function startup(): Promise<Awaited<ReturnType<typeof run>> | undefined> {
 				connectionString: DATABASE_URL,
 				concurrency: CONCURRENCY,
 				noHandleSignals: false,
+				gracefulShutdownAbortTimeout: SHUTDOWN_ABORT_MS,
 				taskList,
 			});
 		}

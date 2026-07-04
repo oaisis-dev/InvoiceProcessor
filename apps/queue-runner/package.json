@@ -5,7 +5,8 @@
 	"scripts": {
 		"dev": "bun run --hot src/index.ts",
 		"start": "bun run src/index.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"test:smoke": "bun run test/smoke.ts"
 	},
 	"dependencies": {
 		"graphile-worker": "^0.16.6",
