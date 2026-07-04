@@ -19,9 +19,6 @@ import {
   EmailAccountRepository,
   EmailIngestionStatus,
   EmailAttachmentStatus,
-  convertDocxToPdfViaOcr,
-  DocxConversionHttpError,
-  replaceDocxExtensionWithPdf,
 } from "@invoiceprocessor/shared";
 
 function createLoggerWithContext(ctx: string) {
@@ -292,51 +289,13 @@ export async function processAccount(
             EmailAttachmentStatus.pending,
           );
 
-          // If this is a .docx attachment, convert it to PDF via the OCR
-          // service BEFORE storage upload so every downstream consumer
-          // (PDF viewer, OCR pipeline, exports) sees a canonical PDF.
-          // Keeping the original .docx around would break the dashboard
-          // viewer (FPDF_LoadMemDocument fails on docx).
-          const DOCX_MIME =
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-          let uploadBytes: Uint8Array | Buffer = att.data;
-          let uploadFilename = att.filename;
-          let uploadMime = att.mimeType;
-          if (
-            att.mimeType === DOCX_MIME ||
-            att.filename.toLowerCase().endsWith(".docx")
-          ) {
-            try {
-              const ocrUrl = process.env.OCR_SERVICE_URL || "http://localhost:8081";
-              uploadBytes = await convertDocxToPdfViaOcr(att.data, att.filename, {
-                ocrServiceUrl: ocrUrl,
-              });
-              uploadFilename = replaceDocxExtensionWithPdf(att.filename);
-              uploadMime = "application/pdf";
-              logger.info(
-                `Converted .docx → PDF via OCR service: ${att.filename} → ${uploadFilename}`,
-              );
-            } catch (err) {
-              const detail =
-                err instanceof DocxConversionHttpError
-                  ? `${err.status}: ${err.detail}`
-                  : err instanceof Error
-                    ? err.message
-                    : String(err);
-              logger.error(
-                `docx→pdf conversion failed for ${att.filename}, uploading original`,
-                { error: detail },
-              );
-              // Fall through: upload the raw .docx. The OCR service's
-              // parse-and-extract path still handles .docx internally,
-              // so extraction works — only the PDF viewer preview will
-              // be unavailable for this invoice.
-            }
-          }
+          const uploadBytes: Uint8Array | Buffer = att.data;
+          const uploadFilename = att.filename;
+          const uploadMime = att.mimeType;
 
-          // Upload to Supabase Storage with the (possibly converted) bytes
-          // and real mime. contentType drives the HTTP Content-Type Supabase
-          // serves on download, so the PDF viewer sees application/pdf.
+          // Upload to Supabase Storage. contentType drives the HTTP
+          // Content-Type Supabase serves on download, so the PDF viewer
+          // sees application/pdf.
           const storagePath = `${account.teamId}/inbox/${ingestionId}/${uploadFilename}`;
           const { error: uploadError } = await db.client.storage
             .from(config.invoiceBucket)
@@ -358,9 +317,7 @@ export async function processAccount(
             storagePath,
           );
 
-          // Classify the stored file (PDF after any .docx conversion).
-          // Pass the POST-conversion bytes so the Gemini fallback path
-          // doesn't accidentally see raw .docx bytes.
+          // Classify the stored file (PDF attachments only).
           const classification = await classifyInvoice(
             Buffer.from(uploadBytes),
             uploadFilename,

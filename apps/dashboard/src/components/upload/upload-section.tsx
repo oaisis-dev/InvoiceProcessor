@@ -29,13 +29,12 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_FILE_SIZE_LABEL = "10 MB";
 const ACCEPTED_MIMES = new Set([
   "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/png",
   "image/jpeg",
   "image/tiff",
 ]);
-const ACCEPTED_EXTENSIONS = new Set(["pdf", "docx", "png", "jpg", "jpeg", "tiff", "tif"]);
-const ACCEPTED_INPUT = ".pdf,.docx,.png,.jpg,.jpeg,.tiff,.tif";
+const ACCEPTED_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "tiff", "tif"]);
+const ACCEPTED_INPUT = ".pdf,.png,.jpg,.jpeg,.tiff,.tif";
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_FAILURES = 1;
 // Complex PDFs (5+ pages, multi-pass retries, Tesseract fallback) can take

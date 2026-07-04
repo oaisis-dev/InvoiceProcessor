@@ -15,8 +15,6 @@ import type {
   FetchEmailsOptions,
 } from "../ports/email-client.js";
 
-const DOCX_MIME_TYPE =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 interface ImapEmailOptions {
   host: string;
@@ -131,12 +129,8 @@ export class ImapEmailClient implements EmailClient {
               mimeType === "application/pdf" ||
               (mimeType === "application/octet-stream" &&
                 filenameLower.endsWith(".pdf"));
-            const isDocx =
-              mimeType === DOCX_MIME_TYPE ||
-              (mimeType === "application/octet-stream" &&
-                filenameLower.endsWith(".docx"));
 
-            if (!isPdf && !isDocx) continue;
+            if (!isPdf) continue;
 
             // Download the attachment part
             const { content } = await client.download(
@@ -156,11 +150,11 @@ export class ImapEmailClient implements EmailClient {
             const filename =
               part.dispositionParameters?.filename ??
               part.parameters?.name ??
-              (isDocx ? `attachment-${part.part}.docx` : `attachment-${part.part}.pdf`);
+              `attachment-${part.part}.pdf`;
 
             results.push({
               filename,
-              mimeType: isDocx ? DOCX_MIME_TYPE : "application/pdf",
+              mimeType: "application/pdf",
               size: data.length,
               data,
             });

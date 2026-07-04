@@ -14,8 +14,6 @@ import type {
 
 const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0/me";
 const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
-const DOCX_MIME_TYPE =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 interface MsGraphOptions {
   accessToken: string;
@@ -203,17 +201,13 @@ export class MicrosoftGraphClient implements EmailClient {
       const mimeType = att.contentType ?? "application/octet-stream";
       const nameLower = att.name?.toLowerCase() ?? "";
       const hasPdfExtension = nameLower.endsWith(".pdf");
-      const hasDocxExtension = nameLower.endsWith(".docx");
       const isPdf =
         mimeType === "application/pdf" ||
         (mimeType === "application/octet-stream" && hasPdfExtension);
-      const isDocx =
-        mimeType === DOCX_MIME_TYPE ||
-        (mimeType === "application/octet-stream" && hasDocxExtension);
       const isFileAttachment =
         att["@odata.type"] === "#microsoft.graph.fileAttachment";
 
-      if ((!isPdf && !isDocx) || !isFileAttachment) continue;
+      if (!isPdf || !isFileAttachment) continue;
 
       // Fetch individual attachment to get contentBytes if not already present
       let contentBytes = att.contentBytes;
@@ -228,14 +222,10 @@ export class MicrosoftGraphClient implements EmailClient {
       }
 
       if (contentBytes) {
-        // Normalize octet-stream to the real mime based on extension, so
-        // downstream (storage / OCR preprocessing) can branch correctly.
+        // Normalize octet-stream → application/pdf (only PDFs reach here) so
+        // downstream (storage / OCR) sees a real type.
         const resolvedMime =
-          mimeType === "application/octet-stream"
-            ? hasDocxExtension
-              ? DOCX_MIME_TYPE
-              : "application/pdf"
-            : mimeType;
+          mimeType === "application/octet-stream" ? "application/pdf" : mimeType;
         results.push({
           filename: att.name,
           mimeType: resolvedMime,
