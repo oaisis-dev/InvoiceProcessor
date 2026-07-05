@@ -1,21 +1,28 @@
-# Workstation compute stack — the heavy half of the VPS migration.
+# Workstation compute stack — everything except dashboard/api/queue-runner(VPS).
 #
-# Runs the invoice pipeline locally: the queue-runner (invoice consumer), the
-# worker it delivers to, and the OCR service the worker calls. Everything dials
-# OUT to Supabase (the queue + storage); there is NO inbound exposure, so this is
-# safe to run behind a home NAT with no ports forwarded.
+# Runs the invoice pipeline + notification dispatch + email intake locally:
+#   queue-runner  — consumes invoice_process + notification_dispatch, and exposes
+#                   /enqueue (worker-invoice publishes notifications here)
+#   worker-invoice — the invoice pipeline (called by the queue-runner)
+#   ocr-service    — OCR/extraction (called by worker-invoice)
+#   dispatcher     — notification fan-out (in-app + email); self-schedules its
+#                    reconcile + reminders passes (no external cron needed)
+#   worker-email   — email intake poll loop; populates the Supabase email inbox
+#
+# Everything dials OUT to Supabase (queue + storage); there is NO inbound
+# exposure, so this is safe behind a home NAT with no ports forwarded. The VPS
+# runs only dashboard + api + queue-runner(QUEUE_ROLE=enqueue) and CANNOT call
+# into this box — which is exactly why the local queue-runner is QUEUE_ROLE=both
+# (its local publishers need a local /enqueue).
 #
 # Images are BUILT LOCALLY from the repo (the workstation has the checkout +
-# Docker), so worker-invoice / ocr-service never need to be pushed to a registry.
-# The VPS pulls its services from the Depot registry instead (see deploy-vps.md).
-# To pull prebuilt images here instead of building, replace each `build:` with
-# `image: registry.depot.dev/x7r5zdc8f6:<service>-latest` and add a pull token.
+# Docker); nothing here is pushed to a registry.
 #
-# Roles (see apps/queue-runner): this queue-runner is QUEUE_ROLE=both, not
-# consume-only — it CONSUMES invoice_process (delivers to the local worker) AND
-# exposes /enqueue so worker-invoice can publish notifications into the shared
-# queue, which the VPS queue-runner (QUEUE_TASKS=notification_dispatch) then
-# consumes. A consume-only instance would 404 those notification enqueues.
+# Multiple workstations: run this compose per box with QUEUE_TASKS scoped to the
+# handlers present (e.g. box A: worker-invoice + ocr-service + queue-runner
+# QUEUE_TASKS=invoice_process; box B: dispatcher + queue-runner
+# QUEUE_TASKS=notification_dispatch). graphile-worker only hands a job to a
+# consumer advertising that task, so scoped boxes never steal each other's work.
 #
 # Usage:
 #   cp .env.workstation.example .env.workstation   # fill in real values
@@ -51,24 +58,52 @@ services:
       - "8080"
     restart: unless-stopped
 
+  dispatcher:
+    build:
+      context: .
+      dockerfile: apps/dispatcher/Dockerfile
+    env_file: .env.workstation
+    environment:
+      PORT: "8080"
+    # DISPATCHER_SCHEDULER_ENABLED (+ optional interval overrides) come from
+    # .env.workstation — NOT set here, because a compose `environment:` value
+    # can't read env_file and would override it. Keep it false during soak; flip
+    # to true at cutover while pausing the GCP scheduler (see cutover-runbook.md).
+    expose:
+      - "8080"
+    restart: unless-stopped
+
   queue-runner:
     build:
       context: .
       dockerfile: apps/queue-runner/Dockerfile
     env_file: .env.workstation
     environment:
-      # both = consume invoice_process AND expose /enqueue (for worker-invoice
-      # notifications). QUEUE_TASKS scopes consumption to invoice_process only,
-      # so this instance never steals notification_dispatch jobs.
+      # both = consume the local tasks AND expose /enqueue (worker-invoice
+      # publishes notifications here). QUEUE_TASKS scopes consumption to the
+      # handlers on THIS box: worker-invoice (invoice_process) + dispatcher
+      # (notification_dispatch). Split these across boxes if you run more than one.
       QUEUE_ROLE: both
-      QUEUE_TASKS: invoice_process
+      QUEUE_TASKS: invoice_process,notification_dispatch
       WORKER_INVOICE_URL: http://worker-invoice:8080
+      DISPATCHER_URL: http://dispatcher:8080
       # Each invoice_process holds a multi-minute OCR call — keep concurrency low.
       QUEUE_CONCURRENCY: "2"
       PORT: "8080"
     depends_on:
       - worker-invoice
+      - dispatcher
     # Uncomment to watch /health from the host during bring-up:
     # ports:
     #   - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  worker-email:
+    build:
+      context: .
+      dockerfile: apps/worker-email/Dockerfile
+    # Drop the image's `--once` (Cloud Run Job model) so it runs the built-in
+    # poll LOOP instead, self-paced by POLL_INTERVAL_MS.
+    command: ["bun", "run", "apps/worker-email/src/index.ts"]
+    env_file: .env.workstation
     restart: unless-stopped

@@ -1,10 +1,10 @@
-# Deploy the VPS web tier (dashboard + api + dispatcher + queue-runner) to the
-# Hostinger VPS via Depot registry + Coolify.
+# Deploy the VPS web tier (dashboard + api + queue-runner) to the Hostinger VPS
+# via Depot registry + Coolify.
 #
-# This is the SELF-HOSTED replacement for the per-service Cloud Run deploy
-# workflows (deploy-frontend.yml, deploy-backend-api.yml, deploy-dispatcher.yml).
-# Those are kept intact as the warm-rollback path during the migration soak — do
-# NOT delete them until cutover + soak are complete.
+# This is the SELF-HOSTED replacement for the Cloud Run deploy workflows
+# (deploy-frontend.yml, deploy-backend-api.yml). Those are kept intact as the
+# warm-rollback path during the migration soak — do NOT delete them until
+# cutover + soak are complete.
 #
 # Model: `depot build --save` stores each image in the Depot registry
 #   (registry.depot.dev/<project>:<tag>); Coolify is configured with that
@@ -13,10 +13,14 @@
 #   force a re-pull + redeploy. See docs/deploy-vps.md for the Coolify + registry
 #   setup and the required secrets/vars.
 #
-# NOT deployed here (deliberate):
-#   - worker-invoice / ocr-service / queue-runner(consume) run on the WORKSTATION,
-#     not the VPS (see docs/deploy-vps.md "Workstation consumer").
-#   - mcp-server is stdio-only — it is not an HTTP service and is not deployed.
+# The VPS runs ONLY dashboard + api + queue-runner (QUEUE_ROLE=enqueue). NOT
+# deployed here (deliberate) — these run on the WORKSTATION(s), see
+# docs/deploy-vps.md "Workstation stack":
+#   - worker-invoice, ocr-service (the heavy pipeline)
+#   - dispatcher (notification fan-out; self-schedules reconcile + reminders)
+#   - worker-email (email intake poll loop)
+#   - the invoice_process + notification_dispatch queue consumers
+# mcp-server is stdio-only — not an HTTP service, not deployed anywhere.
 #
 # Trigger: manual only (workflow_dispatch) during the migration. After cutover,
 # add a `push` trigger on main if you want git-push deploys.
@@ -34,7 +38,6 @@ on:
           - all
           - dashboard
           - api
-          - dispatcher
           - queue-runner
       deploy:
         description: "Trigger the Coolify redeploy after building"
@@ -56,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [dashboard, api, dispatcher, queue-runner]
+        name: [dashboard, api, queue-runner]
     steps:
       - uses: actions/checkout@v4
 
@@ -168,15 +171,7 @@ jobs:
           curl --fail-with-body -sS -X GET \
             "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_API }}&force=true" \
             -H "Authorization: Bearer $COOLIFY_TOKEN"
-      - name: Redeploy dispatcher
-        if: >-
-          (github.event.inputs.service == 'all' || github.event.inputs.service == 'dispatcher') &&
-          vars.COOLIFY_UUID_DISPATCHER != ''
-        run: |
-          curl --fail-with-body -sS -X GET \
-            "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_DISPATCHER }}&force=true" \
-            -H "Authorization: Bearer $COOLIFY_TOKEN"
-      - name: Redeploy queue-runner (VPS enqueue + notification consumer)
+      - name: Redeploy queue-runner (VPS enqueue front-door)
         if: >-
           (github.event.inputs.service == 'all' || github.event.inputs.service == 'queue-runner') &&
           vars.COOLIFY_UUID_QUEUE_RUNNER != ''

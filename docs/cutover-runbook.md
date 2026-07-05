@@ -6,9 +6,10 @@ alongside [deploy-vps.md](deploy-vps.md).
 
 Topology after cutover:
 
-- **VPS (Coolify):** dashboard, api (public via Cloudflare); dispatcher,
-  queue-runner enqueue + notification-consumer (internal only).
-- **Workstation:** queue-runner invoice-consumer, worker-invoice, ocr-service.
+- **VPS (Coolify):** dashboard, api (public via Cloudflare); queue-runner
+  `QUEUE_ROLE=enqueue` (internal-only enqueue front-door).
+- **Workstation(s):** queue-runner (both consumers), worker-invoice, ocr-service,
+  dispatcher (self-schedules reconcile + reminders), worker-email (poll loop).
 - **Queue:** Graphile Worker on Supabase (replaces Pub/Sub).
 - **Admin:** stays on Cloud Run initially (DNS-only); maintenance-mode toggle is
   off (see below).
@@ -17,17 +18,22 @@ Topology after cutover:
 
 - [ ] Tier C box lockdown done: hPanel firewall (443/80 ← Cloudflare only, 22 ←
       you), Coolify panel private, dispatcher/queue-runner have no public domain.
-- [ ] Tier D: Depot registry added to Coolify (pull token); the 4 resources
-      created; CI `vars`/`secrets` + `COOLIFY_UUID_*` set (deploy-vps.md).
+- [ ] Tier D: Depot registry added to Coolify (pull token); the **3** resources
+      (dashboard, api, queue-runner) created; CI `vars`/`secrets` +
+      `COOLIFY_UUID_*` set (deploy-vps.md).
 - [ ] Images built: `depot ci dispatch --workflow deploy-vps.yml --input service=all --input deploy=false`.
-- [ ] Runtime env set in Coolify for each VPS service (Supabase **session
-      pooler** `DATABASE_URL`, live Stripe/Clerk, `OCR_GEMINI_API_KEY`, etc.).
-      `MAINTENANCE_MODE_ENABLED` left **unset**. `CHAT_AGENT_URL` left **unset**
-      (chat stays disabled → 503) unless a non-GCP agent is wired.
+- [ ] Runtime env set in Coolify for the VPS services (queue-runner
+      `QUEUE_ROLE=enqueue` + Supabase **session pooler** `DATABASE_URL`; dashboard
+      live Stripe/Clerk). `MAINTENANCE_MODE_ENABLED` left **unset**.
+      `CHAT_AGENT_URL` left **unset** (chat stays disabled → 503).
+      `LOCAL_DISPATCHER_URL` left **unset** on the VPS (so dispatch stays
+      queue-only — no synchronous call into the no-inbound workstation).
 - [ ] Workstation compose up (`docker compose -f docker-compose.workstation.yml
       up -d --build`): queue-runner (`QUEUE_ROLE=both`,
-      `QUEUE_TASKS=invoice_process`), worker-invoice, ocr-service — all reach
-      Supabase over the session pooler (IPv4).
+      `QUEUE_TASKS=invoice_process,notification_dispatch`), worker-invoice,
+      ocr-service, dispatcher, worker-email — all reach Supabase over the session
+      pooler (IPv4). Fill `.env.workstation` (incl. `EMAIL_TOKEN_ENCRYPTION_KEY`,
+      `BREVO_*`).
 - [ ] **Live extraction test passes** end-to-end against VPS+workstation while
       DNS still points at Cloud Run (hit the VPS origin directly / hosts
       override): upload → OCR (real paid Gemini key) → review → approve.
@@ -41,7 +47,13 @@ Topology after cutover:
 4. **Flip Cloudflare** origin/DNS for `invoice.openoaisis.com` from the Cloud Run
    service to the VPS. Keep **Full (strict)** TLS; keep the Cloudflare-IP
    firewall allowlist.
-5. Watch logs + error rate for the first traffic. Cloud Run stays deployed and
+5. **Hand off the dispatcher cron:** pause the GCP Cloud Scheduler jobs
+   (reconcile + reminders), then set `DISPATCHER_SCHEDULER_ENABLED=true` in
+   `.env.workstation` and restart the workstation dispatcher
+   (`docker compose -f docker-compose.workstation.yml up -d dispatcher`). Do both
+   together so the passes never double-run. (On rollback, reverse: scheduler off,
+   re-enable the GCP jobs.)
+6. Watch logs + error rate for the first traffic. Cloud Run stays deployed and
    warm.
 
 ## 2. Rollback (warm — during soak)
