@@ -1,0 +1,186 @@
+# Deploy the VPS web tier (dashboard + api + dispatcher + queue-runner) to the
+# Hostinger VPS via Depot registry + Coolify.
+#
+# This is the SELF-HOSTED replacement for the per-service Cloud Run deploy
+# workflows (deploy-frontend.yml, deploy-backend-api.yml, deploy-dispatcher.yml).
+# Those are kept intact as the warm-rollback path during the migration soak — do
+# NOT delete them until cutover + soak are complete.
+#
+# Model: `depot build --save` stores each image in the Depot registry
+#   (registry.depot.dev/<project>:<tag>); Coolify is configured with that
+#   registry (via a Depot pull token) and pulls the moving `<service>-latest`
+#   tag. After the images are built, we hit each Coolify resource's deploy API to
+#   force a re-pull + redeploy. See docs/deploy-vps.md for the Coolify + registry
+#   setup and the required secrets/vars.
+#
+# NOT deployed here (deliberate):
+#   - worker-invoice / ocr-service / queue-runner(consume) run on the WORKSTATION,
+#     not the VPS (see docs/deploy-vps.md "Workstation consumer").
+#   - mcp-server is stdio-only — it is not an HTTP service and is not deployed.
+#
+# Trigger: manual only (workflow_dispatch) during the migration. After cutover,
+# add a `push` trigger on main if you want git-push deploys.
+
+name: Deploy VPS web tier
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: "Which service to build + deploy"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - dashboard
+          - api
+          - dispatcher
+          - queue-runner
+      deploy:
+        description: "Trigger the Coolify redeploy after building"
+        required: true
+        default: true
+        type: boolean
+
+env:
+  DEPOT_PROJECT_ID: x7r5zdc8f6 # matches depot.json
+  REGISTRY: registry.depot.dev
+
+jobs:
+  build:
+    name: Build & save ${{ matrix.name }}
+    runs-on: depot-ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Depot registry auth via CI OIDC
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [dashboard, api, dispatcher, queue-runner]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Depot CLI
+        # Skip services not selected (default "all" builds every service).
+        if: >-
+          github.event.inputs.service == 'all' ||
+          github.event.inputs.service == matrix.name
+        uses: depot/setup-action@v1
+
+      # Simple Bun services — no build args.
+      - name: Build & save (${{ matrix.name }})
+        if: >-
+          matrix.name != 'dashboard' &&
+          (github.event.inputs.service == 'all' ||
+           github.event.inputs.service == matrix.name)
+        run: |
+          depot build \
+            --project "$DEPOT_PROJECT_ID" \
+            --save \
+            --save-tag "${{ matrix.name }}-latest" \
+            --save-tag "${{ matrix.name }}-${{ github.sha }}" \
+            --platform linux/amd64 \
+            -f "apps/${{ matrix.name }}/Dockerfile" \
+            .
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }} # optional in Depot CI (OIDC); needed elsewhere
+
+      # Dashboard (Next.js) — NEXT_PUBLIC_* are inlined at BUILD time, so the
+      # real public values must be passed as build args. They are not secret
+      # (they ship in the client bundle) so they live in repo/environment `vars`;
+      # only SENTRY_AUTH_TOKEN is a secret. Unset vars are simply skipped.
+      - name: Build & save (dashboard)
+        if: >-
+          matrix.name == 'dashboard' &&
+          (github.event.inputs.service == 'all' ||
+           github.event.inputs.service == 'dashboard')
+        run: |
+          set -euo pipefail
+          args=()
+          for v in \
+            NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+            NEXT_PUBLIC_SUPABASE_ID NEXT_PUBLIC_URL NEXT_PUBLIC_API_URL \
+            NEXT_PUBLIC_OPENPANEL_CLIENT_ID NEXT_PUBLIC_SENTRY_DSN \
+            NEXT_PUBLIC_PLAID_ENVIRONMENT NEXT_PUBLIC_TELLER_APPLICATION_ID \
+            NEXT_PUBLIC_TELLER_ENVIRONMENT NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY \
+            NEXT_PUBLIC_GOOGLE_API_KEY NEXT_PUBLIC_DESKTOP_SCHEME \
+            NEXT_PUBLIC_WHATSAPP_NUMBER NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY \
+            NEXT_PUBLIC_CLERK_DOMAIN \
+            SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT; do
+            if [ -n "${!v:-}" ]; then args+=(--build-arg "$v=${!v}"); fi
+          done
+          depot build \
+            --project "$DEPOT_PROJECT_ID" \
+            --save \
+            --save-tag "dashboard-latest" \
+            --save-tag "dashboard-${{ github.sha }}" \
+            --platform linux/amd64 \
+            "${args[@]}" \
+            -f "apps/dashboard/Dockerfile" \
+            .
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_ID: ${{ vars.NEXT_PUBLIC_SUPABASE_ID }}
+          NEXT_PUBLIC_URL: ${{ vars.NEXT_PUBLIC_URL }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_OPENPANEL_CLIENT_ID: ${{ vars.NEXT_PUBLIC_OPENPANEL_CLIENT_ID }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_PLAID_ENVIRONMENT: ${{ vars.NEXT_PUBLIC_PLAID_ENVIRONMENT }}
+          NEXT_PUBLIC_TELLER_APPLICATION_ID: ${{ vars.NEXT_PUBLIC_TELLER_APPLICATION_ID }}
+          NEXT_PUBLIC_TELLER_ENVIRONMENT: ${{ vars.NEXT_PUBLIC_TELLER_ENVIRONMENT }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_GOOGLE_API_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_API_KEY }}
+          NEXT_PUBLIC_DESKTOP_SCHEME: ${{ vars.NEXT_PUBLIC_DESKTOP_SCHEME }}
+          NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ vars.NEXT_PUBLIC_WHATSAPP_NUMBER }}
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_CLERK_DOMAIN: ${{ vars.NEXT_PUBLIC_CLERK_DOMAIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+
+  deploy:
+    name: Trigger Coolify redeploy
+    needs: build
+    if: ${{ github.event.inputs.deploy == 'true' }}
+    runs-on: depot-ubuntu-latest
+    env:
+      COOLIFY_BASE: ${{ secrets.COOLIFY_API_URL }} # e.g. https://coolify.internal (private)
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+    steps:
+      # Coolify re-pulls the configured `<service>-latest` image and redeploys.
+      # Each resource's UUID is a non-secret `vars.COOLIFY_UUID_*`. A step is
+      # skipped when its service wasn't selected or its UUID isn't configured.
+      - name: Redeploy dashboard
+        if: >-
+          (github.event.inputs.service == 'all' || github.event.inputs.service == 'dashboard') &&
+          vars.COOLIFY_UUID_DASHBOARD != ''
+        run: |
+          curl --fail-with-body -sS -X GET \
+            "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_DASHBOARD }}&force=true" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
+      - name: Redeploy api
+        if: >-
+          (github.event.inputs.service == 'all' || github.event.inputs.service == 'api') &&
+          vars.COOLIFY_UUID_API != ''
+        run: |
+          curl --fail-with-body -sS -X GET \
+            "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_API }}&force=true" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
+      - name: Redeploy dispatcher
+        if: >-
+          (github.event.inputs.service == 'all' || github.event.inputs.service == 'dispatcher') &&
+          vars.COOLIFY_UUID_DISPATCHER != ''
+        run: |
+          curl --fail-with-body -sS -X GET \
+            "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_DISPATCHER }}&force=true" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
+      - name: Redeploy queue-runner (VPS enqueue + notification consumer)
+        if: >-
+          (github.event.inputs.service == 'all' || github.event.inputs.service == 'queue-runner') &&
+          vars.COOLIFY_UUID_QUEUE_RUNNER != ''
+        run: |
+          curl --fail-with-body -sS -X GET \
+            "$COOLIFY_BASE/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_QUEUE_RUNNER }}&force=true" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"

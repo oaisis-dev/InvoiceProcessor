@@ -1,0 +1,116 @@
+# VPS deploy (Depot registry → Coolify)
+
+Self-hosted replacement for the per-service Cloud Run deploy workflows. Driven by
+[`.depot/workflows/deploy-vps.yml`](../.depot/workflows/deploy-vps.yml).
+
+> During the migration soak the Cloud Run deploy workflows
+> (`deploy-frontend.yml`, `deploy-backend-api.yml`, `deploy-dispatcher.yml`, …)
+> are kept intact as the **warm rollback**. Do not delete them until cutover +
+> soak are complete (see the cutover runbook).
+
+## What runs where
+
+| Service | Host | Notes |
+|---|---|---|
+| `dashboard` (Next.js) | **VPS** (Coolify) | public via Cloudflare |
+| `api` (Hono) | **VPS** (Coolify) | public via Cloudflare |
+| `dispatcher` (Hono) | **VPS** (Coolify) | **internal only** — no public domain |
+| `queue-runner` (enqueue + notification consumer) | **VPS** (Coolify) | **internal only** — no public domain |
+| `queue-runner` (invoice consumer) | **Workstation** | `QUEUE_ROLE=consume QUEUE_TASKS=invoice_process` |
+| `worker-invoice` | **Workstation** | reached only by the local consumer |
+| `ocr-service` | **Workstation** | reached only by `worker-invoice` |
+| `mcp-server` | **not deployed** | stdio-only; not an HTTP service |
+
+The workstation services dial **out** to Supabase (the queue) and never need
+inbound ports. The VPS only needs inbound `443`/`80` from Cloudflare (see the
+Tier C firewall checklist).
+
+## Images: Depot registry
+
+`deploy-vps.yml` runs `depot build --save`, which stores each image in the Depot
+registry (project `x7r5zdc8f6`, from `depot.json`) under two tags:
+
+- `registry.depot.dev/x7r5zdc8f6:<service>-latest` — moving tag Coolify pulls.
+- `registry.depot.dev/x7r5zdc8f6:<service>-<git-sha>` — immutable, for rollback.
+
+`dashboard` is a Next.js build, so its `NEXT_PUBLIC_*` values are inlined at
+**build time** — the workflow passes them as `--build-arg` from repo/environment
+`vars` (they ship in the client bundle, so they are not secret). `api`,
+`dispatcher`, and `queue-runner` are plain Bun images with no build args.
+
+### Registry retention
+
+Depot has no "keep last N" CLI flag — set **tag-count retention on the Depot
+project** (Depot dashboard → project → registry settings) so old
+`<service>-<sha>` tags are pruned automatically. Manual prune if needed:
+`depot image rm <tag> --project x7r5zdc8f6`.
+
+## Coolify setup (one-time, owner)
+
+1. **Add the Depot registry** as a private registry in Coolify:
+   - URL `registry.depot.dev`, username `x-token`, password = a Depot **pull
+     token** (`depot pull-token --project x7r5zdc8f6`). Pull tokens are
+     long-lived registry credentials; store as a Coolify secret.
+2. **Create one resource per VPS service** using image
+   `registry.depot.dev/x7r5zdc8f6:<service>-latest`, container port **8080**:
+   - `dashboard`, `api` → assign the public domain (behind Cloudflare).
+   - `dispatcher`, `queue-runner` → **no public domain, no exposed port**; they
+     talk over Coolify's internal network by service name
+     (`http://dispatcher:8080`, `http://queue-runner:8080`).
+3. Set each resource's **runtime env** (Coolify secrets) — the app-level env,
+   not the build args. Notably `queue-runner` on the VPS runs
+   `QUEUE_ROLE=enqueue` **or** a second instance `QUEUE_ROLE=consume
+   QUEUE_TASKS=notification_dispatch`; `DATABASE_URL` = Supabase **session
+   pooler** (see `apps/queue-runner/.env.example`).
+4. Note each resource's **UUID** (Coolify → resource → General) for the deploy
+   webhook below.
+
+## Required CI secrets / vars (Depot CI)
+
+Set with `depot ci secrets add --repo oaisis-dev/InvoiceProcessor …` (secrets) or
+in the repo/environment **Variables** (non-secret):
+
+**Secrets**
+- `DEPOT_TOKEN` — optional inside Depot CI (OIDC provides it); required if run elsewhere.
+- `COOLIFY_API_URL` — Coolify base URL (private, e.g. reachable over the VPS network / tunnel).
+- `COOLIFY_API_TOKEN` — Coolify API token (deploy scope).
+- `SENTRY_AUTH_TOKEN` — dashboard source-map upload (build).
+
+**Vars** (non-secret)
+- `COOLIFY_UUID_DASHBOARD`, `COOLIFY_UUID_API`, `COOLIFY_UUID_DISPATCHER`, `COOLIFY_UUID_QUEUE_RUNNER` — resource UUIDs. A redeploy step is skipped if its UUID var is empty.
+- `NEXT_PUBLIC_*` — the dashboard build args (Supabase URL / publishable key, Clerk publishable key + domain, `NEXT_PUBLIC_API_URL`, Stripe publishable key, etc. — the full list is in the Dockerfile and the workflow). Unset ones are simply skipped.
+- `SENTRY_ORG`, `SENTRY_PROJECT`.
+
+## Running a deploy
+
+Manual only during the migration:
+
+```sh
+# build + deploy everything
+depot ci dispatch --repo oaisis-dev/InvoiceProcessor \
+  --workflow deploy-vps.yml --ref feature/gcp-migration --input service=all
+
+# a single service, build only (no Coolify redeploy)
+depot ci dispatch --repo oaisis-dev/InvoiceProcessor \
+  --workflow deploy-vps.yml --ref feature/gcp-migration \
+  --input service=dashboard --input deploy=false
+```
+
+The `build` job saves the images; the `deploy` job hits each Coolify resource's
+`GET /api/v1/deploy?uuid=…&force=true` to force a re-pull + redeploy.
+
+## Workstation consumer
+
+The workstation runs the same `queue-runner` image (invoice consumer) plus
+`worker-invoice` and `ocr-service`. Pull from the Depot registry with a pull
+token (`docker login registry.depot.dev -u x-token -p <pull-token>`), then run
+via local `docker compose` / systemd with:
+
+- `queue-runner`: `QUEUE_ROLE=consume`, `QUEUE_TASKS=invoice_process`,
+  `WORKER_INVOICE_URL=http://worker-invoice:8080`, `DATABASE_URL` = Supabase
+  session pooler, `QUEUE_CONCURRENCY=2` (each job holds a multi-minute OCR call).
+- `worker-invoice`: `OCR_SERVICE_URL=http://ocr-service:8081`, Supabase creds.
+- `ocr-service`: `OCR_GEMINI_API_KEY`, Supabase bucket creds.
+
+There is no inbound exposure — the consumer polls Supabase and POSTs to its local
+worker only.
