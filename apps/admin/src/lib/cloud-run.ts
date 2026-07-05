@@ -71,7 +71,31 @@ type RevisionsResponse = {
 export type MaintenanceStatus = {
   enabled: boolean;
   maintenancePercent: number;
+  /** false when this deployment cannot manage maintenance mode (off Cloud Run). */
+  available: boolean;
 };
+
+// ── Availability ───────────────────────────────────────────────────
+
+/**
+ * Maintenance mode is implemented via Cloud Run traffic tagging, so it only
+ * works while the frontend is served by Cloud Run. It is OPT-IN via
+ * MAINTENANCE_MODE_ENABLED=true; on the VPS (or once the Cloud Run frontend is
+ * decommissioned) it stays off, so the admin never calls a dead GCP API or the
+ * metadata server. See docs/deploy-vps.md / the cutover runbook.
+ */
+export function isMaintenanceModeAvailable(): boolean {
+  return process.env.MAINTENANCE_MODE_ENABLED === "true";
+}
+
+export class MaintenanceModeUnavailableError extends Error {
+  constructor() {
+    super(
+      "Maintenance mode is disabled on this deployment (set MAINTENANCE_MODE_ENABLED=true to enable the Cloud Run traffic toggle)."
+    );
+    this.name = "MaintenanceModeUnavailableError";
+  }
+}
 
 // ── Public API ─────────────────────────────────────────────────────
 
@@ -79,6 +103,7 @@ export type MaintenanceStatus = {
  * Read current traffic split and determine if maintenance mode is active.
  */
 export async function getMaintenanceStatus(): Promise<MaintenanceStatus> {
+  if (!isMaintenanceModeAvailable()) throw new MaintenanceModeUnavailableError();
   const token = await getAccessToken();
 
   const res = await fetch(`${BASE_URL}/${SERVICE_PATH}`, {
@@ -100,6 +125,7 @@ export async function getMaintenanceStatus(): Promise<MaintenanceStatus> {
   return {
     enabled: (maintenanceTarget?.percent ?? 0) === 100,
     maintenancePercent: maintenanceTarget?.percent ?? 0,
+    available: true,
   };
 }
 
@@ -107,6 +133,7 @@ export async function getMaintenanceStatus(): Promise<MaintenanceStatus> {
  * Enable maintenance mode: route 100% traffic to the "maintenance" tagged revision.
  */
 export async function enableMaintenanceMode(): Promise<void> {
+  if (!isMaintenanceModeAvailable()) throw new MaintenanceModeUnavailableError();
   // The v2 API requires the revision name when using REVISION type.
   // Look up the revision name from the current traffic statuses.
   const token = await getAccessToken();
@@ -150,6 +177,7 @@ export async function enableMaintenanceMode(): Promise<void> {
  * image is NOT the maintenance container.
  */
 export async function disableMaintenanceMode(): Promise<void> {
+  if (!isMaintenanceModeAvailable()) throw new MaintenanceModeUnavailableError();
   const token = await getAccessToken();
 
   // Get current service state (for the maintenance revision name)

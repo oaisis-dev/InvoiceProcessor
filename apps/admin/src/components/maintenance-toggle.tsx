@@ -16,6 +16,8 @@ import {
 type MaintenanceStatus = {
   enabled: boolean;
   maintenancePercent: number;
+  /** false when this deployment can't manage maintenance mode (off Cloud Run). */
+  available?: boolean;
 };
 
 export function MaintenanceToggle() {
@@ -102,6 +104,30 @@ export function MaintenanceToggle() {
             <RefreshCw className="size-3.5" />
             Retry
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // Off Cloud Run (VPS / post-decommission) the traffic-tagging toggle does not
+  // apply — show an informational panel instead of a broken control.
+  if (status.available === false) {
+    return (
+      <div className="rounded-[var(--radius-lg)] border border-[var(--border-glass)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-full bg-[var(--bg-input)]">
+            <Wrench className="size-5 text-[var(--text-secondary)]" />
+          </div>
+          <div>
+            <span className="text-sm font-medium text-[var(--text-primary)]">
+              Maintenance Mode
+            </span>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Not available on this deployment. The client app is no longer
+              served by Cloud Run, so the traffic-based maintenance toggle is
+              disabled.
+            </p>
+          </div>
         </div>
       </div>
     );

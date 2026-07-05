@@ -4,12 +4,23 @@ import {
   getMaintenanceStatus,
   enableMaintenanceMode,
   disableMaintenanceMode,
+  isMaintenanceModeAvailable,
 } from "@/lib/cloud-run";
 
 export async function GET() {
   const session = await getSessionFromCookies();
   if (!session) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
+  // Off Cloud Run the traffic-tagging mechanism does not exist — report the
+  // feature as unavailable instead of calling a dead GCP API (which would 500).
+  if (!isMaintenanceModeAvailable()) {
+    return NextResponse.json({
+      enabled: false,
+      maintenancePercent: 0,
+      available: false,
+    });
   }
 
   try {
@@ -37,6 +48,16 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!isMaintenanceModeAvailable()) {
+    return NextResponse.json(
+      {
+        error:
+          "Maintenance mode is disabled on this deployment (Cloud Run traffic toggle unavailable).",
+      },
+      { status: 409 }
+    );
+  }
+
   try {
     const body = (await request.json()) as { enabled: unknown };
 
@@ -58,6 +79,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       enabled: body.enabled,
       maintenancePercent: body.enabled ? 100 : 0,
+      available: true,
     });
   } catch (error) {
     console.error("Failed to toggle maintenance mode:", error);
