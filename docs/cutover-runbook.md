@@ -24,7 +24,8 @@ Topology after cutover:
       pooler** `DATABASE_URL`, live Stripe/Clerk, `OCR_GEMINI_API_KEY`, etc.).
       `MAINTENANCE_MODE_ENABLED` left **unset**. `CHAT_AGENT_URL` left **unset**
       (chat stays disabled → 503) unless a non-GCP agent is wired.
-- [ ] Workstation compose up: queue-runner (`QUEUE_ROLE=consume`,
+- [ ] Workstation compose up (`docker compose -f docker-compose.workstation.yml
+      up -d --build`): queue-runner (`QUEUE_ROLE=both`,
       `QUEUE_TASKS=invoice_process`), worker-invoice, ocr-service — all reach
       Supabase over the session pooler (IPv4).
 - [ ] **Live extraction test passes** end-to-end against VPS+workstation while

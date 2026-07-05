@@ -86,6 +86,7 @@ sample_invoices/
 
 # Deploy environment files
 .env.deploy
+.env.workstation
 .deploy-build-*/
 
 # Deploy CLI debug/temp

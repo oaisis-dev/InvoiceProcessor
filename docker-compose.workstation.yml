@@ -1,0 +1,74 @@
+# Workstation compute stack — the heavy half of the VPS migration.
+#
+# Runs the invoice pipeline locally: the queue-runner (invoice consumer), the
+# worker it delivers to, and the OCR service the worker calls. Everything dials
+# OUT to Supabase (the queue + storage); there is NO inbound exposure, so this is
+# safe to run behind a home NAT with no ports forwarded.
+#
+# Images are BUILT LOCALLY from the repo (the workstation has the checkout +
+# Docker), so worker-invoice / ocr-service never need to be pushed to a registry.
+# The VPS pulls its services from the Depot registry instead (see deploy-vps.md).
+# To pull prebuilt images here instead of building, replace each `build:` with
+# `image: registry.depot.dev/x7r5zdc8f6:<service>-latest` and add a pull token.
+#
+# Roles (see apps/queue-runner): this queue-runner is QUEUE_ROLE=both, not
+# consume-only — it CONSUMES invoice_process (delivers to the local worker) AND
+# exposes /enqueue so worker-invoice can publish notifications into the shared
+# queue, which the VPS queue-runner (QUEUE_TASKS=notification_dispatch) then
+# consumes. A consume-only instance would 404 those notification enqueues.
+#
+# Usage:
+#   cp .env.workstation.example .env.workstation   # fill in real values
+#   docker compose -f docker-compose.workstation.yml up -d --build
+
+name: invoiceprocessor-workstation
+
+services:
+  ocr-service:
+    build:
+      context: ./apps/ocr-service # Python Dockerfile copies from the app dir
+      dockerfile: Dockerfile
+    env_file: .env.workstation
+    environment:
+      PORT: "8081"
+    expose:
+      - "8081"
+    restart: unless-stopped
+
+  worker-invoice:
+    build:
+      context: . # Bun Dockerfile needs the full workspace (repo root)
+      dockerfile: apps/worker-invoice/Dockerfile
+    env_file: .env.workstation
+    environment:
+      PORT: "8080"
+      OCR_SERVICE_URL: http://ocr-service:8081
+      # Local queue-runner exposes /enqueue for notification publishing.
+      QUEUE_RUNNER_URL: http://queue-runner:8080
+    depends_on:
+      - ocr-service
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  queue-runner:
+    build:
+      context: .
+      dockerfile: apps/queue-runner/Dockerfile
+    env_file: .env.workstation
+    environment:
+      # both = consume invoice_process AND expose /enqueue (for worker-invoice
+      # notifications). QUEUE_TASKS scopes consumption to invoice_process only,
+      # so this instance never steals notification_dispatch jobs.
+      QUEUE_ROLE: both
+      QUEUE_TASKS: invoice_process
+      WORKER_INVOICE_URL: http://worker-invoice:8080
+      # Each invoice_process holds a multi-minute OCR call — keep concurrency low.
+      QUEUE_CONCURRENCY: "2"
+      PORT: "8080"
+    depends_on:
+      - worker-invoice
+    # Uncomment to watch /health from the host during bring-up:
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+    restart: unless-stopped

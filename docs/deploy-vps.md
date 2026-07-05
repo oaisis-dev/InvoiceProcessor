@@ -15,8 +15,8 @@ Self-hosted replacement for the per-service Cloud Run deploy workflows. Driven b
 | `dashboard` (Next.js) | **VPS** (Coolify) | public via Cloudflare |
 | `api` (Hono) | **VPS** (Coolify) | public via Cloudflare |
 | `dispatcher` (Hono) | **VPS** (Coolify) | **internal only** — no public domain |
-| `queue-runner` (enqueue + notification consumer) | **VPS** (Coolify) | **internal only** — no public domain |
-| `queue-runner` (invoice consumer) | **Workstation** | `QUEUE_ROLE=consume QUEUE_TASKS=invoice_process` |
+| `queue-runner` (enqueue + notification consumer) | **VPS** (Coolify) | **internal only** — `QUEUE_ROLE=both QUEUE_TASKS=notification_dispatch` |
+| `queue-runner` (enqueue + invoice consumer) | **Workstation** | `QUEUE_ROLE=both QUEUE_TASKS=invoice_process` |
 | `worker-invoice` | **Workstation** | reached only by the local consumer |
 | `ocr-service` | **Workstation** | reached only by `worker-invoice` |
 | `mcp-server` | **not deployed** | stdio-only; not an HTTP service |
@@ -58,10 +58,11 @@ project** (Depot dashboard → project → registry settings) so old
      talk over Coolify's internal network by service name
      (`http://dispatcher:8080`, `http://queue-runner:8080`).
 3. Set each resource's **runtime env** (Coolify secrets) — the app-level env,
-   not the build args. Notably `queue-runner` on the VPS runs
-   `QUEUE_ROLE=enqueue` **or** a second instance `QUEUE_ROLE=consume
-   QUEUE_TASKS=notification_dispatch`; `DATABASE_URL` = Supabase **session
-   pooler** (see `apps/queue-runner/.env.example`).
+   not the build args. The VPS `queue-runner` runs `QUEUE_ROLE=both
+   QUEUE_TASKS=notification_dispatch` — one instance that exposes `/enqueue`
+   (dashboard + api publish here) AND consumes `notification_dispatch` (delivers
+   to the local dispatcher); `DATABASE_URL` = Supabase **session pooler** (see
+   `apps/queue-runner/.env.example`).
 4. Note each resource's **UUID** (Coolify → resource → General) for the deploy
    webhook below.
 
@@ -101,16 +102,22 @@ The `build` job saves the images; the `deploy` job hits each Coolify resource's
 
 ## Workstation consumer
 
-The workstation runs the same `queue-runner` image (invoice consumer) plus
-`worker-invoice` and `ocr-service`. Pull from the Depot registry with a pull
-token (`docker login registry.depot.dev -u x-token -p <pull-token>`), then run
-via local `docker compose` / systemd with:
+The workstation runs `queue-runner` + `worker-invoice` + `ocr-service`, wired by
+[`docker-compose.workstation.yml`](../docker-compose.workstation.yml) (copy
+`.env.workstation.example` → `.env.workstation`, then
+`docker compose -f docker-compose.workstation.yml up -d --build`). The
+workstation **builds the images locally** from the repo, so `worker-invoice` /
+`ocr-service` are not pushed to any registry.
 
-- `queue-runner`: `QUEUE_ROLE=consume`, `QUEUE_TASKS=invoice_process`,
+- `queue-runner`: **`QUEUE_ROLE=both`**, `QUEUE_TASKS=invoice_process`,
   `WORKER_INVOICE_URL=http://worker-invoice:8080`, `DATABASE_URL` = Supabase
   session pooler, `QUEUE_CONCURRENCY=2` (each job holds a multi-minute OCR call).
-- `worker-invoice`: `OCR_SERVICE_URL=http://ocr-service:8081`, Supabase creds.
-- `ocr-service`: `OCR_GEMINI_API_KEY`, Supabase bucket creds.
+  `both` (not `consume`) because `worker-invoice` publishes notifications to this
+  instance's `/enqueue/notification`; `QUEUE_TASKS` still scopes consumption to
+  invoices only, so it never steals a `notification_dispatch` job.
+- `worker-invoice`: `OCR_SERVICE_URL=http://ocr-service:8081`,
+  `QUEUE_RUNNER_URL=http://queue-runner:8080`, Supabase creds.
+- `ocr-service`: `OCR_GEMINI_API_KEY`, `OCR_SUPABASE_*` creds.
 
 There is no inbound exposure — the consumer polls Supabase and POSTs to its local
 worker only.
